@@ -1,0 +1,1213 @@
+FORESTOS PHASE 197.27 — TRANSACTIONAL INVENTORY SOURCE BUNDLE
+Generated: 2026-11-27T11:46:35.9862145+01:00
+Project: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api
+READ ONLY — no source files modified
+
+
+==========================================================================================
+FILE: src\accounting\posting.service.ts
+==========================================================================================
+    1: import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+    2: import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+    3: import { Connection, Model } from 'mongoose';
+    4: import {
+    5:   AccountingPeriod,
+    6:   ChartOfAccount,
+    7:   JournalEntry,
+    8:   JournalLine,
+    9: } from './accounting.schema';
+   10: import { JournalSequence } from './journal-sequence.schema';
+   11: import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
+   12: import { organizationDocument, organizationFilter } from '../organizations/organization-scope';
+   13: import {
+   14:   DuplicateSourceError,
+   15:   JournalNumberCollisionError,
+   16:   LockedPeriodError,
+   17:   UnbalancedEntryError,
+   18:   UnknownAccountsError,
+   19: } from './accounting.errors';
+   20: 
+   21: export type JournalLineInput = {
+   22:   accountCode: string;
+   23:   debit?: number;
+   24:   credit?: number;
+   25:   memo?: string;
+   26:   businessLine?: string;
+   27:   counterparty?: string;
+   28: };
+   29: 
+   30: export type PostEntryInput = {
+   31:   date: Date;
+   32:   description: string;
+   33:   sourceType: string;
+   34:   /** MUST be deterministic (e.g. `hive:<id>:harvest:<cumulativeKg>`). */
+   35:   sourceId: string;
+   36:   createdBy: string;
+   37:   lines: JournalLineInput[];
+   38: };
+   39: 
+   40: @Injectable()
+   41: export class PostingService {
+   42:   private readonly logger = new Logger(PostingService.name);
+   43: 
+   44:   constructor(
+   45:     @InjectModel(JournalEntry.name) private entries: Model<JournalEntry>,
+   46:     @InjectModel(JournalLine.name) private lines: Model<JournalLine>,
+   47:     @InjectModel(ChartOfAccount.name) private accounts: Model<ChartOfAccount>,
+   48:     @InjectModel(AccountingPeriod.name) private periods: Model<AccountingPeriod>,
+   49:     @InjectModel(JournalSequence.name) private sequences: Model<JournalSequence>,
+   50:     @InjectConnection() private connection: Connection,
+   51:   ) {}
+   52: 
+   53:   async post(rawContext: OrganizationContext, input: PostEntryInput): Promise<JournalEntry> {
+   54:     const context = requireOrganizationContext(rawContext);
+   55:     this.validateLines(input.lines);
+   56: 
+   57:     // Fast path â€” already posted for this source.
+   58:     const existing = await this.entries
+   59:       .findOne(organizationFilter(context, { sourceType: input.sourceType, sourceId: input.sourceId }))
+   60:       .lean();
+   61:     if (existing) {
+   62:       await this.healOrphanLines(context, existing, input);
+   63:       return existing;
+   64:     }
+   65: 
+   66:     const accountByCode = await this.resolveAccounts(context, input.lines);
+   67: 
+   68:     const session = await this.connection.startSession();
+   69:     try {
+   70:       let entry: any;
+   71:       await session.withTransaction(async () => {
+   72:         await this.assertPeriodOpen(context, input.date, session);
+   73:         const journalNumber = await this.nextJournalNumber(context, input.date, session);
+   74: 
+   75:         const created = await this.entries.create(
+   76:           [
+   77:             organizationDocument(context, {
+   78:               journalNumber,
+   79:               date: input.date,
+   80:               description: input.description,
+   81:               sourceType: input.sourceType,
+   82:               sourceId: input.sourceId,
+   83:               createdBy: input.createdBy,
+   84:               posted: true,
+   85:               postedAt: new Date(),
+   86:               postedBy: input.createdBy,
+   87:             }),
+   88:           ],
+   89:           { session },
+   90:         );
+   91:         entry = created[0];
+   92: 
+   93:         await this.lines.insertMany(
+   94:           input.lines.map((l) => ({
+   95:             organizationId: context.organizationId,
+   96:             journalEntryId: entry._id,
+   97:             accountId: accountByCode.get(l.accountCode)!._id,
+   98:             accountCode: l.accountCode,
+   99:             debit: l.debit ?? 0,
+  100:             credit: l.credit ?? 0,
+  101:             memo: l.memo,
+  102:             businessLine: l.businessLine,
+  103:             counterparty: l.counterparty,
+  104:           })),
+  105:           { session },
+  106:         );
+  107:       });
+  108:       return entry.toObject();
+  109:     } catch (e: any) {
+  110:       if (e?.code === 11000) {
+  111:         if (this.isDuplicateOn(e, 'sourceId')) throw new DuplicateSourceError(input.sourceType, input.sourceId);
+  112:         if (this.isDuplicateOn(e, 'journalNumber')) throw new JournalNumberCollisionError();
+  113:       }
+  114:       throw e;
+  115:     } finally {
+  116:       await session.endSession();
+  117:     }
+  118:   }
+  119: 
+  120:   async ensurePeriod(context: OrganizationContext, date: Date) {
+  121:     const ctx = requireOrganizationContext(context);
+  122:     const start = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1));
+  123:     const end = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0, 23, 59, 59, 999));
+  124:     const existing = await this.periods.findOne(
+  125:       organizationFilter(ctx, { periodStart: start, periodEnd: end }),
+  126:     );
+  127:     if (existing) return existing.toObject();
+  128:     const created = await this.periods.create(
+  129:       organizationDocument(ctx, { periodStart: start, periodEnd: end, status: 'open', locked: false }),
+  130:     );
+  131:     return created.toObject();
+  132:   }
+  133: 
+  134:   private validateLines(lines: JournalLineInput[]): void {
+  135:     if (!lines || lines.length < 2) {
+  136:       throw new BadRequestException('Journal entry must have at least 2 lines');
+  137:     }
+  138:     let debit = 0;
+  139:     let credit = 0;
+  140:     for (const l of lines) {
+  141:       const d = l.debit ?? 0;
+  142:       const c = l.credit ?? 0;
+  143:       if (d < 0 || c < 0) throw new BadRequestException('Debit and credit amounts must be non-negative');
+  144:       if (d > 0 && c > 0) throw new BadRequestException('A line must have either debit or credit, not both');
+  145:       debit += d;
+  146:       credit += c;
+  147:     }
+  148:     if (Math.abs(debit - credit) > 0.005) throw new UnbalancedEntryError(debit, credit);
+  149:   }
+  150: 
+  151:   private async resolveAccounts(
+  152:     context: OrganizationContext,
+  153:     lines: JournalLineInput[],
+  154:   ): Promise<Map<string, any>> {
+  155:     const codes = Array.from(new Set(lines.map((l) => l.accountCode)));
+  156:     const accounts = await this.accounts
+  157:       .find(organizationFilter(context, { code: { $in: codes } }))
+  158:       .lean();
+  159:     const byCode = new Map(accounts.map((a) => [a.code, a]));
+  160:     const missing = codes.filter((c) => !byCode.has(c));
+  161:     if (missing.length) throw new UnknownAccountsError(missing);
+  162:     return byCode;
+  163:   }
+  164: 
+  165:   private async assertPeriodOpen(
+  166:     context: OrganizationContext,
+  167:     date: Date,
+  168:     session: any,
+  169:   ): Promise<void> {
+  170:     const period = await this.periods
+  171:       .findOne(
+  172:         organizationFilter(context, { periodStart: { $lte: date }, periodEnd: { $gte: date } }),
+  173:       )
+  174:       .session(session)
+  175:       .lean();
+  176:     if (period?.locked) throw new LockedPeriodError(period.periodStart, period.periodEnd);
+  177:   }
+  178: 
+  179:   private async nextJournalNumber(
+  180:     context: OrganizationContext,
+  181:     date: Date,
+  182:     session: any,
+  183:   ): Promise<string> {
+  184:     const year = date.getUTCFullYear();
+  185:     const seq: any = await this.sequences.findOneAndUpdate(
+  186:       organizationFilter(context, { year }),
+  187:       { $inc: { lastNumber: 1 } },
+  188:       { new: true, upsert: true, setDefaultsOnInsert: true, session },
+  189:     ).lean();
+  190:     return `JE-${year}-${String(seq.lastNumber).padStart(5, '0')}`;
+  191:   }
+  192: 
+  193:   private async healOrphanLines(
+  194:     context: OrganizationContext,
+  195:     existing: any,
+  196:     input: PostEntryInput,
+  197:   ): Promise<void> {
+  198:     const count = await this.lines.countDocuments({ journalEntryId: existing._id });
+  199:     if (count > 0) return;
+  200: 
+  201:     this.logger.warn(
+  202:       `Healing orphan journal header ${existing.journalNumber} (${existing.sourceType}/${existing.sourceId})`,
+  203:     );
+  204:     const accountByCode = await this.resolveAccounts(context, input.lines);
+  205:     await this.lines.insertMany(
+  206:       input.lines.map((l) => ({
+  207:         organizationId: context.organizationId,
+  208:         journalEntryId: existing._id,
+  209:         accountId: accountByCode.get(l.accountCode)!._id,
+  210:         accountCode: l.accountCode,
+  211:         debit: l.debit ?? 0,
+  212:         credit: l.credit ?? 0,
+  213:         memo: l.memo,
+  214:         businessLine: l.businessLine,
+  215:         counterparty: l.counterparty,
+  216:       })),
+  217:     );
+  218:   }
+  219: 
+  220:   private isDuplicateOn(err: any, field: string): boolean {
+  221:     const keyPattern = err?.keyPattern as Record<string, unknown> | undefined;
+  222:     if (keyPattern) return Boolean(keyPattern[field]);
+  223:     const keyValue = err?.keyValue as Record<string, unknown> | undefined;
+  224:     if (keyValue) return Object.prototype.hasOwnProperty.call(keyValue, field);
+  225:     return false;
+  226:   }
+  227: }
+
+==========================================================================================
+FILE: src\accounting\accounting.schema.ts
+==========================================================================================
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    2: import { Types } from 'mongoose';
+    3: 
+    4: @Schema({ timestamps: true })
+    5: export class ChartOfAccount {
+    6:   _id!: Types.ObjectId;                              // â† no @Prop
+    7:   @Prop({ required: true, index: true }) organizationId!: string;
+    8:   @Prop({ required: true }) code!: string;
+    9:   @Prop({ required: true }) name!: string;
+   10:   @Prop({
+   11:     required: true,
+   12:     enum: ['asset', 'liability', 'equity', 'revenue', 'expense', 'cogs'],
+   13:   })
+   14:   type!: string;
+   15:   @Prop({
+   16:     required: true,
+   17:     enum: ['debit', 'credit'],
+   18:   })
+   19:   normalSide!: string;
+   20:   @Prop({ default: true }) active!: boolean;
+   21:   @Prop({ default: false }) isSystem!: boolean;
+   22:   @Prop() description?: string;
+   23:   @Prop() createdAt!: Date;
+   24:   @Prop() updatedAt!: Date;
+   25: }
+   26: 
+   27: export const ChartOfAccountSchema = SchemaFactory.createForClass(ChartOfAccount);
+   28: ChartOfAccountSchema.index({ organizationId: 1, code: 1 }, { unique: true });
+   29: 
+   30: @Schema({ timestamps: true })
+   31: export class AccountingPeriod {
+   32:   _id!: Types.ObjectId;                              // â† no @Prop
+   33:   @Prop({ required: true, index: true }) organizationId!: string;
+   34:   @Prop({ required: true }) periodStart!: Date;
+   35:   @Prop({ required: true }) periodEnd!: Date;
+   36:   @Prop({ required: true, enum: ['open', 'closing', 'closed'], default: 'open' }) status!: string;
+   37:   @Prop({ default: false }) locked!: boolean;
+   38:   @Prop() lockedAt?: Date;
+   39:   @Prop() lockedBy?: string;
+   40:   @Prop() closedAt?: Date;
+   41:   @Prop() closedBy?: string;
+   42:   @Prop() reopenReason?: string;
+   43:   @Prop() createdAt!: Date;
+   44:   @Prop() updatedAt!: Date;
+   45: }
+   46: 
+   47: export const AccountingPeriodSchema = SchemaFactory.createForClass(AccountingPeriod);
+   48: AccountingPeriodSchema.index(
+   49:   { organizationId: 1, periodStart: 1, periodEnd: 1 },
+   50:   { unique: true },
+   51: );
+   52: 
+   53: @Schema({ timestamps: true })
+   54: export class JournalEntry {
+   55:   _id!: Types.ObjectId;                              // â† no @Prop
+   56:   @Prop({ required: true, index: true }) organizationId!: string;
+   57:   @Prop({ required: true, index: true }) journalNumber!: string;
+   58:   @Prop({ required: true }) date!: Date;
+   59:   @Prop({ required: true }) description!: string;
+   60:   @Prop({ required: true }) sourceType!: string;
+   61:   @Prop({ required: true, index: true }) sourceId!: string;
+   62:   @Prop({ required: true }) createdBy!: string;
+   63:   @Prop({ required: true, default: true }) posted!: boolean;
+   64:   @Prop() postedAt?: Date;
+   65:   @Prop() postedBy?: string;
+   66:   @Prop() reversalOf?: string;
+   67:   @Prop() reversedBy?: string;
+   68:   @Prop({ default: false }) voided!: boolean;
+   69:   @Prop() voidedAt?: Date;
+   70:   @Prop() voidReason?: string;
+   71:   @Prop() createdAt!: Date;
+   72:   @Prop() updatedAt!: Date;
+   73: }
+   74: 
+   75: export const JournalEntrySchema = SchemaFactory.createForClass(JournalEntry);
+   76: JournalEntrySchema.index({ organizationId: 1, journalNumber: 1 }, { unique: true });
+   77: JournalEntrySchema.index(
+   78:   { organizationId: 1, sourceType: 1, sourceId: 1 },
+   79:   { unique: true },
+   80: );
+   81: JournalEntrySchema.index({ organizationId: 1, date: -1 });
+   82: 
+   83: @Schema({ timestamps: true })
+   84: export class JournalLine {
+   85:   _id!: Types.ObjectId;                              // â† no @Prop
+   86:   @Prop({ required: true, index: true }) organizationId!: string;
+   87:   @Prop({ required: true, type: Types.ObjectId, index: true }) journalEntryId!: Types.ObjectId;
+   88:   @Prop({ required: true, type: Types.ObjectId }) accountId!: Types.ObjectId;
+   89:   @Prop({ required: true }) accountCode!: string;
+   90:   @Prop({
+   91:   required: true,
+   92:   min: 0,
+   93:   validate: {
+   94:     validator(this: { debit?: number; credit?: number }) {
+   95:       return (this.debit ?? 0) + (this.credit ?? 0) > 0;
+   96:     },
+   97:     message: 'A journal line must carry a non-zero debit or credit',
+   98:   },
+   99: })
+  100: debit!: number;
+  101: 
+  102: @Prop({
+  103:   required: true,
+  104:   min: 0,
+  105:   validate: {
+  106:     validator(this: { debit?: number; credit?: number }) {
+  107:       return (this.debit ?? 0) + (this.credit ?? 0) > 0;
+  108:     },
+  109:     message: 'A journal line must carry a non-zero debit or credit',
+  110:   },
+  111: })
+  112: credit!: number;
+  113:   @Prop() memo?: string;
+  114:   @Prop() businessLine?: string;
+  115:   @Prop() counterparty?: string;
+  116:   @Prop() createdAt!: Date;
+  117:   @Prop() updatedAt!: Date;
+  118: }
+  119: 
+  120: export const JournalLineSchema = SchemaFactory.createForClass(JournalLine);
+  121: JournalLineSchema.index({ organizationId: 1, journalEntryId: 1 });
+  122: JournalLineSchema.index({ organizationId: 1, accountId: 1 });
+
+==========================================================================================
+FILE: src\accounting\accounting.module.ts
+==========================================================================================
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import {
+    4:   AccountingPeriod, AccountingPeriodSchema,
+    5:   ChartOfAccount, ChartOfAccountSchema,
+    6:   JournalEntry, JournalEntrySchema,
+    7:   JournalLine, JournalLineSchema,
+    8: } from './accounting.schema';
+    9: import { PostingService } from './posting.service';
+   10: import { TrialBalanceService } from './trial-balance.service';
+   11: import { BackfillService } from './backfill.service';
+   12: import { AccountingController } from './accounting.controller';
+   13: import { FinanceGlAdapter } from './finance-gl-adapter.service';
+   14: import { OrganizationsModule } from '../organizations/organizations.module';
+   15: import { MongooseModule as CoreMongooseModule } from '@nestjs/mongoose';
+   16: import { FinanceTransaction, FinanceTransactionSchema } from '../finance/finance.schema';
+   17: import { FinancialReportsService } from './financial-reports.service';
+   18: import { PeriodsService } from './periods.service'; 
+   19: import { JournalEntriesService } from './journal-entries.service';
+   20: import { JournalSequence, JournalSequenceSchema } from './journal-sequence.schema';
+   21: import { ApiaryGlService } from '../apiary/apiary-gl.service';
+   22: 
+   23: @Module({
+   24:   imports: [
+   25:     MongooseModule.forFeature([
+   26:       { name: ChartOfAccount.name, schema: ChartOfAccountSchema },
+   27:       { name: AccountingPeriod.name, schema: AccountingPeriodSchema },
+   28:       { name: JournalEntry.name, schema: JournalEntrySchema },
+   29:       { name: JournalSequence.name, schema: JournalSequenceSchema },
+   30:       { name: JournalLine.name, schema: JournalLineSchema },
+   31:       { name: FinanceTransaction.name, schema: FinanceTransactionSchema },
+   32:     ]),
+   33:     OrganizationsModule,
+   34:   ],
+   35:   controllers: [AccountingController],
+   36:   providers: [PeriodsService, PostingService, TrialBalanceService, BackfillService, FinancialReportsService,FinanceGlAdapter, JournalEntriesService, ApiaryGlService],
+   37: exports: [PostingService, FinanceGlAdapter, MongooseModule, ApiaryGlService],
+   38: })
+   39: export class AccountingModule {}
+   40: 
+   41: 
+   42: 
+   43: // import { Module } from '@nestjs/common';
+   44: // import { MongooseModule } from '@nestjs/mongoose';
+   45: // import {
+   46: //   AccountingPeriod, AccountingPeriodSchema,
+   47: //   ChartOfAccount, ChartOfAccountSchema,
+   48: //   JournalEntry, JournalEntrySchema,
+   49: //   JournalLine, JournalLineSchema,
+   50: // } from './accounting.schema';
+   51: // import { PostingService } from './posting.service';
+   52: 
+   53: // @Module({
+   54: //   imports: [
+   55: //     MongooseModule.forFeature([
+   56: //       { name: ChartOfAccount.name, schema: ChartOfAccountSchema },
+   57: //       { name: AccountingPeriod.name, schema: AccountingPeriodSchema },
+   58: //       { name: JournalEntry.name, schema: JournalEntrySchema },
+   59: //       { name: JournalLine.name, schema: JournalLineSchema },
+   60: //     ]),
+   61: //   ],
+   62: //   providers: [PostingService],
+   63: //   exports: [PostingService, MongooseModule,],
+   64: // })
+   65: // export class AccountingModule {}
+
+==========================================================================================
+FILE: src\accounting\journal-sequence.schema.ts
+==========================================================================================
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    2: 
+    3: @Schema({ timestamps: false })
+    4: export class JournalSequence {
+    5:   @Prop({ required: true, index: true }) organizationId!: string;
+    6:   @Prop({ required: true }) year!: number;
+    7:   @Prop({ required: true, default: 0 }) lastNumber!: number;
+    8: }
+    9: export const JournalSequenceSchema = SchemaFactory.createForClass(JournalSequence);
+   10: JournalSequenceSchema.index({ organizationId: 1, year: 1 }, { unique: true });
+
+==========================================================================================
+FILE: src\inventory-control\inventory-control.service.ts
+==========================================================================================
+    1: import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+    2: import { InjectModel } from '@nestjs/mongoose';
+    3: import { Model } from 'mongoose';
+    4: import { StockItem, StockItemDocument, StockMovement, StockMovementDocument } from './inventory-control.schema';
+    5: import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
+    6: import { organizationDocument, organizationFilter } from '../organizations/organization-scope';
+    7: import { InventoryControlGlService } from './inventory-control-gl.service';
+    8: 
+    9: const categories = ['seedlings','spare_parts','fuel','tools','beekeeping','fertiliser','safety','packaging','other'];
+   10: const types = ['opening_balance','receipt','issue','return','adjustment_increase','adjustment_decrease','write_off'];
+   11: function num(v: any, n: string, min = 0) {
+   12:   const x = Number(v);
+   13:   if (!Number.isFinite(x) || x < min) throw new BadRequestException(`${n} must be a number >= ${min}`);
+   14:   return x;
+   15: }``
+   16: function date(v: any) {
+   17:   if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v))) {
+   18:     throw new BadRequestException('movementDate must be YYYY-MM-DD');
+   19:   }
+   20:   return v;
+   21: }
+   22: 
+   23: @Injectable()
+   24: export class InventoryControlService {
+   25:   constructor(
+   26:     @InjectModel(StockItem.name) private items: Model<StockItemDocument>,
+   27:     @InjectModel(StockMovement.name) private moves: Model<StockMovementDocument>,
+   28:     private readonly gl: InventoryControlGlService,
+   29:   ) {}
+   30: 
+   31:   async dashboard(rawContext: OrganizationContext) {
+   32:     const context = requireOrganizationContext(rawContext);
+   33:     const itemFilter = organizationFilter(context);
+   34:     const movementFilter = organizationFilter(context);
+   35:     const [items, moves, movementCount] = await Promise.all([
+   36:       this.items.find(itemFilter).lean(),
+   37:       this.moves.find(movementFilter).sort({ createdAt: -1 }).limit(10).lean(),
+   38:       this.moves.countDocuments(movementFilter),
+   39:     ]);
+   40:     const low = items.filter(i => i.quantityOnHand <= i.reorderLevel);
+   41:     return {
+   42:       organizationId: context.organizationId,
+   43:       totals: {
+   44:         items: items.length,
+   45:         lowStock: low.length,
+   46:         stockValueUgx: items.reduce((s, i) => s + i.quantityOnHand * i.averageUnitCostUgx, 0),
+   47:         movementCount,
+   48:       },
+   49:       lowStock: low,
+   50:       recentMovements: moves,
+   51:     };
+   52:   }
+   53: 
+   54:   async listItems(rawContext: OrganizationContext, q: any = {}) {
+   55:     const context = requireOrganizationContext(rawContext);
+   56:     const f: any = organizationFilter(context);
+   57:     if (q.category && categories.includes(q.category)) f.category = q.category;
+   58:     if (q.lowStock === 'true') f.$expr = { $lte: ['$quantityOnHand', '$reorderLevel'] };
+   59:     return this.items.find(f).sort({ name: 1 }).lean();
+   60:   }
+   61: 
+   62:   async createItem(rawContext: OrganizationContext, b: any, actor = '') {
+   63:     const context = requireOrganizationContext(rawContext);
+   64:     if (!b?.itemCode?.trim() || !b?.name?.trim()) throw new BadRequestException('itemCode and name are required');
+   65:     if (!categories.includes(b.category)) throw new BadRequestException('Invalid category');
+   66:     const quantity = num(b.quantityOnHand ?? 0, 'quantityOnHand');
+   67:     const cost = num(b.averageUnitCostUgx ?? 0, 'averageUnitCostUgx');
+   68:     const payload = organizationDocument(context, {
+   69:       itemCode: b.itemCode.trim(),
+   70:       name: b.name.trim(),
+   71:       category: b.category,
+   72:       unit: b.unit || 'piece',
+   73:       quantityOnHand: 0,
+   74:       reorderLevel: num(b.reorderLevel ?? 0, 'reorderLevel'),
+   75:       averageUnitCostUgx: cost,
+   76:       storageLocation: b.storageLocation || '',
+   77:       supplier: b.supplier || '',
+   78:       linkedAssetCode: b.linkedAssetCode || '',
+   79:       notes: b.notes || '',
+   80:     });
+   81:     const item = await this.items.create({ ...payload, createdBy: actor || context.userId });
+   82:     if (quantity > 0) {
+   83:       await this.postMovement(context, {
+   84:         itemId: String(item._id),
+   85:         movementCode: `OPEN-${item.itemCode}`,
+   86:         movementType: 'opening_balance',
+   87:         movementDate: new Date().toISOString().slice(0, 10),
+   88:         quantity,
+   89:         unitCostUgx: cost,
+   90:         referenceType: 'opening_balance',
+   91:         referenceCode: item.itemCode,
+   92:         reason: 'Initial stock entry',
+   93:       }, actor);
+   94:     }
+   95:     return this.items.findOne(organizationFilter(context, { _id: item._id })).lean();
+   96:   }
+   97: 
+   98:   async updateItem(rawContext: OrganizationContext, id: string, b: any) {
+   99:     const context = requireOrganizationContext(rawContext);
+  100:     const item: any = await this.items.findOne(organizationFilter(context, { _id: id }));
+  101:     if (!item) throw new NotFoundException('Stock item not found');
+  102:     for (const k of ['name', 'unit', 'storageLocation', 'supplier', 'linkedAssetCode', 'notes'] as const) {
+  103:       if (b[k] !== undefined) item[k] = b[k];
+  104:     }
+  105:     if (b.category !== undefined) {
+  106:       if (!categories.includes(b.category)) throw new BadRequestException('Invalid category');
+  107:       item.category = b.category;
+  108:     }
+  109:     if (b.reorderLevel !== undefined) item.reorderLevel = num(b.reorderLevel, 'reorderLevel');
+  110:     if (b.averageUnitCostUgx !== undefined) item.averageUnitCostUgx = num(b.averageUnitCostUgx, 'averageUnitCostUgx');
+  111:     await item.save();
+  112:     return item;
+  113:   }
+  114: 
+  115:   async listMovements(rawContext: OrganizationContext, itemId?: string) {
+  116:     const context = requireOrganizationContext(rawContext);
+  117:     const filter: any = organizationFilter(context);
+  118:     if (itemId) {
+  119:       const parent = await this.items.findOne(organizationFilter(context, { _id: itemId })).select({ _id: 1 }).lean();
+  120:       if (!parent) throw new NotFoundException('Stock item not found');
+  121:       filter.itemId = itemId;
+  122:     }
+  123:     return this.moves.find(filter).sort({ movementDate: -1, createdAt: -1 }).limit(500).lean();
+  124:   }
+  125: 
+  126:   async findMovementByCode(rawContext: OrganizationContext, code: string) {
+  127:     const context = requireOrganizationContext(rawContext);
+  128:     return this.moves.findOne(organizationFilter(context, { movementCode: code })).lean();
+  129:   }
+  130: 
+  131:   async postMovement(rawContext: OrganizationContext, b: any, actor = '') {
+  132:   const context = requireOrganizationContext(rawContext);
+  133:   if (!b?.itemId || !b?.movementCode?.trim()) throw new BadRequestException('itemId and movementCode are required');
+  134:   if (!types.includes(b.movementType)) throw new BadRequestException('Invalid movementType');
+  135:   const item: any = await this.items.findOne(organizationFilter(context, { _id: b.itemId }));
+  136:   if (!item) throw new NotFoundException('Stock item not found');
+  137:   const quantity = num(b.quantity, 'quantity', 0.001);
+  138:   const unitCost = num(b.unitCostUgx ?? item.averageUnitCostUgx, 'unitCostUgx');
+  139:   const movementDate = date(b.movementDate);
+  140:   let delta = quantity;
+  141:   if (['issue', 'adjustment_decrease', 'write_off'].includes(b.movementType)) delta = -quantity;
+  142:   const next = item.quantityOnHand + delta;
+  143:   if (next < 0) throw new BadRequestException(`Insufficient stock: available ${item.quantityOnHand} ${item.unit}`);
+  144:   const prior = item.quantityOnHand;
+  145:   const priorCost = item.averageUnitCostUgx;
+  146:   if (['receipt', 'return', 'opening_balance', 'adjustment_increase'].includes(b.movementType) && next > 0) {
+  147:     item.averageUnitCostUgx = prior + quantity > 0
+  148:       ? ((prior * priorCost) + (quantity * unitCost)) / (prior + quantity)
+  149:       : unitCost;
+  150:   }
+  151:   item.quantityOnHand = next;
+  152:   await item.save();
+  153: 
+  154:   let movement: any;
+  155:   try {
+  156:     movement = await this.moves.create(organizationDocument(context, {
+  157:       itemId: String(item._id),
+  158:       movementCode: b.movementCode.trim(),
+  159:       movementType: b.movementType,
+  160:       movementDate,
+  161:       quantity,
+  162:       unitCostUgx: unitCost,
+  163:       balanceAfter: next,
+  164:       referenceType: b.referenceType || '',
+  165:       referenceCode: b.referenceCode || '',
+  166:       destinationOrSource: b.destinationOrSource || '',
+  167:       reason: b.reason || '',
+  168:       notes: b.notes || '',
+  169:     }));
+  170:   } catch (e) {
+  171:     item.quantityOnHand = prior;
+  172:     item.averageUnitCostUgx = priorCost;
+  173:     await item.save();
+  174:     throw e;
+  175:   }
+  176: 
+  177:   // Post to GL (fail-closed on locked period, log-and-proceed otherwise)
+  178:   try {
+  179:     const fullContext: OrganizationContext = { ...context, userId: actor || context.userId || '' };
+  180:     await this.gl.postMovement(fullContext, movement.toObject(), item.toObject());
+  181:   } catch (e: any) {
+  182:     if (e?.status === 400 && /locked period/i.test(e.message)) {
+  183:       await this.moves.findByIdAndDelete(movement._id);
+  184:       item.quantityOnHand = prior;
+  185:       item.averageUnitCostUgx = priorCost;
+  186:       await item.save();
+  187:       throw e;
+  188:     }
+  189:     console.error(`GL post failed for movement ${movement.movementCode}: ${e.message}`);
+  190:   }
+  191: 
+  192:   return movement;
+  193: }
+  194: }
+
+==========================================================================================
+FILE: src\inventory-control\inventory-control-gl.service.ts
+==========================================================================================
+    1: import { Injectable, Logger } from '@nestjs/common';
+    2: import { PostingService } from '../accounting/posting.service';
+    3: import { OrganizationContext } from '../organizations/organization-context';
+    4: 
+    5: @Injectable()
+    6: export class InventoryControlGlService {
+    7:   private readonly logger = new Logger(InventoryControlGlService.name);
+    8: 
+    9:   constructor(private readonly posting: PostingService) {}
+   10: 
+   11:   async postMovement(
+   12:     context: OrganizationContext,
+   13:     movement: any,
+   14:     item: any,
+   15:   ): Promise<void> {
+   16:     const value = movement.quantity * movement.unitCostUgx;
+   17:     if (value <= 0) return;
+   18: 
+   19:     const inventoryAccount = this.inventoryAccountFor(item.category);
+   20:     const lines = this.linesForMovement(movement, item, value, inventoryAccount);
+   21:     if (!lines || lines.length === 0) return;
+   22: 
+   23:     await this.posting.post(context, {
+   24:       date: new Date(movement.movementDate),
+   25:       description: `Stock ${movement.movementType}: ${item.itemCode} ${movement.quantity} ${item.unit}`,
+   26:       sourceType: 'StockMovement',
+   27:       sourceId: String(movement._id),
+   28:       createdBy: movement.createdBy || 'system',
+   29:       lines,
+   30:     });
+   31: 
+   32:     this.logger.log(
+   33:       `Posted inventory GL: ${item.itemCode} ${movement.movementType} ${value} UGX`,
+   34:     );
+   35:   }
+   36: 
+   37:   private linesForMovement(
+   38:     movement: any,
+   39:     item: any,
+   40:     value: number,
+   41:     inventoryAccount: string,
+   42:   ): Array<{ accountCode: string; debit?: number; credit?: number; memo?: string }> {
+   43:     const memo = `${movement.movementType}: ${item.name}`;
+   44: 
+   45:     switch (movement.movementType) {
+   46:       case 'opening_balance':
+   47:         return [
+   48:           { accountCode: inventoryAccount, debit: value, memo },
+   49:           { accountCode: '3000', credit: value, memo: 'Initial stock capitalisation' },
+   50:         ];
+   51: 
+   52:       case 'receipt':
+   53:         return [
+   54:           { accountCode: inventoryAccount, debit: value, memo },
+   55:           { accountCode: '2000', credit: value, memo: `Purchase of ${item.name}` },
+   56:         ];
+   57: 
+   58:       case 'issue':
+   59:         return [
+   60:           { accountCode: this.expenseAccountFor(item.category), debit: value, memo },
+   61:           { accountCode: inventoryAccount, credit: value, memo: `Issued ${item.name}` },
+   62:         ];
+   63: 
+   64:       case 'return':
+   65:         return [
+   66:           { accountCode: inventoryAccount, debit: value, memo },
+   67:           { accountCode: this.expenseAccountFor(item.category), credit: value, memo: `Return of ${item.name}` },
+   68:         ];
+   69: 
+   70:       case 'adjustment_increase':
+   71:         return [
+   72:           { accountCode: inventoryAccount, debit: value, memo },
+   73:           { accountCode: '4040', credit: value, memo: `Adjustment increase: ${item.name}` },
+   74:         ];
+   75: 
+   76:       case 'adjustment_decrease':
+   77:         return [
+   78:           { accountCode: '6230', debit: value, memo: `Adjustment decrease: ${item.name}` },
+   79:           { accountCode: inventoryAccount, credit: value, memo },
+   80:         ];
+   81: 
+   82:       case 'write_off':
+   83:         return [
+   84:           { accountCode: '6230', debit: value, memo: `Write-off: ${item.name}` },
+   85:           { accountCode: inventoryAccount, credit: value, memo },
+   86:         ];
+   87: 
+   88:       default:
+   89:         this.logger.warn(`Unknown movement type ${movement.movementType} â€” skipping GL`);
+   90:         return [];
+   91:     }
+   92:   }
+   93: 
+   94:   private inventoryAccountFor(category: string): string {
+   95:     switch (category) {
+   96:       case 'seedlings': return '1200';
+   97:       case 'beekeeping': return '1210';
+   98:       default: return '1230';
+   99:     }
+  100:   }
+  101: 
+  102:   private expenseAccountFor(category: string): string {
+  103:     switch (category) {
+  104:       case 'seedlings': return '6100';
+  105:       case 'beekeeping': return '5010';
+  106:       case 'fuel': return '6210';
+  107:       case 'tools':
+  108:       case 'safety': return '6200';
+  109:       case 'spare_parts': return '6220';
+  110:       case 'fertiliser': return '6110';
+  111:       case 'packaging':
+  112:       case 'other':
+  113:       default: return '6900';
+  114:     }
+  115:   }
+  116: }
+
+==========================================================================================
+FILE: src\inventory-control\inventory-control.schema.ts
+==========================================================================================
+    1: import {Prop,Schema,SchemaFactory} from '@nestjs/mongoose';
+    2: import {HydratedDocument} from 'mongoose';
+    3: export type StockItemDocument=HydratedDocument<StockItem>;
+    4: export type StockMovementDocument=HydratedDocument<StockMovement>;
+    5: export const STOCK_CATEGORIES=['seedlings','spare_parts','fuel','tools','beekeeping','fertiliser','safety','packaging','other'] as const;
+    6: export const MOVEMENT_TYPES=['opening_balance','receipt','issue','return','adjustment_increase','adjustment_decrease','write_off'] as const;
+    7: @Schema({timestamps:true})
+    8: export class StockItem{
+    9:  @Prop({required:true,trim:true}) itemCode:string;
+   10:  @Prop({required:true,index:true}) organizationId:string;
+   11:  @Prop({required:true,trim:true}) name:string;
+   12:  @Prop({required:true,enum:STOCK_CATEGORIES}) category:string;
+   13:  @Prop({default:'piece'}) unit:string;
+   14:  @Prop({required:true,min:0,default:0}) quantityOnHand:number;
+   15:  @Prop({required:true,min:0,default:0}) reorderLevel:number;
+   16:  @Prop({required:true,min:0,default:0}) averageUnitCostUgx:number;
+   17:  @Prop({default:''}) storageLocation:string;
+   18:  @Prop({default:''}) supplier:string;
+   19:  @Prop({default:''}) linkedAssetCode:string;
+   20:  @Prop({default:''}) notes:string;
+   21:  @Prop({default:''}) createdBy:string;
+   22: }
+   23: export const StockItemSchema=SchemaFactory.createForClass(StockItem);
+   24: // Tenant-scoped uniqueness. Before production rollout, audit duplicates and explicitly migrate/drop the legacy global itemCode index.
+   25: StockItemSchema.index({organizationId:1,itemCode:1},{unique:true,name:'uniq_stock_item_org_code'});
+   26: @Schema({timestamps:true})
+   27: export class StockMovement{
+   28:  @Prop({required:true,index:true}) itemId:string;
+   29:  @Prop({required:true,index:true}) organizationId:string;
+   30:  @Prop({required:true,trim:true}) movementCode:string;
+   31:  @Prop({required:true,enum:MOVEMENT_TYPES}) movementType:string;
+   32:  @Prop({required:true}) movementDate:string;
+   33:  @Prop({required:true,min:0.001}) quantity:number;
+   34:  @Prop({required:true,min:0}) unitCostUgx:number;
+   35:  @Prop({required:true,min:0}) balanceAfter:number;
+   36:  @Prop({default:''}) referenceType:string;
+   37:  @Prop({default:''}) referenceCode:string;
+   38:  @Prop({default:''}) destinationOrSource:string;
+   39:  @Prop({default:''}) reason:string;
+   40:  @Prop({default:''}) notes:string;
+   41:  @Prop({default:''}) createdBy:string;
+   42: }
+   43: export const StockMovementSchema=SchemaFactory.createForClass(StockMovement);
+   44: // Movement codes are unique within an organization, not globally.
+   45: StockMovementSchema.index({organizationId:1,movementCode:1},{unique:true,name:'uniq_stock_movement_org_code'});
+   46: StockMovementSchema.index({organizationId:1,movementDate:-1,createdAt:-1},{name:'stock_movement_org_date'});
+
+==========================================================================================
+FILE: src\inventory-control\inventory-control.module.ts
+==========================================================================================
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { AccountingModule } from '../accounting/accounting.module';
+    4: import { OrganizationsModule } from '../organizations/organizations.module';
+    5: import { StockItem, StockItemSchema, StockMovement, StockMovementSchema } from './inventory-control.schema';
+    6: import { InventoryControlService } from './inventory-control.service';
+    7: import { InventoryControlGlService } from './inventory-control-gl.service';
+    8: import { InventoryControlController } from './inventory-control.controller';
+    9: 
+   10: @Module({
+   11:   imports: [
+   12:     MongooseModule.forFeature([
+   13:       { name: StockItem.name, schema: StockItemSchema },
+   14:       { name: StockMovement.name, schema: StockMovementSchema },
+   15:     ]),
+   16:     AccountingModule,
+   17:     OrganizationsModule,
+   18:   ],
+   19:   controllers: [InventoryControlController],
+   20:   providers: [InventoryControlService, InventoryControlGlService],
+   21:   exports: [InventoryControlService, InventoryControlGlService],
+   22: })
+   23: export class InventoryControlModule {}
+
+==========================================================================================
+FILE: src\inventory-control\inventory-control.controller.ts
+==========================================================================================
+    1: import { BadRequestException, Body, Controller, Get, Headers, Param, Patch, Post, Query, Req } from '@nestjs/common';
+    2: import { Roles } from '../auth/roles.decorator';
+    3: import { OrganizationAccessService } from '../organizations/organization-access.service';
+    4: import { InventoryControlService } from './inventory-control.service';
+    5: 
+    6: @Controller('inventory-control')
+    7: @Roles('owner')
+    8: export class InventoryControlController {
+    9:   constructor(
+   10:     private readonly service: InventoryControlService,
+   11:     private readonly organizationAccess: OrganizationAccessService,
+   12:   ) {}
+   13: 
+   14:   private async context(req: any, organizationId?: string) {
+   15:     const userId = req.user?.sub || req.user?.userId || req.user?.id;
+   16:     if (!userId) throw new BadRequestException('Authenticated user ID is missing');
+   17:     if (!organizationId) throw new BadRequestException('Set X-Organization-Id to an organization you belong to');
+   18:     return this.organizationAccess.resolveContext(userId, organizationId);
+   19:   }
+   20: 
+   21:   @Get('dashboard')
+   22:   async dashboard(@Req() req: any, @Headers('x-organization-id') orgId?: string) {
+   23:     return this.service.dashboard(await this.context(req, orgId));
+   24:   }
+   25: 
+   26:   @Get('items')
+   27:   async items(@Req() req: any, @Headers('x-organization-id') orgId?: string, @Query() q: any = {}) {
+   28:     return this.service.listItems(await this.context(req, orgId), q);
+   29:   }
+   30: 
+   31:   @Post('items')
+   32:   async createItem(@Body() b: any, @Req() req: any, @Headers('x-organization-id') orgId?: string) {
+   33:     const context = await this.context(req, orgId);
+   34:     return this.service.createItem(context, b, context.userId);
+   35:   }
+   36: 
+   37:   @Patch('items/:id')
+   38:   async updateItem(@Param('id') id: string, @Body() b: any, @Req() req: any, @Headers('x-organization-id') orgId?: string) {
+   39:     return this.service.updateItem(await this.context(req, orgId), id, b);
+   40:   }
+   41: 
+   42:   @Get('movements')
+   43:   async movements(@Req() req: any, @Headers('x-organization-id') orgId?: string, @Query('itemId') id?: string) {
+   44:     return this.service.listMovements(await this.context(req, orgId), id);
+   45:   }
+   46: 
+   47:   @Post('movements')
+   48:   async movement(@Body() b: any, @Req() req: any, @Headers('x-organization-id') orgId?: string) {
+   49:     const context = await this.context(req, orgId);
+   50:     return this.service.postMovement(context, b, context.userId);
+   51:   }
+   52: }
+
+==========================================================================================
+FILE: src\app.module.ts
+==========================================================================================
+    1: import { RegistryPersistenceModule } from './registry-persistence/registry-persistence.module';
+    2: import {SalesModule} from './sales/sales.module';
+    3: import {InventoryModule} from './inventory/inventory.module';
+    4: import { FieldCaptureModule } from './field-capture/field-capture.module';
+    5: import { FieldWorkforceModule } from './field-workforce/field-workforce.module';
+    6: import { ApiaryActionsModule } from './apiary-actions/apiary-actions.module';
+    7: import { ApiaryIntelligenceModule } from './apiary-intelligence/apiary-intelligence.module';
+    8: import { ApiaryOperationsModule } from './apiary-operations/apiary-operations.module';
+    9: import {OrganizationsModule} from './organizations/organizations.module';
+   10: import {NotificationPoliciesModule} from './notification-policies/notification-policies.module';
+   11: import {CaseEvidenceModule} from './case-evidence/case-evidence.module';
+   12: import { FinancialInvestigationCasesModule } from './financial-investigation-cases/financial-investigation-cases.module';
+   13: import { MonthlyFinancialCloseModule } from './monthly-financial-close/monthly-financial-close.module';
+   14: import { CapitalSpendVerificationModule } from './capital-spend-verification/capital-spend-verification.module';
+   15: import { CapitalAllocationModule } from './capital-allocation/capital-allocation.module';
+   16: import { ReinvestmentDecisionEngineModule } from './reinvestment-decision-engine/reinvestment-decision-engine.module';
+   17: import { FinancialControlPerformanceModule } from './financial-control-performance/financial-control-performance.module';
+   18: import { FinancialControlReportModule } from './financial-control-report/financial-control-report.module';
+   19: import { FinancialEscalationsModule } from './financial-escalations/financial-escalations.module';
+   20: import { FinancialAuditTrailModule } from './financial-audit-trail/financial-audit-trail.module';
+   21: import { FinancialEvidenceModule } from './financial-evidence/financial-evidence.module';
+   22: import { FinancialActionCentreModule } from './financial-action-centre/financial-action-centre.module';
+   23: import { FinancialGovernanceModule } from './financial-governance/financial-governance.module';
+   24: import { FinancialInvestigationModule } from './financial-investigations/financial-investigation.module';
+   25: import { FinancialExceptionsModule } from './financial-exceptions/financial-exceptions.module';
+   26: import { StatementMatchingModule } from './statement-matching/statement-matching.module';
+   27: import { FinancialReconciliationModule } from './financial-reconciliation/financial-reconciliation.module';
+   28: import { FinancialReportsModule } from './financial-reports/financial-reports.module';
+   29: import { CorrectiveActionsModule } from './corrective-actions/corrective-actions.module';
+   30: import { FieldInspectionsModule } from './field-inspections/field-inspections.module';
+   31: import { FieldNavigationModule } from './field-navigation/field-navigation.module';
+   32: import { FarmMapModule } from './farm-map/farm-map.module';
+   33: import { PhotoEvidenceModule } from './photo-evidence/photo-evidence.module';
+   34: import { FieldVerificationModule } from './field-verification/field-verification.module';
+   35: import { FinanceModule } from './finance/finance.module';
+   36: import { FieldLogsModule } from './field-logs/field-logs.module';
+   37: import { TasksModule } from './tasks/tasks.module';
+   38: import { VideoEvidenceModule } from './video-evidence/video-evidence.module';
+   39: import {HarvestIntakeModule} from './harvest-intake/harvest-intake.module';
+   40: import { BiologicalAssetsModule } from './biological-assets/biological-assets.module';
+   41: import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {HealthController} from './health.controller';import {PlantationsModule} from './plantations/plantations.module';import {HivesModule} from './hives/hives.module';import {AuthModule} from './auth/auth.module';import {InspectionsModule} from './inspections/inspections.module';import {EvidenceModule} from './evidence/evidence.module';import {AuditModule} from './audit/audit.module';import {DashboardModule} from './dashboard/dashboard.module';import {GrowthModule} from './growth/growth.module';import {HarvestModule} from './harvest/harvest.module';import {RegenerationModule} from './regeneration/regeneration.module';import {NurseryModule} from './nursery/nursery.module';import {WorkforceModule} from './workforce/workforce.module';import {CostIntelligenceModule} from './cost-intelligence/cost-intelligence.module';import {CashflowModule} from './cashflow/cashflow.module';import {InvestmentModule} from './investment/investment.module';import {RiskManagementModule} from './risk-management/risk-management.module';import {MaintenanceModule} from './maintenance/maintenance.module';import {ProcurementModule} from './procurement/procurement.module';import {InventoryControlModule} from './inventory-control/inventory-control.module';import {IntegrationWorkflowsModule} from './integration-workflows/integration-workflows.module';import {ManagementIntelligenceModule} from './management-intelligence/management-intelligence.module';import {DataIntegrityModule} from './data-integrity/data-integrity.module';import {BackupContinuityModule} from './backup-continuity/backup-continuity.module';import {PerformanceStrategyModule} from './performance-strategy/performance-strategy.module';import {PerformanceIntelligenceModule} from './performance-intelligence/performance-intelligence.module';import {AlertCenterModule} from './alert-center/alert-center.module';import {CommandCentreModule} from './command-centre/command-centre.module';import {StandardOperatingProceduresModule} from './standard-operating-procedures/standard-operating-procedures.module';@Module({imports:[SalesModule,InventoryModule,FieldCaptureModule,FieldWorkforceModule,ApiaryActionsModule,ApiaryIntelligenceModule,ApiaryOperationsModule,OrganizationsModule,NotificationPoliciesModule,CaseEvidenceModule, FinancialInvestigationCasesModule, MonthlyFinancialCloseModule, CapitalSpendVerificationModule, CapitalAllocationModule, ReinvestmentDecisionEngineModule, FinancialControlPerformanceModule, FinancialControlReportModule, FinancialEscalationsModule, FinancialAuditTrailModule, FinancialEvidenceModule, FinancialActionCentreModule, FinancialGovernanceModule, FinancialInvestigationModule, FinancialExceptionsModule, StatementMatchingModule, FinancialReconciliationModule, 
+   42:     CorrectiveActionsModule,
+   43:     FieldInspectionsModule,
+   44:     FieldLogsModule,
+   45:     TasksModule,
+   46:     VideoEvidenceModule,
+   47:     FieldNavigationModule,
+   48:     FarmMapModule,MongooseModule.forRoot(process.env.MONGODB_URI||'mongodb://127.0.0.1:27017/forestos'),AuthModule,PlantationsModule,HivesModule,InspectionsModule,EvidenceModule,AuditModule,DashboardModule,GrowthModule,HarvestModule, HarvestIntakeModule, RegenerationModule,NurseryModule,WorkforceModule,CostIntelligenceModule,CashflowModule,InvestmentModule,RiskManagementModule,MaintenanceModule,ProcurementModule,BiologicalAssetsModule,InventoryControlModule,IntegrationWorkflowsModule,ManagementIntelligenceModule,DataIntegrityModule,BackupContinuityModule,PerformanceStrategyModule,PerformanceIntelligenceModule,AlertCenterModule,CommandCentreModule,StandardOperatingProceduresModule, RegistryPersistenceModule, FinancialReportsModule, FieldVerificationModule, PhotoEvidenceModule, FinanceModule],controllers:[HealthController]}) export class AppModule{}
+
+==========================================================================================
+FILE: package.json
+==========================================================================================
+    1: {
+    2:   "name": "forestos-api",
+    3:   "version": "0.1.0",
+    4:   "private": true,
+    5:   "scripts": {
+    6:     "start:dev": "nest start --watch",
+    7:     "build": "nest build",
+    8:     "start:prod": "node dist/main",
+    9:     "test:phase112": "node ../../scripts/phase112-model-fixture-contract-tests.js",
+   10:     "test:phase113:preflight": "node ../../scripts/phase113-mongodb-runtime-preflight.js",
+   11:     "test:phase114:integrity": "node ../../scripts/phase114-fixture-integrity-audit.js",
+   12:     "test:phase114:contract": "node ../../scripts/phase114-fixture-integrity-contract-tests.js",
+   13:     "test:phase115:contract": "node ../../scripts/phase115-auth-membership-contract-tests.js",
+   14:     "test:phase115:live": "node ../../scripts/phase115-live-auth-membership-probe.js",
+   15:     "audit:phase116:tenant-routes": "node ../../scripts/phase116-tenant-route-audit.js",
+   16:     "test:phase116:contract": "node ../../scripts/phase116-tenant-route-audit-contract-tests.js",
+   17:     "audit:phase117:tenant-queries": "node ../../scripts/phase117-service-tenant-query-audit.js",
+   18:     "test:phase117:contract": "node ../../scripts/phase117-service-tenant-query-contract-tests.js",
+   19:     "audit:phase118:remediation-matrix": "node ../../scripts/phase118-route-service-remediation-matrix.js",
+   20:     "test:phase118:contract": "node ../../scripts/phase118-route-service-contract-tests.js",
+   21:     "test:phase119:live": "node ../../scripts/phase119-plantation-tenant-read-probe.js",
+   22:     "test:phase119:contract": "node ../../scripts/phase119-plantation-tenant-contract-tests.js",
+   23:     "audit:phase120:tenant-coverage": "node ../../scripts/phase120-critical-domain-tenant-coverage.js",
+   24:     "test:phase120:contract": "node ../../scripts/phase120-critical-domain-tenant-contract-tests.js",
+   25:     "audit:phase121:sales-inventory": "node ../../scripts/phase121-sales-inventory-remediation-readiness.js",
+   26:     "test:phase121:contract": "node ../../scripts/phase121-sales-inventory-contract-tests.js",
+   27:     "test:phase122:contract": "node ../../scripts/phase122-sales-inventory-tenant-contract-tests.js",
+   28:     "audit:phase122:tenant-remediation": "node ../../scripts/phase122-sales-inventory-tenant-contract-tests.js",
+   29:     "audit:phase123:legacy-tenant-data": "node ../../scripts/phase123-legacy-tenant-data-migration-audit.js",
+   30:     "test:phase123:contract": "node ../../scripts/phase123-legacy-tenant-data-migration-contract-tests.js",
+   31:     "dryrun:phase124:tenant-migration": "node ../../scripts/phase124-approved-tenant-migration-dry-run.js",
+   32:     "test:phase124:contract": "node ../../scripts/phase124-approved-tenant-migration-contract-tests.js",
+   33:     "audit:phase125:schema-index": "node ../../scripts/phase125-schema-index-readiness-audit.js",
+   34:     "test:phase125:contract": "node ../../scripts/phase125-schema-index-readiness-contract-tests.js",
+   35:     "audit:phase126:inventory-tenant": "node ../../scripts/phase126-inventory-control-tenant-ownership-audit.js",
+   36:     "test:phase126:contract": "node ../../scripts/phase126-inventory-control-tenant-contract-tests.js",
+   37:     "test:phase127:contract": "node ../../scripts/phase127-inventory-control-tenant-contract-tests.js",
+   38:     "audit:phase127:tenant-contract": "node ../../scripts/phase127-inventory-control-tenant-contract-tests.js",
+   39:     "test:phase128:contract": "node ../../scripts/phase128-inventory-migration-preflight-contract-tests.js",
+   40:     "preflight:phase128:inventory": "node ../../scripts/phase128-inventory-migration-preflight.js",
+   41:     "test:phase129:contract": "node ../../scripts/phase129-inventory-migration-rehearsal-contract-tests.js",
+   42:     "rehearse:phase129:inventory": "node ../../scripts/phase129-inventory-migration-rehearsal.js",
+   43:     "test:phase130:contract": "node ../../scripts/phase130-inventory-migration-execution-guard-contract-tests.js",
+   44:     "guard:phase130:inventory-migration": "node ../../scripts/phase130-inventory-migration-execution-guard.js",
+   45:     "test:phase131:contract": "node ../../scripts/phase131-inventory-migration-reconciliation-contract-tests.js",
+   46:     "reconcile:phase131:inventory": "node ../../scripts/phase131-inventory-migration-reconciliation.js",
+   47:     "test:phase132:contract": "node ../../scripts/phase132-inventory-migration-release-decision-contract-tests.js",
+   48:     "decision:phase132:inventory": "node ../../scripts/phase132-inventory-migration-release-decision.js",
+   49:     "test:phase133:contract": "node ../../scripts/phase133-post-change-verification-contract-tests.js",
+   50:     "verify:phase133:post-change": "node ../../scripts/phase133-post-change-verification.js",
+   51:     "test:phase134:contract": "node ../../scripts/phase134-incident-response-rollback-decision-contract-tests.js",
+   52:     "incident:phase134:review": "node ../../scripts/phase134-incident-response-rollback-decision.js",
+   53:     "test:phase135:contract": "node ../../scripts/phase135-incident-register-corrective-actions-contract-tests.js",
+   54:     "incidents:phase135:review": "node ../../scripts/phase135-incident-register-corrective-actions.js",
+   55:     "test:phase136:contract": "node ../../scripts/phase136-corrective-action-effectiveness-contract-tests.js",
+   56:     "improvement:phase136:review": "node ../../scripts/phase136-corrective-action-effectiveness.js",
+   57:     "test:phase137:contract": "node ../../scripts/phase137-improvement-action-plan-contract-tests.js",
+   58:     "improvement:phase137:plan": "node ../../scripts/phase137-improvement-action-plan.js",
+   59:     "test:phase138:contract": "node ../../scripts/phase138-management-kpi-analytics-contract-tests.js",
+   60:     "analytics:phase138:kpi": "node ../../scripts/phase138-management-kpi-analytics.js",
+   61:     "test:phase139:contract": "node ../../scripts/phase139-forestry-apiary-scorecards-contract-tests.js",
+   62:     "analytics:phase139:scorecards": "node ../../scripts/phase139-forestry-apiary-scorecards.js",
+   63:     "test:phase140:contract": "node ../../scripts/phase140-farm-operations-inspections-contract-tests.js",
+   64:     "operations:phase140:report": "node ../../scripts/phase140-farm-operations-inspections.js",
+   65:     "test:phase141:contract": "node ../../scripts/phase141-capa-management-contract-tests.js",
+   66:     "capa:phase141:report": "node ../../scripts/phase141-capa-management.js",
+   67:     "test:phase142:contract": "node ../../scripts/phase142-farm-task-execution-contract-tests.js",
+   68:     "tasks:phase142:report": "node ../../scripts/phase142-farm-task-execution.js",
+   69:     "test:phase143:contract": "node ../../scripts/phase143-supervisor-verification-evidence-contract-tests.js",
+   70:     "verification:phase143:report": "node ../../scripts/phase143-supervisor-verification-evidence.js",
+   71:     "test:phase144:contract": "node ../../scripts/phase144-recurring-failure-intelligence-contract-tests.js",
+   72:     "risk:phase144:report": "node ../../scripts/phase144-recurring-failure-intelligence.js",
+   73:     "test:phase145:contract": "node ../../scripts/phase145-unified-farm-operations-dashboard-contract-tests.js",
+   74:     "dashboard:phase145:report": "node ../../scripts/phase145-unified-farm-operations-dashboard.js",
+   75:     "test:phase146:contract": "node ../../scripts/phase146-automated-data-integration-pipeline-contract-tests.js",
+   76:     "integrate:phase146": "node ../../scripts/phase146-automated-data-integration-pipeline.js",
+   77:     "test:phase147:contract": "node ../../scripts/phase147-data-quality-reconciliation-engine-contract-tests.js",
+   78:     "reconcile:phase147": "node ../../scripts/phase147-data-quality-reconciliation-engine.js",
+   79:     "test:phase148:contract": "node ../../scripts/phase148-decision-action-intelligence-engine-contract-tests.js",
+   80:     "decide:phase148": "node ../../scripts/phase148-decision-action-intelligence-engine.js",
+   81:     "test:phase149:contract": "node ../../scripts/phase149-corrective-action-lifecycle-verification-engine-contract-tests.js",
+   82:     "capa:phase149": "node ../../scripts/phase149-corrective-action-lifecycle-verification-engine.js",
+   83:     "test:phase150:contract": "node ../../scripts/phase150-management-command-centre-contract-tests.js",
+   84:     "command:phase150": "node ../../scripts/phase150-management-command-centre.js",
+   85:     "test:phase151:contract": "node ../../scripts/phase151-live-operations-data-integration-gateway-contract-tests.js",
+   86:     "gateway:phase151": "node ../../scripts/phase151-live-operations-data-integration-gateway.js",
+   87:     "test:phase152:contract": "node ../../scripts/phase152-master-data-registry-idempotent-import-contract-tests.js",
+   88:     "registry:phase152": "node ../../scripts/phase152-master-data-registry-idempotent-import.js",
+   89:     "test:phase153:contract": "node ../../scripts/phase153-transactional-persistence-adapter-contract-tests.js",
+   90:     "store:phase153": "node ../../scripts/phase153-transactional-persistence-adapter.js",
+   91:     "test:phase154:contract": "node ../../scripts/phase154-mongodb-transactional-persistence-adapter-contract-tests.js",
+   92:     "adapter:phase154:help": "node -e \"console.log('See PHASE154_NOTES.md; inject Mongoose connection, record model, commit model, tenantId and batch into commitMongoBatch().')\"",
+   93:     "test:phase155:contract": "node ../../scripts/phase155-api-database-integration-contract-tests.js",
+   94:     "test:phase156:contract": "node ../../scripts/phase156-mongodb-reliability-contract-tests.js",
+   95:     "test:phase156:mongodb": "node ../../scripts/phase156-mongodb-integration-tests.js",
+   96:     "audit:phase157:api": "node ../../scripts/phase157-api-reliability-audit.js",
+   97:     "preflight:phase158:build-integration": "node ../../scripts/phase158-build-integration-preflight.js",
+   98:     "test:phase158:contract": "node ../../scripts/phase158-build-integration-preflight-contract-tests.js",
+   99:     "test:phase159:contract": "node ../../scripts/phase159-idempotent-retry-contract-tests.js",
+  100:     "verify:phase160:runtime": "node ../../scripts/phase160-runtime-verification.js",
+  101:     "test:phase160:contract": "node ../../scripts/phase160-runtime-verification-contract-tests.js",
+  102:     "test:phase161:contract": "node ../../scripts/phase161-tenant-isolation-probe-contract-tests.js",
+  103:     "probe:phase161:tenant-isolation": "node ../../scripts/phase161-live-tenant-isolation-probe.js",
+  104:     "test:phase162:contract": "node ../../scripts/phase162-live-api-smoke-contract-tests.js",
+  105:     "test:phase163:contract": "node ../../scripts/phase163-registry-batch-integration-contract-tests.js",
+  106:     "test:phase163:live": "node ../../scripts/phase163-registry-batch-integration-probe.js",
+  107:     "test:phase165:contract": "node ../../scripts/phase165-concurrency-recovery-contract-tests.js",
+  108:     "test:phase165:live": "node ../../scripts/phase165-concurrency-recovery-integration-tests.js",
+  109:     "test:phase166:contract": "node ../../scripts/phase166-transaction-fault-injection-contract-tests.js",
+  110:     "test:phase166:live": "node ../../scripts/phase166-transaction-fault-injection-integration-tests.js",
+  111:     "test:phase167:contract": "node ../../scripts/phase167-recovery-idempotency-contract-tests.js",
+  112:     "test:phase167:live": "node ../../scripts/phase167-recovery-idempotency-integration-tests.js",
+  113:     "release:phase168:gate": "node ../../scripts/phase168-production-release-gate.js",
+  114:     "test:phase168:contract": "node ../../scripts/phase168-production-release-gate-contract-tests.js",
+  115:     "test:phase169:contract": "node ../../scripts/phase169-security-tenant-isolation-contract-tests.js",
+  116:     "audit:phase169:security": "node ../../scripts/phase169-security-tenant-isolation-audit.js",
+  117:     "test:phase170:contract": "node ../../scripts/phase170-runtime-authorization-contract-tests.js",
+  118:     "probe:phase170:authorization": "node ../../scripts/phase170-runtime-authorization-probe.js",
+  119:     "test:phase171:contract": "node ../../scripts/phase171-security-remediation-contract-tests.js",
+  120:     "audit:phase171:security-readiness": "node ../../scripts/phase171-security-remediation-readiness.js",
+  121:     "audit:phase172:tenant-data-access": "node ../../scripts/phase172-tenant-data-access-audit.js",
+  122:     "test:phase172:contract": "node ../../scripts/phase172-tenant-data-access-contract-tests.js",
+  123:     "test:phase173:contract": "node ../../scripts/phase173-registry-tenant-scope-contract-tests.js",
+  124:     "audit:phase173:registry-tenant-scope": "node ../../scripts/phase173-registry-tenant-scope-audit.js",
+  125:     "test:phase174:contract": "node ../../scripts/phase174-live-registry-isolation-contract-tests.js",
+  126:     "test:phase174:live": "node ../../scripts/phase174-live-registry-isolation-probe.js",
+  127:     "test:phase175:contract": "node ../../scripts/phase175-cross-tenant-write-contract-tests.js",
+  128:     "test:phase175:live": "node ../../scripts/phase175-cross-tenant-write-protection-probe.js",
+  129:     "test:phase176:contract": "node ../../scripts/phase176-audit-trail-integrity-contract-tests.js",
+  130:     "audit:phase176:trail-integrity": "node ../../scripts/phase176-audit-trail-integrity-audit.js",
+  131:     "test:phase177:contract": "node ../../scripts/phase177-audit-tenant-migration-plan-contract-tests.js",
+  132:     "plan:phase177:audit-migration": "node ../../scripts/phase177-audit-tenant-migration-plan.js",
+  133:     "test:phase178:contract": "node ../../scripts/phase178-explicit-tenant-audit-context-contract-tests.js",
+  134:     "test:phase179:contract": "node ../../scripts/phase179-audit-writer-conversion-contract-tests.js",
+  135:     "audit:phase179:audit-writers": "node ../../scripts/phase179-audit-writer-coverage-audit.js",
+  136:     "test:phase180:contract": "node ../../scripts/phase180-audit-writer-migration-readiness-contract-tests.js",
+  137:     "audit:phase180:readiness": "node ../../scripts/phase180-audit-writer-migration-readiness.js",
+  138:     "test:phase181:contract": "node ../../scripts/phase181-audit-call-chain-trace-contract-tests.js",
+  139:     "audit:phase181:trace": "node ../../scripts/phase181-audit-call-chain-trace.js",
+  140:     "test:phase182:contract": "node ../../scripts/phase182-auth-guard-configuration-contract-tests.js",
+  141:     "audit:phase182:auth": "node ../../scripts/phase182-auth-guard-configuration-audit.js",
+  142:     "test:phase183:contract": "node ../../scripts/phase183-public-route-and-jwt-startup-gate-contract-tests.js",
+  143:     "audit:phase183:public-routes": "node ../../scripts/phase183-public-route-and-jwt-startup-gate.js",
+  144:     "test:phase184:contract": "node ../../scripts/phase184-jwt-startup-safety-contract-tests.js",
+  145:     "audit:phase184:jwt-startup": "node ../../scripts/phase184-jwt-startup-safety-audit.js",
+  146:     "test:phase185:contract": "node ../../scripts/phase185-auth-runtime-readiness-contract-tests.js",
+  147:     "audit:phase185:auth-runtime-readiness": "node ../../scripts/phase185-auth-runtime-readiness.js",
+  148:     "test:phase186:contract": "node ../../scripts/phase186-jwt-verification-consistency-contract-tests.js",
+  149:     "audit:phase186:jwt-consistency": "node ../../scripts/phase186-jwt-verification-consistency-audit.js",
+  150:     "test:phase187:contract": "node ../../scripts/phase187-jwt-runtime-contract-tests.js",
+  151:     "probe:phase187:jwt-contract": "node ../../scripts/phase187-jwt-runtime-contract-probe.js",
+  152:     "test:phase188:contract": "node ../../scripts/phase188-authentication-http-smoke-contract-tests.js",
+  153:     "preflight:phase188:runtime": "node ../../scripts/phase188-runtime-build-preflight.js",
+  154:     "test:phase188:http": "node ../../scripts/phase188-authentication-http-smoke.js",
+  155:     "preflight:phase189:build": "node ../../scripts/phase189-build-reproducibility-audit.js",
+  156:     "test:phase189:contract": "node ../../scripts/phase189-build-reproducibility-contract-tests.js",
+  157:     "bootstrap:phase190:lockfile": "node ../../scripts/phase190-lockfile-bootstrap.js",
+  158:     "audit:phase190:build": "node ../../scripts/phase190-build-lockfile-readiness.js",
+  159:     "test:phase190:contract": "node ../../scripts/phase190-build-lockfile-contract-tests.js",
+  160:     "preflight:phase191:build": "node ../../scripts/phase191-clean-install-build-gate.js preflight",
+  161:     "install:phase191:clean": "node ../../scripts/phase191-clean-install-build-gate.js install",
+  162:     "build:phase191:verified": "node ../../scripts/phase191-clean-install-build-gate.js build",
+  163:     "test:phase191:contract": "node ../../scripts/phase191-clean-install-build-contract-tests.js",
+  164:     "diagnose:phase192:dependencies": "node ../../scripts/phase192-dependency-recovery-diagnostics.js",
+  165:     "test:phase192:contract": "node ../../scripts/phase192-dependency-recovery-contract-tests.js",
+  166:     "recover:phase193:lockfile": "node ../../scripts/phase193-lockfile-recovery-gate.js --generate-lockfile",
+  167:     "preflight:phase193:lockfile": "node ../../scripts/phase193-lockfile-recovery-gate.js",
+  168:     "test:phase193:contract": "node ../../scripts/phase193-lockfile-recovery-contract-tests.js",
+  169:     "preflight:phase194:api": "node ../../scripts/phase194-api-build-recovery-orchestrator.js --preflight",
+  170:     "install:phase194:api": "node ../../scripts/phase194-api-build-recovery-orchestrator.js --install",
+  171:     "build:phase194:api": "node ../../scripts/phase194-api-build-recovery-orchestrator.js --build",
+  172:     "recover:phase194:api": "node ../../scripts/phase194-api-build-recovery-orchestrator.js --all",
+  173:     "test:phase194:contract": "node ../../scripts/phase194-api-build-recovery-contract-tests.js",
+  174:     "diagnose:phase195:registry": "node ../../scripts/phase195-registry-lockfile-recovery-diagnostics.js",
+  175:     "test:phase195:contract": "node ../../scripts/phase195-registry-lockfile-recovery-contract-tests.js",
+  176:     "preflight:phase196:lockfile": "node ../../scripts/phase196-local-lockfile-recovery.js",
+  177:     "recover:phase196:lockfile": "node ../../scripts/phase196-local-lockfile-recovery.js --recover",
+  178:     "test:phase196:contract": "node ../../scripts/phase196-local-lockfile-recovery-contract-tests.js",
+  179:     "preflight:phase197:lockfile": "node ../../scripts/phase197-trusted-lockfile-provenance-gate.js",
+  180:     "test:phase197:contract": "node ../../scripts/phase197-trusted-lockfile-provenance-contract-tests.js",
+  181:     "preflight:phase198:lockfile": "node ../../scripts/phase198-trusted-lockfile-intake.js",
+  182:     "inspect:phase198:lockfile": "node ../../scripts/phase198-trusted-lockfile-intake.js --candidate <path-to-trusted-package-lock.json>",
+  183:     "import:phase198:lockfile": "node ../../scripts/phase198-trusted-lockfile-intake.js --candidate <path-to-trusted-package-lock.json> --import",
+  184:     "test:phase198:contract": "node ../../scripts/phase198-trusted-lockfile-intake-contract-tests.js",
+  185:     "preflight:phase199:build": "node ../../scripts/phase199-build-evidence-gate.js",
+  186:     "build:phase199:verified": "node ../../scripts/phase199-build-evidence-gate.js --build",
+  187:     "test:phase199:contract": "node ../../scripts/phase199-build-evidence-gate-contract-tests.js",
+  188:     "audit:phase200:release-evidence": "node ../../scripts/phase200_release_evidence_bundle.js",
+  189:     "test:phase200:contract": "node ../../scripts/phase200_release_evidence_bundle_contract_tests.js",
+  190:     "preflight:phase201:build": "node ../../scripts/phase201_trusted_build_execution_gate.js",
+  191:     "install:phase201:verified": "node ../../scripts/phase201_trusted_build_execution_gate.js --install",
+  192:     "build:phase201:verified": "node ../../scripts/phase201_trusted_build_execution_gate.js --build",
+  193:     "test:phase201:contract": "node ../../scripts/phase201_trusted_build_execution_gate_contract_tests.js",
+  194:     "preflight:phase202:lockfile": "node ../../scripts/phase202_trusted_lockfile_acquisition_kit.js",
+  195:     "validate:phase202:lockfile": "node ../../scripts/phase202_trusted_lockfile_acquisition_kit.js --validate-candidate <path-to-package-lock.json>",
+  196:     "test:phase202:contract": "node ../../scripts/phase202_trusted_lockfile_acquisition_kit_contract_tests.js",
+  197:     "test:phase203:provenance": "node ../../scripts/phase203_lockfile_provenance_attestation_contract_tests.js",
+  198:     "audit:phase203:provenance": "node ../../scripts/phase203_lockfile_provenance_attestation.js",
+  199:     "audit:phase204:trusted-sources": "node ../../scripts/phase204_trusted_source_inventory.js",
+  200:     "test:phase204:contract": "node ../../scripts/phase204_trusted_source_inventory_contract_tests.js",
+  201:     "handoff:phase205:lockfile": "node ../../scripts/phase205_authoritative_lockfile_handoff.js",
+  202:     "test:phase205:contract": "node ../../scripts/phase205_authoritative_lockfile_handoff_contract_tests.js",
+  203:     "accept:phase206:lockfile": "node ../../scripts/phase206_lockfile_acceptance_gate.js",
+  204:     "test:phase206:contract": "node ../../scripts/phase206_lockfile_acceptance_gate_contract_tests.js",
+  205:     "preflight:phase207:build-recovery": "node ../../scripts/phase207_registry_build_recovery.js",
+  206:     "probe:phase207:registry": "node ../../scripts/phase207_registry_build_recovery.js --probe-registry",
+  207:     "install:phase207:clean": "node ../../scripts/phase207_registry_build_recovery.js --install",
+  208:     "build:phase207:api": "node ../../scripts/phase207_registry_build_recovery.js --build",
+  209:     "test:phase207:contract": "node ../../scripts/phase207_registry_build_recovery_contract_tests.js",
+  210:     "recover:phase208:ci-lockfile": "node ../../scripts/phase208_ci_lockfile_recovery_contract_tests.js",
+  211:     "test:phase208:contract": "node ../../scripts/phase208_ci_lockfile_recovery_contract_tests.js",
+  212:     "verify:phase209:ci-artifact": "node ../../scripts/phase209_ci_artifact_verifier.js",
+  213:     "test:phase209:contract": "node ../../scripts/phase209_ci_artifact_verifier_contract_tests.js",
+  214:     "test:phase210:contract": "node ../../scripts/phase210_verified_api_build_contract_tests.js",
+  215:     "workflow:phase210:readme": "echo See .github/workflows/forestos-api-verified-build.yml",
+  216:     "test:phase212:contract": "node ../../scripts/phase212_ci_build_outcome_evidence_contract_tests.js",
+  217:     "preflight:phase215:lockfile": "node ../../scripts/phase215_trusted_lockfile_recovery.js --root ../..",
+  218:     "seed:accounts": "ts-node scripts/seed-biological-asset-accounts.ts"
+  219:   },
+  220:   "dependencies": {
+  221:     "@nestjs/common": "^10.4.15",
+  222:     "@nestjs/core": "^10.4.15",
+  223:     "@nestjs/jwt": "^10.2.0",
+  224:     "@nestjs/mongoose": "^10.1.0",
+  225:     "@nestjs/passport": "^10.0.3",
+  226:     "@nestjs/platform-express": "^10.4.15",
+  227:     "bcryptjs": "^2.4.3",
+  228:     "class-transformer": "^0.5.1",
+  229:     "class-validator": "^0.14.1",
+  230:     "dotenv": "^18.0.9",
+  231:     "mongoose": "^8.9.5",
+  232:     "multer": "^1.4.5-lts.2",
+  233:     "passport": "^0.7.0",
+  234:     "passport-jwt": "^4.0.1",
+  235:     "reflect-metadata": "^0.2.2",
+  236:     "rxjs": "^7.8.1"
+  237:   },
+  238:   "devDependencies": {
+  239:     "@nestjs/cli": "^10.4.9",
+  240:     "@types/bcryptjs": "^2.4.6",
+  241:     "@types/express": "^5.0.6",
+  242:     "@types/multer": "^2.3.0",
+  243:     "@types/node": "^22.20.5",
+  244:     "@types/passport-jwt": "^4.0.1",
+  245:     "typescript": "^5.7.2",
+  246:     "mongodb-memory-server": "^10.x",
+  247:     "@nestjs/testing": "^10.x",
+  248:     "jest": "^29.x",
+  249:     "ts-jest": "^29.x"
+  250:   },
+  251:   "jest": {
+  252:     "moduleFileExtensions": ["js", "json", "ts"],
+  253:     "rootDir": "src",
+  254:     "testRegex": ".*\\.spec\\.ts$",
+  255:     "transform": { "^.+\\.(t|j)s$": "ts-jest" },
+  256:     "testEnvironment": "node",
+  257:     "testTimeout": 30000
+  258:   },
+  259:   "workflow:phase212:build-evidence": "echo See .github/workflows/forestos-api-verified-build.yml and PHASE212_NOTES.md",
+  260:   "test:phase215:contract": "node ../../scripts/phase215_trusted_lockfile_recovery_contract_tests.js"
+  261: }

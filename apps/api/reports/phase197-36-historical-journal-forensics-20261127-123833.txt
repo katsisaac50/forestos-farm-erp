@@ -1,0 +1,418 @@
+PHASE 197.36 — HISTORICAL JOURNAL FORENSICS
+Generated: 2026-11-27T12:38:34.1566564+01:00
+MongoDB exit code: 0
+========== PHASE 197.36 RESULTS ==========
+{
+  audit: 'PHASE 197.36 GÇö READ ONLY',
+  database: 'forestos',
+  organizationId: '6aec29f09b731c98872ca3d6',
+  counts: {
+    journalEntries: 24,
+    journalLines: 61,
+    orphanLines: 8,
+    orphanParentGroups: 4,
+    unbalancedOrIncompleteEntries: 0
+  },
+  orphanGroups: [
+    {
+      parentId: '6b04eae3c0cf23264d464853',
+      count: 2,
+      debit: 1000000,
+      credit: 1000000,
+      lines: [
+        {
+          _id: ObjectId('6b04eae3c0cf23264d464855'),
+          journalEntryId: ObjectId('6b04eae3c0cf23264d464853'),
+          accountId: ObjectId('6afbb0c3d24dc04a63b8f5bc'),
+          accountCode: '1230',
+          debit: 1000000,
+          credit: 0,
+          memo: 'opening_balance: Diesel',
+          createdAt: ISODate('2026-11-24T01:39:47.492Z'),
+          updatedAt: ISODate('2026-11-24T01:39:47.492Z'),
+          accountName: 'Inventory: Supplies'
+        },
+        {
+          _id: ObjectId('6b04eae3c0cf23264d464856'),
+          journalEntryId: ObjectId('6b04eae3c0cf23264d464853'),
+          accountId: ObjectId('6afbb0c3d24dc04a63b8f5c4'),
+          accountCode: '3000',
+          debit: 0,
+          credit: 1000000,
+          memo: 'Initial stock capitalisation',
+          createdAt: ISODate('2026-11-24T01:39:47.493Z'),
+          updatedAt: ISODate('2026-11-24T01:39:47.493Z'),
+          accountName: "Owner's Capital"
+        }
+      ],
+      balanced: true
+    },
+    {
+      parentId: '6b05352ac0cf23264d464898',
+      count: 2,
+      debit: 1000000,
+      credit: 1000000,
+      lines: [
+        {
+          _id: ObjectId('6b05352ac0cf23264d46489a'),
+          journalEntryId: ObjectId('6b05352ac0cf23264d464898'),
+          accountId: ObjectId('6afbb0c3d24dc04a63b8f5bc'),
+          accountCode: '1230',
+          debit: 1000000,
+          credit: 0,
+          memo: 'opening_balance: Diesel',
+          createdAt: ISODate('2026-11-24T06:56:42.048Z'),
+          updatedAt: ISODate('2026-11-24T06:56:42.048Z'),
+          accountName: 'Inventory: Supplies'
+        },
+        {
+          _id: ObjectId('6b05352ac0cf23264d46489b'),
+          journalEntryId: ObjectId('6b05352ac0cf23264d464898'),
+          accountId: ObjectId('6afbb0c3d24dc04a63b8f5c4'),
+          accountCode: '3000',
+          debit: 0,
+          credit: 1000000,
+          memo: 'Initial stock capitalisation',
+          createdAt: ISODate('2026-11-24T06:56:42.049Z'),
+          updatedAt: ISODate('2026-11-24T06:56:42.049Z'),
+          accountName: "Owner's Capital"
+        }
+      ],
+      balanced: true
+    },
+    {
+      parentId: '6b053566c0cf23264d4648a8',
+      count: 2,
+      debit: 150000,
+      credit: 150000,
+      lines: [
+        {
+          _id: ObjectId('6b053566c0cf23264d4648aa'),
+          journalEntryId: ObjectId('6b053566c0cf23264d4648a8'),
+          accountId: ObjectId('6afbb0c3d24dc04a63b8f5d3'),
+          accountCode: '6210',
+          debit: 150000,
+          credit: 0,
+          memo: 'issue: Diesel',
+          createdAt: ISODate('2026-11-24T06:57:42.047Z'),
+          updatedAt: ISODate('2026-11-24T06:57:42.047Z'),
+          accountName: 'Fuel & Transport'
+        },
+        {
+          _id: ObjectId('6b053566c0cf23264d4648ab'),
+          journalEntryId: ObjectId('6b053566c0cf23264d4648a8'),
+          accountId: ObjectId('6afbb0c3d24dc04a63b8f5bc'),
+          accountCode: '1230',
+          debit: 0,
+          credit: 150000,
+          memo: 'Issued Diesel',
+          createdAt: ISODate('2026-11-24T06:57:42.047Z'),
+          updatedAt: ISODate('2026-11-24T06:57:42.047Z'),
+          accountName: 'Inventory: Supplies'
+        }
+      ],
+      balanced: true
+    },
+    {
+      parentId: '6b053566c0cf23264d4648b7',
+      count: 2,
+      debit: 25000,
+      credit: 25000,
+      lines: [
+        {
+          _id: ObjectId('6b053566c0cf23264d4648b9'),
+          journalEntryId: ObjectId('6b053566c0cf23264d4648b7'),
+          accountId: ObjectId('6b04ea1af700988295c549cb'),
+          accountCode: '6230',
+          debit: 25000,
+          credit: 0,
+          memo: 'Adjustment decrease: Diesel',
+          createdAt: ISODate('2026-11-24T06:57:42.203Z'),
+          updatedAt: ISODate('2026-11-24T06:57:42.203Z'),
+          accountName: 'Inventory Adjustment Loss'
+        },
+        {
+          _id: ObjectId('6b053566c0cf23264d4648ba'),
+          journalEntryId: ObjectId('6b053566c0cf23264d4648b7'),
+          accountId: ObjectId('6afbb0c3d24dc04a63b8f5bc'),
+          accountCode: '1230',
+          debit: 0,
+          credit: 25000,
+          memo: 'adjustment_decrease: Diesel',
+          createdAt: ISODate('2026-11-24T06:57:42.203Z'),
+          updatedAt: ISODate('2026-11-24T06:57:42.203Z'),
+          accountName: 'Inventory: Supplies'
+        }
+      ],
+      balanced: true
+    }
+  ],
+  unbalancedOrIncompleteEntries: [],
+  journalAudit: [
+    {
+      journalNumber: 'JE-2026-00001',
+      sourceType: 'FinanceTransaction',
+      sourceId: '6afbb0c3d24dc04a63b8f5b2',
+      posted: true,
+      voided: false,
+      lineCount: 2,
+      debit: 50000,
+      credit: 50000,
+      balanced: true
+    },
+    {
+      journalNumber: 'JE-2026-00002',
+      sourceType: 'FinanceTransaction',
+      sourceId: '6aeeaa9efbeb528401e11af2',
+      posted: true,
+      voided: false,
+      lineCount: 2,
+      debit: 265000,
+      credit: 265000,
+      balanced: true
+    },
+    {
+      journalNumber: 'JE-2026-00003',
+      sourceType: 'FinanceTransaction',
+      sourceId: '6afe9daa81505b8701b2cd36',
+      posted: true,
+      voided: false,
+      lineCount: 2,
+      debit: 100000,
+      credit: 100000,
+      balanced: true
+    },
+    {
+      journalNumber: 'JE-2026-00004',
+      sourceType: 'ManualJournal',
+      sourceId: 'manual-1795153993397-3mla679',
+      posted: true,
+      voided: false,
+      lineCount: 2,
+      debit: 500000,
+      credit: 500000,
+      balanced: true
+    },
+    {
+      journalNumber: 'JE-2026-00005',
+      sourceType: 'ManualJournal',
+      sourceId: 'manual-1795154140185-kp1flk0',
+      posted: true,
+      voided: false,
+      lineCount: 3,
+      debit: 450000,
+      credit: 450000,
+      balanced: true
+    },
+    {
+      journalNumber: 'JE-2026-00006',
+      sourceType: 'ManualJournal',
+      sourceId: '6affe049de51686502b0cb4f:reversal:1795154159769',
+      posted: true,
+      voided: false,
+      lineCount: 2,
+      debit: 500000,
+      credit: 500000,
+      balanced: true
+    },
+    {
+      journalNumber: 'JE-2026-00007',
+      sourceType: 'HarvestLot',
+      sourceId: '6afff0269ca105a91a613bfd',
+      posted: true,
+      voided: false,
+      lineCount: 2,
+      debit: 1000000,
+      credit: 1000000,
+      balanced: true
+    },
+    {
+      journalNumber: 'JE-2026-00008',
+      sourceType: 'ManualJournal',
+      sourceId: '6afbb0c3d24dc04a63b8f5e0:reversal:1795214224809',
+      posted: true,
+      voided: false,
+      lineCount: 2,
+      debit: 50000,
+      credit: 50000,
+      balanced: true
+    },
+    {
+      journalNumber: 'JE-2026-00009',
+      sourceType: 'LotSale',
+      sourceId: '6b00d8b4dbd1ff7c395ae7e9',
+      posted: true,
+      voided: false,
+      lineCount: 4,
+      debit: 1000000,
+      credit: 1000000,
+      balanced: true
+    },
+    {
+      journalNumber: 'JE-2026-00010',
+      sourceType: 'LotSale',
+      sourceId: '6b00d90edbd1ff7c395ae809',
+      posted: true,
+      voided: false,
+      lineCount: 4,
+      debit: 1040000,
+      credit: 1040000,
+      balanced: true
+    },
+    {
+      journalNumber: 'JE-2024-00001',
+      sourceType: 'BiologicalAssetCapitalisation',
+      sourceId: '6b00e9a44dec681538a4ced2',
+      posted: true,
+      voided: false,
+      lineCount: 2,
+      debit: 500000,
+      credit: 500000,
+      balanced: true
+    },
+    {
+      journalNumber: 'JE-2024-00002',
+      sourceType: 'BiologicalValuation',
+      sourceId: '6b00e9a44dec681538a4cedc',
+      posted: true,
+      voided: false,
+      lineCount: 2,
+      debit: 25000000,
+      credit: 25000000,
+      balanced: true
+    },
+    {
+      journalNumber: 'JE-2026-00011',
+      sourceType: 'BiologicalValuation',
+      sourceId: '6b00e9af4dec681538a4ceed',
+      posted: true,
+      voided: false,
+      lineCount: 2,
+      debit: 11400000,
+      credit: 11400000,
+      balanced: true
+    },
+    {
+      journalNumber: 'JE-2026-00012',
+      sourceType: 'GoodsReceipt',
+      sourceId: '6b0266285ea31ce01d42dc5a',
+      posted: true,
+      voided: false,
+      lineCount: 2,
+      debit: 500000,
+      credit: 500000,
+      balanced: true
+    },
+    {
+      journalNumber: 'JE-2026-00013',
+      sourceType: 'LabourEntry',
+      sourceId: '6b026c34014759bd942d3115',
+      posted: true,
+      voided: false,
+      lineCount: 2,
+      debit: 64000,
+      credit: 64000,
+      balanced: true
+    },
+    {
+      journalNumber: 'JE-2026-00014',
+      sourceType: 'FarmAsset',
+      sourceId: '6b03d1cefd73f4f40107a6a3',
+      posted: true,
+      voided: false,
+      lineCount: 2,
+      debit: 350000,
+      credit: 350000,
+      balanced: true
+    },
+    {
+      journalNumber: 'JE-2026-00015',
+      sourceType: 'MaintenanceRecord',
+      sourceId: '6b03d2a3fd73f4f40107a6af',
+      posted: true,
+      voided: false,
+      lineCount: 2,
+      debit: 65000,
+      credit: 65000,
+      balanced: true
+    },
+    {
+      journalNumber: 'JE-2026-00016',
+      sourceType: 'StockMovement',
+      sourceId: '6b0537902e98444f989dc0c2',
+      posted: true,
+      voided: false,
+      lineCount: 2,
+      debit: 1000000,
+      credit: 1000000,
+      balanced: true
+    },
+    {
+      journalNumber: 'JE-2026-00017',
+      sourceType: 'StockMovement',
+      sourceId: '6b0537df2e98444f989dc0d2',
+      posted: true,
+      voided: false,
+      lineCount: 2,
+      debit: 150000,
+      credit: 150000,
+      balanced: true
+    },
+    {
+      journalNumber: 'JE-2026-00018',
+      sourceType: 'StockMovement',
+      sourceId: '6b0537df2e98444f989dc0e1',
+      posted: true,
+      voided: false,
+      lineCount: 2,
+      debit: 25000,
+      credit: 25000,
+      balanced: true
+    },
+    {
+      journalNumber: 'JE-2026-00019',
+      sourceType: 'NurseryMovement',
+      sourceId: '6b07c55799c5597813a83bb7',
+      posted: true,
+      voided: false,
+      lineCount: 2,
+      debit: 150000,
+      credit: 150000,
+      balanced: true
+    },
+    {
+      journalNumber: 'JE-2026-00020',
+      sourceType: 'NurseryMovement',
+      sourceId: '6b07c62799c5597813a83bcc',
+      posted: true,
+      voided: false,
+      lineCount: 2,
+      debit: 60000,
+      credit: 60000,
+      balanced: true
+    },
+    {
+      journalNumber: 'JE-2026-00021',
+      sourceType: 'NurseryMovement',
+      sourceId: '6b07c62799c5597813a83bdd',
+      posted: true,
+      voided: false,
+      lineCount: 2,
+      debit: 7500,
+      credit: 7500,
+      balanced: true
+    },
+    {
+      journalNumber: 'JE-2026-00022',
+      sourceType: 'RegenerationCost',
+      sourceId: '6b07c91540715dcc3bdb1e2f',
+      posted: true,
+      voided: false,
+      lineCount: 2,
+      debit: 250000,
+      credit: 250000,
+      balanced: true
+    }
+  ]
+}
+

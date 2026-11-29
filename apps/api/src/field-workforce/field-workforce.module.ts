@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { OrganizationsModule } from '../organizations/organizations.module';
-import { ApiaryAction, ApiaryActionSchema } from '../apiary-actions/apiary-action.schema';
+import { ApiaryAction, ApiaryActionSchema } from '../apiary-actions/apiary-actions.schema';
 import { FieldWorker, FieldWorkerSchema, FieldTask, FieldTaskSchema, FieldTaskEvent, FieldTaskEventSchema } from './field-workforce.schema';
 import { FieldWorkforceController } from './field-workforce.controller';
 import { FieldWorkforceService } from './field-workforce.service';

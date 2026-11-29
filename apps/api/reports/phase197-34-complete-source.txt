@@ -1,0 +1,1122 @@
+PHASE 197.34 � COMPLETE SOURCE BUNDLE
+
+==========================================================================================
+FILE: src\accounting\posting.service.ts
+==========================================================================================
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+import { ClientSession, Connection, Model } from 'mongoose';
+import {
+  AccountingPeriod,
+  ChartOfAccount,
+  JournalEntry,
+  JournalLine,
+} from './accounting.schema';
+import { JournalSequence } from './journal-sequence.schema';
+import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
+import { organizationDocument, organizationFilter } from '../organizations/organization-scope';
+import {
+  DuplicateSourceError,
+  JournalNumberCollisionError,
+  LockedPeriodError,
+  UnbalancedEntryError,
+  UnknownAccountsError,
+} from './accounting.errors';
+
+export type JournalLineInput = {
+  accountCode: string;
+  debit?: number;
+  credit?: number;
+  memo?: string;
+  businessLine?: string;
+  counterparty?: string;
+};
+
+export type PostEntryInput = {
+  date: Date;
+  description: string;
+  sourceType: string;
+  /** MUST be deterministic (e.g. `hive:<id>:harvest:<cumulativeKg>`). */
+  sourceId: string;
+  createdBy: string;
+  lines: JournalLineInput[];
+};
+
+@Injectable()
+export class PostingService {
+  private readonly logger = new Logger(PostingService.name);
+
+  constructor(
+    @InjectModel(JournalEntry.name) private entries: Model<JournalEntry>,
+    @InjectModel(JournalLine.name) private lines: Model<JournalLine>,
+    @InjectModel(ChartOfAccount.name) private accounts: Model<ChartOfAccount>,
+    @InjectModel(AccountingPeriod.name) private periods: Model<AccountingPeriod>,
+    @InjectModel(JournalSequence.name) private sequences: Model<JournalSequence>,
+    @InjectConnection() private connection: Connection,
+  ) {}
+
+  /**
+   * Public compatibility method. Callers that do not own a transaction
+   * continue using post(); this method owns and commits its session.
+   */
+  async post(rawContext: OrganizationContext, input: PostEntryInput): Promise<JournalEntry> {
+    const session = await this.connection.startSession();
+    try {
+      let result: any;
+      await session.withTransaction(async () => {
+        result = await this.postInTransaction(rawContext, input, session);
+      });
+      return result;
+    } catch (e: any) {
+      if (e?.code === 11000) {
+        if (this.isDuplicateOn(e, 'sourceId')) {
+          throw new DuplicateSourceError(input.sourceType, input.sourceId);
+        }
+        if (this.isDuplicateOn(e, 'journalNumber')) {
+          throw new JournalNumberCollisionError();
+        }
+      }
+      throw e;
+    } finally {
+      await session.endSession();
+    }
+  }
+
+  /**
+   * Transaction-aware method for callers that already own a MongoDB session.
+   * It never starts, commits, aborts, or ends the supplied session.
+   */
+  async postInTransaction(
+    rawContext: OrganizationContext,
+    input: PostEntryInput,
+    session: ClientSession,
+  ): Promise<any> {
+    const context = requireOrganizationContext(rawContext);
+    this.validateInput(input);
+
+    const existing = await this.entries
+      .findOne(organizationFilter(context, {
+        sourceType: input.sourceType,
+        sourceId: input.sourceId,
+      }))
+      .session(session)
+      .lean();
+
+    if (existing) {
+      await this.assertExistingEntryMatches(context, existing, input, session);
+      return existing;
+    }
+
+    const accountByCode = await this.resolveAccounts(context, input.lines, session);
+    await this.assertPeriodOpen(context, input.date, session);
+
+    const journalNumber = await this.nextJournalNumber(context, input.date, session);
+
+    const created = await this.entries.create(
+      [
+        organizationDocument(context, {
+          journalNumber,
+          date: input.date,
+          description: input.description,
+          sourceType: input.sourceType,
+          sourceId: input.sourceId,
+          createdBy: input.createdBy,
+          posted: true,
+          postedAt: new Date(),
+          postedBy: input.createdBy,
+        }),
+      ],
+      { session },
+    );
+
+    const entry = created[0];
+
+    await this.lines.insertMany(
+      input.lines.map((line) => ({
+        organizationId: context.organizationId,
+        journalEntryId: entry._id,
+        accountId: accountByCode.get(line.accountCode)!._id,
+        accountCode: line.accountCode,
+        debit: line.debit ?? 0,
+        credit: line.credit ?? 0,
+        memo: line.memo,
+        businessLine: line.businessLine,
+        counterparty: line.counterparty,
+      })),
+      { session },
+    );
+
+    return entry.toObject();
+  }
+
+  /**
+   * Checks that an already-existing source has a complete, matching journal.
+   * This is intentionally read-only: it does not create or repair journal lines.
+   */
+  async verifyExistingPost(
+    rawContext: OrganizationContext,
+    input: PostEntryInput,
+    session: ClientSession,
+  ): Promise<any> {
+    const context = requireOrganizationContext(rawContext);
+    this.validateInput(input);
+
+    const existing = await this.entries
+      .findOne(organizationFilter(context, {
+        sourceType: input.sourceType,
+        sourceId: input.sourceId,
+      }))
+      .session(session)
+      .lean();
+
+    if (!existing) {
+      throw new BadRequestException(
+        `No journal exists for ${input.sourceType}/${input.sourceId}; manual reconciliation is required.`,
+      );
+    }
+
+    await this.assertExistingEntryMatches(context, existing, input, session);
+    return existing;
+  }
+
+  async ensurePeriod(context: OrganizationContext, date: Date) {
+    const ctx = requireOrganizationContext(context);
+    const start = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1));
+    const end = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0, 23, 59, 59, 999));
+    const existing = await this.periods.findOne(
+      organizationFilter(ctx, { periodStart: start, periodEnd: end }),
+    );
+    if (existing) return existing.toObject();
+
+    const created = await this.periods.create(
+      organizationDocument(ctx, {
+        periodStart: start,
+        periodEnd: end,
+        status: 'open',
+        locked: false,
+      }),
+    );
+    return created.toObject();
+  }
+
+  private validateInput(input: PostEntryInput): void {
+    if (!input || !(input.date instanceof Date) || Number.isNaN(input.date.getTime())) {
+      throw new BadRequestException('A valid journal date is required');
+    }
+    if (!input.sourceType?.trim() || !input.sourceId?.trim()) {
+      throw new BadRequestException('Journal sourceType and sourceId are required');
+    }
+    if (!input.description?.trim()) {
+      throw new BadRequestException('Journal description is required');
+    }
+    this.validateLines(input.lines);
+  }
+
+  private validateLines(lines: JournalLineInput[]): void {
+    if (!lines || lines.length < 2) {
+      throw new BadRequestException('Journal entry must have at least 2 lines');
+    }
+
+    let debit = 0;
+    let credit = 0;
+
+    for (const line of lines) {
+      const d = line.debit ?? 0;
+      const c = line.credit ?? 0;
+
+      if (!line.accountCode?.trim()) {
+        throw new BadRequestException('Every journal line requires an accountCode');
+      }
+      if (!Number.isFinite(d) || !Number.isFinite(c) || d < 0 || c < 0) {
+        throw new BadRequestException('Debit and credit amounts must be finite and non-negative');
+      }
+      if (d > 0 && c > 0) {
+        throw new BadRequestException('A line must have either debit or credit, not both');
+      }
+      if (d === 0 && c === 0) {
+        throw new BadRequestException('A journal line cannot have both debit and credit equal to zero');
+      }
+
+      debit += d;
+      credit += c;
+    }
+
+    if (Math.abs(debit - credit) > 0.005) {
+      throw new UnbalancedEntryError(debit, credit);
+    }
+  }
+
+  private async resolveAccounts(
+    context: OrganizationContext,
+    lines: JournalLineInput[],
+    session: ClientSession,
+  ): Promise<Map<string, any>> {
+    const codes = Array.from(new Set(lines.map((line) => line.accountCode)));
+    const accounts = await this.accounts
+      .find(organizationFilter(context, { code: { $in: codes } }))
+      .session(session)
+      .lean();
+
+    const byCode = new Map(accounts.map((account) => [account.code, account]));
+    const missing = codes.filter((code) => !byCode.has(code));
+
+    if (missing.length) throw new UnknownAccountsError(missing);
+    return byCode;
+  }
+
+  private async assertPeriodOpen(
+    context: OrganizationContext,
+    date: Date,
+    session: ClientSession,
+  ): Promise<void> {
+    const period = await this.periods
+      .findOne(
+        organizationFilter(context, {
+          periodStart: { $lte: date },
+          periodEnd: { $gte: date },
+        }),
+      )
+      .session(session)
+      .lean();
+
+    if (period?.locked) {
+      throw new LockedPeriodError(period.periodStart, period.periodEnd);
+    }
+  }
+
+  private async nextJournalNumber(
+    context: OrganizationContext,
+    date: Date,
+    session: ClientSession,
+  ): Promise<string> {
+    const year = date.getUTCFullYear();
+    const sequence: any = await this.sequences
+      .findOneAndUpdate(
+        organizationFilter(context, { year }),
+        { $inc: { lastNumber: 1 } },
+        { new: true, upsert: true, setDefaultsOnInsert: true, session },
+      )
+      .lean();
+
+    return `JE-${year}-${String(sequence.lastNumber).padStart(5, '0')}`;
+  }
+
+  private async assertExistingEntryMatches(
+    context: OrganizationContext,
+    existing: any,
+    input: PostEntryInput,
+    session: ClientSession,
+  ): Promise<void> {
+    if (
+      existing.organizationId !== context.organizationId ||
+      existing.sourceType !== input.sourceType ||
+      existing.sourceId !== input.sourceId ||
+      existing.posted !== true ||
+      new Date(existing.date).getTime() !== input.date.getTime() ||
+      existing.description !== input.description
+    ) {
+      throw new BadRequestException(
+        `Existing journal ${existing.journalNumber} conflicts with the requested source payload.`,
+      );
+    }
+
+    const existingLines = await this.lines
+      .find({
+        organizationId: context.organizationId,
+        journalEntryId: existing._id,
+      })
+      .session(session)
+      .lean();
+
+    const normalize = (lines: any[]) =>
+      lines
+        .map((line) => ({
+          accountCode: String(line.accountCode),
+          debit: Number(line.debit ?? 0),
+          credit: Number(line.credit ?? 0),
+          memo: line.memo ?? '',
+          businessLine: line.businessLine ?? '',
+          counterparty: line.counterparty ?? '',
+        }))
+        .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+
+    const actual = JSON.stringify(normalize(existingLines));
+    const requested = JSON.stringify(normalize(input.lines));
+
+    if (!existingLines.length || actual !== requested) {
+      throw new BadRequestException(
+        `Existing journal ${existing.journalNumber} has missing or conflicting lines. Manual reconciliation is required; no lines were changed.`,
+      );
+    }
+  }
+
+  private isDuplicateOn(err: any, field: string): boolean {
+    const keyPattern = err?.keyPattern as Record<string, unknown> | undefined;
+    if (keyPattern) return Boolean(keyPattern[field]);
+
+    const keyValue = err?.keyValue as Record<string, unknown> | undefined;
+    if (keyValue) return Object.prototype.hasOwnProperty.call(keyValue, field);
+
+    return false;
+  }
+}
+
+
+==========================================================================================
+FILE: src\accounting\accounting.module.ts
+==========================================================================================
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import {
+  AccountingPeriod, AccountingPeriodSchema,
+  ChartOfAccount, ChartOfAccountSchema,
+  JournalEntry, JournalEntrySchema,
+  JournalLine, JournalLineSchema,
+} from './accounting.schema';
+import { PostingService } from './posting.service';
+import { TrialBalanceService } from './trial-balance.service';
+import { BackfillService } from './backfill.service';
+import { AccountingController } from './accounting.controller';
+import { FinanceGlAdapter } from './finance-gl-adapter.service';
+import { OrganizationsModule } from '../organizations/organizations.module';
+import { MongooseModule as CoreMongooseModule } from '@nestjs/mongoose';
+import { FinanceTransaction, FinanceTransactionSchema } from '../finance/finance.schema';
+import { FinancialReportsService } from './financial-reports.service';
+import { PeriodsService } from './periods.service'; 
+import { JournalEntriesService } from './journal-entries.service';
+import { JournalSequence, JournalSequenceSchema } from './journal-sequence.schema';
+import { ApiaryGlService } from '../apiary/apiary-gl.service';
+
+@Module({
+  imports: [
+    MongooseModule.forFeature([
+      { name: ChartOfAccount.name, schema: ChartOfAccountSchema },
+      { name: AccountingPeriod.name, schema: AccountingPeriodSchema },
+      { name: JournalEntry.name, schema: JournalEntrySchema },
+      { name: JournalSequence.name, schema: JournalSequenceSchema },
+      { name: JournalLine.name, schema: JournalLineSchema },
+      { name: FinanceTransaction.name, schema: FinanceTransactionSchema },
+    ]),
+    OrganizationsModule,
+  ],
+  controllers: [AccountingController],
+  providers: [PeriodsService, PostingService, TrialBalanceService, BackfillService, FinancialReportsService,FinanceGlAdapter, JournalEntriesService, ApiaryGlService],
+exports: [PostingService, FinanceGlAdapter, MongooseModule, ApiaryGlService],
+})
+export class AccountingModule {}
+
+
+
+// import { Module } from '@nestjs/common';
+// import { MongooseModule } from '@nestjs/mongoose';
+// import {
+//   AccountingPeriod, AccountingPeriodSchema,
+//   ChartOfAccount, ChartOfAccountSchema,
+//   JournalEntry, JournalEntrySchema,
+//   JournalLine, JournalLineSchema,
+// } from './accounting.schema';
+// import { PostingService } from './posting.service';
+
+// @Module({
+//   imports: [
+//     MongooseModule.forFeature([
+//       { name: ChartOfAccount.name, schema: ChartOfAccountSchema },
+//       { name: AccountingPeriod.name, schema: AccountingPeriodSchema },
+//       { name: JournalEntry.name, schema: JournalEntrySchema },
+//       { name: JournalLine.name, schema: JournalLineSchema },
+//     ]),
+//   ],
+//   providers: [PostingService],
+//   exports: [PostingService, MongooseModule,],
+// })
+// export class AccountingModule {}
+
+==========================================================================================
+FILE: src\accounting\accounting.schema.ts
+==========================================================================================
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { Types } from 'mongoose';
+
+@Schema({ timestamps: true })
+export class ChartOfAccount {
+  _id!: Types.ObjectId;                              // ← no @Prop
+  @Prop({ required: true, index: true }) organizationId!: string;
+  @Prop({ required: true }) code!: string;
+  @Prop({ required: true }) name!: string;
+  @Prop({
+    required: true,
+    enum: ['asset', 'liability', 'equity', 'revenue', 'expense', 'cogs'],
+  })
+  type!: string;
+  @Prop({
+    required: true,
+    enum: ['debit', 'credit'],
+  })
+  normalSide!: string;
+  @Prop({ default: true }) active!: boolean;
+  @Prop({ default: false }) isSystem!: boolean;
+  @Prop() description?: string;
+  @Prop() createdAt!: Date;
+  @Prop() updatedAt!: Date;
+}
+
+export const ChartOfAccountSchema = SchemaFactory.createForClass(ChartOfAccount);
+ChartOfAccountSchema.index({ organizationId: 1, code: 1 }, { unique: true });
+
+@Schema({ timestamps: true })
+export class AccountingPeriod {
+  _id!: Types.ObjectId;                              // ← no @Prop
+  @Prop({ required: true, index: true }) organizationId!: string;
+  @Prop({ required: true }) periodStart!: Date;
+  @Prop({ required: true }) periodEnd!: Date;
+  @Prop({ required: true, enum: ['open', 'closing', 'closed'], default: 'open' }) status!: string;
+  @Prop({ default: false }) locked!: boolean;
+  @Prop() lockedAt?: Date;
+  @Prop() lockedBy?: string;
+  @Prop() closedAt?: Date;
+  @Prop() closedBy?: string;
+  @Prop() reopenReason?: string;
+  @Prop() createdAt!: Date;
+  @Prop() updatedAt!: Date;
+}
+
+export const AccountingPeriodSchema = SchemaFactory.createForClass(AccountingPeriod);
+AccountingPeriodSchema.index(
+  { organizationId: 1, periodStart: 1, periodEnd: 1 },
+  { unique: true },
+);
+
+@Schema({ timestamps: true })
+export class JournalEntry {
+  _id!: Types.ObjectId;                              // ← no @Prop
+  @Prop({ required: true, index: true }) organizationId!: string;
+  @Prop({ required: true, index: true }) journalNumber!: string;
+  @Prop({ required: true }) date!: Date;
+  @Prop({ required: true }) description!: string;
+  @Prop({ required: true }) sourceType!: string;
+  @Prop({ required: true, index: true }) sourceId!: string;
+  @Prop({ required: true }) createdBy!: string;
+  @Prop({ required: true, default: true }) posted!: boolean;
+  @Prop() postedAt?: Date;
+  @Prop() postedBy?: string;
+  @Prop() reversalOf?: string;
+  @Prop() reversedBy?: string;
+  @Prop({ default: false }) voided!: boolean;
+  @Prop() voidedAt?: Date;
+  @Prop() voidReason?: string;
+  @Prop() createdAt!: Date;
+  @Prop() updatedAt!: Date;
+}
+
+export const JournalEntrySchema = SchemaFactory.createForClass(JournalEntry);
+JournalEntrySchema.index({ organizationId: 1, journalNumber: 1 }, { unique: true });
+JournalEntrySchema.index(
+  { organizationId: 1, sourceType: 1, sourceId: 1 },
+  { unique: true },
+);
+JournalEntrySchema.index({ organizationId: 1, date: -1 });
+
+@Schema({ timestamps: true })
+export class JournalLine {
+  _id!: Types.ObjectId;                              // ← no @Prop
+  @Prop({ required: true, index: true }) organizationId!: string;
+  @Prop({ required: true, type: Types.ObjectId, index: true }) journalEntryId!: Types.ObjectId;
+  @Prop({ required: true, type: Types.ObjectId }) accountId!: Types.ObjectId;
+  @Prop({ required: true }) accountCode!: string;
+  @Prop({
+  required: true,
+  min: 0,
+  validate: {
+    validator(this: { debit?: number; credit?: number }) {
+      return (this.debit ?? 0) + (this.credit ?? 0) > 0;
+    },
+    message: 'A journal line must carry a non-zero debit or credit',
+  },
+})
+debit!: number;
+
+@Prop({
+  required: true,
+  min: 0,
+  validate: {
+    validator(this: { debit?: number; credit?: number }) {
+      return (this.debit ?? 0) + (this.credit ?? 0) > 0;
+    },
+    message: 'A journal line must carry a non-zero debit or credit',
+  },
+})
+credit!: number;
+  @Prop() memo?: string;
+  @Prop() businessLine?: string;
+  @Prop() counterparty?: string;
+  @Prop() createdAt!: Date;
+  @Prop() updatedAt!: Date;
+}
+
+export const JournalLineSchema = SchemaFactory.createForClass(JournalLine);
+JournalLineSchema.index({ organizationId: 1, journalEntryId: 1 });
+JournalLineSchema.index({ organizationId: 1, accountId: 1 });
+
+==========================================================================================
+FILE: src\inventory-control\inventory-control.service.ts
+==========================================================================================
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+import { ClientSession, Connection, Model } from 'mongoose';
+import { StockItem, StockItemDocument, StockMovement, StockMovementDocument } from './inventory-control.schema';
+import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
+import { organizationDocument, organizationFilter } from '../organizations/organization-scope';
+import { InventoryControlGlService } from './inventory-control-gl.service';
+
+const categories = ['seedlings','spare_parts','fuel','tools','beekeeping','fertiliser','safety','packaging','other'];
+const types = ['opening_balance','receipt','issue','return','adjustment_increase','adjustment_decrease','write_off'];
+
+function num(v: any, n: string, min = 0) {
+  const x = Number(v);
+  if (!Number.isFinite(x) || x < min) {
+    throw new BadRequestException(`${n} must be a number >= ${min}`);
+  }
+  return x;
+}
+
+function date(v: any) {
+  if (
+    typeof v !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(v) ||
+    Number.isNaN(Date.parse(v)) ||
+    new Date(`${v}T00:00:00.000Z`).toISOString().slice(0, 10) !== v
+  ) {
+    throw new BadRequestException('movementDate must be YYYY-MM-DD');
+  }
+  return v;
+}
+
+@Injectable()
+export class InventoryControlService {
+  constructor(
+    @InjectModel(StockItem.name) private items: Model<StockItemDocument>,
+    @InjectModel(StockMovement.name) private moves: Model<StockMovementDocument>,
+    @InjectConnection() private connection: Connection,
+    private readonly gl: InventoryControlGlService,
+  ) {}
+
+  async dashboard(rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext);
+    const itemFilter = organizationFilter(context);
+    const movementFilter = organizationFilter(context);
+    const [items, moves, movementCount] = await Promise.all([
+      this.items.find(itemFilter).lean(),
+      this.moves.find(movementFilter).sort({ createdAt: -1 }).limit(10).lean(),
+      this.moves.countDocuments(movementFilter),
+    ]);
+    const low = items.filter(i => i.quantityOnHand <= i.reorderLevel);
+    return {
+      organizationId: context.organizationId,
+      totals: {
+        items: items.length,
+        lowStock: low.length,
+        stockValueUgx: items.reduce((s, i) => s + i.quantityOnHand * i.averageUnitCostUgx, 0),
+        movementCount,
+      },
+      lowStock: low,
+      recentMovements: moves,
+    };
+  }
+
+  async listItems(rawContext: OrganizationContext, q: any = {}) {
+    const context = requireOrganizationContext(rawContext);
+    const f: any = organizationFilter(context);
+    if (q.category && categories.includes(q.category)) f.category = q.category;
+    if (q.lowStock === 'true') f.$expr = { $lte: ['$quantityOnHand', '$reorderLevel'] };
+    return this.items.find(f).sort({ name: 1 }).lean();
+  }
+
+  async createItem(rawContext: OrganizationContext, b: any, actor = '') {
+    const context = requireOrganizationContext(rawContext);
+    if (!b?.itemCode?.trim() || !b?.name?.trim()) {
+      throw new BadRequestException('itemCode and name are required');
+    }
+    if (!categories.includes(b.category)) {
+      throw new BadRequestException('Invalid category');
+    }
+
+    const quantity = num(b.quantityOnHand ?? 0, 'quantityOnHand');
+    const cost = num(b.averageUnitCostUgx ?? 0, 'averageUnitCostUgx');
+
+    const payload = organizationDocument(context, {
+      itemCode: b.itemCode.trim(),
+      name: b.name.trim(),
+      category: b.category,
+      unit: b.unit || 'piece',
+      quantityOnHand: 0,
+      reorderLevel: num(b.reorderLevel ?? 0, 'reorderLevel'),
+      averageUnitCostUgx: cost,
+      storageLocation: b.storageLocation || '',
+      supplier: b.supplier || '',
+      linkedAssetCode: b.linkedAssetCode || '',
+      notes: b.notes || '',
+      createdBy: actor || context.userId || 'system',
+    });
+
+    const session = await this.connection.startSession();
+    let itemId: any;
+
+    try {
+      await session.withTransaction(async () => {
+        const created = await this.items.create([payload], { session });
+        const item: any = created[0];
+        itemId = item._id;
+
+        if (quantity > 0) {
+          await this.applyMovementInTransaction(
+            context,
+            {
+              itemId: String(item._id),
+              movementCode: `OPEN-${item.itemCode}`,
+              movementType: 'opening_balance',
+              movementDate: new Date().toISOString().slice(0, 10),
+              quantity,
+              unitCostUgx: cost,
+              referenceType: 'opening_balance',
+              referenceCode: item.itemCode,
+              reason: 'Initial stock entry',
+            },
+            actor,
+            session,
+          );
+        }
+      });
+    } finally {
+      await session.endSession();
+    }
+
+    return this.items.findOne(organizationFilter(context, { _id: itemId })).lean();
+  }
+
+  async updateItem(rawContext: OrganizationContext, id: string, b: any) {
+    const context = requireOrganizationContext(rawContext);
+    const item: any = await this.items.findOne(organizationFilter(context, { _id: id }));
+    if (!item) throw new NotFoundException('Stock item not found');
+
+    for (const k of ['name', 'unit', 'storageLocation', 'supplier', 'linkedAssetCode', 'notes'] as const) {
+      if (b[k] !== undefined) item[k] = b[k];
+    }
+    if (b.category !== undefined) {
+      if (!categories.includes(b.category)) throw new BadRequestException('Invalid category');
+      item.category = b.category;
+    }
+    if (b.reorderLevel !== undefined) item.reorderLevel = num(b.reorderLevel, 'reorderLevel');
+    if (b.averageUnitCostUgx !== undefined) {
+      item.averageUnitCostUgx = num(b.averageUnitCostUgx, 'averageUnitCostUgx');
+    }
+    await item.save();
+    return item;
+  }
+
+  async listMovements(rawContext: OrganizationContext, itemId?: string) {
+    const context = requireOrganizationContext(rawContext);
+    const filter: any = organizationFilter(context);
+    if (itemId) {
+      const parent = await this.items.findOne(
+        organizationFilter(context, { _id: itemId }),
+      ).select({ _id: 1 }).lean();
+      if (!parent) throw new NotFoundException('Stock item not found');
+      filter.itemId = itemId;
+    }
+    return this.moves.find(filter).sort({ movementDate: -1, createdAt: -1 }).limit(500).lean();
+  }
+
+  async findMovementByCode(rawContext: OrganizationContext, code: string) {
+    const context = requireOrganizationContext(rawContext);
+    return this.moves.findOne(organizationFilter(context, { movementCode: code })).lean();
+  }
+
+  async postMovement(rawContext: OrganizationContext, b: any, actor = '') {
+    const context = requireOrganizationContext(rawContext);
+
+    if (!b?.itemId || !b?.movementCode?.trim()) {
+      throw new BadRequestException('itemId and movementCode are required');
+    }
+    if (!types.includes(b.movementType)) {
+      throw new BadRequestException('Invalid movementType');
+    }
+
+    const movementDate = date(b.movementDate);
+    const quantity = num(b.quantity, 'quantity', 0.001);
+
+    const session = await this.connection.startSession();
+    let result: any;
+
+    try {
+      await session.withTransaction(async () => {
+        result = await this.applyMovementInTransaction(
+          context,
+          { ...b, movementDate, quantity },
+          actor,
+          session,
+        );
+      });
+      return result;
+    } finally {
+      await session.endSession();
+    }
+  }
+
+  private async applyMovementInTransaction(
+    context: OrganizationContext,
+    b: any,
+    actor: string,
+    session: ClientSession,
+  ): Promise<any> {
+    const movementCode = String(b.movementCode).trim();
+
+    const existingMovement: any = await this.moves.findOne(
+      organizationFilter(context, { movementCode }),
+    ).session(session).lean();
+
+    if (existingMovement) {
+      const sameRequest =
+        String(existingMovement.itemId) === String(b.itemId) &&
+        existingMovement.movementCode === movementCode &&
+        existingMovement.movementType === b.movementType &&
+        existingMovement.movementDate === b.movementDate &&
+        Number(existingMovement.quantity) === Number(b.quantity) &&
+        (b.unitCostUgx === undefined ||
+          Number(existingMovement.unitCostUgx) === Number(b.unitCostUgx)) &&
+        (existingMovement.referenceType || '') === (b.referenceType || '') &&
+        (existingMovement.referenceCode || '') === (b.referenceCode || '') &&
+        (existingMovement.destinationOrSource || '') === (b.destinationOrSource || '') &&
+        (existingMovement.reason || '') === (b.reason || '') &&
+        (existingMovement.notes || '') === (b.notes || '');
+
+      if (!sameRequest) {
+        throw new BadRequestException(
+          `Movement code ${movementCode} already exists with a different payload.`,
+        );
+      }
+
+      const existingItem: any = await this.items.findOne(
+        organizationFilter(context, { _id: existingMovement.itemId }),
+      ).session(session).lean();
+
+      if (!existingItem) {
+        throw new BadRequestException(
+          `Movement ${movementCode} references a missing stock item; manual reconciliation is required.`,
+        );
+      }
+
+      if (Number(existingMovement.quantity) * Number(existingMovement.unitCostUgx) > 0) {
+        await this.gl.verifyMovementPosted(
+          context,
+          existingMovement,
+          existingItem,
+          session,
+        );
+      }
+
+      return existingMovement;
+    }
+
+    const item: any = await this.items.findOne(
+      organizationFilter(context, { _id: b.itemId }),
+    ).session(session);
+
+    if (!item) throw new NotFoundException('Stock item not found');
+
+    const quantity = num(b.quantity, 'quantity', 0.001);
+    const unitCost = num(b.unitCostUgx ?? item.averageUnitCostUgx, 'unitCostUgx');
+    const movementDate = date(b.movementDate);
+
+    let delta = quantity;
+    if (['issue', 'adjustment_decrease', 'write_off'].includes(b.movementType)) {
+      delta = -quantity;
+    }
+
+    const next = item.quantityOnHand + delta;
+    if (next < 0) {
+      throw new BadRequestException(
+        `Insufficient stock: available ${item.quantityOnHand} ${item.unit}`,
+      );
+    }
+
+    const prior = item.quantityOnHand;
+    const priorCost = item.averageUnitCostUgx;
+
+    if (
+      ['receipt', 'return', 'opening_balance', 'adjustment_increase'].includes(b.movementType) &&
+      next > 0
+    ) {
+      item.averageUnitCostUgx = prior + quantity > 0
+        ? ((prior * priorCost) + (quantity * unitCost)) / (prior + quantity)
+        : unitCost;
+    }
+
+    item.quantityOnHand = next;
+    await item.save({ session });
+
+    const movementPayload = organizationDocument(context, {
+      itemId: String(item._id),
+      movementCode,
+      movementType: b.movementType,
+      movementDate,
+      quantity,
+      unitCostUgx: unitCost,
+      balanceAfter: next,
+      referenceType: b.referenceType || '',
+      referenceCode: b.referenceCode || '',
+      destinationOrSource: b.destinationOrSource || '',
+      reason: b.reason || '',
+      notes: b.notes || '',
+      createdBy: actor || context.userId || 'system',
+    });
+
+    const created = await this.moves.create([movementPayload], { session });
+    const movement: any = created[0];
+
+    const fullContext: OrganizationContext = {
+      ...context,
+      userId: actor || context.userId || '',
+    };
+
+    await this.gl.postMovement(
+      fullContext,
+      movement.toObject(),
+      item.toObject(),
+      session,
+    );
+
+    return movement.toObject();
+  }
+}
+
+
+
+==========================================================================================
+FILE: src\inventory-control\inventory-control-gl.service.ts
+==========================================================================================
+import { Injectable, Logger } from '@nestjs/common';
+import { ClientSession } from 'mongoose';
+import { PostingService, PostEntryInput } from '../accounting/posting.service';
+import { OrganizationContext } from '../organizations/organization-context';
+
+@Injectable()
+export class InventoryControlGlService {
+  private readonly logger = new Logger(InventoryControlGlService.name);
+
+  constructor(private readonly posting: PostingService) {}
+
+  private buildInput(context: OrganizationContext, movement: any, item: any): PostEntryInput {
+    const value = Number(movement.quantity) * Number(movement.unitCostUgx);
+
+    const inventoryAccount = this.inventoryAccountFor(item.category);
+    const lines = this.linesForMovement(movement, item, value, inventoryAccount);
+
+    return {
+      date: new Date(`${movement.movementDate}T00:00:00.000Z`),
+      description: `Stock ${movement.movementType}: ${item.itemCode} ${movement.quantity} ${item.unit}`,
+      sourceType: 'StockMovement',
+      sourceId: String(movement._id),
+      createdBy: movement.createdBy || context.userId || 'system',
+      lines,
+    };
+  }
+
+  async postMovement(
+    context: OrganizationContext,
+    movement: any,
+    item: any,
+    session: ClientSession,
+  ): Promise<void> {
+    const value = Number(movement.quantity) * Number(movement.unitCostUgx);
+    if (!Number.isFinite(value) || value < 0) {
+      throw new Error('Invalid inventory movement value; GL posting aborted.');
+    }
+    if (value === 0) return;
+
+    const input = this.buildInput(context, movement, item);
+    if (!input.lines.length) {
+      throw new Error(`No GL mapping exists for inventory movement ${movement.movementType}.`);
+    }
+
+    await this.posting.postInTransaction(context, input, session);
+
+    this.logger.log(
+      `Posted inventory GL: ${item.itemCode} ${movement.movementType} ${value} UGX`,
+    );
+  }
+
+  async verifyMovementPosted(
+    context: OrganizationContext,
+    movement: any,
+    item: any,
+    session: ClientSession,
+  ): Promise<void> {
+    const value = Number(movement.quantity) * Number(movement.unitCostUgx);
+    if (value === 0) return;
+
+    const input = this.buildInput(context, movement, item);
+    if (!input.lines.length) {
+      throw new Error(`No GL mapping exists for inventory movement ${movement.movementType}.`);
+    }
+
+    await this.posting.verifyExistingPost(context, input, session);
+  }
+
+  private linesForMovement(
+    movement: any,
+    item: any,
+    value: number,
+    inventoryAccount: string,
+  ): Array<{ accountCode: string; debit?: number; credit?: number; memo?: string }> {
+    const memo = `${movement.movementType}: ${item.name}`;
+
+    switch (movement.movementType) {
+      case 'opening_balance':
+        return [
+          { accountCode: inventoryAccount, debit: value, memo },
+          { accountCode: '3000', credit: value, memo: 'Initial stock capitalisation' },
+        ];
+
+      case 'receipt':
+        return [
+          { accountCode: inventoryAccount, debit: value, memo },
+          { accountCode: '2000', credit: value, memo: `Purchase of ${item.name}` },
+        ];
+
+      case 'issue':
+        return [
+          { accountCode: this.expenseAccountFor(item.category), debit: value, memo },
+          { accountCode: inventoryAccount, credit: value, memo: `Issued ${item.name}` },
+        ];
+
+      case 'return':
+        return [
+          { accountCode: inventoryAccount, debit: value, memo },
+          { accountCode: this.expenseAccountFor(item.category), credit: value, memo: `Return of ${item.name}` },
+        ];
+
+      case 'adjustment_increase':
+        return [
+          { accountCode: inventoryAccount, debit: value, memo },
+          { accountCode: '4040', credit: value, memo: `Adjustment increase: ${item.name}` },
+        ];
+
+      case 'adjustment_decrease':
+        return [
+          { accountCode: '6230', debit: value, memo: `Adjustment decrease: ${item.name}` },
+          { accountCode: inventoryAccount, credit: value, memo },
+        ];
+
+      case 'write_off':
+        return [
+          { accountCode: '6230', debit: value, memo: `Write-off: ${item.name}` },
+          { accountCode: inventoryAccount, credit: value, memo },
+        ];
+
+      default:
+        throw new Error(`Unsupported inventory movement type: ${movement.movementType}`);
+    }
+  }
+
+  private inventoryAccountFor(category: string): string {
+    switch (category) {
+      case 'seedlings': return '1200';
+      case 'beekeeping': return '1210';
+      default: return '1230';
+    }
+  }
+
+  private expenseAccountFor(category: string): string {
+    switch (category) {
+      case 'seedlings': return '6100';
+      case 'beekeeping': return '5010';
+      case 'fuel': return '6210';
+      case 'tools':
+      case 'safety': return '6200';
+      case 'spare_parts': return '6220';
+      case 'fertiliser': return '6110';
+      case 'packaging':
+      case 'other':
+      default: return '6900';
+    }
+  }
+}
+
+
+==========================================================================================
+FILE: src\inventory-control\inventory-control.module.ts
+==========================================================================================
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { AccountingModule } from '../accounting/accounting.module';
+import { OrganizationsModule } from '../organizations/organizations.module';
+import { StockItem, StockItemSchema, StockMovement, StockMovementSchema } from './inventory-control.schema';
+import { InventoryControlService } from './inventory-control.service';
+import { InventoryControlGlService } from './inventory-control-gl.service';
+import { InventoryControlController } from './inventory-control.controller';
+
+@Module({
+  imports: [
+    MongooseModule.forFeature([
+      { name: StockItem.name, schema: StockItemSchema },
+      { name: StockMovement.name, schema: StockMovementSchema },
+    ]),
+    AccountingModule,
+    OrganizationsModule,
+  ],
+  controllers: [InventoryControlController],
+  providers: [InventoryControlService, InventoryControlGlService],
+  exports: [InventoryControlService, InventoryControlGlService],
+})
+export class InventoryControlModule {}
+
+==========================================================================================
+FILE: src\inventory-control\inventory-control.schema.ts
+==========================================================================================
+import {Prop,Schema,SchemaFactory} from '@nestjs/mongoose';
+import {HydratedDocument} from 'mongoose';
+export type StockItemDocument=HydratedDocument<StockItem>;
+export type StockMovementDocument=HydratedDocument<StockMovement>;
+export const STOCK_CATEGORIES=['seedlings','spare_parts','fuel','tools','beekeeping','fertiliser','safety','packaging','other'] as const;
+export const MOVEMENT_TYPES=['opening_balance','receipt','issue','return','adjustment_increase','adjustment_decrease','write_off'] as const;
+@Schema({timestamps:true})
+export class StockItem{
+ @Prop({required:true,trim:true}) itemCode:string;
+ @Prop({required:true,index:true}) organizationId:string;
+ @Prop({required:true,trim:true}) name:string;
+ @Prop({required:true,enum:STOCK_CATEGORIES}) category:string;
+ @Prop({default:'piece'}) unit:string;
+ @Prop({required:true,min:0,default:0}) quantityOnHand:number;
+ @Prop({required:true,min:0,default:0}) reorderLevel:number;
+ @Prop({required:true,min:0,default:0}) averageUnitCostUgx:number;
+ @Prop({default:''}) storageLocation:string;
+ @Prop({default:''}) supplier:string;
+ @Prop({default:''}) linkedAssetCode:string;
+ @Prop({default:''}) notes:string;
+ @Prop({default:''}) createdBy:string;
+}
+export const StockItemSchema=SchemaFactory.createForClass(StockItem);
+// Tenant-scoped uniqueness. Before production rollout, audit duplicates and explicitly migrate/drop the legacy global itemCode index.
+StockItemSchema.index({organizationId:1,itemCode:1},{unique:true,name:'uniq_stock_item_org_code'});
+@Schema({timestamps:true})
+export class StockMovement{
+ @Prop({required:true,index:true}) itemId:string;
+ @Prop({required:true,index:true}) organizationId:string;
+ @Prop({required:true,trim:true}) movementCode:string;
+ @Prop({required:true,enum:MOVEMENT_TYPES}) movementType:string;
+ @Prop({required:true}) movementDate:string;
+ @Prop({required:true,min:0.001}) quantity:number;
+ @Prop({required:true,min:0}) unitCostUgx:number;
+ @Prop({required:true,min:0}) balanceAfter:number;
+ @Prop({default:''}) referenceType:string;
+ @Prop({default:''}) referenceCode:string;
+ @Prop({default:''}) destinationOrSource:string;
+ @Prop({default:''}) reason:string;
+ @Prop({default:''}) notes:string;
+ @Prop({default:''}) createdBy:string;
+}
+export const StockMovementSchema=SchemaFactory.createForClass(StockMovement);
+// Movement codes are unique within an organization, not globally.
+StockMovementSchema.index({organizationId:1,movementCode:1},{unique:true,name:'uniq_stock_movement_org_code'});
+StockMovementSchema.index({organizationId:1,movementDate:-1,createdAt:-1},{name:'stock_movement_org_date'});
+

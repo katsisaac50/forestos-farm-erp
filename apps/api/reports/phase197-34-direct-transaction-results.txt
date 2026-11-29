@@ -1,0 +1,39 @@
+PHASE 197.34 — BUILD AND DIRECT TRANSACTION TESTS
+Started: 2026-11-27T12:34:30.5656598+01:00
+BUILD EXIT CODE: 0
+Isolated database: forestos_phase197_34_14600_1795779360387
+Existing forestos database will not be selected.
+Replica set: rs0; writable primary: true
+[32m[Nest] 14600  - [39m11/27/2026, 12:36:00 PM [32m    LOG[39m [38;5;3m[InventoryControlGlService] [39m[32mPosted inventory GL: P19734-FUEL-001 opening_balance 50000 UGX[39m
+PASS Opening stock creates item, movement and balanced journal atomically
+[32m[Nest] 14600  - [39m11/27/2026, 12:36:00 PM [32m    LOG[39m [38;5;3m[InventoryControlGlService] [39m[32mPosted inventory GL: P19734-FUEL-001 issue 10000 UGX[39m
+PASS Inventory issue updates quantity and posts balanced GL
+PASS Identical movement retry does not duplicate stock or journal
+PASS Conflicting movement retry is rejected without changing stock
+Expected GL rejection: Unknown account codes: 6230. Create them in the chart of accounts first.
+PASS Missing GL account causes complete inventory transaction rollback
+Expected period rejection: Cannot post to locked period 2026-01-01 GÇô 2026-01-31. Reopen the period to post this transaction.
+PASS Locked accounting period rejects movement and rolls back stock
+[32m[Nest] 14600  - [39m11/27/2026, 12:36:00 PM [32m    LOG[39m [38;5;3m[InventoryControlGlService] [39m[32mPosted inventory GL: P19734-FUEL-001 issue 5000 UGX[39m
+PASS Concurrent identical movement requests produce only one stock change
+PASS All persisted test journals are balanced and complete
+CLEANUP PASS: dropped isolated database forestos_phase197_34_14600_1795779360387
+
+========== PHASE 197.34 RESULTS ==========
+PASS: Opening stock creates item, movement and balanced journal atomically
+PASS: Inventory issue updates quantity and posts balanced GL
+PASS: Identical movement retry does not duplicate stock or journal
+PASS: Conflicting movement retry is rejected without changing stock
+PASS: Missing GL account causes complete inventory transaction rollback
+PASS: Locked accounting period rejects movement and rolls back stock
+PASS: Concurrent identical movement requests produce only one stock change
+PASS: All persisted test journals are balanced and complete
+
+Passed: 8
+Failed: 0
+Database cleanup: PASS
+
+PHASE 197.34 DIRECT TRANSACTION TESTS PASSED.
+
+TEST EXIT CODE: 0
+Finished: 2026-11-27T12:36:01.0881367+01:00

@@ -1,0 +1,45 @@
+﻿FORESTOS PHASE 197.37 — RELEASE READINESS
+Generated: 2026-11-27T12:44:25.9177734+01:00
+Project: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity
+Overall: NOT READY — FAILURES REQUIRE REVIEW
+
+Checks passed: 19
+Checks failed: 1
+
+CHECK DETAILS
+-------------
+[PASS] Source hash: src\accounting\posting.service.ts — SHA256=F1D7368D3A034D51D342E512A6F6B3E70D27616F89BB12A1552E25C901BFB545
+[PASS] Source hash: src\inventory-control\inventory-control-gl.service.ts — SHA256=AD5113515FA265EEC2A599B5C0E8DBDD1856348A829B5ACBAF125918928F8FFA
+[PASS] Source hash: src\inventory-control\inventory-control.service.ts — SHA256=0EECDDFAE48B418E36A073D1678B621D6D244CFF2D18FCFAF209243B6AD46917
+[PASS] Evidence: scripts\phase197-34-direct-transaction-tests.js — Present
+[PASS] Evidence: reports\phase197-33-contract-test-results-20261127-121713.txt — Present
+[PASS] Evidence: reports\phase197-34-direct-transaction-results.txt — Present
+[PASS] Evidence: reports\phase197-35-live-chart-audit-20261127-123738.txt — Present
+[PASS] Evidence: reports\phase197-36-historical-journal-forensics-20261127-123833.txt — Present
+[PASS] npm run build — Exit code: 0
+[PASS] npm run test:phase153:contract — Exit code: 0
+[PASS] npm run test:phase154:contract — Exit code: 0
+[PASS] npm run test:phase155:contract — Exit code: 0
+[PASS] npm run test:phase156:contract — Exit code: 0
+[PASS] npm run test:phase159:contract — Exit code: 0
+[PASS] npm run test:phase165:contract — Exit code: 0
+[PASS] npm run test:phase166:contract — Exit code: 0
+[PASS] npm run test:phase167:contract — Exit code: 0
+[PASS] Direct transaction harness — Exit code: 0
+[FAIL] Git diff whitespace check — Exit code: 2
+[PASS] Git working tree inspection — Read-only status; existing changes preserved
+
+HISTORICAL ACCOUNTING EXCEPTION
+-------------------------------
+Phase 197.36 identified 8 orphan journal lines across 4 missing parent groups.
+All 4 groups are balanced pairs.
+All 24 existing journal headers are balanced and complete.
+The 8 orphan lines were intentionally preserved.
+
+DATABASE SAFETY
+---------------
+No historical records repaired or deleted by this phase.
+Direct transaction harness uses its own disposable test database.
+Existing working-tree changes preserved.
+
+FINAL STATUS: NOT READY — FAILURES REQUIRE REVIEW

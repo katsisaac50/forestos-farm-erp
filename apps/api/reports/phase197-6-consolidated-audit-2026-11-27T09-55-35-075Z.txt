@@ -1,0 +1,681 @@
+FORESTOS — PHASE 197.6 CONSOLIDATED ACCOUNTING AUDIT
+Generated: 2026-11-27T09:55:34.668Z
+Working directory: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api
+Mode: READ-ONLY — no intentional database or source-code writes
+Target account codes: 1300, 1310, 4030, 6320
+
+==============================================================================
+1. SOURCE-CODE AND TEST EVIDENCE
+==============================================================================
+Files scanned: 360
+Files containing relevant references: 33
+Relevant test files found: 0
+Matching source lines recorded (maximum 350): 248
+
+--- Relevant files ---
+FILE | src/accounting/accounting.controller.ts
+FILE | src/accounting/accounting.errors.ts
+FILE | src/accounting/accounting.module.ts
+FILE | src/accounting/accounting.schema.ts
+FILE | src/accounting/backfill.service.ts
+FILE | src/accounting/default-chart.ts
+FILE | src/accounting/finance-gl-adapter.service.ts
+FILE | src/accounting/financial-reports.service.ts
+FILE | src/accounting/journal-entries.service.ts
+FILE | src/accounting/journal-sequence.schema.ts
+FILE | src/accounting/periods.service.ts
+FILE | src/accounting/posting.service.ts
+FILE | src/accounting/scripts/seed-new-accounts.ts
+FILE | src/accounting/trial-balance.service.ts
+FILE | src/apiary/apiary-gl.service.ts
+FILE | src/biological-assets/biological-assets-gl.service.ts
+FILE | src/biological-assets/biological-assets.schema.ts
+FILE | src/biological-assets/biological-assets.service.ts
+FILE | src/finance/finance.service.ts
+FILE | src/harvest-intake/harvest-intake-gl.service.ts
+FILE | src/harvest-intake/harvest-intake.schema.ts
+FILE | src/integration-workflows/integration-workflows.service.ts
+FILE | src/inventory-control/inventory-control-gl.service.ts
+FILE | src/maintenance/maintenance-gl.service.ts
+FILE | src/nursery/nursery-gl.service.ts
+FILE | src/procurement/procurement-gl.service.ts
+FILE | src/regeneration/regeneration-gl.service.ts
+FILE | src/regeneration/regeneration.service.ts
+FILE | src/workforce/workforce-gl.service.ts
+FILE | scripts/inspect-biological-account-state.ts
+FILE | scripts/phase197-6-consolidated-audit.ts
+FILE | scripts/seed-biological-asset-accounts.js
+FILE | scripts/seed-biological-asset-accounts.ts
+
+--- Relevant test files ---
+No matching test files found.
+
+--- Source evidence ---
+src/accounting/accounting.controller.ts:8: import { JournalEntriesService, ManualEntryInput } from './journal-entries.service';
+src/accounting/accounting.controller.ts:19: private readonly journals: JournalEntriesService,
+src/accounting/accounting.controller.ts:35: @Get('journal-entries')
+src/accounting/accounting.controller.ts:36: async listJournals(
+src/accounting/accounting.controller.ts:42: return this.journals.list(
+src/accounting/accounting.controller.ts:49: @Get('journal-entries/:id')
+src/accounting/accounting.controller.ts:50: async getJournal(
+src/accounting/accounting.controller.ts:55: return this.journals.detail(await this.context(req, organizationId), id);
+src/accounting/accounting.controller.ts:58: @Post('journal-entries')
+src/accounting/accounting.controller.ts:59: async createJournal(
+src/accounting/accounting.controller.ts:64: return this.journals.createManual(
+src/accounting/accounting.controller.ts:71: @Post('journal-entries/:id/reverse')
+src/accounting/accounting.controller.ts:72: async reverseJournal(
+src/accounting/accounting.controller.ts:78: return this.journals.reverse(
+src/accounting/accounting.errors.ts:15: super(`Journal entry already posted for ${sourceType}/${sourceId}`);
+src/accounting/accounting.errors.ts:20: export class JournalNumberCollisionError extends Error {
+src/accounting/accounting.errors.ts:21: readonly code = 'JOURNAL_COLLISION';
+src/accounting/accounting.errors.ts:23: super('Journal number collision — retry the post');
+src/accounting/accounting.errors.ts:24: this.name = 'JournalNumberCollisionError';
+src/accounting/accounting.errors.ts:39: super(`Journal entry does not balance: debits ${debit} ≠ credits ${credit}`);
+src/accounting/accounting.module.ts:6: JournalEntry, JournalEntrySchema,
+src/accounting/accounting.module.ts:7: JournalLine, JournalLineSchema,
+src/accounting/accounting.module.ts:9: import { PostingService } from './posting.service';
+src/accounting/accounting.module.ts:19: import { JournalEntriesService } from './journal-entries.service';
+src/accounting/accounting.module.ts:20: import { JournalSequence, JournalSequenceSchema } from './journal-sequence.schema';
+src/accounting/accounting.module.ts:28: { name: JournalEntry.name, schema: JournalEntrySchema },
+src/accounting/accounting.module.ts:29: { name: JournalSequence.name, schema: JournalSequenceSchema },
+src/accounting/accounting.module.ts:30: { name: JournalLine.name, schema: JournalLineSchema },
+src/accounting/accounting.module.ts:36: providers: [PeriodsService, PostingService, TrialBalanceService, BackfillService, FinancialReportsService,FinanceGlAdapter, JournalEntriesService, ApiaryGlService],
+src/accounting/accounting.module.ts:37: exports: [PostingService, FinanceGlAdapter, MongooseModule, ApiaryGlService],
+src/accounting/accounting.module.ts:48: //   JournalEntry, JournalEntrySchema,
+src/accounting/accounting.module.ts:49: //   JournalLine, JournalLineSchema,
+src/accounting/accounting.module.ts:51: // import { PostingService } from './posting.service';
+src/accounting/accounting.module.ts:58: //       { name: JournalEntry.name, schema: JournalEntrySchema },
+src/accounting/accounting.module.ts:59: //       { name: JournalLine.name, schema: JournalLineSchema },
+src/accounting/accounting.module.ts:62: //   providers: [PostingService],
+src/accounting/accounting.module.ts:63: //   exports: [PostingService, MongooseModule,],
+src/accounting/accounting.schema.ts:54: export class JournalEntry {
+src/accounting/accounting.schema.ts:57: @Prop({ required: true, index: true }) journalNumber!: string;
+src/accounting/accounting.schema.ts:75: export const JournalEntrySchema = SchemaFactory.createForClass(JournalEntry);
+src/accounting/accounting.schema.ts:76: JournalEntrySchema.index({ organizationId: 1, journalNumber: 1 }, { unique: true });
+src/accounting/accounting.schema.ts:77: JournalEntrySchema.index(
+src/accounting/accounting.schema.ts:81: JournalEntrySchema.index({ organizationId: 1, date: -1 });
+src/accounting/accounting.schema.ts:84: export class JournalLine {
+src/accounting/accounting.schema.ts:87: @Prop({ required: true, type: Types.ObjectId, index: true }) journalEntryId!: Types.ObjectId;
+src/accounting/accounting.schema.ts:97: message: 'A journal line must carry a non-zero debit or credit',
+src/accounting/accounting.schema.ts:109: message: 'A journal line must carry a non-zero debit or credit',
+src/accounting/accounting.schema.ts:120: export const JournalLineSchema = SchemaFactory.createForClass(JournalLine);
+src/accounting/accounting.schema.ts:121: JournalLineSchema.index({ organizationId: 1, journalEntryId: 1 });
+src/accounting/accounting.schema.ts:122: JournalLineSchema.index({ organizationId: 1, accountId: 1 });
+src/accounting/backfill.service.ts:4: import { JournalEntry } from './accounting.schema';
+src/accounting/backfill.service.ts:26: @InjectModel(JournalEntry.name) private entries: Model<JournalEntry>,
+src/accounting/backfill.service.ts:50: // Check for existing JournalEntry
+src/accounting/backfill.service.ts:62: // Skip Transfers (no journal = intentional skip from Phase A)
+src/accounting/default-chart.ts:18: { code: '1300', name: 'Biological Assets: Growing Trees', type: 'asset', normalSide: 'debit' },
+src/accounting/default-chart.ts:19: { code: '1310', name: 'Biological Assets: Bee Colonies',  type: 'asset', normalSide: 'debit' },
+src/accounting/finance-gl-adapter.service.ts:4: import { ChartOfAccount, JournalEntry } from './accounting.schema';
+src/accounting/finance-gl-adapter.service.ts:5: import { PostingService } from './posting.service';
+src/accounting/finance-gl-adapter.service.ts:21: private readonly posting: PostingService,
+src/accounting/finance-gl-adapter.service.ts:23: @InjectModel(JournalEntry.name) private journalEntries: Model<JournalEntry>,
+src/accounting/finance-gl-adapter.service.ts:35: // Your current schema has no "destination account" field, so we skip GL posting.
+src/accounting/finance-gl-adapter.service.ts:37: this.logger.log(`Skipping GL posting for Transfer ${txn.transactionId}`);
+src/accounting/finance-gl-adapter.service.ts:81: await this.posting.post(ctx, {
+src/accounting/finance-gl-adapter.service.ts:91: /** Check whether a JournalEntry already exists for a given source record. */
+src/accounting/finance-gl-adapter.service.ts:94: const count = await this.journalEntries.countDocuments(
+src/accounting/financial-reports.service.ts:4: import { ChartOfAccount, JournalEntry, JournalLine } from './accounting.schema';
+src/accounting/financial-reports.service.ts:53: inflows: Array<{ date: string; description: string; amount: number; journalNumber: string }>;
+src/accounting/financial-reports.service.ts:54: outflows: Array<{ date: string; description: string; amount: number; journalNumber: string }>;
+src/accounting/financial-reports.service.ts:60: @InjectModel(JournalEntry.name) private entries: Model<JournalEntry>,
+src/accounting/financial-reports.service.ts:61: @InjectModel(JournalLine.name) private lines: Model<JournalLine>,
+src/accounting/financial-reports.service.ts:83: journalEntryId: { $in: entryIds },
+src/accounting/financial-reports.service.ts:292: // Detail: journals that touched a cash account in the period
+src/accounting/financial-reports.service.ts:304: journalEntryId: { $in: entryIds },
+src/accounting/financial-reports.service.ts:314: const entry = entryById.get(String(line.journalEntryId));
+src/accounting/financial-reports.service.ts:322: journalNumber: entry.journalNumber,
+src/accounting/journal-entries.service.ts:4: import { ChartOfAccount, JournalEntry, JournalLine } from './accounting.schema';
+src/accounting/journal-entries.service.ts:5: import { PostingService } from './posting.service';
+src/accounting/journal-entries.service.ts:9: export type JournalListItem = {
+src/accounting/journal-entries.service.ts:11: journalNumber: string;
+src/accounting/journal-entries.service.ts:25: export type JournalDetail = JournalListItem & {
+src/accounting/journal-entries.service.ts:51: export class JournalEntriesService {
+src/accounting/journal-entries.service.ts:53: @InjectModel(JournalEntry.name) private entries: Model<JournalEntry>,
+src/accounting/journal-entries.service.ts:54: @InjectModel(JournalLine.name) private lines: Model<JournalLine>,
+src/accounting/journal-entries.service.ts:56: private readonly posting: PostingService,
+src/accounting/journal-entries.service.ts:64: ): Promise<JournalListItem[]> {
+src/accounting/journal-entries.service.ts:87: { $match: { organizationId: context.organizationId, journalEntryId: { $in: entryIds } } },
+src/accounting/journal-entries.service.ts:90: _id: '$journalEntryId',
+src/accounting/journal-entries.service.ts:102: journalNumber: e.journalNumber,
+src/accounting/journal-entries.service.ts:118: async detail(rawContext: OrganizationContext, id: string): Promise<JournalDetail> {
+src/accounting/journal-entries.service.ts:123: if (!entry) throw new NotFoundException('Journal entry not found');
+src/accounting/journal-entries.service.ts:126: organizationFilter(context, { journalEntryId: entry._id }),
+src/accounting/journal-entries.service.ts:139: journalNumber: entry.journalNumber,
+src/accounting/journal-entries.service.ts:172: ): Promise<JournalDetail> {
+src/accounting/journal-entries.service.ts:206: // Post via PostingService (sourceType: ManualJournal, sourceId: generated uuid)
+src/accounting/journal-entries.service.ts:209: const entry = await this.posting.post(context, {
+src/accounting/journal-entries.service.ts:212: sourceType: 'ManualJournal',
+src/accounting/journal-entries.service.ts:226: ): Promise<JournalDetail> {
+src/accounting/journal-entries.service.ts:235: if (!original) throw new NotFoundException('Journal entry not found');
+src/accounting/journal-entries.service.ts:245: organizationFilter(context, { journalEntryId: original._id }),
+src/accounting/journal-entries.service.ts:261: const reversalEntry = await this.posting.post(context, {
+src/accounting/journal-entries.service.ts:263: description: `Reversal of ${original.journalNumber} — ${reason.trim()}`,
+src/accounting/journal-entries.service.ts:264: sourceType: 'ManualJournal',
+src/accounting/journal-entries.service.ts:273: { $set: { reversedBy: reversalEntry.journalNumber } },
+src/accounting/journal-entries.service.ts:277: { $set: { reversalOf: original.journalNumber } },
+src/accounting/journal-sequence.schema.ts:4: export class JournalSequence {
+src/accounting/journal-sequence.schema.ts:9: export const JournalSequenceSchema = SchemaFactory.createForClass(JournalSequence);
+src/accounting/journal-sequence.schema.ts:10: JournalSequenceSchema.index({ organizationId: 1, year: 1 }, { unique: true });
+src/accounting/periods.service.ts:4: import { AccountingPeriod, JournalEntry } from './accounting.schema';
+src/accounting/periods.service.ts:19: journalEntryCount: number;
+src/accounting/periods.service.ts:28: @InjectModel(JournalEntry.name) private entries: Model<JournalEntry>,
+src/accounting/periods.service.ts:40: const [journalEntryCount, postedCount] = await Promise.all([
+src/accounting/periods.service.ts:65: journalEntryCount,
+src/accounting/periods.service.ts:67: unpostedCount: journalEntryCount - postedCount,
+src/accounting/periods.service.ts:117: `Cannot lock period: ${unposted} unposted journal ${unposted === 1 ? 'entry' : 'entries'} in this period. Post them first.`,
+src/accounting/posting.service.ts:7: JournalEntry,
+src/accounting/posting.service.ts:8: JournalLine,
+src/accounting/posting.service.ts:10: import { JournalSequence } from './journal-sequence.schema';
+src/accounting/posting.service.ts:15: JournalNumberCollisionError,
+src/accounting/posting.service.ts:21: export type JournalLineInput = {
+src/accounting/posting.service.ts:37: lines: JournalLineInput[];
+src/accounting/posting.service.ts:41: export class PostingService {
+src/accounting/posting.service.ts:42: private readonly logger = new Logger(PostingService.name);
+src/accounting/posting.service.ts:45: @InjectModel(JournalEntry.name) private entries: Model<JournalEntry>,
+src/accounting/posting.service.ts:46: @InjectModel(JournalLine.name) private lines: Model<JournalLine>,
+src/accounting/posting.service.ts:49: @InjectModel(JournalSequence.name) private sequences: Model<JournalSequence>,
+src/accounting/posting.service.ts:53: async post(rawContext: OrganizationContext, input: PostEntryInput): Promise<JournalEntry> {
+src/accounting/posting.service.ts:73: const journalNumber = await this.nextJournalNumber(context, input.date, session);
+src/accounting/posting.service.ts:78: journalNumber,
+src/accounting/posting.service.ts:96: journalEntryId: entry._id,
+src/accounting/posting.service.ts:112: if (this.isDuplicateOn(e, 'journalNumber')) throw new JournalNumberCollisionError();
+src/accounting/posting.service.ts:134: private validateLines(lines: JournalLineInput[]): void {
+src/accounting/posting.service.ts:136: throw new BadRequestException('Journal entry must have at least 2 lines');
+src/accounting/posting.service.ts:153: lines: JournalLineInput[],
+src/accounting/posting.service.ts:179: private async nextJournalNumber(
+src/accounting/posting.service.ts:198: const count = await this.lines.countDocuments({ journalEntryId: existing._id });
+src/accounting/posting.service.ts:202: `Healing orphan journal header ${existing.journalNumber} (${existing.sourceType}/${existing.sourceId})`,
+src/accounting/posting.service.ts:208: journalEntryId: existing._id,
+src/accounting/scripts/seed-new-accounts.ts:13: { code: '4030', name: 'Biological Asset Revaluation Gain', type: 'revenue', normalSide: 'credit' },
+src/accounting/scripts/seed-new-accounts.ts:14: { code: '6320', name: 'Biological Asset Revaluation Loss', type: 'expense', normalSide: 'debit' },
+src/accounting/trial-balance.service.ts:4: import { ChartOfAccount, JournalEntry, JournalLine } from './accounting.schema';
+src/accounting/trial-balance.service.ts:37: @InjectModel(JournalEntry.name) private entries: Model<JournalEntry>,
+src/accounting/trial-balance.service.ts:38: @InjectModel(JournalLine.name) private lines: Model<JournalLine>,
+src/accounting/trial-balance.service.ts:49: // Find all posted journal entries in the date range
+src/accounting/trial-balance.service.ts:65: { $match: { organizationId: context.organizationId, journalEntryId: { $in: entryIds } } },
+src/apiary/apiary-gl.service.ts:3: import { PostingService } from '../accounting/posting.service';
+src/apiary/apiary-gl.service.ts:27: BEE_COLONIES: '1310',
+src/apiary/apiary-gl.service.ts:32: constructor(private readonly posting: PostingService) {}
+src/apiary/apiary-gl.service.ts:36: await this.posting.post(context, {
+src/apiary/apiary-gl.service.ts:68: await this.posting.post(context, {
+src/biological-assets/biological-assets-gl.service.ts:4: import { PostingService } from '../accounting/posting.service';
+src/biological-assets/biological-assets-gl.service.ts:13: private readonly posting: PostingService,
+src/biological-assets/biological-assets-gl.service.ts:19: * Post a revaluation. If gain (positive), Dr Biological Assets / Cr Revaluation Gain (revenue).
+src/biological-assets/biological-assets-gl.service.ts:20: * If loss (negative), Dr Revaluation Loss (expense) / Cr Biological Assets.
+src/biological-assets/biological-assets-gl.service.ts:30: await this.posting.post(ctx, {
+src/biological-assets/biological-assets-gl.service.ts:32: description: `Capitalise biological asset: ${asset.blockId}`,
+src/biological-assets/biological-assets-gl.service.ts:37: { accountCode: '1300', debit: asset.costBasisUgx, memo: `Cost basis for ${asset.blockId}` },
+src/biological-assets/biological-assets-gl.service.ts:38: { accountCode: '3000', credit: asset.costBasisUgx, memo: `Capitalised into biological asset` },
+src/biological-assets/biological-assets-gl.service.ts:52: { accountCode: '1300', debit: valuation.gainLossUgx, memo: `Revaluation gain: ${valuation.blockId}` },
+src/biological-assets/biological-assets-gl.service.ts:53: { accountCode: '4030', credit: valuation.gainLossUgx, memo: `Growth revaluation: ${valuation.blockId}` },
+src/biological-assets/biological-assets-gl.service.ts:56: { accountCode: '6320', debit: Math.abs(valuation.gainLossUgx), memo: `Revaluation loss: ${valuation.blockId}` },
+src/biological-assets/biological-assets-gl.service.ts:57: { accountCode: '1300', credit: Math.abs(valuation.gainLossUgx), memo: `Impairment: ${valuation.blockId}` },
+src/biological-assets/biological-assets-gl.service.ts:60: const entry = await this.posting.post(ctx, {
+src/biological-assets/biological-assets-gl.service.ts:62: description: `Biological asset revaluation: ${valuation.blockId}`,
+src/biological-assets/biological-assets-gl.service.ts:71: { $set: { journalEntryId: entry._id } },
+src/biological-assets/biological-assets.schema.ts:49: @Prop() journalEntryId?: Types.ObjectId;                      // GL entry that recorded this
+src/biological-assets/biological-assets.service.ts:114: if (!asset) throw new NotFoundException(`Biological asset for block ${input.blockId} not found`);
+src/biological-assets/biological-assets.service.ts:163: // Dr Biological Assets 1300 / Cr Owner's Capital 3000 (initial cost basis)
+src/biological-assets/biological-assets.service.ts:168: await this.gl['posting'].post(ctx, {
+src/biological-assets/biological-assets.service.ts:170: description: `Capitalise biological asset: ${asset.blockId}`,
+src/biological-assets/biological-assets.service.ts:175: { accountCode: '1300', debit: asset.costBasisUgx, memo: `Cost basis for ${asset.blockId}` },
+src/biological-assets/biological-assets.service.ts:176: { accountCode: '3000', credit: asset.costBasisUgx, memo: `Capitalised into biological asset` },
+src/finance/finance.service.ts:11: /** Fields that, once a JournalEntry exists for the transaction, cannot be changed. */
+src/finance/finance.service.ts:97: // GL lock: once a JournalEntry exists for this transaction, GL-affecting
+src/finance/finance.service.ts:108: `Only 'reconciled', 'notes', 'counterparty', 'receiptReference' may be edited after posting.`,
+src/finance/finance.service.ts:120: // If GL-relevant fields changed AND no journal existed (edge case: GL post failed earlier),
+src/harvest-intake/harvest-intake-gl.service.ts:4: import { PostingService } from '../accounting/posting.service';
+src/harvest-intake/harvest-intake-gl.service.ts:14: private readonly posting: PostingService,
+src/harvest-intake/harvest-intake-gl.service.ts:24: biologicalAssetAccountCode = '1300',   // Biological Assets: Growing Trees
+src/harvest-intake/harvest-intake-gl.service.ts:30: const entry = await this.posting.post(ctx, {
+src/harvest-intake/harvest-intake-gl.service.ts:41: await this.lots.updateOne({ _id: lot._id }, { $set: { journalEntryId: entry._id } });
+src/harvest-intake/harvest-intake-gl.service.ts:54: const entry = await this.posting.post(ctx, {
+src/harvest-intake/harvest-intake-gl.service.ts:65: await this.lots.updateOne({ _id: lot._id }, { $set: { journalEntryId: entry._id } });
+src/harvest-intake/harvest-intake-gl.service.ts:90: const entry = await this.posting.post(ctx, {
+src/harvest-intake/harvest-intake-gl.service.ts:98: await this.sales.updateOne({ _id: sale._id }, { $set: { journalEntryId: entry._id } });
+src/harvest-intake/harvest-intake-gl.service.ts:109: await this.posting.post(ctx, {
+src/harvest-intake/harvest-intake.schema.ts:46: @Prop() journalEntryId?: Types.ObjectId;   // the entry that put this into inventory
+src/harvest-intake/harvest-intake.schema.ts:69: @Prop() journalEntryId?: Types.ObjectId;
+src/integration-workflows/integration-workflows.service.ts:264: // Prevent duplicate stock posting after a partial failure.
+src/integration-workflows/integration-workflows.service.ts:275: 'duplicate posting prevented.';
+src/inventory-control/inventory-control-gl.service.ts:2: import { PostingService } from '../accounting/posting.service';
+src/inventory-control/inventory-control-gl.service.ts:9: constructor(private readonly posting: PostingService) {}
+src/inventory-control/inventory-control-gl.service.ts:23: await this.posting.post(context, {
+src/maintenance/maintenance-gl.service.ts:2: import { PostingService } from '../accounting/posting.service';
+src/maintenance/maintenance-gl.service.ts:9: constructor(private readonly posting: PostingService) {}
+src/maintenance/maintenance-gl.service.ts:20: await this.posting.post(context, {
+src/maintenance/maintenance-gl.service.ts:48: await this.posting.post(context, {
+src/maintenance/maintenance-gl.service.ts:74: await this.posting.post(context, {
+src/nursery/nursery-gl.service.ts:2: import { PostingService } from '../accounting/posting.service';
+src/nursery/nursery-gl.service.ts:9: constructor(private readonly posting: PostingService) {}
+src/nursery/nursery-gl.service.ts:23: await this.posting.post(context, {
+src/nursery/nursery-gl.service.ts:59: // Dr Biological Assets / Cr Inventory: Seedlings (transfer to field)
+src/nursery/nursery-gl.service.ts:61: { accountCode: '1300', debit: value, memo: `Dispatched to ${movement.plantationBlockId || 'field'}` },
+src/procurement/procurement-gl.service.ts:2: import { PostingService } from '../accounting/posting.service';
+src/procurement/procurement-gl.service.ts:9: constructor(private readonly posting: PostingService) {}
+src/procurement/procurement-gl.service.ts:29: await this.posting.post(context, {
+src/regeneration/regeneration-gl.service.ts:2: import { PostingService } from '../accounting/posting.service';
+src/regeneration/regeneration-gl.service.ts:9: constructor(private readonly posting: PostingService) {}
+src/regeneration/regeneration-gl.service.ts:18: await this.posting.post(context, {
+src/regeneration/regeneration-gl.service.ts:26: accountCode: '1300',
+src/regeneration/regeneration.service.ts:79: // Post to GL — capitalses into biological asset
+src/workforce/workforce-gl.service.ts:2: import { PostingService } from '../accounting/posting.service';
+src/workforce/workforce-gl.service.ts:9: constructor(private readonly posting: PostingService) {}
+src/workforce/workforce-gl.service.ts:20: await this.posting.post(context, {
+scripts/inspect-biological-account-state.ts:10: const TARGET_CODES = ['1300', '1310', '4030', '6320'];
+scripts/phase197-6-consolidated-audit.ts:14: JournalEntry,
+scripts/phase197-6-consolidated-audit.ts:15: JournalLine,
+scripts/phase197-6-consolidated-audit.ts:19: const TARGET_CODES = ['1300', '1310', '4030', '6320'];
+scripts/phase197-6-consolidated-audit.ts:110: /\b(1300|1310|4030|6320)\b|Biological Asset|biological asset|revaluation|journal|posting|postJournal/gi;
+scripts/phase197-6-consolidated-audit.ts:193: const journalEntryModel = getModel(JournalEntry.name);
+scripts/phase197-6-consolidated-audit.ts:194: const journalLineModel = getModel(JournalLine.name);
+scripts/phase197-6-consolidated-audit.ts:199: ['JournalEntry', journalEntryModel],
+scripts/phase197-6-consolidated-audit.ts:200: ['JournalLine', journalLineModel],
+scripts/phase197-6-consolidated-audit.ts:294: // 4. JOURNAL ENTRY AND JOURNAL LINE EVIDENCE
+scripts/phase197-6-consolidated-audit.ts:297: section('4. JOURNAL ENTRY AND JOURNAL LINE INSPECTION');
+scripts/phase197-6-consolidated-audit.ts:299: if (!organizationModel || !journalEntryModel || !journalLineModel) {
+scripts/phase197-6-consolidated-audit.ts:300: write('Journal inspection incomplete: one or more required models unavailable.');
+scripts/phase197-6-consolidated-audit.ts:311: write(`JOURNAL ORGANIZATION | ${org.name} | ${organizationId}`);
+scripts/phase197-6-consolidated-audit.ts:313: const entryCount = await journalEntryModel.countDocuments({
+scripts/phase197-6-consolidated-audit.ts:317: const lineCount = await journalLineModel.countDocuments({
+scripts/phase197-6-consolidated-audit.ts:321: write(`Journal entries: ${entryCount}`);
+scripts/phase197-6-consolidated-audit.ts:322: write(`Journal lines: ${lineCount}`);
+scripts/phase197-6-consolidated-audit.ts:324: const entrySamples = await journalEntryModel.find(
+scripts/phase197-6-consolidated-audit.ts:328: const lineSamples = await journalLineModel.find(
+scripts/phase197-6-consolidated-audit.ts:332: write('\nJournal entry sample field names:');
+scripts/phase197-6-consolidated-audit.ts:335: write('No journal entries found.');
+scripts/phase197-6-consolidated-audit.ts:345: write('\nJournal line sample field names:');
+scripts/phase197-6-consolidated-audit.ts:348: write('No journal lines found.');
+scripts/phase197-6-consolidated-audit.ts:358: const lineFields = journalLineModel.schema.paths;
+scripts/phase197-6-consolidated-audit.ts:378: write('\nDetected journal-line field candidates:');
+scripts/phase197-6-consolidated-audit.ts:389: const entryFields = journalEntryModel.schema.paths;
+scripts/phase197-6-consolidated-audit.ts:398: `Journal status candidates: ${possibleStatusFields.filter(field => entryFields[field]).join(', ') || 'NOT DETECTED'}`,
+scripts/phase197-6-consolidated-audit.ts:453: write('A source reference is not proof of successful journal posting.');
+scripts/phase197-6-consolidated-audit.ts:454: write('A schema field is not proof of balanced journal transactions.');
+scripts/phase197-6-consolidated-audit.ts:456: write('No seed, update, delete, journal-posting or migration operation was called.');
+scripts/seed-biological-asset-accounts.js:45: { code: '1310', name: 'Biological Assets: Bee Colonies', type: 'asset', normalSide: 'debit' },
+scripts/seed-biological-asset-accounts.js:47: { code: '6100', name: 'Biological Asset Loss', type: 'expense', normalSide: 'debit' },
+scripts/seed-biological-asset-accounts.ts:13: { code: '1310', name: 'Biological Assets: Bee Colonies', type: 'asset',     normalSide: 'debit' },
+scripts/seed-biological-asset-accounts.ts:15: { code: '6100', name: 'Biological Asset Loss',           type: 'expense',   normalSide: 'debit' },
+
+==============================================================================
+2. ACCOUNTING MODEL AND SCHEMA INSPECTION
+==============================================================================
+Nest application context: CREATED
+MODEL | Organization | AVAILABLE
+SCHEMA FIELDS | Organization | slug, name, status, baseCurrency, timezone, country, createdBy, recordVersion, _id, createdAt, updatedAt
+MODEL | ChartOfAccount | AVAILABLE
+SCHEMA FIELDS | ChartOfAccount | organizationId, code, name, type, normalSide, active, isSystem, description, createdAt, updatedAt, _id, __v
+MODEL | JournalEntry | AVAILABLE
+SCHEMA FIELDS | JournalEntry | organizationId, journalNumber, date, description, sourceType, sourceId, createdBy, posted, postedAt, postedBy, reversalOf, reversedBy, voided, voidedAt, voidReason, createdAt, updatedAt, _id, __v
+MODEL | JournalLine | AVAILABLE
+SCHEMA FIELDS | JournalLine | organizationId, journalEntryId, accountId, accountCode, debit, credit, memo, businessLine, counterparty, createdAt, updatedAt, _id, __v
+
+==============================================================================
+3. ORGANIZATION AND CHART OF ACCOUNTS
+==============================================================================
+Organizations found: 1
+
+ORGANIZATION | 6aec29f09b731c98872ca3d6 | forestos-dev-org | ForestOS Dev Org | status=active
+Total accounts: 43
+ACCOUNT | 1300 | Biological Assets: Growing Trees | type=asset | normalSide=debit | active=true | system=true
+ACCOUNT | 1310 | Biological Assets: Bee Colonies | type=asset | normalSide=debit | active=true | system=true
+ACCOUNT | 4030 | Biological Asset Revaluation Gain | type=revenue | normalSide=credit | active=true | system=true
+ACCOUNT | 6320 | Biological Asset Revaluation Loss | type=expense | normalSide=debit | active=true | system=true
+Duplicate account codes: 0
+
+--- Global target account counts ---
+1300: 1
+1310: 1
+4030: 1
+6320: 1
+
+==============================================================================
+4. JOURNAL ENTRY AND JOURNAL LINE INSPECTION
+==============================================================================
+
+JOURNAL ORGANIZATION | ForestOS Dev Org | 6aec29f09b731c98872ca3d6
+Journal entries: 24
+Journal lines: 61
+
+Journal entry sample field names:
+_id, organizationId, journalNumber, date, description, sourceType, sourceId, createdBy, posted, postedAt, postedBy, voided, createdAt, updatedAt, __v
+Latest sample records:
+{
+  "_id": "6b07c91540715dcc3bdb1e34",
+  "organizationId": "6aec29f09b731c98872ca3d6",
+  "journalNumber": "JE-2026-00022",
+  "date": "2026-11-25T00:00:00.000Z",
+  "description": "Regeneration cost: Site preparation — REGEN-TEST-01",
+  "sourceType": "RegenerationCost",
+  "sourceId": "6b07c91540715dcc3bdb1e2f",
+  "createdBy": "6aec28339b731c98872ca3c2",
+  "posted": true,
+  "postedAt": "2026-11-26T05:52:21.599Z",
+  "postedBy": "katsisaac50@gmail.com",
+  "voided": false,
+  "createdAt": "2026-11-26T05:52:21.599Z",
+  "updatedAt": "2026-11-26T05:52:21.599Z",
+  "__v": 0
+}
+{
+  "_id": "6b07c62799c5597813a83be3",
+  "organizationId": "6aec29f09b731c98872ca3d6",
+  "journalNumber": "JE-2026-00021",
+  "date": "2026-11-25T00:00:00.000Z",
+  "description": "Nursery loss: SEED-TEST-01 50 Eucalyptus grandis",
+  "sourceType": "NurseryMovement",
+  "sourceId": "6b07c62799c5597813a83bdd",
+  "createdBy": "6aec28339b731c98872ca3c2",
+  "posted": true,
+  "postedAt": "2026-11-26T05:39:51.314Z",
+  "postedBy": "katsisaac50@gmail.com",
+  "voided": false,
+  "createdAt": "2026-11-26T05:39:51.314Z",
+  "updatedAt": "2026-11-26T05:39:51.314Z",
+  "__v": 0
+}
+{
+  "_id": "6b07c62799c5597813a83bd2",
+  "organizationId": "6aec29f09b731c98872ca3d6",
+  "journalNumber": "JE-2026-00020",
+  "date": "2026-11-25T00:00:00.000Z",
+  "description": "Nursery dispatch: SEED-TEST-01 400 Eucalyptus grandis",
+  "sourceType": "NurseryMovement",
+  "sourceId": "6b07c62799c5597813a83bcc",
+  "createdBy": "6aec28339b731c98872ca3c2",
+  "posted": true,
+  "postedAt": "2026-11-26T05:39:51.291Z",
+  "postedBy": "katsisaac50@gmail.com",
+  "voided": false,
+  "createdAt": "2026-11-26T05:39:51.291Z",
+  "updatedAt": "2026-11-26T05:39:51.291Z",
+  "__v": 0
+}
+{
+  "_id": "6b07c55799c5597813a83bbc",
+  "organizationId": "6aec29f09b731c98872ca3d6",
+  "journalNumber": "JE-2026-00019",
+  "date": "2026-11-24T00:00:00.000Z",
+  "description": "Nursery production_added: SEED-TEST-01 1000 Eucalyptus grandis",
+  "sourceType": "NurseryMovement",
+  "sourceId": "6b07c55799c5597813a83bb7",
+  "createdBy": "6aec28339b731c98872ca3c2",
+  "posted": true,
+  "postedAt": "2026-11-26T05:36:23.708Z",
+  "postedBy": "katsisaac50@gmail.com",
+  "voided": false,
+  "createdAt": "2026-11-26T05:36:23.709Z",
+  "updatedAt": "2026-11-26T05:36:23.709Z",
+  "__v": 0
+}
+{
+  "_id": "6b0537df2e98444f989dc0e6",
+  "organizationId": "6aec29f09b731c98872ca3d6",
+  "journalNumber": "JE-2026-00018",
+  "date": "2026-11-24T00:00:00.000Z",
+  "description": "Stock adjustment_decrease: DIESEL-001 5 litre",
+  "sourceType": "StockMovement",
+  "sourceId": "6b0537df2e98444f989dc0e1",
+  "createdBy": "6aec28339b731c98872ca3c2",
+  "posted": true,
+  "postedAt": "2026-11-24T07:08:15.321Z",
+  "postedBy": "6aec28339b731c98872ca3c2",
+  "voided": false,
+  "createdAt": "2026-11-24T07:08:15.322Z",
+  "updatedAt": "2026-11-24T07:08:15.322Z",
+  "__v": 0
+}
+
+Journal line sample field names:
+_id, organizationId, journalEntryId, accountId, accountCode, debit, credit, memo, __v, createdAt, updatedAt
+Sample records:
+{
+  "_id": "6b07c91540715dcc3bdb1e37",
+  "organizationId": "6aec29f09b731c98872ca3d6",
+  "journalEntryId": "6b07c91540715dcc3bdb1e34",
+  "accountId": "6afbb0c3d24dc04a63b8f5b5",
+  "accountCode": "1000",
+  "debit": 0,
+  "credit": 250000,
+  "memo": "Payment for Site preparation",
+  "__v": 0,
+  "createdAt": "2026-11-26T05:52:21.602Z",
+  "updatedAt": "2026-11-26T05:52:21.602Z"
+}
+{
+  "_id": "6b07c91540715dcc3bdb1e36",
+  "organizationId": "6aec29f09b731c98872ca3d6",
+  "journalEntryId": "6b07c91540715dcc3bdb1e34",
+  "accountId": "6afbb0c3d24dc04a63b8f5bd",
+  "accountCode": "1300",
+  "debit": 250000,
+  "credit": 0,
+  "memo": "Site preparation: Clearing and pitting for replanting",
+  "__v": 0,
+  "createdAt": "2026-11-26T05:52:21.602Z",
+  "updatedAt": "2026-11-26T05:52:21.602Z"
+}
+{
+  "_id": "6b07c62799c5597813a83be6",
+  "organizationId": "6aec29f09b731c98872ca3d6",
+  "journalEntryId": "6b07c62799c5597813a83be3",
+  "accountId": "6afbb0c3d24dc04a63b8f5b9",
+  "accountCode": "1200",
+  "debit": 0,
+  "credit": 7500,
+  "memo": "loss: 50 seedlings",
+  "__v": 0,
+  "createdAt": "2026-11-26T05:39:51.316Z",
+  "updatedAt": "2026-11-26T05:39:51.316Z"
+}
+{
+  "_id": "6b07c62799c5597813a83be5",
+  "organizationId": "6aec29f09b731c98872ca3d6",
+  "journalEntryId": "6b07c62799c5597813a83be3",
+  "accountId": "6afbb0c3d24dc04a63b8f5d0",
+  "accountCode": "6100",
+  "debit": 7500,
+  "credit": 0,
+  "memo": "Loss: 50 seedlings",
+  "__v": 0,
+  "createdAt": "2026-11-26T05:39:51.316Z",
+  "updatedAt": "2026-11-26T05:39:51.316Z"
+}
+{
+  "_id": "6b07c62799c5597813a83bd4",
+  "organizationId": "6aec29f09b731c98872ca3d6",
+  "journalEntryId": "6b07c62799c5597813a83bd2",
+  "accountId": "6afbb0c3d24dc04a63b8f5bd",
+  "accountCode": "1300",
+  "debit": 60000,
+  "credit": 0,
+  "memo": "Dispatched to BLK-001",
+  "__v": 0,
+  "createdAt": "2026-11-26T05:39:51.293Z",
+  "updatedAt": "2026-11-26T05:39:51.293Z"
+}
+{
+  "_id": "6b07c62799c5597813a83bd5",
+  "organizationId": "6aec29f09b731c98872ca3d6",
+  "journalEntryId": "6b07c62799c5597813a83bd2",
+  "accountId": "6afbb0c3d24dc04a63b8f5b9",
+  "accountCode": "1200",
+  "debit": 0,
+  "credit": 60000,
+  "memo": "dispatch: 400 seedlings",
+  "__v": 0,
+  "createdAt": "2026-11-26T05:39:51.293Z",
+  "updatedAt": "2026-11-26T05:39:51.293Z"
+}
+{
+  "_id": "6b07c55799c5597813a83bbf",
+  "organizationId": "6aec29f09b731c98872ca3d6",
+  "journalEntryId": "6b07c55799c5597813a83bbc",
+  "accountId": "6afbb0c3d24dc04a63b8f5c4",
+  "accountCode": "3000",
+  "debit": 0,
+  "credit": 150000,
+  "memo": "Seedling batch capitalisation",
+  "__v": 0,
+  "createdAt": "2026-11-26T05:36:23.713Z",
+  "updatedAt": "2026-11-26T05:36:23.713Z"
+}
+{
+  "_id": "6b07c55799c5597813a83bbe",
+  "organizationId": "6aec29f09b731c98872ca3d6",
+  "journalEntryId": "6b07c55799c5597813a83bbc",
+  "accountId": "6afbb0c3d24dc04a63b8f5b9",
+  "accountCode": "1200",
+  "debit": 150000,
+  "credit": 0,
+  "memo": "production_added: 1000 seedlings",
+  "__v": 0,
+  "createdAt": "2026-11-26T05:36:23.712Z",
+  "updatedAt": "2026-11-26T05:36:23.712Z"
+}
+{
+  "_id": "6b0537df2e98444f989dc0e8",
+  "organizationId": "6aec29f09b731c98872ca3d6",
+  "journalEntryId": "6b0537df2e98444f989dc0e6",
+  "accountId": "6b04ea1af700988295c549cb",
+  "accountCode": "6230",
+  "debit": 25000,
+  "credit": 0,
+  "memo": "Adjustment decrease: Diesel",
+  "__v": 0,
+  "createdAt": "2026-11-24T07:08:15.324Z",
+  "updatedAt": "2026-11-24T07:08:15.324Z"
+}
+{
+  "_id": "6b0537df2e98444f989dc0e9",
+  "organizationId": "6aec29f09b731c98872ca3d6",
+  "journalEntryId": "6b0537df2e98444f989dc0e6",
+  "accountId": "6afbb0c3d24dc04a63b8f5bc",
+  "accountCode": "1230",
+  "debit": 0,
+  "credit": 25000,
+  "memo": "adjustment_decrease: Diesel",
+  "__v": 0,
+  "createdAt": "2026-11-24T07:08:15.324Z",
+  "updatedAt": "2026-11-24T07:08:15.324Z"
+}
+
+Detected journal-line field candidates:
+Account fields: accountId, accountCode
+Debit fields: debit
+Credit fields: credit
+Journal status candidates: posted
+
+==============================================================================
+5. TENANT ISOLATION AND INDEX EVIDENCE
+==============================================================================
+
+MODEL INDEXES | Organization
+{
+  "slug": 1
+} | options={
+  "unique": true,
+  "background": true
+}
+{
+  "status": 1,
+  "createdAt": -1
+} | options={
+  "background": true
+}
+
+MODEL INDEXES | ChartOfAccount
+{
+  "organizationId": 1
+} | options={
+  "background": true
+}
+{
+  "organizationId": 1,
+  "code": 1
+} | options={
+  "unique": true,
+  "background": true
+}
+
+MODEL INDEXES | JournalEntry
+{
+  "organizationId": 1
+} | options={
+  "background": true
+}
+{
+  "journalNumber": 1
+} | options={
+  "background": true
+}
+{
+  "sourceId": 1
+} | options={
+  "background": true
+}
+{
+  "organizationId": 1,
+  "journalNumber": 1
+} | options={
+  "unique": true,
+  "background": true
+}
+{
+  "organizationId": 1,
+  "sourceType": 1,
+  "sourceId": 1
+} | options={
+  "unique": true,
+  "background": true
+}
+{
+  "organizationId": 1,
+  "date": -1
+} | options={
+  "background": true
+}
+
+MODEL INDEXES | JournalLine
+{
+  "organizationId": 1
+} | options={
+  "background": true
+}
+{
+  "journalEntryId": 1
+} | options={
+  "background": true
+}
+{
+  "organizationId": 1,
+  "journalEntryId": 1
+} | options={
+  "background": true
+}
+{
+  "organizationId": 1,
+  "accountId": 1
+} | options={
+  "background": true
+}
+
+Tenant-isolation source references are included in Section 1.
+Database index evidence is reported above.
+
+Nest application context closed.
+
+==============================================================================
+6. AUDIT COMPLETION SUMMARY
+==============================================================================
+This report gathers source-code, test, schema and database evidence.
+It does not itself prove that every business workflow is correct.
+A source reference is not proof of successful journal posting.
+A schema field is not proof of balanced journal transactions.
+Tests must be executed separately to establish runtime test results.
+No seed, update, delete, journal-posting or migration operation was called.
+
+Audit finished: 2026-11-27T09:55:35.075Z

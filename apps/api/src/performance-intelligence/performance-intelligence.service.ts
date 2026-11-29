@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { FinanceTransaction } from '../finance/finance.schema';
-import { StockItem } from '../inventory-control/inventory.schema';
+import { StockItem } from '../inventory-control/inventory-control.schema';
 import { LabourTask } from '../workforce/workforce.schema';
 import { WorkflowEvent } from '../integration-workflows/workflow-event.schema';
 import { PerformanceTarget, PerformanceTargetDocument, PerformanceUpdate } from '../performance-strategy/performance.schema';

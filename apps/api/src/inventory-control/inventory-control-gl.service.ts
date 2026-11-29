@@ -1,5 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { PostingService } from '../accounting/posting.service';
+﻿import { Injectable, Logger } from '@nestjs/common';
+import { ClientSession } from 'mongoose';
+import { PostingService, PostEntryInput } from '../accounting/posting.service';
 import { OrganizationContext } from '../organizations/organization-context';
 
 @Injectable()
@@ -8,30 +9,61 @@ export class InventoryControlGlService {
 
   constructor(private readonly posting: PostingService) {}
 
+  private buildInput(context: OrganizationContext, movement: any, item: any): PostEntryInput {
+    const value = Number(movement.quantity) * Number(movement.unitCostUgx);
+
+    const inventoryAccount = this.inventoryAccountFor(item.category);
+    const lines = this.linesForMovement(movement, item, value, inventoryAccount);
+
+    return {
+      date: new Date(`${movement.movementDate}T00:00:00.000Z`),
+      description: `Stock ${movement.movementType}: ${item.itemCode} ${movement.quantity} ${item.unit}`,
+      sourceType: 'StockMovement',
+      sourceId: String(movement._id),
+      createdBy: movement.createdBy || context.userId || 'system',
+      lines,
+    };
+  }
+
   async postMovement(
     context: OrganizationContext,
     movement: any,
     item: any,
+    session: ClientSession,
   ): Promise<void> {
-    const value = movement.quantity * movement.unitCostUgx;
-    if (value <= 0) return;
+    const value = Number(movement.quantity) * Number(movement.unitCostUgx);
+    if (!Number.isFinite(value) || value < 0) {
+      throw new Error('Invalid inventory movement value; GL posting aborted.');
+    }
+    if (value === 0) return;
 
-    const inventoryAccount = this.inventoryAccountFor(item.category);
-    const lines = this.linesForMovement(movement, item, value, inventoryAccount);
-    if (!lines || lines.length === 0) return;
+    const input = this.buildInput(context, movement, item);
+    if (!input.lines.length) {
+      throw new Error(`No GL mapping exists for inventory movement ${movement.movementType}.`);
+    }
 
-    await this.posting.post(context, {
-      date: new Date(movement.movementDate),
-      description: `Stock ${movement.movementType}: ${item.itemCode} ${movement.quantity} ${item.unit}`,
-      sourceType: 'StockMovement',
-      sourceId: String(movement._id),
-      createdBy: movement.createdBy || 'system',
-      lines,
-    });
+    await this.posting.postInTransaction(context, input, session);
 
     this.logger.log(
       `Posted inventory GL: ${item.itemCode} ${movement.movementType} ${value} UGX`,
     );
+  }
+
+  async verifyMovementPosted(
+    context: OrganizationContext,
+    movement: any,
+    item: any,
+    session: ClientSession,
+  ): Promise<void> {
+    const value = Number(movement.quantity) * Number(movement.unitCostUgx);
+    if (value === 0) return;
+
+    const input = this.buildInput(context, movement, item);
+    if (!input.lines.length) {
+      throw new Error(`No GL mapping exists for inventory movement ${movement.movementType}.`);
+    }
+
+    await this.posting.verifyExistingPost(context, input, session);
   }
 
   private linesForMovement(
@@ -86,8 +118,7 @@ export class InventoryControlGlService {
         ];
 
       default:
-        this.logger.warn(`Unknown movement type ${movement.movementType} — skipping GL`);
-        return [];
+        throw new Error(`Unsupported inventory movement type: ${movement.movementType}`);
     }
   }
 

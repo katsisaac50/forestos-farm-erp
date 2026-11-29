@@ -60,7 +60,7 @@ export class JournalEntry {
   @Prop({ required: true }) sourceType!: string;
   @Prop({ required: true, index: true }) sourceId!: string;
   @Prop({ required: true }) createdBy!: string;
-  @Prop({ default: false }) posted!: boolean;
+  @Prop({ required: true, default: true }) posted!: boolean;
   @Prop() postedAt?: Date;
   @Prop() postedBy?: string;
   @Prop() reversalOf?: string;
@@ -87,8 +87,29 @@ export class JournalLine {
   @Prop({ required: true, type: Types.ObjectId, index: true }) journalEntryId!: Types.ObjectId;
   @Prop({ required: true, type: Types.ObjectId }) accountId!: Types.ObjectId;
   @Prop({ required: true }) accountCode!: string;
-  @Prop({ required: true, min: 0 }) debit!: number;
-  @Prop({ required: true, min: 0 }) credit!: number;
+  @Prop({
+  required: true,
+  min: 0,
+  validate: {
+    validator(this: { debit?: number; credit?: number }) {
+      return (this.debit ?? 0) + (this.credit ?? 0) > 0;
+    },
+    message: 'A journal line must carry a non-zero debit or credit',
+  },
+})
+debit!: number;
+
+@Prop({
+  required: true,
+  min: 0,
+  validate: {
+    validator(this: { debit?: number; credit?: number }) {
+      return (this.debit ?? 0) + (this.credit ?? 0) > 0;
+    },
+    message: 'A journal line must carry a non-zero debit or credit',
+  },
+})
+credit!: number;
   @Prop() memo?: string;
   @Prop() businessLine?: string;
   @Prop() counterparty?: string;

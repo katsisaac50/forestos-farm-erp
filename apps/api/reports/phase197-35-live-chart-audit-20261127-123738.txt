@@ -1,0 +1,231 @@
+PHASE 197.35 — LIVE CHART COMPATIBILITY AUDIT
+Generated: 2026-11-27T12:37:39.6116956+01:00
+MongoDB exit code: 0
+========== PHASE 197.35 RESULTS ==========
+{
+  audit: 'PHASE 197.35 GÇö READ ONLY',
+  database: 'forestos',
+  organizationId: '6aec29f09b731c98872ca3d6',
+  counts: {
+    chartAccountsFound: 16,
+    inventoryItems: 1,
+    inventoryMovements: 3,
+    stockMovementJournals: 3
+  },
+  accountAudit: [
+    {
+      code: '1200',
+      exists: true,
+      name: 'Inventory: Seedlings',
+      type: 'asset',
+      normalSide: 'debit',
+      active: true,
+      isSystem: true
+    },
+    {
+      code: '1210',
+      exists: true,
+      name: 'Inventory: Honey',
+      type: 'asset',
+      normalSide: 'debit',
+      active: true,
+      isSystem: true
+    },
+    {
+      code: '1230',
+      exists: true,
+      name: 'Inventory: Supplies',
+      type: 'asset',
+      normalSide: 'debit',
+      active: true,
+      isSystem: true
+    },
+    {
+      code: '2000',
+      exists: true,
+      name: 'Accounts Payable',
+      type: 'liability',
+      normalSide: 'credit',
+      active: true,
+      isSystem: true
+    },
+    {
+      code: '3000',
+      exists: true,
+      name: "Owner's Capital",
+      type: 'equity',
+      normalSide: 'credit',
+      active: true,
+      isSystem: true
+    },
+    {
+      code: '4040',
+      exists: true,
+      name: 'Inventory Adjustment Gain',
+      type: 'revenue',
+      normalSide: 'credit',
+      active: true,
+      isSystem: true
+    },
+    {
+      code: '5010',
+      exists: true,
+      name: 'Cost of Honey Sold',
+      type: 'cogs',
+      normalSide: 'debit',
+      active: true,
+      isSystem: true
+    },
+    {
+      code: '6100',
+      exists: true,
+      name: 'Seedlings & Planting',
+      type: 'expense',
+      normalSide: 'debit',
+      active: true,
+      isSystem: true
+    },
+    {
+      code: '6110',
+      exists: true,
+      name: 'Fertiliser & Chemicals',
+      type: 'expense',
+      normalSide: 'debit',
+      active: true,
+      isSystem: true
+    },
+    {
+      code: '6200',
+      exists: true,
+      name: 'Tools & Equipment',
+      type: 'expense',
+      normalSide: 'debit',
+      active: true,
+      isSystem: true
+    },
+    {
+      code: '6210',
+      exists: true,
+      name: 'Fuel & Transport',
+      type: 'expense',
+      normalSide: 'debit',
+      active: true,
+      isSystem: true
+    },
+    {
+      code: '6220',
+      exists: true,
+      name: 'Repairs & Maintenance',
+      type: 'expense',
+      normalSide: 'debit',
+      active: true,
+      isSystem: true
+    },
+    {
+      code: '6230',
+      exists: true,
+      name: 'Inventory Adjustment Loss',
+      type: 'expense',
+      normalSide: 'debit',
+      active: true,
+      isSystem: true
+    },
+    {
+      code: '6900',
+      exists: true,
+      name: 'Other Operating Expenses',
+      type: 'expense',
+      normalSide: 'debit',
+      active: true,
+      isSystem: true
+    },
+    {
+      code: '4030',
+      exists: true,
+      name: 'Biological Asset Revaluation Gain',
+      type: 'revenue',
+      normalSide: 'credit',
+      active: true,
+      isSystem: true
+    },
+    {
+      code: '6320',
+      exists: true,
+      name: 'Biological Asset Revaluation Loss',
+      type: 'expense',
+      normalSide: 'debit',
+      active: true,
+      isSystem: true
+    }
+  ],
+  movementSummary: {
+    movementsWithMissingOrInactiveAccounts: 0,
+    positiveValueMovementsWithoutJournal: 0,
+    movementsWithDuplicateJournals: 0,
+    journalSourcesWithoutMovement: 0
+  },
+  movementsWithMissingAccounts: [],
+  positiveValueMovementsWithoutJournal: [],
+  movementsWithDuplicateJournals: [],
+  journalSourcesWithoutMovement: [],
+  movementDetails: [
+    {
+      movementCode: 'OPEN-DIESEL-001',
+      movementType: 'opening_balance',
+      itemCode: 'DIESEL-001',
+      category: 'fuel',
+      requiredAccounts: [
+        '1230',
+        '3000'
+      ],
+      missingOrInactiveAccounts: [],
+      journalCount: 1,
+      journalNumbers: [
+        'JE-2026-00016'
+      ],
+      journalPosted: [
+        true
+      ],
+      movementValue: 1000000
+    },
+    {
+      movementCode: 'ISSUE-DIESEL-001',
+      movementType: 'issue',
+      itemCode: 'DIESEL-001',
+      category: 'fuel',
+      requiredAccounts: [
+        '6210',
+        '1230'
+      ],
+      missingOrInactiveAccounts: [],
+      journalCount: 1,
+      journalNumbers: [
+        'JE-2026-00017'
+      ],
+      journalPosted: [
+        true
+      ],
+      movementValue: 150000
+    },
+    {
+      movementCode: 'ADJ-DIESEL-001',
+      movementType: 'adjustment_decrease',
+      itemCode: 'DIESEL-001',
+      category: 'fuel',
+      requiredAccounts: [
+        '6230',
+        '1230'
+      ],
+      missingOrInactiveAccounts: [],
+      journalCount: 1,
+      journalNumbers: [
+        'JE-2026-00018'
+      ],
+      journalPosted: [
+        true
+      ],
+      movementValue: 25000
+    }
+  ]
+}
+

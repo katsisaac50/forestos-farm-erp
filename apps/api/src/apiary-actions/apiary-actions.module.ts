@@ -3,7 +3,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { OrganizationsModule } from '../organizations/organizations.module';
 import { Hive, HiveSchema } from '../hives/hive.schema';
 import { ApiaryInspection, ApiaryInspectionSchema } from '../apiary-operations/apiary-operation.schema';
-import { ApiaryAction, ApiaryActionSchema, ApiaryActionEvent, ApiaryActionEventSchema } from './apiary-action.schema';
+import { ApiaryAction, ApiaryActionSchema, ApiaryActionEvent, ApiaryActionEventSchema } from './apiary-actions.schema';
 import { ApiaryActionsController } from './apiary-actions.controller';
 import { ApiaryActionsService } from './apiary-actions.service';
 

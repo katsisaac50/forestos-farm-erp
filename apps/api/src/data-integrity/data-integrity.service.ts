@@ -2,7 +2,7 @@ import {Injectable} from '@nestjs/common';
 import {InjectModel} from '@nestjs/mongoose';
 import {Model} from 'mongoose';
 import {FinanceTransaction} from '../finance/finance.schema';
-import {StockItem,StockMovement} from '../inventory-control/inventory.schema';
+import {StockItem,StockMovement} from '../inventory-control/inventory-control.schema';
 import {WorkflowEvent} from '../integration-workflows/workflow-event.schema';
 import {Inspection} from '../inspections/inspection.schema';
 import {FarmRisk} from '../risk-management/risk.schema';

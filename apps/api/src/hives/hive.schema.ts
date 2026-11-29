@@ -35,6 +35,11 @@ export class Hive {
   @Prop({ min: 0, default: 0 })
   honeyHarvestedKg!: number;
 
+  @Prop({ min: 0, default: 0 }) purchaseCostUgx!: number;
+@Prop({ min: 0, default: 0 }) fairValuePerKgUgx!: number;
+@Prop({ min: 0, default: 0 }) biologicalAssetValueUgx!: number;
+@Prop() lastValuedAt?: Date;
+
   @Prop()
   repairsNeeded?: string;
 

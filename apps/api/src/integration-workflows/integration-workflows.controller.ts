@@ -43,21 +43,32 @@ export class IntegrationWorkflowsController {
   }
 
   @Get('dashboard')
-  dashboard() {
-    return this.service.dashboard();
+  async dashboard(
+    @Req() req: any,
+    @Headers('x-organization-id') orgId?: string,
+  ) {
+    const context = await this.context(req, orgId);
+    return this.service.dashboard(context);
   }
 
   @Get('events')
-  list(@Query() q: any) {
-    return this.service.list(q);
+  async list(
+    @Query() q: any,
+    @Req() req: any,
+    @Headers('x-organization-id') orgId?: string,
+  ) {
+    const context = await this.context(req, orgId);
+    return this.service.list(context, q);
   }
 
   @Post('events')
-  create(@Body() b: any, @Req() req: any) {
-    return this.service.create(
-      b,
-      req.user?.sub || req.user?.email || 'owner',
-    );
+  async create(
+    @Body() b: any,
+    @Req() req: any,
+    @Headers('x-organization-id') orgId?: string,
+  ) {
+    const context = await this.context(req, orgId);
+    return this.service.create(context, b);
   }
 
   @Post('events/:id/process')
@@ -68,15 +79,17 @@ export class IntegrationWorkflowsController {
   ) {
     const context = await this.context(req, orgId);
 
-    return this.service.process(context, id, context.userId);
+    return this.service.process(context, id);
   }
 
   @Post('events/:id/cancel')
-  cancel(@Param('id') id: string, @Req() req: any) {
-    return this.service.cancel(
-      id,
-      req.user?.sub || req.user?.email || 'owner',
-    );
+  async cancel(
+    @Param('id') id: string,
+    @Req() req: any,
+    @Headers('x-organization-id') orgId?: string,
+  ) {
+    const context = await this.context(req, orgId);
+    return this.service.cancel(context, id);
   }
 }
 

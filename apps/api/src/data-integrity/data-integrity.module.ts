@@ -3,7 +3,7 @@ import {MongooseModule} from '@nestjs/mongoose';
 import {DataIntegrityController} from './data-integrity.controller';
 import {DataIntegrityService} from './data-integrity.service';
 import {FinanceTransaction,FinanceTransactionSchema} from '../finance/finance.schema';
-import {StockItem,StockItemSchema,StockMovement,StockMovementSchema} from '../inventory-control/inventory.schema';
+import {StockItem,StockItemSchema,StockMovement,StockMovementSchema} from '../inventory-control/inventory-control.schema';
 import {WorkflowEvent,WorkflowEventSchema} from '../integration-workflows/workflow-event.schema';
 import {Inspection,InspectionSchema} from '../inspections/inspection.schema';
 import {FarmRisk,FarmRiskSchema} from '../risk-management/risk.schema';

@@ -4,7 +4,7 @@ import { Model } from 'mongoose';
 import { AlertState } from '../alert-center/alert.schema';
 import { FinanceTransaction } from '../finance/finance.schema';
 import { CashPosition, CashflowPlan } from '../cashflow/cashflow.schema';
-import { StockItem } from '../inventory-control/inventory.schema';
+import { StockItem } from '../inventory-control/inventory-control.schema';
 import { LabourTask } from '../workforce/workforce.schema';
 import { WorkflowEvent } from '../integration-workflows/workflow-event.schema';
 import { PerformanceTarget, PerformanceUpdate } from '../performance-strategy/performance.schema';

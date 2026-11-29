@@ -5,7 +5,7 @@ import { OrganizationContext, requireOrganizationContext } from '../organization
 import { organizationFilter } from '../organizations/organization-scope';
 import { Hive } from '../hives/hive.schema';
 import { ApiaryInspection } from '../apiary-operations/apiary-operation.schema';
-import { ApiaryAction, ApiaryActionEvent } from './apiary-action.schema';
+import { ApiaryAction, ApiaryActionEvent } from './apiary-actions.schema';
 
 const STATUSES = ['Open', 'In progress', 'Blocked', 'Completed', 'Cancelled'];
 const PRIORITIES = ['Low', 'Medium', 'High', 'Critical'];

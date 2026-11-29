@@ -3,7 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { OrganizationContext, hasOrganizationRole, requireOrganizationContext } from '../organizations/organization-context';
 import { organizationFilter } from '../organizations/organization-scope';
-import { ApiaryAction } from '../apiary-actions/apiary-action.schema';
+import { ApiaryAction } from '../apiary-actions/apiary-actions.schema';
 import { FieldWorker, FieldTask, FieldTaskEvent } from './field-workforce.schema';
 
 const PRIORITIES = ['Low', 'Medium', 'High', 'Critical'];

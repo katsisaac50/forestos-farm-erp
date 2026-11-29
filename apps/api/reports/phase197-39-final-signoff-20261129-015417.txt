@@ -1,0 +1,274 @@
+﻿Generated: 2026-11-29T01:54:17.3853926+01:00
+Project: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api
+Database writes to forestos: NONE INTENDED
+
+========== SOURCE HASH VERIFICATION ==========
+PASS: src\accounting\posting.service.ts
+SHA256: F1D7368D3A034D51D342E512A6F6B3E70D27616F89BB12A1552E25C901BFB545
+PASS: src\inventory-control\inventory-control.service.ts
+SHA256: A70DE16BEBBFC1830239400FED35ED242BB9E20CDDDB62C227D04461CAC564F5
+PASS: src\inventory-control\inventory-control-gl.service.ts
+SHA256: AD5113515FA265EEC2A599B5C0E8DBDD1856348A829B5ACBAF125918928F8FFA
+
+========== EVIDENCE FILE VERIFICATION ==========
+PASS: scripts\phase197-34-direct-transaction-tests.js
+PASS: reports\phase197-33-contract-test-results-20261127-121713.txt
+PASS: reports\phase197-34-direct-transaction-results.txt
+PASS: reports\phase197-35-live-chart-audit-20261127-123738.txt
+PASS: reports\phase197-36-historical-journal-forensics-20261127-123833.txt
+
+--- Production build ---
+npm notice run forestos-api@0.1.0 build
+npm notice run nest build
+RESULT: PASS (exit 0)
+
+--- test:phase153:contract ---
+npm notice run forestos-api@0.1.0 test:phase153:contract
+npm notice run node ../../scripts/phase153-transactional-persistence-adapter-contract-tests.js
+PASS new store has schema and revision zero
+PASS first valid batch commits atomically
+PASS identical retry is idempotent
+PASS expected revision mismatch prevents write
+PASS valid changed record increments version and store revision
+PASS conflicted batch does not mutate store
+PASS malformed record is rejected from commit
+PASS store lock prevents competing writer
+PASS invalid store schema is not overwritten
+PASS commit ledger is retained
+Phase 153 contract tests: 10 passed
+RESULT: PASS (exit 0)
+
+--- test:phase154:contract ---
+npm notice run forestos-api@0.1.0 test:phase154:contract
+npm notice run node ../../scripts/phase154-mongodb-transactional-persistence-adapter-contract-tests.js
+PASS index plan enforces tenant/domain/record uniqueness
+PASS index setup creates four indexes
+PASS tenant ID is mandatory
+PASS missing Mongoose connection is rejected
+PASS first batch commits and persists tenant-owned record
+PASS repeat identical batch is idempotent
+PASS stale expected revision is rejected
+PASS conflicted incoming batch is not persisted
+PASS tenant records are isolated during reconciliation
+PASS changed record uses transaction revision and version
+PASS commit ledger records batch and snapshot checksums
+Phase 154 contract tests: 11/11 passed
+RESULT: PASS (exit 0)
+
+--- test:phase155:contract ---
+npm notice run forestos-api@0.1.0 test:phase155:contract
+npm notice run node ../../scripts/phase155-api-database-integration-contract-tests.js
+PASS module registers record and commit models
+PASS unique tenant record index exists
+PASS tenant identity comes from verified request user
+PASS batch DTO validates records
+PASS service requires transaction session
+PASS revision conflicts are rejected
+PASS record versions are checked
+PASS duplicate incoming keys are rejected
+PASS conflict updates use optimistic version predicate
+PASS controller endpoint registered in app module
+Phase 155 API integration contract tests: 10/10 passed
+RESULT: PASS (exit 0)
+
+--- test:phase156:contract ---
+npm notice run forestos-api@0.1.0 test:phase156:contract
+npm notice run node ../../scripts/phase156-mongodb-reliability-contract-tests.js
+PASS tenant-scoped batch checksum uniqueness
+PASS transaction uses session and always ends it
+PASS revision guard prevents stale writes
+PASS record version predicate guards updates
+PASS failed validation occurs before session creation
+PASS request tenant is derived from verified claims
+PASS integration harness refuses implicit production target
+PASS integration harness checks idempotency
+PASS integration harness checks tenant isolation
+PASS integration harness checks version conflict
+Phase 156 reliability contract tests: 10/10 passed
+RESULT: PASS (exit 0)
+
+--- test:phase159:contract ---
+npm notice run forestos-api@0.1.0 test:phase159:contract
+npm notice run node ../../scripts/phase159-idempotent-retry-contract-tests.js
+PASS Batch hash is calculated before revision lookup
+PASS Existing batch retry is resolved before revision lookup
+PASS Idempotent retry returns the original commit revision
+PASS Expected revision conflict remains for new batches
+PASS Writes check optimistic match/upsert outcome
+PASS Write conflict has explicit machine-readable code
+PASS Tenant scope remains in record writes
+PASS Transaction remains in use
+Phase 159 contract tests: 8/8 passed.
+RESULT: PASS (exit 0)
+
+--- test:phase165:contract ---
+npm notice run forestos-api@0.1.0 test:phase165:contract
+npm notice run node ../../scripts/phase165-concurrency-recovery-contract-tests.js
+PASS requires explicit opt-in before live database writes
+PASS requires a test-marked database and exact URI database match
+PASS uses isolated Phase 165 collection names
+PASS runs two competing writes at the same expected revision
+PASS asserts exactly one competing write succeeds
+PASS asserts only one revision increment under contention
+PASS asserts only one competing record is persisted
+PASS uses Promise.allSettled to observe both outcomes
+PASS service uses transaction wrapper for commit work
+PASS service performs conditional version-matched writes
+PASS cleans up only its own generated collections
+PASS does not claim live tests ran when prerequisites are absent
+Phase 165 concurrency/recovery contract tests: 12/12 passed
+RESULT: PASS (exit 0)
+
+--- test:phase166:contract ---
+npm notice run forestos-api@0.1.0 test:phase166:contract
+npm notice run node ../../scripts/phase166-transaction-fault-injection-contract-tests.js
+PASS requires explicit write opt-in and standalone test database marker
+PASS requires exact URI/database-name match
+PASS uses unique Phase 166 collections
+PASS injects failure at the MongoDB storage validator
+PASS first write precedes the intentionally rejected second write
+PASS asserts rejected batch leaves no tenant records
+PASS asserts no batch ledger entry remains
+PASS asserts no revision entry remains
+PASS cleans up only the two generated collections
+PASS service uses MongoDB transaction wrapper
+PASS skips without prerequisites and says no DB was modified
+Phase 166 fault-injection contract tests: 11/11 passed
+RESULT: PASS (exit 0)
+
+--- test:phase167:contract ---
+npm notice run forestos-api@0.1.0 test:phase167:contract
+npm notice run node ../../scripts/phase167-recovery-idempotency-contract-tests.js
+PASS requires explicit write opt-in and test database marker
+PASS requires exact URI/database-name match
+PASS uses uniquely named Phase 167 collections
+PASS injects storage-layer failure
+PASS asserts failed batch leaves records and ledger empty
+PASS asserts failed batch leaves revision empty
+PASS submits a separate valid recovery batch at revision zero
+PASS asserts successful recovery reaches revision one
+PASS replays exact recovery batch and asserts idempotency
+PASS asserts retry preserves commit identity and original revision
+PASS asserts retry does not duplicate records or batch ledger
+PASS asserts retry does not advance stored revision
+PASS cleans up only generated collections
+PASS service resolves idempotent retry before revision conflict check
+PASS skips safely without prerequisites
+Phase 167 recovery/idempotency contract tests: 15/15 passed
+RESULT: PASS (exit 0)
+
+--- Phase 197.34 direct transaction harness ---
+Isolated database: forestos_phase197_34_15296_1795913676916
+Existing forestos database will not be selected.
+Replica set: rs0; writable primary: true
+[32m[Nest] 15296  - [39m11/29/2026, 1:54:37 AM [32m    LOG[39m [38;5;3m[InventoryControlGlService] [39m[32mPosted inventory GL: P19734-FUEL-001 opening_balance 50000 UGX[39m
+PASS Opening stock creates item, movement and balanced journal atomically
+[32m[Nest] 15296  - [39m11/29/2026, 1:54:37 AM [32m    LOG[39m [38;5;3m[InventoryControlGlService] [39m[32mPosted inventory GL: P19734-FUEL-001 issue 10000 UGX[39m
+PASS Inventory issue updates quantity and posts balanced GL
+PASS Identical movement retry does not duplicate stock or journal
+PASS Conflicting movement retry is rejected without changing stock
+Expected GL rejection: Unknown account codes: 6230. Create them in the chart of accounts first.
+PASS Missing GL account causes complete inventory transaction rollback
+Expected period rejection: Cannot post to locked period 2026-01-01 ΓÇô 2026-01-31. Reopen the period to post this transaction.
+PASS Locked accounting period rejects movement and rolls back stock
+[32m[Nest] 15296  - [39m11/29/2026, 1:54:37 AM [32m    LOG[39m [38;5;3m[InventoryControlGlService] [39m[32mPosted inventory GL: P19734-FUEL-001 issue 5000 UGX[39m
+PASS Concurrent identical movement requests produce only one stock change
+PASS All persisted test journals are balanced and complete
+CLEANUP PASS: dropped isolated database forestos_phase197_34_15296_1795913676916
+
+========== PHASE 197.34 RESULTS ==========
+PASS: Opening stock creates item, movement and balanced journal atomically
+PASS: Inventory issue updates quantity and posts balanced GL
+PASS: Identical movement retry does not duplicate stock or journal
+PASS: Conflicting movement retry is rejected without changing stock
+PASS: Missing GL account causes complete inventory transaction rollback
+PASS: Locked accounting period rejects movement and rolls back stock
+PASS: Concurrent identical movement requests produce only one stock change
+PASS: All persisted test journals are balanced and complete
+
+Passed: 8
+Failed: 0
+Database cleanup: PASS
+
+PHASE 197.34 DIRECT TRANSACTION TESTS PASSED.
+RESULT: PASS (exit 0)
+
+========== GIT DIFF CHECK ==========
+warning: in the working copy of 'apps/api/src/accounting/posting.service.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/inventory-control/inventory-control-gl.service.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/inventory-control/inventory-control.service.ts', LF will be replaced by CRLF the next time Git touches it
+PASS: git diff --check
+
+========== GIT WORKING TREE ==========
+ M apps/api/package.json
+ M apps/api/src/accounting/accounting.module.ts
+ M apps/api/src/accounting/accounting.schema.ts
+ M apps/api/src/accounting/posting.service.ts
+ M apps/api/src/alert-center/alert-center.module.ts
+ M apps/api/src/alert-center/alert-center.service.ts
+ D apps/api/src/apiary-actions/apiary-action.schema.ts
+ M apps/api/src/apiary-actions/apiary-actions.module.ts
+ M apps/api/src/apiary-actions/apiary-actions.service.ts
+ M apps/api/src/command-centre/command-centre.module.ts
+ M apps/api/src/command-centre/command-centre.service.ts
+ M apps/api/src/data-integrity/data-integrity.module.ts
+ M apps/api/src/data-integrity/data-integrity.service.ts
+ M apps/api/src/field-workforce/field-workforce.module.ts
+ M apps/api/src/field-workforce/field-workforce.service.ts
+ M apps/api/src/hives/hive.schema.ts
+ M apps/api/src/hives/hives.module.ts
+ M apps/api/src/integration-workflows/integration-workflows.controller.ts
+ M apps/api/src/integration-workflows/integration-workflows.service.ts
+ M apps/api/src/integration-workflows/workflow-event.schema.ts
+ M apps/api/src/inventory-control/inventory-control-gl.service.ts
+ M apps/api/src/inventory-control/inventory-control.service.ts
+ M apps/api/src/maintenance/maintenance.controller.ts
+ M apps/api/src/management-intelligence/management-intelligence.module.ts
+ M apps/api/src/performance-intelligence/performance-intelligence.module.ts
+ M apps/api/src/performance-intelligence/performance-intelligence.service.ts
+ M apps/api/tsconfig.json
+ M package-lock.json
+ M package.json
+?? apps/api/backups/
+?? apps/api/reports/
+?? apps/api/scripts/inspect-biological-account-state.ts
+?? apps/api/scripts/phase197-13-consolidated-forensic-audit.ts
+?? apps/api/scripts/phase197-26-nestjs-transaction-test.ts
+?? apps/api/scripts/phase197-34-direct-transaction-tests.js
+?? apps/api/scripts/phase197-6-consolidated-audit.ts
+?? apps/api/scripts/phase197-6-consolidated-audit.ts.backup-20261127-105519
+?? apps/api/scripts/phase197-7-accounting-integrity.ts
+?? apps/api/scripts/phase197-7-accounting-integrity.ts.backup-20261127-105918
+?? apps/api/scripts/phase197-7-accounting-integrity.ts.backup-phase197-8-20261127-110021
+?? apps/api/scripts/seed-biological-asset-accounts.d.ts
+?? apps/api/scripts/seed-biological-asset-accounts.js
+?? apps/api/scripts/seed-biological-asset-accounts.js.map
+?? apps/api/scripts/seed-biological-asset-accounts.ts
+?? apps/api/src/accounting/accounting.errors.ts
+?? apps/api/src/accounting/journal-sequence.schema.ts
+?? apps/api/src/apiary-actions/apiary-actions.schema.ts
+?? apps/api/src/apiary/
+?? apps/api/src/hives/hives.service.spec.ts
+?? "phase193-3-2-tenant-audit-20261120-074645 - Copy.txt"
+?? phase193-3-4-2-organization-context-dependency-audit-20261123-023329.txt
+?? phase193-3-4-3-authorization-integration-audit-20261124-082022.txt
+?? phase193-3-4-3-authorization-integration-audit-20261124-082022/
+?? phase193-3-4-4-workflow-inspection-20261124-082753/
+?? phase193-3-4-6-preflight-20261127-090004/
+?? phase193-3-4-7-workflow-backup-20261127-091803/
+?? phase193-3-4-7-workflow-patch-backup-20261127-092809/
+?? phase193-3-4-8-controller-backup-20261127-094314/
+
+========== HISTORICAL ACCOUNTING EXCEPTION ==========
+Eight orphan journal lines remain across four missing journal headers.
+Their balanced pairs total UGX 2,175,000 debit and UGX 2,175,000 credit.
+They have NOT been deleted, recreated, or altered.
+They remain an unresolved historical audit exception.
+
+========== FINAL RESULT ==========
+Passed checks: 19
+Failed checks: 0
+FINAL STATUS: PASS — TECHNICAL RELEASE GATES PASSED.
+ACCOUNTING QUALIFICATION: Historical orphan journal lines remain unresolved.
+
+Report: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\reports\phase197-39-final-signoff-20261129-015417.txt
