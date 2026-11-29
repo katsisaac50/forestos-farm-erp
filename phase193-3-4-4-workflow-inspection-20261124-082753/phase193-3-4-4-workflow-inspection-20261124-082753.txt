@@ -1,0 +1,2010 @@
+FORESTOS PHASE 193.3.4.4 � INTEGRATION WORKFLOWS INSPECTION
+Generated: 2026-11-24 08:27:53
+Project root: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity
+Module directory: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows
+Mode: READ-ONLY. No source, configuration, or database changes.
+Backend TypeScript files available for reference: 342
+
+==============================================================================================================
+1. COMPLETE INTEGRATION WORKFLOWS MODULE SOURCE
+==============================================================================================================
+Module files found: 4
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.controller.ts
+SHA256: 06AD51E7A30E46A4800CF7717EDB892B10EF68E4A2444AF0A56F6A802ADAFF4B
+LINES: 146
+    1: import {
+    2:   BadRequestException,
+    3:   Body,
+    4:   Controller,
+    5:   Get,
+    6:   Headers,
+    7:   Param,
+    8:   Post,
+    9:   Query,
+   10:   Req,
+   11: } from '@nestjs/common';
+   12: 
+   13: import { IntegrationWorkflowsService } from './integration-workflows.service';
+   14: import { Roles } from '../auth/roles.decorator';
+   15: import { OrganizationAccessService } from '../organizations/organization-access.service';
+   16: import { OrganizationContext } from '../organizations/organization-context';
+   17: 
+   18: @Controller('integration-workflows')
+   19: @Roles('owner')
+   20: export class IntegrationWorkflowsController {
+   21:   constructor(
+   22:     private readonly service: IntegrationWorkflowsService,
+   23:     private readonly organizationAccess: OrganizationAccessService,
+   24:   ) {}
+   25: 
+   26:   private async context(
+   27:     req: any,
+   28:     organizationId?: string,
+   29:   ): Promise<OrganizationContext> {
+   30:     const userId = req.user?.sub || req.user?.userId || req.user?.id;
+   31: 
+   32:     if (!userId) {
+   33:       throw new BadRequestException('Authenticated user ID is missing');
+   34:     }
+   35: 
+   36:     if (!organizationId) {
+   37:       throw new BadRequestException(
+   38:         'Set X-Organization-Id to an organization you belong to',
+   39:       );
+   40:     }
+   41: 
+   42:     return this.organizationAccess.resolveContext(userId, organizationId);
+   43:   }
+   44: 
+   45:   @Get('dashboard')
+   46:   dashboard() {
+   47:     return this.service.dashboard();
+   48:   }
+   49: 
+   50:   @Get('events')
+   51:   list(@Query() q: any) {
+   52:     return this.service.list(q);
+   53:   }
+   54: 
+   55:   @Post('events')
+   56:   create(@Body() b: any, @Req() req: any) {
+   57:     return this.service.create(
+   58:       b,
+   59:       req.user?.sub || req.user?.email || 'owner',
+   60:     );
+   61:   }
+   62: 
+   63:   @Post('events/:id/process')
+   64:   async process(
+   65:     @Param('id') id: string,
+   66:     @Req() req: any,
+   67:     @Headers('x-organization-id') orgId?: string,
+   68:   ) {
+   69:     const context = await this.context(req, orgId);
+   70: 
+   71:     return this.service.process(context, id, context.userId);
+   72:   }
+   73: 
+   74:   @Post('events/:id/cancel')
+   75:   cancel(@Param('id') id: string, @Req() req: any) {
+   76:     return this.service.cancel(
+   77:       id,
+   78:       req.user?.sub || req.user?.email || 'owner',
+   79:     );
+   80:   }
+   81: }
+   82: 
+   83: 
+   84: 
+   85: 
+   86: 
+   87: // import {Body,Controller,Get,Param,Post,Query,Req,UseGuards} from '@nestjs/common';
+   88: // import {IntegrationWorkflowsService} from './integration-workflows.service';
+   89: // import {JwtAuthGuard} from '../auth/jwt-auth.guard';
+   90: // import {RolesGuard} from '../auth/roles.guard';
+   91: // import {Roles} from '../auth/roles.decorator';
+   92: // import {
+   93: //   BadRequestException,
+   94: //   Headers,
+   95: // } from '@nestjs/common';
+   96: 
+   97: // import { OrganizationAccessService } from '../organizations/organization-access.service';
+   98: // import { OrganizationContext } from '../organizations/organization-context';
+   99: 
+  100: // @Controller('integration-workflows')
+  101: // @UseGuards(JwtAuthGuard,RolesGuard)
+  102: // @Roles('owner')
+  103: // export class IntegrationWorkflowsController{
+  104: //  constructor(
+  105: //   private service: IntegrationWorkflowsService,
+  106: //   private organizationAccess: OrganizationAccessService,
+  107: // ) {}
+  108: 
+  109: // private async context(
+  110: //   req: any,
+  111: //   organizationId?: string,
+  112: // ): Promise<OrganizationContext> {
+  113: //   const userId = req.user?.sub || req.user?.userId || req.user?.id;
+  114: 
+  115: //   if (!userId) {
+  116: //     throw new BadRequestException('Authenticated user ID is missing');
+  117: //   }
+  118: 
+  119: //   if (!organizationId) {
+  120: //     throw new BadRequestException(
+  121: //       'Set X-Organization-Id to an organization you belong to',
+  122: //     );
+  123: //   }
+  124: 
+  125: //   return this.organizationAccess.resolveContext(userId, organizationId);
+  126: // }
+  127: //  @Get('dashboard') dashboard(){return this.service.dashboard();}
+  128: //  @Get('events') list(@Query()q:any){return this.service.list(q);}
+  129: //  @Post('events') create(@Body()b:any,@Req()req:any){return this.service.create(b,req.user?.sub||req.user?.email||'owner');}
+  130: //  @Post('events/:id/process')
+  131: // async process(
+  132: //   @Param('id') id: string,
+  133: //   @Req() req: any,
+  134: //   @Headers('x-organization-id') orgId?: string,
+  135: // ) {
+  136: //   const context = await this.context(req, orgId);
+  137: 
+  138: //   return this.service.process(
+  139: //     context,
+  140: //     id,
+  141: //     context.userId,
+  142: //   );
+  143: // }
+  144: // //  @Post('events/:id/process') process(@Param('id')id:string,@Req()req:any){return this.service.process(id,req.user?.sub||req.user?.email||'owner');}
+  145: //  @Post('events/:id/cancel') cancel(@Param('id')id:string,@Req()req:any){return this.service.cancel(id,req.user?.sub||req.user?.email||'owner');}
+  146: // }
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.module.ts
+SHA256: CC6EE6A9A7644EB02578FC1C5E8CBE834591D32904B50442A22937D11DEE2CC4
+LINES: 9
+    1: import {Module} from '@nestjs/common';
+    2: import {MongooseModule} from '@nestjs/mongoose';
+    3: import {IntegrationWorkflowsController} from './integration-workflows.controller';
+    4: import {IntegrationWorkflowsService} from './integration-workflows.service';
+    5: import {WorkflowEvent,WorkflowEventSchema} from './workflow-event.schema';
+    6: import {InventoryControlModule} from '../inventory-control/inventory-control.module';
+    7: import { OrganizationsModule } from '../organizations/organizations.module';
+    8: @Module({imports:[MongooseModule.forFeature([{name:WorkflowEvent.name,schema:WorkflowEventSchema}]),InventoryControlModule,OrganizationsModule],controllers:[IntegrationWorkflowsController],providers:[IntegrationWorkflowsService]})
+    9: export class IntegrationWorkflowsModule{}
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.service.ts
+SHA256: F4F75263BD77A2D8584A6D41F123F7B7A73016C39880B9EA3559F5AFAA0CF029
+LINES: 88
+    1: import {BadRequestException,Injectable,NotFoundException,ConflictException} from '@nestjs/common';
+    2: import {InjectModel} from '@nestjs/mongoose';
+    3: import {Model} from 'mongoose';
+    4: import {WorkflowEvent,WorkflowEventDocument} from './workflow-event.schema';
+    5: import {InventoryControlService} from '../inventory-control/inventory-control.service';
+    6: import { OrganizationContext } from '../organizations/organization-context';    
+    7: 
+    8: const eventTypes=['procurement_receipt','maintenance_parts_issue','nursery_stock_receipt','nursery_dispatch','manual_adjustment'];
+    9: const allowedMovementTypes=['receipt','issue','adjustment_increase','adjustment_decrease','write_off'];
+   10: function positive(v:any,label:string,min=0.001){const n=Number(v);if(!Number.isFinite(n)||n<min)throw new BadRequestException(`${label} must be >= ${min}`);return n;}
+   11: function validDate(v:any){if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v)||Number.isNaN(Date.parse(v)))throw new BadRequestException('movementDate must be YYYY-MM-DD');return v;}
+   12: function eventCode(){return `WF-${Date.now()}-${Math.random().toString(36).slice(2,8).toUpperCase()}`;}
+   13: @Injectable()
+   14: export class IntegrationWorkflowsService{
+   15:  constructor(@InjectModel(WorkflowEvent.name)private events:Model<WorkflowEventDocument>,private inventory:InventoryControlService){}
+   16:  async dashboard(){
+   17:   const [pending,processing,processed,failed,cancelled,recent]=await Promise.all([
+   18:    this.events.countDocuments({status:'pending'}),this.events.countDocuments({status:'processing'}),
+   19:    this.events.countDocuments({status:'processed'}),this.events.countDocuments({status:'failed'}),
+   20:    this.events.countDocuments({status:'cancelled'}),this.events.find().sort({createdAt:-1}).limit(10).lean()
+   21:   ]);
+   22:   return {totals:{pending,processing,processed,failed,cancelled,total:pending+processing+processed+failed+cancelled},recent};
+   23:  }
+   24:  async list(q:any={}){const f:any={};if(q.status&&['pending','processing','processed','failed','cancelled'].includes(q.status))f.status=q.status;return this.events.find(f).sort({createdAt:-1}).limit(300).lean();}
+   25:  async create(b:any,actor=''){
+   26:   if(!eventTypes.includes(b?.eventType))throw new BadRequestException('Invalid eventType');
+   27:   if(!b?.stockItemId)throw new BadRequestException('stockItemId is required');
+   28:   const quantity=positive(b.quantity,'quantity');
+   29:   const movementDate=validDate(b.movementDate);
+   30:   let movementType:string;
+   31:   if(b.eventType==='procurement_receipt'||b.eventType==='nursery_stock_receipt')movementType='receipt';
+   32:   else if(b.eventType==='maintenance_parts_issue'||b.eventType==='nursery_dispatch')movementType='issue';
+   33:   else {movementType=b.movementType;if(!allowedMovementTypes.includes(movementType))throw new BadRequestException('Choose a valid movementType for a manual adjustment');}
+   34:   if(['receipt','adjustment_increase'].includes(movementType)) positive(b.unitCostUgx??0,'unitCostUgx',0);
+   35:   const itemList = await this.inventory.listItems({} as any);
+   36:   const item=itemList.find((x:any)=>String(x._id)===String(b.stockItemId));
+   37:   if(!item)throw new NotFoundException('Stock item not found');
+   38:   const event=await this.events.create({
+   39:    eventCode:eventCode(),eventType:b.eventType,sourceModule:String(b.sourceModule||b.eventType).slice(0,80),
+   40:    sourceRecordId:String(b.sourceRecordId||'').slice(0,120),sourceReference:String(b.sourceReference||'').slice(0,120),
+   41:    stockItemId:String(b.stockItemId),quantity,movementType,unitCostUgx:positive(b.unitCostUgx??item.averageUnitCostUgx,'unitCostUgx',0),
+   42:    movementDate,reason:String(b.reason||'').slice(0,500),status:'pending',createdBy:actor
+   43:   });
+   44:   return event;
+   45:  }
+   46:  async process(rawContext: OrganizationContext, id:string,actor=''){
+   47:   const current=await this.events.findById(id);
+   48:   if(!current)throw new NotFoundException('Workflow event not found');
+   49:   if(current.status==='processed')return current;
+   50:   if(current.status==='cancelled')throw new ConflictException('Cancelled events cannot be processed');
+   51:   if(current.status==='processing')throw new ConflictException('This event is already being processed');
+   52:   const claimed=await this.events.findOneAndUpdate({_id:id,status:{$in:['pending','failed']}},{$set:{status:'processing',errorMessage:''}},{new:true});
+   53:   if(!claimed)throw new ConflictException('Event status changed; refresh and try again');
+   54:   try{
+   55:    // A retry after a partial failure checks for the event code before posting stock a second time.
+   56:    const existing = await this.inventory.findMovementByCode(rawContext, claimed.eventCode);
+   57:    if(existing){
+   58:     claimed.status='processed';claimed.resultNote=`Existing stock movement ${claimed.eventCode} found; duplicate posting prevented.`;
+   59:    }else{
+   60:     const movement = await this.inventory.postMovement(
+   61:   rawContext,
+   62:   {
+   63:     itemId: claimed.stockItemId,
+   64:     movementCode: claimed.eventCode,
+   65:     movementType: claimed.movementType,
+   66:     movementDate: claimed.movementDate,
+   67:     quantity: claimed.quantity,
+   68:     unitCostUgx: claimed.unitCostUgx,
+   69:     referenceType: claimed.sourceModule,
+   70:     referenceCode: claimed.sourceReference || claimed.sourceRecordId || claimed.eventCode,
+   71:     reason: claimed.reason || `Workflow event ${claimed.eventCode}`,
+   72:   },
+   73:   actor,
+   74: );
+   75:     claimed.status='processed';claimed.resultNote=`Stock movement ${movement.movementCode} posted.`;
+   76:    }
+   77:    claimed.processedBy=actor;claimed.processedAt=new Date();claimed.errorMessage='';await claimed.save();return claimed;
+   78:   }catch(e:any){
+   79:    claimed.status='failed';claimed.errorMessage=String(e?.message||'Processing failed').slice(0,1000);await claimed.save();throw e;
+   80:   }
+   81:  }
+   82:  async cancel(id:string,actor=''){
+   83:   const ev=await this.events.findById(id);if(!ev)throw new NotFoundException('Workflow event not found');
+   84:   if(ev.status==='processed'||ev.status==='processing')throw new ConflictException('Processed or processing events cannot be cancelled');
+   85:   if(ev.status==='cancelled')return ev;
+   86:   ev.status='cancelled';ev.resultNote=`Cancelled by ${actor||'owner'}`;return ev.save();
+   87:  }
+   88: }
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\workflow-event.schema.ts
+SHA256: 5A942435FEC1C6E1B167236AA6948E9513F9673B2F8761A2FC862EFD7AA05AF5
+LINES: 26
+    1: import {Prop,Schema,SchemaFactory} from '@nestjs/mongoose';
+    2: import {HydratedDocument} from 'mongoose';
+    3: export type WorkflowEventDocument=HydratedDocument<WorkflowEvent>;
+    4: const eventTypes=['procurement_receipt','maintenance_parts_issue','nursery_stock_receipt','nursery_dispatch','manual_adjustment'];
+    5: const statuses=['pending','processing','processed','failed','cancelled'];
+    6: @Schema({timestamps:true})
+    7: export class WorkflowEvent {
+    8:  @Prop({required:true,unique:true,trim:true}) eventCode:string;
+    9:  @Prop({required:true,enum:eventTypes}) eventType:string;
+   10:  @Prop({required:true,default:'manual'}) sourceModule:string;
+   11:  @Prop({default:''}) sourceRecordId:string;
+   12:  @Prop({default:''}) sourceReference:string;
+   13:  @Prop({required:true}) stockItemId:string;
+   14:  @Prop({required:true,min:0.001}) quantity:number;
+   15:  @Prop({required:true,enum:['receipt','issue','adjustment_increase','adjustment_decrease','write_off']}) movementType:string;
+   16:  @Prop({required:true,min:0,default:0}) unitCostUgx:number;
+   17:  @Prop({required:true}) movementDate:string;
+   18:  @Prop({required:true,default:''}) reason:string;
+   19:  @Prop({required:true,enum:statuses,default:'pending'}) status:string;
+   20:  @Prop({default:''}) resultNote:string;
+   21:  @Prop({default:''}) errorMessage:string;
+   22:  @Prop({default:''}) createdBy:string;
+   23:  @Prop({default:''}) processedBy:string;
+   24:  @Prop({ type: Date, default: null }) processedAt: Date | null;
+   25: }
+   26: export const WorkflowEventSchema=SchemaFactory.createForClass(WorkflowEvent);
+
+==============================================================================================================
+2. WORKFLOW REFERENCES ACROSS BACKEND SOURCE
+==============================================================================================================
+Files with workflow references: 14
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\app.module.ts
+SHA256: 5EEECB5EBEB9968CB371F35F59477C0D4463A2E488A95A237C91CE54F37C34BA
+MATCH LINE: 41
+   31: import { FieldNavigationModule } from './field-navigation/field-navigation.module';
+   32: import { FarmMapModule } from './farm-map/farm-map.module';
+   33: import { PhotoEvidenceModule } from './photo-evidence/photo-evidence.module';
+   34: import { FieldVerificationModule } from './field-verification/field-verification.module';
+   35: import { FinanceModule } from './finance/finance.module';
+   36: import { FieldLogsModule } from './field-logs/field-logs.module';
+   37: import { TasksModule } from './tasks/tasks.module';
+   38: import { VideoEvidenceModule } from './video-evidence/video-evidence.module';
+   39: import {HarvestIntakeModule} from './harvest-intake/harvest-intake.module';
+   40: import { BiologicalAssetsModule } from './biological-assets/biological-assets.module';
+   41: import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {HealthController} from './health.controller';import {PlantationsModule} from './plantations/plantations.module';import {HivesModule} from './hives/hives.module';import {AuthModule} from './auth/auth.module';import {InspectionsModule} from './inspections/inspections.module';import {EvidenceModule} from './evidence/evidence.module';import {AuditModule} from './audit/audit.module';import {DashboardModule} from './dashboard/dashboard.module';import {GrowthModule} from './growth/growth.module';import {HarvestModule} from './harvest/harvest.module';import {RegenerationModule} from './regeneration/regeneration.module';import {NurseryModule} from './nursery/nursery.module';import {WorkforceModule} from './workforce/workforce.module';import {CostIntelligenceModule} from './cost-intelligence/cost-intelligence.module';import {CashflowModule} from './cashflow/cashflow.module';import {InvestmentModule} from './investment/investment.module';import {RiskManagementModule} from './risk-management/risk-management.module';import {MaintenanceModule} from './maintenance/maintenance.module';import {ProcurementModule} from './procurement/procurement.module';import {InventoryControlModule} from './inventory-control/inventory-control.module';import {IntegrationWorkflowsModule} from './integration-workflows/integration-workflows.module';import {ManagementIntelligenceModule} from './management-intelligence/management-intelligence.module';import {DataIntegrityModule} from './data-integrity/data-integrity.module';import {BackupContinuityModule} from './backup-continuity/backup-continuity.module';import {PerformanceStrategyModule} from './performance-strategy/performance-strategy.module';import {PerformanceIntelligenceModule} from './performance-intelligence/performance-intelligence.module';import {AlertCenterModule} from './alert-center/alert-center.module';import {CommandCentreModule} from './command-centre/command-centre.module';import {StandardOperatingProceduresModule} from './standard-operating-procedures/standard-operating-procedures.module';@Module({imports:[SalesModule,InventoryModule,FieldCaptureModule,FieldWorkforceModule,ApiaryActionsModule,ApiaryIntelligenceModule,ApiaryOperationsModule,OrganizationsModule,NotificationPoliciesModule,CaseEvidenceModule, FinancialInvestigationCasesModule, MonthlyFinancialCloseModule, CapitalSpendVerificationModule, CapitalAllocationModule, ReinvestmentDecisionEngineModule, FinancialControlPerformanceModule, FinancialControlReportModule, FinancialEscalationsModule, FinancialAuditTrailModule, FinancialEvidenceModule, FinancialActionCentreModule, FinancialGovernanceModule, FinancialInvestigationModule, FinancialExceptionsModule, StatementMatchingModule, FinancialReconciliationModule, 
+   42:     CorrectiveActionsModule,
+   43:     FieldInspectionsModule,
+   44:     FieldLogsModule,
+   45:     TasksModule,
+   46:     VideoEvidenceModule,
+   47:     FieldNavigationModule,
+   48:     FarmMapModule,MongooseModule.forRoot(process.env.MONGODB_URI||'mongodb://127.0.0.1:27017/forestos'),AuthModule,PlantationsModule,HivesModule,InspectionsModule,EvidenceModule,AuditModule,DashboardModule,GrowthModule,HarvestModule, HarvestIntakeModule, RegenerationModule,NurseryModule,WorkforceModule,CostIntelligenceModule,CashflowModule,InvestmentModule,RiskManagementModule,MaintenanceModule,ProcurementModule,BiologicalAssetsModule,InventoryControlModule,IntegrationWorkflowsModule,ManagementIntelligenceModule,DataIntegrityModule,BackupContinuityModule,PerformanceStrategyModule,PerformanceIntelligenceModule,AlertCenterModule,CommandCentreModule,StandardOperatingProceduresModule, RegistryPersistenceModule, FinancialReportsModule, FieldVerificationModule, PhotoEvidenceModule, FinanceModule],controllers:[HealthController]}) export class AppModule{}
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\app.module.ts
+SHA256: 5EEECB5EBEB9968CB371F35F59477C0D4463A2E488A95A237C91CE54F37C34BA
+MATCH LINE: 48
+   38: import { VideoEvidenceModule } from './video-evidence/video-evidence.module';
+   39: import {HarvestIntakeModule} from './harvest-intake/harvest-intake.module';
+   40: import { BiologicalAssetsModule } from './biological-assets/biological-assets.module';
+   41: import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {HealthController} from './health.controller';import {PlantationsModule} from './plantations/plantations.module';import {HivesModule} from './hives/hives.module';import {AuthModule} from './auth/auth.module';import {InspectionsModule} from './inspections/inspections.module';import {EvidenceModule} from './evidence/evidence.module';import {AuditModule} from './audit/audit.module';import {DashboardModule} from './dashboard/dashboard.module';import {GrowthModule} from './growth/growth.module';import {HarvestModule} from './harvest/harvest.module';import {RegenerationModule} from './regeneration/regeneration.module';import {NurseryModule} from './nursery/nursery.module';import {WorkforceModule} from './workforce/workforce.module';import {CostIntelligenceModule} from './cost-intelligence/cost-intelligence.module';import {CashflowModule} from './cashflow/cashflow.module';import {InvestmentModule} from './investment/investment.module';import {RiskManagementModule} from './risk-management/risk-management.module';import {MaintenanceModule} from './maintenance/maintenance.module';import {ProcurementModule} from './procurement/procurement.module';import {InventoryControlModule} from './inventory-control/inventory-control.module';import {IntegrationWorkflowsModule} from './integration-workflows/integration-workflows.module';import {ManagementIntelligenceModule} from './management-intelligence/management-intelligence.module';import {DataIntegrityModule} from './data-integrity/data-integrity.module';import {BackupContinuityModule} from './backup-continuity/backup-continuity.module';import {PerformanceStrategyModule} from './performance-strategy/performance-strategy.module';import {PerformanceIntelligenceModule} from './performance-intelligence/performance-intelligence.module';import {AlertCenterModule} from './alert-center/alert-center.module';import {CommandCentreModule} from './command-centre/command-centre.module';import {StandardOperatingProceduresModule} from './standard-operating-procedures/standard-operating-procedures.module';@Module({imports:[SalesModule,InventoryModule,FieldCaptureModule,FieldWorkforceModule,ApiaryActionsModule,ApiaryIntelligenceModule,ApiaryOperationsModule,OrganizationsModule,NotificationPoliciesModule,CaseEvidenceModule, FinancialInvestigationCasesModule, MonthlyFinancialCloseModule, CapitalSpendVerificationModule, CapitalAllocationModule, ReinvestmentDecisionEngineModule, FinancialControlPerformanceModule, FinancialControlReportModule, FinancialEscalationsModule, FinancialAuditTrailModule, FinancialEvidenceModule, FinancialActionCentreModule, FinancialGovernanceModule, FinancialInvestigationModule, FinancialExceptionsModule, StatementMatchingModule, FinancialReconciliationModule, 
+   42:     CorrectiveActionsModule,
+   43:     FieldInspectionsModule,
+   44:     FieldLogsModule,
+   45:     TasksModule,
+   46:     VideoEvidenceModule,
+   47:     FieldNavigationModule,
+   48:     FarmMapModule,MongooseModule.forRoot(process.env.MONGODB_URI||'mongodb://127.0.0.1:27017/forestos'),AuthModule,PlantationsModule,HivesModule,InspectionsModule,EvidenceModule,AuditModule,DashboardModule,GrowthModule,HarvestModule, HarvestIntakeModule, RegenerationModule,NurseryModule,WorkforceModule,CostIntelligenceModule,CashflowModule,InvestmentModule,RiskManagementModule,MaintenanceModule,ProcurementModule,BiologicalAssetsModule,InventoryControlModule,IntegrationWorkflowsModule,ManagementIntelligenceModule,DataIntegrityModule,BackupContinuityModule,PerformanceStrategyModule,PerformanceIntelligenceModule,AlertCenterModule,CommandCentreModule,StandardOperatingProceduresModule, RegistryPersistenceModule, FinancialReportsModule, FieldVerificationModule, PhotoEvidenceModule, FinanceModule],controllers:[HealthController]}) export class AppModule{}
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\alert-center\alert-center.module.ts
+SHA256: 478A35CC4D65860D9011B14DF2EAB56C31F6AEB971D17826763195E237BCB6B0
+MATCH LINE: 6
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { AlertState, AlertStateSchema } from './alert.schema';
+    4: import { StockItem, StockItemSchema } from '../inventory-control/inventory-control.schema';
+    5: import { LabourTask, LabourTaskSchema } from '../workforce/workforce.schema';
+    6: import { WorkflowEvent, WorkflowEventSchema } from '../integration-workflows/workflow-event.schema';
+    7: import { PerformanceTarget, PerformanceTargetSchema, PerformanceUpdate, PerformanceUpdateSchema } from '../performance-strategy/performance.schema';
+    8: import { FarmRisk, FarmRiskSchema } from '../risk-management/risk.schema';
+    9: import { AlertCenterController } from './alert-center.controller';
+   10: import { AlertCenterService } from './alert-center.service';
+   11: @Module({
+   12:  imports:[MongooseModule.forFeature([
+   13:   {name:AlertState.name,schema:AlertStateSchema},
+   14:   {name:StockItem.name,schema:StockItemSchema},
+   15:   {name:LabourTask.name,schema:LabourTaskSchema},
+   16:   {name:WorkflowEvent.name,schema:WorkflowEventSchema},
+   17:   {name:PerformanceTarget.name,schema:PerformanceTargetSchema},
+   18:   {name:PerformanceUpdate.name,schema:PerformanceUpdateSchema},
+   19:   {name:FarmRisk.name,schema:FarmRiskSchema},
+   20:  ])],
+   21:  controllers:[AlertCenterController],providers:[AlertCenterService],
+   22: })
+   23: export class AlertCenterModule {}
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\alert-center\alert-center.module.ts
+SHA256: 478A35CC4D65860D9011B14DF2EAB56C31F6AEB971D17826763195E237BCB6B0
+MATCH LINE: 16
+    6: import { WorkflowEvent, WorkflowEventSchema } from '../integration-workflows/workflow-event.schema';
+    7: import { PerformanceTarget, PerformanceTargetSchema, PerformanceUpdate, PerformanceUpdateSchema } from '../performance-strategy/performance.schema';
+    8: import { FarmRisk, FarmRiskSchema } from '../risk-management/risk.schema';
+    9: import { AlertCenterController } from './alert-center.controller';
+   10: import { AlertCenterService } from './alert-center.service';
+   11: @Module({
+   12:  imports:[MongooseModule.forFeature([
+   13:   {name:AlertState.name,schema:AlertStateSchema},
+   14:   {name:StockItem.name,schema:StockItemSchema},
+   15:   {name:LabourTask.name,schema:LabourTaskSchema},
+   16:   {name:WorkflowEvent.name,schema:WorkflowEventSchema},
+   17:   {name:PerformanceTarget.name,schema:PerformanceTargetSchema},
+   18:   {name:PerformanceUpdate.name,schema:PerformanceUpdateSchema},
+   19:   {name:FarmRisk.name,schema:FarmRiskSchema},
+   20:  ])],
+   21:  controllers:[AlertCenterController],providers:[AlertCenterService],
+   22: })
+   23: export class AlertCenterModule {}
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\alert-center\alert-center.service.ts
+SHA256: 45DFF83ACE3F21A87FAA4A399A479504A84EFC4FA33591E1573466CAB16EBC4C
+MATCH LINE: 7
+    1: import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+    2: import { InjectModel } from '@nestjs/mongoose';
+    3: import { Model } from 'mongoose';
+    4: import { AlertState, AlertStateDocument } from './alert.schema';
+    5: import { StockItem } from '../inventory-control/inventory-control.schema';
+    6: import { LabourTask } from '../workforce/workforce.schema';
+    7: import { WorkflowEvent } from '../integration-workflows/workflow-event.schema';
+    8: import { PerformanceTarget, PerformanceUpdate } from '../performance-strategy/performance.schema';
+    9: import { FarmRisk } from '../risk-management/risk.schema';
+   10: 
+   11: type Candidate={alertKey:string;alertType:string;severity:string;title:string;detail:string;sourcePath:string};
+   12: @Injectable()
+   13: export class AlertCenterService {
+   14:  constructor(
+   15:   @InjectModel(AlertState.name) private states:Model<AlertStateDocument>,
+   16:   @InjectModel(StockItem.name) private stock:Model<any>,
+   17:   @InjectModel(LabourTask.name) private tasks:Model<any>,
+   18:   @InjectModel(WorkflowEvent.name) private workflows:Model<any>,
+   19:   @InjectModel(PerformanceTarget.name) private targets:Model<any>,
+   20:   @InjectModel(PerformanceUpdate.name) private updates:Model<any>,
+   21:   @InjectModel(FarmRisk.name) private risks:Model<any>,
+   22:  ){}
+   23: 
+   24:  private today(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
+   25:  async refresh(actor:string){
+   26:   const today=this.today();
+   27:   const [items,tasks,failedWorkflows,pendingWorkflows,targets,updates,risks]=await Promise.all([
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\alert-center\alert-center.service.ts
+SHA256: 45DFF83ACE3F21A87FAA4A399A479504A84EFC4FA33591E1573466CAB16EBC4C
+MATCH LINE: 18
+    8: import { PerformanceTarget, PerformanceUpdate } from '../performance-strategy/performance.schema';
+    9: import { FarmRisk } from '../risk-management/risk.schema';
+   10: 
+   11: type Candidate={alertKey:string;alertType:string;severity:string;title:string;detail:string;sourcePath:string};
+   12: @Injectable()
+   13: export class AlertCenterService {
+   14:  constructor(
+   15:   @InjectModel(AlertState.name) private states:Model<AlertStateDocument>,
+   16:   @InjectModel(StockItem.name) private stock:Model<any>,
+   17:   @InjectModel(LabourTask.name) private tasks:Model<any>,
+   18:   @InjectModel(WorkflowEvent.name) private workflows:Model<any>,
+   19:   @InjectModel(PerformanceTarget.name) private targets:Model<any>,
+   20:   @InjectModel(PerformanceUpdate.name) private updates:Model<any>,
+   21:   @InjectModel(FarmRisk.name) private risks:Model<any>,
+   22:  ){}
+   23: 
+   24:  private today(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
+   25:  async refresh(actor:string){
+   26:   const today=this.today();
+   27:   const [items,tasks,failedWorkflows,pendingWorkflows,targets,updates,risks]=await Promise.all([
+   28:    this.stock.find().select('itemCode name quantityOnHand reorderLevel').limit(10000).lean(),
+   29:    this.tasks.find().select('taskCode title plannedDate status priority').limit(10000).lean(),
+   30:    this.workflows.find({status:'failed'}).select('eventCode eventType errorMessage status').limit(1000).lean(),
+   31:    this.workflows.find({status:'pending'}).select('eventCode eventType movementDate status').limit(1000).lean(),
+   32:    this.targets.find({status:'active'}).select('targetCode title periodStart periodEnd direction targetValue status').limit(1000).lean(),
+   33:    this.updates.find().sort({updateDate:-1,createdAt:-1}).limit(5000).lean(),
+   34:    this.risks.find({status:{$ne:'closed'}}).select('riskCode title likelihood impact residualLikelihood residualImpact status reviewDate').limit(1000).lean(),
+   35:   ]);
+   36:   const candidates:Candidate[]=[];
+   37:   for(const x of items){if(Number(x.quantityOnHand||0)<=Number(x.reorderLevel||0)) candidates.push({alertKey:`stock-low:${x._id}`,alertType:'low_stock',severity:Number(x.quantityOnHand||0)===0?'high':'medium',title:`Low stock: ${x.name}`,detail:`${x.itemCode}: on hand ${x.quantityOnHand||0}, reorder level ${x.reorderLevel||0}. Verify the physical stock and planned use.`,sourcePath:'/inventory-control'});}
+   38:   for(const t of tasks){if(String(t.plannedDate||'')<today&&!['verified','cancelled'].includes(t.status)) candidates.push({alertKey:`task-overdue:${t._id}`,alertType:'overdue_task',severity:['urgent','high'].includes(t.priority)?'high':'medium',title:`Overdue task: ${t.title}`,detail:`${t.taskCode} was planned for ${t.plannedDate}; current status is ${t.status}. Check with the assigned worker and record the outcome.`,sourcePath:'/workforce'});}
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\alert-center\alert-center.service.ts
+SHA256: 45DFF83ACE3F21A87FAA4A399A479504A84EFC4FA33591E1573466CAB16EBC4C
+MATCH LINE: 39
+   29:    this.tasks.find().select('taskCode title plannedDate status priority').limit(10000).lean(),
+   30:    this.workflows.find({status:'failed'}).select('eventCode eventType errorMessage status').limit(1000).lean(),
+   31:    this.workflows.find({status:'pending'}).select('eventCode eventType movementDate status').limit(1000).lean(),
+   32:    this.targets.find({status:'active'}).select('targetCode title periodStart periodEnd direction targetValue status').limit(1000).lean(),
+   33:    this.updates.find().sort({updateDate:-1,createdAt:-1}).limit(5000).lean(),
+   34:    this.risks.find({status:{$ne:'closed'}}).select('riskCode title likelihood impact residualLikelihood residualImpact status reviewDate').limit(1000).lean(),
+   35:   ]);
+   36:   const candidates:Candidate[]=[];
+   37:   for(const x of items){if(Number(x.quantityOnHand||0)<=Number(x.reorderLevel||0)) candidates.push({alertKey:`stock-low:${x._id}`,alertType:'low_stock',severity:Number(x.quantityOnHand||0)===0?'high':'medium',title:`Low stock: ${x.name}`,detail:`${x.itemCode}: on hand ${x.quantityOnHand||0}, reorder level ${x.reorderLevel||0}. Verify the physical stock and planned use.`,sourcePath:'/inventory-control'});}
+   38:   for(const t of tasks){if(String(t.plannedDate||'')<today&&!['verified','cancelled'].includes(t.status)) candidates.push({alertKey:`task-overdue:${t._id}`,alertType:'overdue_task',severity:['urgent','high'].includes(t.priority)?'high':'medium',title:`Overdue task: ${t.title}`,detail:`${t.taskCode} was planned for ${t.plannedDate}; current status is ${t.status}. Check with the assigned worker and record the outcome.`,sourcePath:'/workforce'});}
+   39:   for(const w of failedWorkflows) candidates.push({alertKey:`workflow-failed:${w._id}`,alertType:'workflow_failed',severity:'high',title:`Failed workflow: ${w.eventCode}`,detail:`${w.eventType}. ${String(w.errorMessage||'No error detail recorded').slice(0,350)}`,sourcePath:'/integration-workflows'});
+   40:   for(const w of pendingWorkflows){const age=Date.now()-new Date((w as any).createdAt||Date.now()).getTime();if(age>24*60*60*1000)candidates.push({alertKey:`workflow-pending:${w._id}`,alertType:'workflow_pending',severity:'medium',title:`Workflow pending over 24 hours: ${w.eventCode}`,detail:`${w.eventType} has remained pending. Verify source record and stock movement before retrying.`,sourcePath:'/integration-workflows'});}
+   41:   const latestById=new Map<string,any>();for(const u of updates){const id=String(u.targetId);if(!latestById.has(id))latestById.set(id,u);}
+   42:   for(const t of targets){const latest=latestById.get(String(t._id));const isExpired=String(t.periodEnd||'')<today;const noRecent=!latest||((Date.now()-new Date(latest.createdAt||latest.updateDate).getTime())>14*86400000);if(isExpired&&!latest)candidates.push({alertKey:`kpi-no-update:${t._id}`,alertType:'kpi_no_update',severity:'high',title:`KPI period ended without an update: ${t.title}`,detail:`${t.targetCode} ended ${t.periodEnd} and has no recorded actual. Validate whether the target is still relevant.`,sourcePath:'/performance-strategy'});else if(!isExpired&&noRecent)candidates.push({alertKey:`kpi-stale:${t._id}`,alertType:'kpi_stale',severity:'medium',title:`KPI update may be stale: ${t.title}`,detail:`${t.targetCode} has no update in the last 14 days. This is a review prompt, not a performance verdict.`,sourcePath:'/performance-strategy'});}
+   43:   for(const r of risks){const score=Number(r.residualLikelihood||r.likelihood||1)*Number(r.residualImpact||r.impact||1);const overdue=!!r.reviewDate&&String(r.reviewDate)<today;if(score>=15||overdue)candidates.push({alertKey:`risk-review:${r._id}`,alertType:'risk_review',severity:score>=20?'critical':score>=15?'high':'medium',title:`Risk review required: ${r.title}`,detail:`${r.riskCode||''} · status ${r.status}; score ${score}; ${overdue?'review date overdue.':'risk score requires attention.'} Confirm current controls and actions.`,sourcePath:'/risk-management'});}
+   44:   const now=new Date();
+   45:   for(const c of candidates){
+   46:    const existing=await this.states.findOne({alertKey:c.alertKey});
+   47:    if(existing){
+   48:     existing.alertType=c.alertType;existing.severity=c.severity;existing.title=c.title;existing.detail=c.detail;existing.sourcePath=c.sourcePath;existing.lastSeenAt=now;
+   49:     if(existing.state==='resolved') {existing.state='open';existing.resolvedAt=null;existing.resolutionNote='';existing.acknowledgedAt=null;existing.acknowledgedBy='';}
+   50:     existing.lastActionBy=actor;await existing.save();
+   51:    } else {
+   52:     await this.states.create({...c,firstSeenAt:now,lastSeenAt:now,state:'open',acknowledgedBy:'',acknowledgedAt:null,resolutionNote:'',resolvedAt:null,lastActionBy:actor});
+   53:    }
+   54:   }
+   55:   return this.dashboard();
+   56:  }
+   57:  async dashboard(){
+   58:   const rows=await this.states.find().sort({lastSeenAt:-1}).limit(2000).lean();
+   59:   return {generatedAt:new Date().toISOString(),totals:{total:rows.length,open:rows.filter(x=>x.state==='open').length,acknowledged:rows.filter(x=>x.state==='acknowledged').length,resolved:rows.filter(x=>x.state==='resolved').length,critical:rows.filter(x=>x.state!=='resolved'&&x.severity==='critical').length,high:rows.filter(x=>x.state!=='resolved'&&x.severity==='high').length},alerts:rows};
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\alert-center\alert-center.service.ts
+SHA256: 45DFF83ACE3F21A87FAA4A399A479504A84EFC4FA33591E1573466CAB16EBC4C
+MATCH LINE: 40
+   30:    this.workflows.find({status:'failed'}).select('eventCode eventType errorMessage status').limit(1000).lean(),
+   31:    this.workflows.find({status:'pending'}).select('eventCode eventType movementDate status').limit(1000).lean(),
+   32:    this.targets.find({status:'active'}).select('targetCode title periodStart periodEnd direction targetValue status').limit(1000).lean(),
+   33:    this.updates.find().sort({updateDate:-1,createdAt:-1}).limit(5000).lean(),
+   34:    this.risks.find({status:{$ne:'closed'}}).select('riskCode title likelihood impact residualLikelihood residualImpact status reviewDate').limit(1000).lean(),
+   35:   ]);
+   36:   const candidates:Candidate[]=[];
+   37:   for(const x of items){if(Number(x.quantityOnHand||0)<=Number(x.reorderLevel||0)) candidates.push({alertKey:`stock-low:${x._id}`,alertType:'low_stock',severity:Number(x.quantityOnHand||0)===0?'high':'medium',title:`Low stock: ${x.name}`,detail:`${x.itemCode}: on hand ${x.quantityOnHand||0}, reorder level ${x.reorderLevel||0}. Verify the physical stock and planned use.`,sourcePath:'/inventory-control'});}
+   38:   for(const t of tasks){if(String(t.plannedDate||'')<today&&!['verified','cancelled'].includes(t.status)) candidates.push({alertKey:`task-overdue:${t._id}`,alertType:'overdue_task',severity:['urgent','high'].includes(t.priority)?'high':'medium',title:`Overdue task: ${t.title}`,detail:`${t.taskCode} was planned for ${t.plannedDate}; current status is ${t.status}. Check with the assigned worker and record the outcome.`,sourcePath:'/workforce'});}
+   39:   for(const w of failedWorkflows) candidates.push({alertKey:`workflow-failed:${w._id}`,alertType:'workflow_failed',severity:'high',title:`Failed workflow: ${w.eventCode}`,detail:`${w.eventType}. ${String(w.errorMessage||'No error detail recorded').slice(0,350)}`,sourcePath:'/integration-workflows'});
+   40:   for(const w of pendingWorkflows){const age=Date.now()-new Date((w as any).createdAt||Date.now()).getTime();if(age>24*60*60*1000)candidates.push({alertKey:`workflow-pending:${w._id}`,alertType:'workflow_pending',severity:'medium',title:`Workflow pending over 24 hours: ${w.eventCode}`,detail:`${w.eventType} has remained pending. Verify source record and stock movement before retrying.`,sourcePath:'/integration-workflows'});}
+   41:   const latestById=new Map<string,any>();for(const u of updates){const id=String(u.targetId);if(!latestById.has(id))latestById.set(id,u);}
+   42:   for(const t of targets){const latest=latestById.get(String(t._id));const isExpired=String(t.periodEnd||'')<today;const noRecent=!latest||((Date.now()-new Date(latest.createdAt||latest.updateDate).getTime())>14*86400000);if(isExpired&&!latest)candidates.push({alertKey:`kpi-no-update:${t._id}`,alertType:'kpi_no_update',severity:'high',title:`KPI period ended without an update: ${t.title}`,detail:`${t.targetCode} ended ${t.periodEnd} and has no recorded actual. Validate whether the target is still relevant.`,sourcePath:'/performance-strategy'});else if(!isExpired&&noRecent)candidates.push({alertKey:`kpi-stale:${t._id}`,alertType:'kpi_stale',severity:'medium',title:`KPI update may be stale: ${t.title}`,detail:`${t.targetCode} has no update in the last 14 days. This is a review prompt, not a performance verdict.`,sourcePath:'/performance-strategy'});}
+   43:   for(const r of risks){const score=Number(r.residualLikelihood||r.likelihood||1)*Number(r.residualImpact||r.impact||1);const overdue=!!r.reviewDate&&String(r.reviewDate)<today;if(score>=15||overdue)candidates.push({alertKey:`risk-review:${r._id}`,alertType:'risk_review',severity:score>=20?'critical':score>=15?'high':'medium',title:`Risk review required: ${r.title}`,detail:`${r.riskCode||''} · status ${r.status}; score ${score}; ${overdue?'review date overdue.':'risk score requires attention.'} Confirm current controls and actions.`,sourcePath:'/risk-management'});}
+   44:   const now=new Date();
+   45:   for(const c of candidates){
+   46:    const existing=await this.states.findOne({alertKey:c.alertKey});
+   47:    if(existing){
+   48:     existing.alertType=c.alertType;existing.severity=c.severity;existing.title=c.title;existing.detail=c.detail;existing.sourcePath=c.sourcePath;existing.lastSeenAt=now;
+   49:     if(existing.state==='resolved') {existing.state='open';existing.resolvedAt=null;existing.resolutionNote='';existing.acknowledgedAt=null;existing.acknowledgedBy='';}
+   50:     existing.lastActionBy=actor;await existing.save();
+   51:    } else {
+   52:     await this.states.create({...c,firstSeenAt:now,lastSeenAt:now,state:'open',acknowledgedBy:'',acknowledgedAt:null,resolutionNote:'',resolvedAt:null,lastActionBy:actor});
+   53:    }
+   54:   }
+   55:   return this.dashboard();
+   56:  }
+   57:  async dashboard(){
+   58:   const rows=await this.states.find().sort({lastSeenAt:-1}).limit(2000).lean();
+   59:   return {generatedAt:new Date().toISOString(),totals:{total:rows.length,open:rows.filter(x=>x.state==='open').length,acknowledged:rows.filter(x=>x.state==='acknowledged').length,resolved:rows.filter(x=>x.state==='resolved').length,critical:rows.filter(x=>x.state!=='resolved'&&x.severity==='critical').length,high:rows.filter(x=>x.state!=='resolved'&&x.severity==='high').length},alerts:rows};
+   60:  }
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.module.ts
+SHA256: 05D985B0CEBCD44DE0D06E4EB193FE3D1568F5B35BAEBCBD9C28105315D41ACF
+MATCH LINE: 8
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { AlertState, AlertStateSchema } from '../alert-center/alert.schema';
+    4: import { FinanceTransaction, FinanceTransactionSchema } from '../finance/finance.schema';
+    5: import { CashPosition, CashPositionSchema, CashflowPlan, CashflowPlanSchema } from '../cashflow/cashflow.schema';
+    6: import { StockItem, StockItemSchema } from '../inventory-control/inventory-control.schema';
+    7: import { LabourTask, LabourTaskSchema } from '../workforce/workforce.schema';
+    8: import { WorkflowEvent, WorkflowEventSchema } from '../integration-workflows/workflow-event.schema';
+    9: import { PerformanceTarget, PerformanceTargetSchema, PerformanceUpdate, PerformanceUpdateSchema } from '../performance-strategy/performance.schema';
+   10: import { FarmRisk, FarmRiskSchema, RiskAction, RiskActionSchema } from '../risk-management/risk.schema';
+   11: import { MaintenanceRecord, MaintenanceRecordSchema } from '../maintenance/maintenance.schema';
+   12: import { CommandCentreController } from './command-centre.controller';
+   13: import { CommandCentreService } from './command-centre.service';
+   14: @Module({
+   15:  imports:[MongooseModule.forFeature([
+   16:   {name:AlertState.name,schema:AlertStateSchema},
+   17:   {name:FinanceTransaction.name,schema:FinanceTransactionSchema},
+   18:   {name:CashPosition.name,schema:CashPositionSchema},
+   19:   {name:CashflowPlan.name,schema:CashflowPlanSchema},
+   20:   {name:StockItem.name,schema:StockItemSchema},
+   21:   {name:LabourTask.name,schema:LabourTaskSchema},
+   22:   {name:WorkflowEvent.name,schema:WorkflowEventSchema},
+   23:   {name:PerformanceTarget.name,schema:PerformanceTargetSchema},
+   24:   {name:PerformanceUpdate.name,schema:PerformanceUpdateSchema},
+   25:   {name:FarmRisk.name,schema:FarmRiskSchema},
+   26:   {name:RiskAction.name,schema:RiskActionSchema},
+   27:   {name:MaintenanceRecord.name,schema:MaintenanceRecordSchema},
+   28:  ])],
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.module.ts
+SHA256: 05D985B0CEBCD44DE0D06E4EB193FE3D1568F5B35BAEBCBD9C28105315D41ACF
+MATCH LINE: 22
+   12: import { CommandCentreController } from './command-centre.controller';
+   13: import { CommandCentreService } from './command-centre.service';
+   14: @Module({
+   15:  imports:[MongooseModule.forFeature([
+   16:   {name:AlertState.name,schema:AlertStateSchema},
+   17:   {name:FinanceTransaction.name,schema:FinanceTransactionSchema},
+   18:   {name:CashPosition.name,schema:CashPositionSchema},
+   19:   {name:CashflowPlan.name,schema:CashflowPlanSchema},
+   20:   {name:StockItem.name,schema:StockItemSchema},
+   21:   {name:LabourTask.name,schema:LabourTaskSchema},
+   22:   {name:WorkflowEvent.name,schema:WorkflowEventSchema},
+   23:   {name:PerformanceTarget.name,schema:PerformanceTargetSchema},
+   24:   {name:PerformanceUpdate.name,schema:PerformanceUpdateSchema},
+   25:   {name:FarmRisk.name,schema:FarmRiskSchema},
+   26:   {name:RiskAction.name,schema:RiskActionSchema},
+   27:   {name:MaintenanceRecord.name,schema:MaintenanceRecordSchema},
+   28:  ])],
+   29:  controllers:[CommandCentreController],providers:[CommandCentreService],
+   30: })
+   31: export class CommandCentreModule {}
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.service.ts
+SHA256: 13AE793616DFDBAFA35403833A8F1133BDD22CD6F4515CA8D4202CC125869B85
+MATCH LINE: 9
+    1: import { Injectable } from '@nestjs/common';
+    2: import { InjectModel } from '@nestjs/mongoose';
+    3: import { Model } from 'mongoose';
+    4: import { AlertState } from '../alert-center/alert.schema';
+    5: import { FinanceTransaction } from '../finance/finance.schema';
+    6: import { CashPosition, CashflowPlan } from '../cashflow/cashflow.schema';
+    7: import { StockItem } from '../inventory-control/inventory-control.schema';
+    8: import { LabourTask } from '../workforce/workforce.schema';
+    9: import { WorkflowEvent } from '../integration-workflows/workflow-event.schema';
+   10: import { PerformanceTarget, PerformanceUpdate } from '../performance-strategy/performance.schema';
+   11: import { FarmRisk, RiskAction } from '../risk-management/risk.schema';
+   12: import { MaintenanceRecord } from '../maintenance/maintenance.schema';
+   13: 
+   14: @Injectable()
+   15: export class CommandCentreService {
+   16:  constructor(
+   17:   @InjectModel(AlertState.name) private alerts:Model<any>,
+   18:   @InjectModel(FinanceTransaction.name) private finance:Model<any>,
+   19:   @InjectModel(CashPosition.name) private cashPositions:Model<any>,
+   20:   @InjectModel(CashflowPlan.name) private cashPlans:Model<any>,
+   21:   @InjectModel(StockItem.name) private stock:Model<any>,
+   22:   @InjectModel(LabourTask.name) private tasks:Model<any>,
+   23:   @InjectModel(WorkflowEvent.name) private workflows:Model<any>,
+   24:   @InjectModel(PerformanceTarget.name) private targets:Model<any>,
+   25:   @InjectModel(PerformanceUpdate.name) private updates:Model<any>,
+   26:   @InjectModel(FarmRisk.name) private risks:Model<any>,
+   27:   @InjectModel(RiskAction.name) private riskActions:Model<any>,
+   28:   @InjectModel(MaintenanceRecord.name) private maintenance:Model<any>,
+   29:  ){}
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.service.ts
+SHA256: 13AE793616DFDBAFA35403833A8F1133BDD22CD6F4515CA8D4202CC125869B85
+MATCH LINE: 23
+   13: 
+   14: @Injectable()
+   15: export class CommandCentreService {
+   16:  constructor(
+   17:   @InjectModel(AlertState.name) private alerts:Model<any>,
+   18:   @InjectModel(FinanceTransaction.name) private finance:Model<any>,
+   19:   @InjectModel(CashPosition.name) private cashPositions:Model<any>,
+   20:   @InjectModel(CashflowPlan.name) private cashPlans:Model<any>,
+   21:   @InjectModel(StockItem.name) private stock:Model<any>,
+   22:   @InjectModel(LabourTask.name) private tasks:Model<any>,
+   23:   @InjectModel(WorkflowEvent.name) private workflows:Model<any>,
+   24:   @InjectModel(PerformanceTarget.name) private targets:Model<any>,
+   25:   @InjectModel(PerformanceUpdate.name) private updates:Model<any>,
+   26:   @InjectModel(FarmRisk.name) private risks:Model<any>,
+   27:   @InjectModel(RiskAction.name) private riskActions:Model<any>,
+   28:   @InjectModel(MaintenanceRecord.name) private maintenance:Model<any>,
+   29:  ){}
+   30:  private today(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
+   31:  async dashboard(){
+   32:   const today=this.today(), now=new Date(), monthStart=`${today.slice(0,7)}-01`;
+   33:   const nextMonth=new Date(now.getFullYear(),now.getMonth()+1,1);
+   34:   const [alerts,stock,tasks,failedWorkflows,pendingWorkflows,targets,updates,risks,riskActions,maintenance,cashPosition,cashPlans,income,expenses]=await Promise.all([
+   35:    this.alerts.find({state:{$ne:'resolved'}}).sort({severity:-1,lastSeenAt:-1}).limit(100).lean(),
+   36:    this.stock.find().select('itemCode name quantityOnHand reorderLevel averageUnitCostUgx').limit(10000).lean(),
+   37:    this.tasks.find().select('taskCode title plannedDate status priority assignedWorkerCode').limit(10000).lean(),
+   38:    this.workflows.countDocuments({status:'failed'}),
+   39:    this.workflows.countDocuments({status:'pending'}),
+   40:    this.targets.find({status:'active'}).select('targetCode title periodStart periodEnd status').limit(1000).lean(),
+   41:    this.updates.find().sort({updateDate:-1,createdAt:-1}).limit(5000).lean(),
+   42:    this.risks.find({status:{$ne:'closed'}}).select('riskCode title likelihood impact residualLikelihood residualImpact status reviewDate dueDate').limit(1000).lean(),
+   43:    this.riskActions.find({status:{$in:['open','in_progress','blocked']}}).select('title actionOwner dueDate status riskId').limit(1000).lean(),
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.module.ts
+SHA256: F8E3035A6E65931B8BB30DBA5014709E1D6B7A6AEFF379AEEDB365F35DAFF082
+MATCH LINE: 7
+    1: import {Module} from '@nestjs/common';
+    2: import {MongooseModule} from '@nestjs/mongoose';
+    3: import {DataIntegrityController} from './data-integrity.controller';
+    4: import {DataIntegrityService} from './data-integrity.service';
+    5: import {FinanceTransaction,FinanceTransactionSchema} from '../finance/finance.schema';
+    6: import {StockItem,StockItemSchema,StockMovement,StockMovementSchema} from '../inventory-control/inventory-control.schema';
+    7: import {WorkflowEvent,WorkflowEventSchema} from '../integration-workflows/workflow-event.schema';
+    8: import {Inspection,InspectionSchema} from '../inspections/inspection.schema';
+    9: import {FarmRisk,FarmRiskSchema} from '../risk-management/risk.schema';
+   10: import {LabourTask,LabourTaskSchema} from '../workforce/workforce.schema';
+   11: @Module({imports:[MongooseModule.forFeature([
+   12:  {name:FinanceTransaction.name,schema:FinanceTransactionSchema},
+   13:  {name:StockItem.name,schema:StockItemSchema},{name:StockMovement.name,schema:StockMovementSchema},
+   14:  {name:WorkflowEvent.name,schema:WorkflowEventSchema},{name:Inspection.name,schema:InspectionSchema},
+   15:  {name:FarmRisk.name,schema:FarmRiskSchema},{name:LabourTask.name,schema:LabourTaskSchema},
+   16: ])],controllers:[DataIntegrityController],providers:[DataIntegrityService]})
+   17: export class DataIntegrityModule{}
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.module.ts
+SHA256: F8E3035A6E65931B8BB30DBA5014709E1D6B7A6AEFF379AEEDB365F35DAFF082
+MATCH LINE: 14
+    4: import {DataIntegrityService} from './data-integrity.service';
+    5: import {FinanceTransaction,FinanceTransactionSchema} from '../finance/finance.schema';
+    6: import {StockItem,StockItemSchema,StockMovement,StockMovementSchema} from '../inventory-control/inventory-control.schema';
+    7: import {WorkflowEvent,WorkflowEventSchema} from '../integration-workflows/workflow-event.schema';
+    8: import {Inspection,InspectionSchema} from '../inspections/inspection.schema';
+    9: import {FarmRisk,FarmRiskSchema} from '../risk-management/risk.schema';
+   10: import {LabourTask,LabourTaskSchema} from '../workforce/workforce.schema';
+   11: @Module({imports:[MongooseModule.forFeature([
+   12:  {name:FinanceTransaction.name,schema:FinanceTransactionSchema},
+   13:  {name:StockItem.name,schema:StockItemSchema},{name:StockMovement.name,schema:StockMovementSchema},
+   14:  {name:WorkflowEvent.name,schema:WorkflowEventSchema},{name:Inspection.name,schema:InspectionSchema},
+   15:  {name:FarmRisk.name,schema:FarmRiskSchema},{name:LabourTask.name,schema:LabourTaskSchema},
+   16: ])],controllers:[DataIntegrityController],providers:[DataIntegrityService]})
+   17: export class DataIntegrityModule{}
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.service.ts
+SHA256: 7DDD06F21BC9B36F8656F4F4D0BD0481D65C4CC55DE0BC4A80B6D431F5B3EE76
+MATCH LINE: 6
+    1: import {Injectable} from '@nestjs/common';
+    2: import {InjectModel} from '@nestjs/mongoose';
+    3: import {Model} from 'mongoose';
+    4: import {FinanceTransaction} from '../finance/finance.schema';
+    5: import {StockItem,StockMovement} from '../inventory-control/inventory-control.schema';
+    6: import {WorkflowEvent} from '../integration-workflows/workflow-event.schema';
+    7: import {Inspection} from '../inspections/inspection.schema';
+    8: import {FarmRisk} from '../risk-management/risk.schema';
+    9: import {LabourTask} from '../workforce/workforce.schema';
+   10: 
+   11: @Injectable()
+   12: export class DataIntegrityService {
+   13:  constructor(
+   14:   @InjectModel(FinanceTransaction.name) private finance:Model<any>,
+   15:   @InjectModel(StockItem.name) private stock:Model<any>,
+   16:   @InjectModel(StockMovement.name) private movements:Model<any>,
+   17:   @InjectModel(WorkflowEvent.name) private workflows:Model<any>,
+   18:   @InjectModel(Inspection.name) private inspections:Model<any>,
+   19:   @InjectModel(FarmRisk.name) private risks:Model<any>,
+   20:   @InjectModel(LabourTask.name) private tasks:Model<any>,
+   21:  ){}
+   22:  async report(){
+   23:   const [finance,items,moves,workflows,inspections,risks,tasks]=await Promise.all([
+   24:    this.finance.find().sort({date:-1}).limit(5000).lean(),
+   25:    this.stock.find().lean(),this.movements.find().sort({createdAt:-1}).limit(10000).lean(),
+   26:    this.workflows.find().sort({createdAt:-1}).limit(3000).lean(),
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.service.ts
+SHA256: 7DDD06F21BC9B36F8656F4F4D0BD0481D65C4CC55DE0BC4A80B6D431F5B3EE76
+MATCH LINE: 17
+    7: import {Inspection} from '../inspections/inspection.schema';
+    8: import {FarmRisk} from '../risk-management/risk.schema';
+    9: import {LabourTask} from '../workforce/workforce.schema';
+   10: 
+   11: @Injectable()
+   12: export class DataIntegrityService {
+   13:  constructor(
+   14:   @InjectModel(FinanceTransaction.name) private finance:Model<any>,
+   15:   @InjectModel(StockItem.name) private stock:Model<any>,
+   16:   @InjectModel(StockMovement.name) private movements:Model<any>,
+   17:   @InjectModel(WorkflowEvent.name) private workflows:Model<any>,
+   18:   @InjectModel(Inspection.name) private inspections:Model<any>,
+   19:   @InjectModel(FarmRisk.name) private risks:Model<any>,
+   20:   @InjectModel(LabourTask.name) private tasks:Model<any>,
+   21:  ){}
+   22:  async report(){
+   23:   const [finance,items,moves,workflows,inspections,risks,tasks]=await Promise.all([
+   24:    this.finance.find().sort({date:-1}).limit(5000).lean(),
+   25:    this.stock.find().lean(),this.movements.find().sort({createdAt:-1}).limit(10000).lean(),
+   26:    this.workflows.find().sort({createdAt:-1}).limit(3000).lean(),
+   27:    this.inspections.find().sort({dueDate:1}).limit(3000).lean(),
+   28:    this.risks.find().sort({createdAt:-1}).limit(3000).lean(),
+   29:    this.tasks.find().sort({plannedDate:1}).limit(3000).lean()
+   30:   ]);
+   31:   const issues:any[]=[];
+   32:   const add=(severity:string,area:string,code:string,title:string,detail:string,action:string,recordId='')=>issues.push({severity,area,code,title,detail,action,recordId});
+   33:   const seenFinance=new Map<string,any>();
+   34:   for(const t of finance){
+   35:    const amount=Number(t.amountUgx);
+   36:    if(!Number.isFinite(amount)||amount<0)add('high','Finance','FIN_AMOUNT_INVALID',`Invalid amount on ${t.transactionId}`,`amountUgx=${t.amountUgx}`,'Review the source document and correct the transaction.',String(t._id));
+   37:    if(!['Income','Expense','Transfer'].includes(String(t.direction)))add('high','Finance','FIN_DIRECTION_INVALID',`Invalid transaction direction: ${t.transactionId}`,String(t.direction),'Use an allowed transaction direction.',String(t._id));
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.service.ts
+SHA256: 7DDD06F21BC9B36F8656F4F4D0BD0481D65C4CC55DE0BC4A80B6D431F5B3EE76
+MATCH LINE: 90
+   80:   }
+   81:   for(const r of risks){
+   82:    const likelihood=Number(r.likelihood),impact=Number(r.impact);
+   83:    if(likelihood<1||likelihood>5||impact<1||impact>5)add('high','Risk','RISK_SCORE_INVALID',`Risk score out of range: ${r.riskCode||r.title}`,`Likelihood=${r.likelihood}; impact=${r.impact}`,'Reassess likelihood and impact using the defined 1–5 scale.',String(r._id));
+   84:   }
+   85:   for(const t of tasks){
+   86:    if(!t.taskCode||!t.title||!t.plannedDate)add('medium','Workforce','TASK_FIELDS_MISSING',`Task has incomplete details: ${t.taskCode||t._id}`,'Task code, title, or planned date is missing.','Complete the task record and confirm its assigned worker.',String(t._id));
+   87:   }
+   88:   const counts={high:issues.filter(i=>i.severity==='high').length,medium:issues.filter(i=>i.severity==='medium').length,low:issues.filter(i=>i.severity==='low').length};
+   89:   const integrityRank: Record<string, number> = { high: 0, medium: 1, low: 2 };
+   90:   return {generatedAt:new Date().toISOString(),note:'Read-only integrity scan. It reports potential inconsistencies; it does not edit, delete, reconcile, or automatically repair source records.',scope:{financeRecords:finance.length,stockItems:items.length,stockMovements:moves.length,workflowEvents:workflows.length,inspections:inspections.length,risks:risks.length,labourTasks:tasks.length},counts,totalIssues:issues.length,issues: issues.slice().sort((a: any, b: any) => (integrityRank[a.severity] ?? 99) - (integrityRank[b.severity] ?? 99)).slice(0, 500) };
+   91:  }
+   92: }
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.controller.ts
+SHA256: 06AD51E7A30E46A4800CF7717EDB892B10EF68E4A2444AF0A56F6A802ADAFF4B
+MATCH LINE: 13
+    3:   Body,
+    4:   Controller,
+    5:   Get,
+    6:   Headers,
+    7:   Param,
+    8:   Post,
+    9:   Query,
+   10:   Req,
+   11: } from '@nestjs/common';
+   12: 
+   13: import { IntegrationWorkflowsService } from './integration-workflows.service';
+   14: import { Roles } from '../auth/roles.decorator';
+   15: import { OrganizationAccessService } from '../organizations/organization-access.service';
+   16: import { OrganizationContext } from '../organizations/organization-context';
+   17: 
+   18: @Controller('integration-workflows')
+   19: @Roles('owner')
+   20: export class IntegrationWorkflowsController {
+   21:   constructor(
+   22:     private readonly service: IntegrationWorkflowsService,
+   23:     private readonly organizationAccess: OrganizationAccessService,
+   24:   ) {}
+   25: 
+   26:   private async context(
+   27:     req: any,
+   28:     organizationId?: string,
+   29:   ): Promise<OrganizationContext> {
+   30:     const userId = req.user?.sub || req.user?.userId || req.user?.id;
+   31: 
+   32:     if (!userId) {
+   33:       throw new BadRequestException('Authenticated user ID is missing');
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.controller.ts
+SHA256: 06AD51E7A30E46A4800CF7717EDB892B10EF68E4A2444AF0A56F6A802ADAFF4B
+MATCH LINE: 18
+    8:   Post,
+    9:   Query,
+   10:   Req,
+   11: } from '@nestjs/common';
+   12: 
+   13: import { IntegrationWorkflowsService } from './integration-workflows.service';
+   14: import { Roles } from '../auth/roles.decorator';
+   15: import { OrganizationAccessService } from '../organizations/organization-access.service';
+   16: import { OrganizationContext } from '../organizations/organization-context';
+   17: 
+   18: @Controller('integration-workflows')
+   19: @Roles('owner')
+   20: export class IntegrationWorkflowsController {
+   21:   constructor(
+   22:     private readonly service: IntegrationWorkflowsService,
+   23:     private readonly organizationAccess: OrganizationAccessService,
+   24:   ) {}
+   25: 
+   26:   private async context(
+   27:     req: any,
+   28:     organizationId?: string,
+   29:   ): Promise<OrganizationContext> {
+   30:     const userId = req.user?.sub || req.user?.userId || req.user?.id;
+   31: 
+   32:     if (!userId) {
+   33:       throw new BadRequestException('Authenticated user ID is missing');
+   34:     }
+   35: 
+   36:     if (!organizationId) {
+   37:       throw new BadRequestException(
+   38:         'Set X-Organization-Id to an organization you belong to',
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.controller.ts
+SHA256: 06AD51E7A30E46A4800CF7717EDB892B10EF68E4A2444AF0A56F6A802ADAFF4B
+MATCH LINE: 20
+   10:   Req,
+   11: } from '@nestjs/common';
+   12: 
+   13: import { IntegrationWorkflowsService } from './integration-workflows.service';
+   14: import { Roles } from '../auth/roles.decorator';
+   15: import { OrganizationAccessService } from '../organizations/organization-access.service';
+   16: import { OrganizationContext } from '../organizations/organization-context';
+   17: 
+   18: @Controller('integration-workflows')
+   19: @Roles('owner')
+   20: export class IntegrationWorkflowsController {
+   21:   constructor(
+   22:     private readonly service: IntegrationWorkflowsService,
+   23:     private readonly organizationAccess: OrganizationAccessService,
+   24:   ) {}
+   25: 
+   26:   private async context(
+   27:     req: any,
+   28:     organizationId?: string,
+   29:   ): Promise<OrganizationContext> {
+   30:     const userId = req.user?.sub || req.user?.userId || req.user?.id;
+   31: 
+   32:     if (!userId) {
+   33:       throw new BadRequestException('Authenticated user ID is missing');
+   34:     }
+   35: 
+   36:     if (!organizationId) {
+   37:       throw new BadRequestException(
+   38:         'Set X-Organization-Id to an organization you belong to',
+   39:       );
+   40:     }
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.controller.ts
+SHA256: 06AD51E7A30E46A4800CF7717EDB892B10EF68E4A2444AF0A56F6A802ADAFF4B
+MATCH LINE: 22
+   12: 
+   13: import { IntegrationWorkflowsService } from './integration-workflows.service';
+   14: import { Roles } from '../auth/roles.decorator';
+   15: import { OrganizationAccessService } from '../organizations/organization-access.service';
+   16: import { OrganizationContext } from '../organizations/organization-context';
+   17: 
+   18: @Controller('integration-workflows')
+   19: @Roles('owner')
+   20: export class IntegrationWorkflowsController {
+   21:   constructor(
+   22:     private readonly service: IntegrationWorkflowsService,
+   23:     private readonly organizationAccess: OrganizationAccessService,
+   24:   ) {}
+   25: 
+   26:   private async context(
+   27:     req: any,
+   28:     organizationId?: string,
+   29:   ): Promise<OrganizationContext> {
+   30:     const userId = req.user?.sub || req.user?.userId || req.user?.id;
+   31: 
+   32:     if (!userId) {
+   33:       throw new BadRequestException('Authenticated user ID is missing');
+   34:     }
+   35: 
+   36:     if (!organizationId) {
+   37:       throw new BadRequestException(
+   38:         'Set X-Organization-Id to an organization you belong to',
+   39:       );
+   40:     }
+   41: 
+   42:     return this.organizationAccess.resolveContext(userId, organizationId);
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.controller.ts
+SHA256: 06AD51E7A30E46A4800CF7717EDB892B10EF68E4A2444AF0A56F6A802ADAFF4B
+MATCH LINE: 88
+   78:       req.user?.sub || req.user?.email || 'owner',
+   79:     );
+   80:   }
+   81: }
+   82: 
+   83: 
+   84: 
+   85: 
+   86: 
+   87: // import {Body,Controller,Get,Param,Post,Query,Req,UseGuards} from '@nestjs/common';
+   88: // import {IntegrationWorkflowsService} from './integration-workflows.service';
+   89: // import {JwtAuthGuard} from '../auth/jwt-auth.guard';
+   90: // import {RolesGuard} from '../auth/roles.guard';
+   91: // import {Roles} from '../auth/roles.decorator';
+   92: // import {
+   93: //   BadRequestException,
+   94: //   Headers,
+   95: // } from '@nestjs/common';
+   96: 
+   97: // import { OrganizationAccessService } from '../organizations/organization-access.service';
+   98: // import { OrganizationContext } from '../organizations/organization-context';
+   99: 
+  100: // @Controller('integration-workflows')
+  101: // @UseGuards(JwtAuthGuard,RolesGuard)
+  102: // @Roles('owner')
+  103: // export class IntegrationWorkflowsController{
+  104: //  constructor(
+  105: //   private service: IntegrationWorkflowsService,
+  106: //   private organizationAccess: OrganizationAccessService,
+  107: // ) {}
+  108: 
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.controller.ts
+SHA256: 06AD51E7A30E46A4800CF7717EDB892B10EF68E4A2444AF0A56F6A802ADAFF4B
+MATCH LINE: 100
+   90: // import {RolesGuard} from '../auth/roles.guard';
+   91: // import {Roles} from '../auth/roles.decorator';
+   92: // import {
+   93: //   BadRequestException,
+   94: //   Headers,
+   95: // } from '@nestjs/common';
+   96: 
+   97: // import { OrganizationAccessService } from '../organizations/organization-access.service';
+   98: // import { OrganizationContext } from '../organizations/organization-context';
+   99: 
+  100: // @Controller('integration-workflows')
+  101: // @UseGuards(JwtAuthGuard,RolesGuard)
+  102: // @Roles('owner')
+  103: // export class IntegrationWorkflowsController{
+  104: //  constructor(
+  105: //   private service: IntegrationWorkflowsService,
+  106: //   private organizationAccess: OrganizationAccessService,
+  107: // ) {}
+  108: 
+  109: // private async context(
+  110: //   req: any,
+  111: //   organizationId?: string,
+  112: // ): Promise<OrganizationContext> {
+  113: //   const userId = req.user?.sub || req.user?.userId || req.user?.id;
+  114: 
+  115: //   if (!userId) {
+  116: //     throw new BadRequestException('Authenticated user ID is missing');
+  117: //   }
+  118: 
+  119: //   if (!organizationId) {
+  120: //     throw new BadRequestException(
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.controller.ts
+SHA256: 06AD51E7A30E46A4800CF7717EDB892B10EF68E4A2444AF0A56F6A802ADAFF4B
+MATCH LINE: 103
+   93: //   BadRequestException,
+   94: //   Headers,
+   95: // } from '@nestjs/common';
+   96: 
+   97: // import { OrganizationAccessService } from '../organizations/organization-access.service';
+   98: // import { OrganizationContext } from '../organizations/organization-context';
+   99: 
+  100: // @Controller('integration-workflows')
+  101: // @UseGuards(JwtAuthGuard,RolesGuard)
+  102: // @Roles('owner')
+  103: // export class IntegrationWorkflowsController{
+  104: //  constructor(
+  105: //   private service: IntegrationWorkflowsService,
+  106: //   private organizationAccess: OrganizationAccessService,
+  107: // ) {}
+  108: 
+  109: // private async context(
+  110: //   req: any,
+  111: //   organizationId?: string,
+  112: // ): Promise<OrganizationContext> {
+  113: //   const userId = req.user?.sub || req.user?.userId || req.user?.id;
+  114: 
+  115: //   if (!userId) {
+  116: //     throw new BadRequestException('Authenticated user ID is missing');
+  117: //   }
+  118: 
+  119: //   if (!organizationId) {
+  120: //     throw new BadRequestException(
+  121: //       'Set X-Organization-Id to an organization you belong to',
+  122: //     );
+  123: //   }
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.controller.ts
+SHA256: 06AD51E7A30E46A4800CF7717EDB892B10EF68E4A2444AF0A56F6A802ADAFF4B
+MATCH LINE: 105
+   95: // } from '@nestjs/common';
+   96: 
+   97: // import { OrganizationAccessService } from '../organizations/organization-access.service';
+   98: // import { OrganizationContext } from '../organizations/organization-context';
+   99: 
+  100: // @Controller('integration-workflows')
+  101: // @UseGuards(JwtAuthGuard,RolesGuard)
+  102: // @Roles('owner')
+  103: // export class IntegrationWorkflowsController{
+  104: //  constructor(
+  105: //   private service: IntegrationWorkflowsService,
+  106: //   private organizationAccess: OrganizationAccessService,
+  107: // ) {}
+  108: 
+  109: // private async context(
+  110: //   req: any,
+  111: //   organizationId?: string,
+  112: // ): Promise<OrganizationContext> {
+  113: //   const userId = req.user?.sub || req.user?.userId || req.user?.id;
+  114: 
+  115: //   if (!userId) {
+  116: //     throw new BadRequestException('Authenticated user ID is missing');
+  117: //   }
+  118: 
+  119: //   if (!organizationId) {
+  120: //     throw new BadRequestException(
+  121: //       'Set X-Organization-Id to an organization you belong to',
+  122: //     );
+  123: //   }
+  124: 
+  125: //   return this.organizationAccess.resolveContext(userId, organizationId);
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.module.ts
+SHA256: CC6EE6A9A7644EB02578FC1C5E8CBE834591D32904B50442A22937D11DEE2CC4
+MATCH LINE: 3
+    1: import {Module} from '@nestjs/common';
+    2: import {MongooseModule} from '@nestjs/mongoose';
+    3: import {IntegrationWorkflowsController} from './integration-workflows.controller';
+    4: import {IntegrationWorkflowsService} from './integration-workflows.service';
+    5: import {WorkflowEvent,WorkflowEventSchema} from './workflow-event.schema';
+    6: import {InventoryControlModule} from '../inventory-control/inventory-control.module';
+    7: import { OrganizationsModule } from '../organizations/organizations.module';
+    8: @Module({imports:[MongooseModule.forFeature([{name:WorkflowEvent.name,schema:WorkflowEventSchema}]),InventoryControlModule,OrganizationsModule],controllers:[IntegrationWorkflowsController],providers:[IntegrationWorkflowsService]})
+    9: export class IntegrationWorkflowsModule{}
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.module.ts
+SHA256: CC6EE6A9A7644EB02578FC1C5E8CBE834591D32904B50442A22937D11DEE2CC4
+MATCH LINE: 4
+    1: import {Module} from '@nestjs/common';
+    2: import {MongooseModule} from '@nestjs/mongoose';
+    3: import {IntegrationWorkflowsController} from './integration-workflows.controller';
+    4: import {IntegrationWorkflowsService} from './integration-workflows.service';
+    5: import {WorkflowEvent,WorkflowEventSchema} from './workflow-event.schema';
+    6: import {InventoryControlModule} from '../inventory-control/inventory-control.module';
+    7: import { OrganizationsModule } from '../organizations/organizations.module';
+    8: @Module({imports:[MongooseModule.forFeature([{name:WorkflowEvent.name,schema:WorkflowEventSchema}]),InventoryControlModule,OrganizationsModule],controllers:[IntegrationWorkflowsController],providers:[IntegrationWorkflowsService]})
+    9: export class IntegrationWorkflowsModule{}
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.module.ts
+SHA256: CC6EE6A9A7644EB02578FC1C5E8CBE834591D32904B50442A22937D11DEE2CC4
+MATCH LINE: 5
+    1: import {Module} from '@nestjs/common';
+    2: import {MongooseModule} from '@nestjs/mongoose';
+    3: import {IntegrationWorkflowsController} from './integration-workflows.controller';
+    4: import {IntegrationWorkflowsService} from './integration-workflows.service';
+    5: import {WorkflowEvent,WorkflowEventSchema} from './workflow-event.schema';
+    6: import {InventoryControlModule} from '../inventory-control/inventory-control.module';
+    7: import { OrganizationsModule } from '../organizations/organizations.module';
+    8: @Module({imports:[MongooseModule.forFeature([{name:WorkflowEvent.name,schema:WorkflowEventSchema}]),InventoryControlModule,OrganizationsModule],controllers:[IntegrationWorkflowsController],providers:[IntegrationWorkflowsService]})
+    9: export class IntegrationWorkflowsModule{}
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.module.ts
+SHA256: CC6EE6A9A7644EB02578FC1C5E8CBE834591D32904B50442A22937D11DEE2CC4
+MATCH LINE: 8
+    1: import {Module} from '@nestjs/common';
+    2: import {MongooseModule} from '@nestjs/mongoose';
+    3: import {IntegrationWorkflowsController} from './integration-workflows.controller';
+    4: import {IntegrationWorkflowsService} from './integration-workflows.service';
+    5: import {WorkflowEvent,WorkflowEventSchema} from './workflow-event.schema';
+    6: import {InventoryControlModule} from '../inventory-control/inventory-control.module';
+    7: import { OrganizationsModule } from '../organizations/organizations.module';
+    8: @Module({imports:[MongooseModule.forFeature([{name:WorkflowEvent.name,schema:WorkflowEventSchema}]),InventoryControlModule,OrganizationsModule],controllers:[IntegrationWorkflowsController],providers:[IntegrationWorkflowsService]})
+    9: export class IntegrationWorkflowsModule{}
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.module.ts
+SHA256: CC6EE6A9A7644EB02578FC1C5E8CBE834591D32904B50442A22937D11DEE2CC4
+MATCH LINE: 9
+    1: import {Module} from '@nestjs/common';
+    2: import {MongooseModule} from '@nestjs/mongoose';
+    3: import {IntegrationWorkflowsController} from './integration-workflows.controller';
+    4: import {IntegrationWorkflowsService} from './integration-workflows.service';
+    5: import {WorkflowEvent,WorkflowEventSchema} from './workflow-event.schema';
+    6: import {InventoryControlModule} from '../inventory-control/inventory-control.module';
+    7: import { OrganizationsModule } from '../organizations/organizations.module';
+    8: @Module({imports:[MongooseModule.forFeature([{name:WorkflowEvent.name,schema:WorkflowEventSchema}]),InventoryControlModule,OrganizationsModule],controllers:[IntegrationWorkflowsController],providers:[IntegrationWorkflowsService]})
+    9: export class IntegrationWorkflowsModule{}
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.service.ts
+SHA256: F4F75263BD77A2D8584A6D41F123F7B7A73016C39880B9EA3559F5AFAA0CF029
+MATCH LINE: 4
+    1: import {BadRequestException,Injectable,NotFoundException,ConflictException} from '@nestjs/common';
+    2: import {InjectModel} from '@nestjs/mongoose';
+    3: import {Model} from 'mongoose';
+    4: import {WorkflowEvent,WorkflowEventDocument} from './workflow-event.schema';
+    5: import {InventoryControlService} from '../inventory-control/inventory-control.service';
+    6: import { OrganizationContext } from '../organizations/organization-context';    
+    7: 
+    8: const eventTypes=['procurement_receipt','maintenance_parts_issue','nursery_stock_receipt','nursery_dispatch','manual_adjustment'];
+    9: const allowedMovementTypes=['receipt','issue','adjustment_increase','adjustment_decrease','write_off'];
+   10: function positive(v:any,label:string,min=0.001){const n=Number(v);if(!Number.isFinite(n)||n<min)throw new BadRequestException(`${label} must be >= ${min}`);return n;}
+   11: function validDate(v:any){if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v)||Number.isNaN(Date.parse(v)))throw new BadRequestException('movementDate must be YYYY-MM-DD');return v;}
+   12: function eventCode(){return `WF-${Date.now()}-${Math.random().toString(36).slice(2,8).toUpperCase()}`;}
+   13: @Injectable()
+   14: export class IntegrationWorkflowsService{
+   15:  constructor(@InjectModel(WorkflowEvent.name)private events:Model<WorkflowEventDocument>,private inventory:InventoryControlService){}
+   16:  async dashboard(){
+   17:   const [pending,processing,processed,failed,cancelled,recent]=await Promise.all([
+   18:    this.events.countDocuments({status:'pending'}),this.events.countDocuments({status:'processing'}),
+   19:    this.events.countDocuments({status:'processed'}),this.events.countDocuments({status:'failed'}),
+   20:    this.events.countDocuments({status:'cancelled'}),this.events.find().sort({createdAt:-1}).limit(10).lean()
+   21:   ]);
+   22:   return {totals:{pending,processing,processed,failed,cancelled,total:pending+processing+processed+failed+cancelled},recent};
+   23:  }
+   24:  async list(q:any={}){const f:any={};if(q.status&&['pending','processing','processed','failed','cancelled'].includes(q.status))f.status=q.status;return this.events.find(f).sort({createdAt:-1}).limit(300).lean();}
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.service.ts
+SHA256: F4F75263BD77A2D8584A6D41F123F7B7A73016C39880B9EA3559F5AFAA0CF029
+MATCH LINE: 14
+    4: import {WorkflowEvent,WorkflowEventDocument} from './workflow-event.schema';
+    5: import {InventoryControlService} from '../inventory-control/inventory-control.service';
+    6: import { OrganizationContext } from '../organizations/organization-context';    
+    7: 
+    8: const eventTypes=['procurement_receipt','maintenance_parts_issue','nursery_stock_receipt','nursery_dispatch','manual_adjustment'];
+    9: const allowedMovementTypes=['receipt','issue','adjustment_increase','adjustment_decrease','write_off'];
+   10: function positive(v:any,label:string,min=0.001){const n=Number(v);if(!Number.isFinite(n)||n<min)throw new BadRequestException(`${label} must be >= ${min}`);return n;}
+   11: function validDate(v:any){if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v)||Number.isNaN(Date.parse(v)))throw new BadRequestException('movementDate must be YYYY-MM-DD');return v;}
+   12: function eventCode(){return `WF-${Date.now()}-${Math.random().toString(36).slice(2,8).toUpperCase()}`;}
+   13: @Injectable()
+   14: export class IntegrationWorkflowsService{
+   15:  constructor(@InjectModel(WorkflowEvent.name)private events:Model<WorkflowEventDocument>,private inventory:InventoryControlService){}
+   16:  async dashboard(){
+   17:   const [pending,processing,processed,failed,cancelled,recent]=await Promise.all([
+   18:    this.events.countDocuments({status:'pending'}),this.events.countDocuments({status:'processing'}),
+   19:    this.events.countDocuments({status:'processed'}),this.events.countDocuments({status:'failed'}),
+   20:    this.events.countDocuments({status:'cancelled'}),this.events.find().sort({createdAt:-1}).limit(10).lean()
+   21:   ]);
+   22:   return {totals:{pending,processing,processed,failed,cancelled,total:pending+processing+processed+failed+cancelled},recent};
+   23:  }
+   24:  async list(q:any={}){const f:any={};if(q.status&&['pending','processing','processed','failed','cancelled'].includes(q.status))f.status=q.status;return this.events.find(f).sort({createdAt:-1}).limit(300).lean();}
+   25:  async create(b:any,actor=''){
+   26:   if(!eventTypes.includes(b?.eventType))throw new BadRequestException('Invalid eventType');
+   27:   if(!b?.stockItemId)throw new BadRequestException('stockItemId is required');
+   28:   const quantity=positive(b.quantity,'quantity');
+   29:   const movementDate=validDate(b.movementDate);
+   30:   let movementType:string;
+   31:   if(b.eventType==='procurement_receipt'||b.eventType==='nursery_stock_receipt')movementType='receipt';
+   32:   else if(b.eventType==='maintenance_parts_issue'||b.eventType==='nursery_dispatch')movementType='issue';
+   33:   else {movementType=b.movementType;if(!allowedMovementTypes.includes(movementType))throw new BadRequestException('Choose a valid movementType for a manual adjustment');}
+   34:   if(['receipt','adjustment_increase'].includes(movementType)) positive(b.unitCostUgx??0,'unitCostUgx',0);
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.service.ts
+SHA256: F4F75263BD77A2D8584A6D41F123F7B7A73016C39880B9EA3559F5AFAA0CF029
+MATCH LINE: 15
+    5: import {InventoryControlService} from '../inventory-control/inventory-control.service';
+    6: import { OrganizationContext } from '../organizations/organization-context';    
+    7: 
+    8: const eventTypes=['procurement_receipt','maintenance_parts_issue','nursery_stock_receipt','nursery_dispatch','manual_adjustment'];
+    9: const allowedMovementTypes=['receipt','issue','adjustment_increase','adjustment_decrease','write_off'];
+   10: function positive(v:any,label:string,min=0.001){const n=Number(v);if(!Number.isFinite(n)||n<min)throw new BadRequestException(`${label} must be >= ${min}`);return n;}
+   11: function validDate(v:any){if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v)||Number.isNaN(Date.parse(v)))throw new BadRequestException('movementDate must be YYYY-MM-DD');return v;}
+   12: function eventCode(){return `WF-${Date.now()}-${Math.random().toString(36).slice(2,8).toUpperCase()}`;}
+   13: @Injectable()
+   14: export class IntegrationWorkflowsService{
+   15:  constructor(@InjectModel(WorkflowEvent.name)private events:Model<WorkflowEventDocument>,private inventory:InventoryControlService){}
+   16:  async dashboard(){
+   17:   const [pending,processing,processed,failed,cancelled,recent]=await Promise.all([
+   18:    this.events.countDocuments({status:'pending'}),this.events.countDocuments({status:'processing'}),
+   19:    this.events.countDocuments({status:'processed'}),this.events.countDocuments({status:'failed'}),
+   20:    this.events.countDocuments({status:'cancelled'}),this.events.find().sort({createdAt:-1}).limit(10).lean()
+   21:   ]);
+   22:   return {totals:{pending,processing,processed,failed,cancelled,total:pending+processing+processed+failed+cancelled},recent};
+   23:  }
+   24:  async list(q:any={}){const f:any={};if(q.status&&['pending','processing','processed','failed','cancelled'].includes(q.status))f.status=q.status;return this.events.find(f).sort({createdAt:-1}).limit(300).lean();}
+   25:  async create(b:any,actor=''){
+   26:   if(!eventTypes.includes(b?.eventType))throw new BadRequestException('Invalid eventType');
+   27:   if(!b?.stockItemId)throw new BadRequestException('stockItemId is required');
+   28:   const quantity=positive(b.quantity,'quantity');
+   29:   const movementDate=validDate(b.movementDate);
+   30:   let movementType:string;
+   31:   if(b.eventType==='procurement_receipt'||b.eventType==='nursery_stock_receipt')movementType='receipt';
+   32:   else if(b.eventType==='maintenance_parts_issue'||b.eventType==='nursery_dispatch')movementType='issue';
+   33:   else {movementType=b.movementType;if(!allowedMovementTypes.includes(movementType))throw new BadRequestException('Choose a valid movementType for a manual adjustment');}
+   34:   if(['receipt','adjustment_increase'].includes(movementType)) positive(b.unitCostUgx??0,'unitCostUgx',0);
+   35:   const itemList = await this.inventory.listItems({} as any);
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\workflow-event.schema.ts
+SHA256: 5A942435FEC1C6E1B167236AA6948E9513F9673B2F8761A2FC862EFD7AA05AF5
+MATCH LINE: 3
+    1: import {Prop,Schema,SchemaFactory} from '@nestjs/mongoose';
+    2: import {HydratedDocument} from 'mongoose';
+    3: export type WorkflowEventDocument=HydratedDocument<WorkflowEvent>;
+    4: const eventTypes=['procurement_receipt','maintenance_parts_issue','nursery_stock_receipt','nursery_dispatch','manual_adjustment'];
+    5: const statuses=['pending','processing','processed','failed','cancelled'];
+    6: @Schema({timestamps:true})
+    7: export class WorkflowEvent {
+    8:  @Prop({required:true,unique:true,trim:true}) eventCode:string;
+    9:  @Prop({required:true,enum:eventTypes}) eventType:string;
+   10:  @Prop({required:true,default:'manual'}) sourceModule:string;
+   11:  @Prop({default:''}) sourceRecordId:string;
+   12:  @Prop({default:''}) sourceReference:string;
+   13:  @Prop({required:true}) stockItemId:string;
+   14:  @Prop({required:true,min:0.001}) quantity:number;
+   15:  @Prop({required:true,enum:['receipt','issue','adjustment_increase','adjustment_decrease','write_off']}) movementType:string;
+   16:  @Prop({required:true,min:0,default:0}) unitCostUgx:number;
+   17:  @Prop({required:true}) movementDate:string;
+   18:  @Prop({required:true,default:''}) reason:string;
+   19:  @Prop({required:true,enum:statuses,default:'pending'}) status:string;
+   20:  @Prop({default:''}) resultNote:string;
+   21:  @Prop({default:''}) errorMessage:string;
+   22:  @Prop({default:''}) createdBy:string;
+   23:  @Prop({default:''}) processedBy:string;
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\workflow-event.schema.ts
+SHA256: 5A942435FEC1C6E1B167236AA6948E9513F9673B2F8761A2FC862EFD7AA05AF5
+MATCH LINE: 7
+    1: import {Prop,Schema,SchemaFactory} from '@nestjs/mongoose';
+    2: import {HydratedDocument} from 'mongoose';
+    3: export type WorkflowEventDocument=HydratedDocument<WorkflowEvent>;
+    4: const eventTypes=['procurement_receipt','maintenance_parts_issue','nursery_stock_receipt','nursery_dispatch','manual_adjustment'];
+    5: const statuses=['pending','processing','processed','failed','cancelled'];
+    6: @Schema({timestamps:true})
+    7: export class WorkflowEvent {
+    8:  @Prop({required:true,unique:true,trim:true}) eventCode:string;
+    9:  @Prop({required:true,enum:eventTypes}) eventType:string;
+   10:  @Prop({required:true,default:'manual'}) sourceModule:string;
+   11:  @Prop({default:''}) sourceRecordId:string;
+   12:  @Prop({default:''}) sourceReference:string;
+   13:  @Prop({required:true}) stockItemId:string;
+   14:  @Prop({required:true,min:0.001}) quantity:number;
+   15:  @Prop({required:true,enum:['receipt','issue','adjustment_increase','adjustment_decrease','write_off']}) movementType:string;
+   16:  @Prop({required:true,min:0,default:0}) unitCostUgx:number;
+   17:  @Prop({required:true}) movementDate:string;
+   18:  @Prop({required:true,default:''}) reason:string;
+   19:  @Prop({required:true,enum:statuses,default:'pending'}) status:string;
+   20:  @Prop({default:''}) resultNote:string;
+   21:  @Prop({default:''}) errorMessage:string;
+   22:  @Prop({default:''}) createdBy:string;
+   23:  @Prop({default:''}) processedBy:string;
+   24:  @Prop({ type: Date, default: null }) processedAt: Date | null;
+   25: }
+   26: export const WorkflowEventSchema=SchemaFactory.createForClass(WorkflowEvent);
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\workflow-event.schema.ts
+SHA256: 5A942435FEC1C6E1B167236AA6948E9513F9673B2F8761A2FC862EFD7AA05AF5
+MATCH LINE: 26
+   16:  @Prop({required:true,min:0,default:0}) unitCostUgx:number;
+   17:  @Prop({required:true}) movementDate:string;
+   18:  @Prop({required:true,default:''}) reason:string;
+   19:  @Prop({required:true,enum:statuses,default:'pending'}) status:string;
+   20:  @Prop({default:''}) resultNote:string;
+   21:  @Prop({default:''}) errorMessage:string;
+   22:  @Prop({default:''}) createdBy:string;
+   23:  @Prop({default:''}) processedBy:string;
+   24:  @Prop({ type: Date, default: null }) processedAt: Date | null;
+   25: }
+   26: export const WorkflowEventSchema=SchemaFactory.createForClass(WorkflowEvent);
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\management-intelligence\management-intelligence.module.ts
+SHA256: 9254E402D9E2F53E77CF60CA39272FDA398C8C19BB92D2F805996E7C0A2433FF
+MATCH LINE: 8
+    1: import {Module} from '@nestjs/common';
+    2: import {MongooseModule} from '@nestjs/mongoose';
+    3: import {ManagementIntelligenceController} from './management-intelligence.controller';
+    4: import {ManagementIntelligenceService} from './management-intelligence.service';
+    5: import {FinanceTransaction,FinanceTransactionSchema} from '../finance/finance.schema';
+    6: import {LabourTask,LabourTaskSchema} from '../workforce/workforce.schema';
+    7: import {StockItem,StockItemSchema} from '../inventory-control/inventory-control.schema';
+    8: import {WorkflowEvent,WorkflowEventSchema} from '../integration-workflows/workflow-event.schema';
+    9: import {Inspection,InspectionSchema} from '../inspections/inspection.schema';
+   10: import {FarmRisk,FarmRiskSchema} from '../risk-management/risk.schema';
+   11: @Module({imports:[MongooseModule.forFeature([
+   12:  {name:FinanceTransaction.name,schema:FinanceTransactionSchema},
+   13:  {name:LabourTask.name,schema:LabourTaskSchema},
+   14:  {name:StockItem.name,schema:StockItemSchema},
+   15:  {name:WorkflowEvent.name,schema:WorkflowEventSchema},
+   16:  {name:Inspection.name,schema:InspectionSchema},
+   17:  {name:FarmRisk.name,schema:FarmRiskSchema},
+   18: ])],controllers:[ManagementIntelligenceController],providers:[ManagementIntelligenceService]})
+   19: export class ManagementIntelligenceModule{}
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\management-intelligence\management-intelligence.module.ts
+SHA256: 9254E402D9E2F53E77CF60CA39272FDA398C8C19BB92D2F805996E7C0A2433FF
+MATCH LINE: 15
+    5: import {FinanceTransaction,FinanceTransactionSchema} from '../finance/finance.schema';
+    6: import {LabourTask,LabourTaskSchema} from '../workforce/workforce.schema';
+    7: import {StockItem,StockItemSchema} from '../inventory-control/inventory-control.schema';
+    8: import {WorkflowEvent,WorkflowEventSchema} from '../integration-workflows/workflow-event.schema';
+    9: import {Inspection,InspectionSchema} from '../inspections/inspection.schema';
+   10: import {FarmRisk,FarmRiskSchema} from '../risk-management/risk.schema';
+   11: @Module({imports:[MongooseModule.forFeature([
+   12:  {name:FinanceTransaction.name,schema:FinanceTransactionSchema},
+   13:  {name:LabourTask.name,schema:LabourTaskSchema},
+   14:  {name:StockItem.name,schema:StockItemSchema},
+   15:  {name:WorkflowEvent.name,schema:WorkflowEventSchema},
+   16:  {name:Inspection.name,schema:InspectionSchema},
+   17:  {name:FarmRisk.name,schema:FarmRiskSchema},
+   18: ])],controllers:[ManagementIntelligenceController],providers:[ManagementIntelligenceService]})
+   19: export class ManagementIntelligenceModule{}
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\performance-intelligence\performance-intelligence.module.ts
+SHA256: 3F297ED9CF43B41B052E087C49DEA3F0BBBF2CBE84F00D2748BCA96B41C983F6
+MATCH LINE: 6
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { FinanceTransaction, FinanceTransactionSchema } from '../finance/finance.schema';
+    4: import { StockItem, StockItemSchema } from '../inventory-control/inventory-control.schema';
+    5: import { LabourTask, LabourTaskSchema } from '../workforce/workforce.schema';
+    6: import { WorkflowEvent, WorkflowEventSchema } from '../integration-workflows/workflow-event.schema';
+    7: import { PerformanceTarget, PerformanceTargetSchema, PerformanceUpdate, PerformanceUpdateSchema } from '../performance-strategy/performance.schema';
+    8: import { PerformanceIntelligenceController } from './performance-intelligence.controller';
+    9: import { PerformanceIntelligenceService } from './performance-intelligence.service';
+   10: @Module({
+   11:   imports:[MongooseModule.forFeature([
+   12:     {name:FinanceTransaction.name,schema:FinanceTransactionSchema},
+   13:     {name:StockItem.name,schema:StockItemSchema},
+   14:     {name:LabourTask.name,schema:LabourTaskSchema},
+   15:     {name:WorkflowEvent.name,schema:WorkflowEventSchema},
+   16:     {name:PerformanceTarget.name,schema:PerformanceTargetSchema},
+   17:     {name:PerformanceUpdate.name,schema:PerformanceUpdateSchema},
+   18:   ])],
+   19:   controllers:[PerformanceIntelligenceController],
+   20:   providers:[PerformanceIntelligenceService],
+   21: })
+   22: export class PerformanceIntelligenceModule {}
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\performance-intelligence\performance-intelligence.module.ts
+SHA256: 3F297ED9CF43B41B052E087C49DEA3F0BBBF2CBE84F00D2748BCA96B41C983F6
+MATCH LINE: 15
+    5: import { LabourTask, LabourTaskSchema } from '../workforce/workforce.schema';
+    6: import { WorkflowEvent, WorkflowEventSchema } from '../integration-workflows/workflow-event.schema';
+    7: import { PerformanceTarget, PerformanceTargetSchema, PerformanceUpdate, PerformanceUpdateSchema } from '../performance-strategy/performance.schema';
+    8: import { PerformanceIntelligenceController } from './performance-intelligence.controller';
+    9: import { PerformanceIntelligenceService } from './performance-intelligence.service';
+   10: @Module({
+   11:   imports:[MongooseModule.forFeature([
+   12:     {name:FinanceTransaction.name,schema:FinanceTransactionSchema},
+   13:     {name:StockItem.name,schema:StockItemSchema},
+   14:     {name:LabourTask.name,schema:LabourTaskSchema},
+   15:     {name:WorkflowEvent.name,schema:WorkflowEventSchema},
+   16:     {name:PerformanceTarget.name,schema:PerformanceTargetSchema},
+   17:     {name:PerformanceUpdate.name,schema:PerformanceUpdateSchema},
+   18:   ])],
+   19:   controllers:[PerformanceIntelligenceController],
+   20:   providers:[PerformanceIntelligenceService],
+   21: })
+   22: export class PerformanceIntelligenceModule {}
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\performance-intelligence\performance-intelligence.service.ts
+SHA256: D9EF779A3F35840B78EE32BCB06071C59425FD56AD38D3B347EABB8CA67A1355
+MATCH LINE: 7
+    1: import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+    2: import { InjectModel } from '@nestjs/mongoose';
+    3: import { Model } from 'mongoose';
+    4: import { FinanceTransaction } from '../finance/finance.schema';
+    5: import { StockItem } from '../inventory-control/inventory-control.schema';
+    6: import { LabourTask } from '../workforce/workforce.schema';
+    7: import { WorkflowEvent } from '../integration-workflows/workflow-event.schema';
+    8: import { PerformanceTarget, PerformanceTargetDocument, PerformanceUpdate } from '../performance-strategy/performance.schema';
+    9: 
+   10: type Metric = { key:string; title:string; unit:string; value:number; source:string; periodStart:string; periodEnd:string; caveat:string };
+   11: @Injectable()
+   12: export class PerformanceIntelligenceService {
+   13:   constructor(
+   14:     @InjectModel(FinanceTransaction.name) private finance:Model<any>,
+   15:     @InjectModel(StockItem.name) private stock:Model<any>,
+   16:     @InjectModel(LabourTask.name) private tasks:Model<any>,
+   17:     @InjectModel(WorkflowEvent.name) private workflows:Model<any>,
+   18:     @InjectModel(PerformanceTarget.name) private targets:Model<PerformanceTargetDocument>,
+   19:     @InjectModel(PerformanceUpdate.name) private updates:Model<any>,
+   20:   ) {}
+   21: 
+   22:   async catalog() {
+   23:     const now = new Date();
+   24:     const today = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+   25:     const monthStart = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-01`;
+   26:     const nextMonth = new Date(now.getFullYear(), now.getMonth()+1, 1);
+   27:     const monthEndDate = new Date(nextMonth.getTime()-86400000);
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\performance-intelligence\performance-intelligence.service.ts
+SHA256: D9EF779A3F35840B78EE32BCB06071C59425FD56AD38D3B347EABB8CA67A1355
+MATCH LINE: 17
+    7: import { WorkflowEvent } from '../integration-workflows/workflow-event.schema';
+    8: import { PerformanceTarget, PerformanceTargetDocument, PerformanceUpdate } from '../performance-strategy/performance.schema';
+    9: 
+   10: type Metric = { key:string; title:string; unit:string; value:number; source:string; periodStart:string; periodEnd:string; caveat:string };
+   11: @Injectable()
+   12: export class PerformanceIntelligenceService {
+   13:   constructor(
+   14:     @InjectModel(FinanceTransaction.name) private finance:Model<any>,
+   15:     @InjectModel(StockItem.name) private stock:Model<any>,
+   16:     @InjectModel(LabourTask.name) private tasks:Model<any>,
+   17:     @InjectModel(WorkflowEvent.name) private workflows:Model<any>,
+   18:     @InjectModel(PerformanceTarget.name) private targets:Model<PerformanceTargetDocument>,
+   19:     @InjectModel(PerformanceUpdate.name) private updates:Model<any>,
+   20:   ) {}
+   21: 
+   22:   async catalog() {
+   23:     const now = new Date();
+   24:     const today = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+   25:     const monthStart = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-01`;
+   26:     const nextMonth = new Date(now.getFullYear(), now.getMonth()+1, 1);
+   27:     const monthEndDate = new Date(nextMonth.getTime()-86400000);
+   28:     const monthEnd = `${monthEndDate.getFullYear()}-${String(monthEndDate.getMonth()+1).padStart(2,'0')}-${String(monthEndDate.getDate()).padStart(2,'0')}`;
+   29:     const [income, expense, stockItems, tasks, failed, pending] = await Promise.all([
+   30:       this.finance.find({direction:'Income',date:{$gte:new Date(`${monthStart}T00:00:00.000Z`),$lt:new Date(`${nextMonth.toISOString().slice(0,10)}T00:00:00.000Z`)}}).select('amountUgx').limit(10000).lean(),
+   31:       this.finance.find({direction:'Expense',date:{$gte:new Date(`${monthStart}T00:00:00.000Z`),$lt:new Date(`${nextMonth.toISOString().slice(0,10)}T00:00:00.000Z`)}}).select('amountUgx').limit(10000).lean(),
+   32:       this.stock.find().select('quantityOnHand reorderLevel averageUnitCostUgx').limit(10000).lean(),
+   33:       this.tasks.find().select('plannedDate status').limit(10000).lean(),
+   34:       this.workflows.countDocuments({status:'failed'}),
+   35:       this.workflows.countDocuments({status:'pending'}),
+   36:     ]);
+   37:     const sum = (rows:any[]) => rows.reduce((s,r)=>s+Number(r.amountUgx||0),0);
+
+==============================================================================================================
+3. MODULE REGISTRATION AND IMPORT DEPENDENCIES
+==============================================================================================================
+Module registration matches: 7
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\app.module.ts
+SHA256: 5EEECB5EBEB9968CB371F35F59477C0D4463A2E488A95A237C91CE54F37C34BA
+LINES: 48
+    1: import { RegistryPersistenceModule } from './registry-persistence/registry-persistence.module';
+    2: import {SalesModule} from './sales/sales.module';
+    3: import {InventoryModule} from './inventory/inventory.module';
+    4: import { FieldCaptureModule } from './field-capture/field-capture.module';
+    5: import { FieldWorkforceModule } from './field-workforce/field-workforce.module';
+    6: import { ApiaryActionsModule } from './apiary-actions/apiary-actions.module';
+    7: import { ApiaryIntelligenceModule } from './apiary-intelligence/apiary-intelligence.module';
+    8: import { ApiaryOperationsModule } from './apiary-operations/apiary-operations.module';
+    9: import {OrganizationsModule} from './organizations/organizations.module';
+   10: import {NotificationPoliciesModule} from './notification-policies/notification-policies.module';
+   11: import {CaseEvidenceModule} from './case-evidence/case-evidence.module';
+   12: import { FinancialInvestigationCasesModule } from './financial-investigation-cases/financial-investigation-cases.module';
+   13: import { MonthlyFinancialCloseModule } from './monthly-financial-close/monthly-financial-close.module';
+   14: import { CapitalSpendVerificationModule } from './capital-spend-verification/capital-spend-verification.module';
+   15: import { CapitalAllocationModule } from './capital-allocation/capital-allocation.module';
+   16: import { ReinvestmentDecisionEngineModule } from './reinvestment-decision-engine/reinvestment-decision-engine.module';
+   17: import { FinancialControlPerformanceModule } from './financial-control-performance/financial-control-performance.module';
+   18: import { FinancialControlReportModule } from './financial-control-report/financial-control-report.module';
+   19: import { FinancialEscalationsModule } from './financial-escalations/financial-escalations.module';
+   20: import { FinancialAuditTrailModule } from './financial-audit-trail/financial-audit-trail.module';
+   21: import { FinancialEvidenceModule } from './financial-evidence/financial-evidence.module';
+   22: import { FinancialActionCentreModule } from './financial-action-centre/financial-action-centre.module';
+   23: import { FinancialGovernanceModule } from './financial-governance/financial-governance.module';
+   24: import { FinancialInvestigationModule } from './financial-investigations/financial-investigation.module';
+   25: import { FinancialExceptionsModule } from './financial-exceptions/financial-exceptions.module';
+   26: import { StatementMatchingModule } from './statement-matching/statement-matching.module';
+   27: import { FinancialReconciliationModule } from './financial-reconciliation/financial-reconciliation.module';
+   28: import { FinancialReportsModule } from './financial-reports/financial-reports.module';
+   29: import { CorrectiveActionsModule } from './corrective-actions/corrective-actions.module';
+   30: import { FieldInspectionsModule } from './field-inspections/field-inspections.module';
+   31: import { FieldNavigationModule } from './field-navigation/field-navigation.module';
+   32: import { FarmMapModule } from './farm-map/farm-map.module';
+   33: import { PhotoEvidenceModule } from './photo-evidence/photo-evidence.module';
+   34: import { FieldVerificationModule } from './field-verification/field-verification.module';
+   35: import { FinanceModule } from './finance/finance.module';
+   36: import { FieldLogsModule } from './field-logs/field-logs.module';
+   37: import { TasksModule } from './tasks/tasks.module';
+   38: import { VideoEvidenceModule } from './video-evidence/video-evidence.module';
+   39: import {HarvestIntakeModule} from './harvest-intake/harvest-intake.module';
+   40: import { BiologicalAssetsModule } from './biological-assets/biological-assets.module';
+   41: import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {HealthController} from './health.controller';import {PlantationsModule} from './plantations/plantations.module';import {HivesModule} from './hives/hives.module';import {AuthModule} from './auth/auth.module';import {InspectionsModule} from './inspections/inspections.module';import {EvidenceModule} from './evidence/evidence.module';import {AuditModule} from './audit/audit.module';import {DashboardModule} from './dashboard/dashboard.module';import {GrowthModule} from './growth/growth.module';import {HarvestModule} from './harvest/harvest.module';import {RegenerationModule} from './regeneration/regeneration.module';import {NurseryModule} from './nursery/nursery.module';import {WorkforceModule} from './workforce/workforce.module';import {CostIntelligenceModule} from './cost-intelligence/cost-intelligence.module';import {CashflowModule} from './cashflow/cashflow.module';import {InvestmentModule} from './investment/investment.module';import {RiskManagementModule} from './risk-management/risk-management.module';import {MaintenanceModule} from './maintenance/maintenance.module';import {ProcurementModule} from './procurement/procurement.module';import {InventoryControlModule} from './inventory-control/inventory-control.module';import {IntegrationWorkflowsModule} from './integration-workflows/integration-workflows.module';import {ManagementIntelligenceModule} from './management-intelligence/management-intelligence.module';import {DataIntegrityModule} from './data-integrity/data-integrity.module';import {BackupContinuityModule} from './backup-continuity/backup-continuity.module';import {PerformanceStrategyModule} from './performance-strategy/performance-strategy.module';import {PerformanceIntelligenceModule} from './performance-intelligence/performance-intelligence.module';import {AlertCenterModule} from './alert-center/alert-center.module';import {CommandCentreModule} from './command-centre/command-centre.module';import {StandardOperatingProceduresModule} from './standard-operating-procedures/standard-operating-procedures.module';@Module({imports:[SalesModule,InventoryModule,FieldCaptureModule,FieldWorkforceModule,ApiaryActionsModule,ApiaryIntelligenceModule,ApiaryOperationsModule,OrganizationsModule,NotificationPoliciesModule,CaseEvidenceModule, FinancialInvestigationCasesModule, MonthlyFinancialCloseModule, CapitalSpendVerificationModule, CapitalAllocationModule, ReinvestmentDecisionEngineModule, FinancialControlPerformanceModule, FinancialControlReportModule, FinancialEscalationsModule, FinancialAuditTrailModule, FinancialEvidenceModule, FinancialActionCentreModule, FinancialGovernanceModule, FinancialInvestigationModule, FinancialExceptionsModule, StatementMatchingModule, FinancialReconciliationModule, 
+   42:     CorrectiveActionsModule,
+   43:     FieldInspectionsModule,
+   44:     FieldLogsModule,
+   45:     TasksModule,
+   46:     VideoEvidenceModule,
+   47:     FieldNavigationModule,
+   48:     FarmMapModule,MongooseModule.forRoot(process.env.MONGODB_URI||'mongodb://127.0.0.1:27017/forestos'),AuthModule,PlantationsModule,HivesModule,InspectionsModule,EvidenceModule,AuditModule,DashboardModule,GrowthModule,HarvestModule, HarvestIntakeModule, RegenerationModule,NurseryModule,WorkforceModule,CostIntelligenceModule,CashflowModule,InvestmentModule,RiskManagementModule,MaintenanceModule,ProcurementModule,BiologicalAssetsModule,InventoryControlModule,IntegrationWorkflowsModule,ManagementIntelligenceModule,DataIntegrityModule,BackupContinuityModule,PerformanceStrategyModule,PerformanceIntelligenceModule,AlertCenterModule,CommandCentreModule,StandardOperatingProceduresModule, RegistryPersistenceModule, FinancialReportsModule, FieldVerificationModule, PhotoEvidenceModule, FinanceModule],controllers:[HealthController]}) export class AppModule{}
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\alert-center\alert-center.module.ts
+SHA256: 478A35CC4D65860D9011B14DF2EAB56C31F6AEB971D17826763195E237BCB6B0
+LINES: 23
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { AlertState, AlertStateSchema } from './alert.schema';
+    4: import { StockItem, StockItemSchema } from '../inventory-control/inventory-control.schema';
+    5: import { LabourTask, LabourTaskSchema } from '../workforce/workforce.schema';
+    6: import { WorkflowEvent, WorkflowEventSchema } from '../integration-workflows/workflow-event.schema';
+    7: import { PerformanceTarget, PerformanceTargetSchema, PerformanceUpdate, PerformanceUpdateSchema } from '../performance-strategy/performance.schema';
+    8: import { FarmRisk, FarmRiskSchema } from '../risk-management/risk.schema';
+    9: import { AlertCenterController } from './alert-center.controller';
+   10: import { AlertCenterService } from './alert-center.service';
+   11: @Module({
+   12:  imports:[MongooseModule.forFeature([
+   13:   {name:AlertState.name,schema:AlertStateSchema},
+   14:   {name:StockItem.name,schema:StockItemSchema},
+   15:   {name:LabourTask.name,schema:LabourTaskSchema},
+   16:   {name:WorkflowEvent.name,schema:WorkflowEventSchema},
+   17:   {name:PerformanceTarget.name,schema:PerformanceTargetSchema},
+   18:   {name:PerformanceUpdate.name,schema:PerformanceUpdateSchema},
+   19:   {name:FarmRisk.name,schema:FarmRiskSchema},
+   20:  ])],
+   21:  controllers:[AlertCenterController],providers:[AlertCenterService],
+   22: })
+   23: export class AlertCenterModule {}
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.module.ts
+SHA256: 05D985B0CEBCD44DE0D06E4EB193FE3D1568F5B35BAEBCBD9C28105315D41ACF
+LINES: 31
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { AlertState, AlertStateSchema } from '../alert-center/alert.schema';
+    4: import { FinanceTransaction, FinanceTransactionSchema } from '../finance/finance.schema';
+    5: import { CashPosition, CashPositionSchema, CashflowPlan, CashflowPlanSchema } from '../cashflow/cashflow.schema';
+    6: import { StockItem, StockItemSchema } from '../inventory-control/inventory-control.schema';
+    7: import { LabourTask, LabourTaskSchema } from '../workforce/workforce.schema';
+    8: import { WorkflowEvent, WorkflowEventSchema } from '../integration-workflows/workflow-event.schema';
+    9: import { PerformanceTarget, PerformanceTargetSchema, PerformanceUpdate, PerformanceUpdateSchema } from '../performance-strategy/performance.schema';
+   10: import { FarmRisk, FarmRiskSchema, RiskAction, RiskActionSchema } from '../risk-management/risk.schema';
+   11: import { MaintenanceRecord, MaintenanceRecordSchema } from '../maintenance/maintenance.schema';
+   12: import { CommandCentreController } from './command-centre.controller';
+   13: import { CommandCentreService } from './command-centre.service';
+   14: @Module({
+   15:  imports:[MongooseModule.forFeature([
+   16:   {name:AlertState.name,schema:AlertStateSchema},
+   17:   {name:FinanceTransaction.name,schema:FinanceTransactionSchema},
+   18:   {name:CashPosition.name,schema:CashPositionSchema},
+   19:   {name:CashflowPlan.name,schema:CashflowPlanSchema},
+   20:   {name:StockItem.name,schema:StockItemSchema},
+   21:   {name:LabourTask.name,schema:LabourTaskSchema},
+   22:   {name:WorkflowEvent.name,schema:WorkflowEventSchema},
+   23:   {name:PerformanceTarget.name,schema:PerformanceTargetSchema},
+   24:   {name:PerformanceUpdate.name,schema:PerformanceUpdateSchema},
+   25:   {name:FarmRisk.name,schema:FarmRiskSchema},
+   26:   {name:RiskAction.name,schema:RiskActionSchema},
+   27:   {name:MaintenanceRecord.name,schema:MaintenanceRecordSchema},
+   28:  ])],
+   29:  controllers:[CommandCentreController],providers:[CommandCentreService],
+   30: })
+   31: export class CommandCentreModule {}
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.module.ts
+SHA256: F8E3035A6E65931B8BB30DBA5014709E1D6B7A6AEFF379AEEDB365F35DAFF082
+LINES: 17
+    1: import {Module} from '@nestjs/common';
+    2: import {MongooseModule} from '@nestjs/mongoose';
+    3: import {DataIntegrityController} from './data-integrity.controller';
+    4: import {DataIntegrityService} from './data-integrity.service';
+    5: import {FinanceTransaction,FinanceTransactionSchema} from '../finance/finance.schema';
+    6: import {StockItem,StockItemSchema,StockMovement,StockMovementSchema} from '../inventory-control/inventory-control.schema';
+    7: import {WorkflowEvent,WorkflowEventSchema} from '../integration-workflows/workflow-event.schema';
+    8: import {Inspection,InspectionSchema} from '../inspections/inspection.schema';
+    9: import {FarmRisk,FarmRiskSchema} from '../risk-management/risk.schema';
+   10: import {LabourTask,LabourTaskSchema} from '../workforce/workforce.schema';
+   11: @Module({imports:[MongooseModule.forFeature([
+   12:  {name:FinanceTransaction.name,schema:FinanceTransactionSchema},
+   13:  {name:StockItem.name,schema:StockItemSchema},{name:StockMovement.name,schema:StockMovementSchema},
+   14:  {name:WorkflowEvent.name,schema:WorkflowEventSchema},{name:Inspection.name,schema:InspectionSchema},
+   15:  {name:FarmRisk.name,schema:FarmRiskSchema},{name:LabourTask.name,schema:LabourTaskSchema},
+   16: ])],controllers:[DataIntegrityController],providers:[DataIntegrityService]})
+   17: export class DataIntegrityModule{}
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.module.ts
+SHA256: CC6EE6A9A7644EB02578FC1C5E8CBE834591D32904B50442A22937D11DEE2CC4
+LINES: 9
+    1: import {Module} from '@nestjs/common';
+    2: import {MongooseModule} from '@nestjs/mongoose';
+    3: import {IntegrationWorkflowsController} from './integration-workflows.controller';
+    4: import {IntegrationWorkflowsService} from './integration-workflows.service';
+    5: import {WorkflowEvent,WorkflowEventSchema} from './workflow-event.schema';
+    6: import {InventoryControlModule} from '../inventory-control/inventory-control.module';
+    7: import { OrganizationsModule } from '../organizations/organizations.module';
+    8: @Module({imports:[MongooseModule.forFeature([{name:WorkflowEvent.name,schema:WorkflowEventSchema}]),InventoryControlModule,OrganizationsModule],controllers:[IntegrationWorkflowsController],providers:[IntegrationWorkflowsService]})
+    9: export class IntegrationWorkflowsModule{}
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\management-intelligence\management-intelligence.module.ts
+SHA256: 9254E402D9E2F53E77CF60CA39272FDA398C8C19BB92D2F805996E7C0A2433FF
+LINES: 19
+    1: import {Module} from '@nestjs/common';
+    2: import {MongooseModule} from '@nestjs/mongoose';
+    3: import {ManagementIntelligenceController} from './management-intelligence.controller';
+    4: import {ManagementIntelligenceService} from './management-intelligence.service';
+    5: import {FinanceTransaction,FinanceTransactionSchema} from '../finance/finance.schema';
+    6: import {LabourTask,LabourTaskSchema} from '../workforce/workforce.schema';
+    7: import {StockItem,StockItemSchema} from '../inventory-control/inventory-control.schema';
+    8: import {WorkflowEvent,WorkflowEventSchema} from '../integration-workflows/workflow-event.schema';
+    9: import {Inspection,InspectionSchema} from '../inspections/inspection.schema';
+   10: import {FarmRisk,FarmRiskSchema} from '../risk-management/risk.schema';
+   11: @Module({imports:[MongooseModule.forFeature([
+   12:  {name:FinanceTransaction.name,schema:FinanceTransactionSchema},
+   13:  {name:LabourTask.name,schema:LabourTaskSchema},
+   14:  {name:StockItem.name,schema:StockItemSchema},
+   15:  {name:WorkflowEvent.name,schema:WorkflowEventSchema},
+   16:  {name:Inspection.name,schema:InspectionSchema},
+   17:  {name:FarmRisk.name,schema:FarmRiskSchema},
+   18: ])],controllers:[ManagementIntelligenceController],providers:[ManagementIntelligenceService]})
+   19: export class ManagementIntelligenceModule{}
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\performance-intelligence\performance-intelligence.module.ts
+SHA256: 3F297ED9CF43B41B052E087C49DEA3F0BBBF2CBE84F00D2748BCA96B41C983F6
+LINES: 22
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { FinanceTransaction, FinanceTransactionSchema } from '../finance/finance.schema';
+    4: import { StockItem, StockItemSchema } from '../inventory-control/inventory-control.schema';
+    5: import { LabourTask, LabourTaskSchema } from '../workforce/workforce.schema';
+    6: import { WorkflowEvent, WorkflowEventSchema } from '../integration-workflows/workflow-event.schema';
+    7: import { PerformanceTarget, PerformanceTargetSchema, PerformanceUpdate, PerformanceUpdateSchema } from '../performance-strategy/performance.schema';
+    8: import { PerformanceIntelligenceController } from './performance-intelligence.controller';
+    9: import { PerformanceIntelligenceService } from './performance-intelligence.service';
+   10: @Module({
+   11:   imports:[MongooseModule.forFeature([
+   12:     {name:FinanceTransaction.name,schema:FinanceTransactionSchema},
+   13:     {name:StockItem.name,schema:StockItemSchema},
+   14:     {name:LabourTask.name,schema:LabourTaskSchema},
+   15:     {name:WorkflowEvent.name,schema:WorkflowEventSchema},
+   16:     {name:PerformanceTarget.name,schema:PerformanceTargetSchema},
+   17:     {name:PerformanceUpdate.name,schema:PerformanceUpdateSchema},
+   18:   ])],
+   19:   controllers:[PerformanceIntelligenceController],
+   20:   providers:[PerformanceIntelligenceService],
+   21: })
+   22: export class PerformanceIntelligenceModule {}
+
+==============================================================================================================
+4. EXISTING WORKFLOW TESTS
+==============================================================================================================
+Potential test files found: 51
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\test\phase104-two-tenant-integration-matrix.json
+SHA256: C85398996A199714511ECF6D4B48F067947295F45B2395E8228369CF6DBC7344
+LINES: 108
+    1: {
+    2:   "phase": 104,
+    3:   "purpose": "Runtime integration test scenarios for two-organization tenant isolation",
+    4:   "fixtures": {
+    5:     "organizations": [
+    6:       {
+    7:         "key": "orgA",
+    8:         "name": "Masulita Forest Farm",
+    9:         "status": "active"
+   10:       },
+   11:       {
+   12:         "key": "orgB",
+   13:         "name": "Independent Apiary Cooperative",
+   14:         "status": "active"
+   15:       }
+   16:     ],
+   17:     "users": [
+   18:       {
+   19:         "key": "userA",
+   20:         "organization": "orgA",
+   21:         "role": "owner",
+   22:         "membershipStatus": "active"
+   23:       },
+   24:       {
+   25:         "key": "userB",
+   26:         "organization": "orgB",
+   27:         "role": "field_worker",
+   28:         "membershipStatus": "active"
+   29:       },
+   30:       {
+   31:         "key": "userRevoked",
+   32:         "organization": "orgA",
+   33:         "role": "viewer",
+   34:         "membershipStatus": "suspended"
+   35:       }
+   36:     ],
+   37:     "records": [
+   38:       {
+   39:         "key": "plantationA",
+   40:         "organization": "orgA",
+   41:         "owner": "userA"
+   42:       },
+   43:       {
+   44:         "key": "hiveB",
+   45:         "organization": "orgB",
+   46:         "owner": "userB"
+   47:       },
+   48:       {
+   49:         "key": "financialRecordA",
+   50:         "organization": "orgA",
+   51:         "owner": "userA"
+   52:       }
+   53:     ]
+   54:   },
+   55:   "scenarios": [
+   56:     {
+   57:       "id": "TEN-001",
+   58:       "action": "userA reads plantationA",
+   59:       "expected": "allow"
+   60:     },
+   61:     {
+   62:       "id": "TEN-002",
+   63:       "action": "userA reads hiveB by guessed ID",
+   64:       "expected": "deny without data leakage"
+   65:     },
+   66:     {
+   67:       "id": "TEN-003",
+   68:       "action": "userB updates plantationA by guessed ID",
+   69:       "expected": "deny without mutation"
+   70:     },
+   71:     {
+   72:       "id": "TEN-004",
+   73:       "action": "userB deletes financialRecordA by guessed ID",
+   74:       "expected": "deny without mutation"
+   75:     },
+   76:     {
+   77:       "id": "TEN-005",
+   78:       "action": "userRevoked requests organization context",
+   79:       "expected": "deny"
+   80:     },
+   81:     {
+   82:       "id": "TEN-006",
+   83:       "action": "userA sends orgB organizationId in request body while header selects orgA",
+   84:       "expected": "trusted context remains orgA"
+   85:     },
+   86:     {
+   87:       "id": "TEN-007",
+   88:       "action": "userA requests orgB report/export",
+   89:       "expected": "deny or return orgA-only data according to route contract"
+   90:     },
+   91:     {
+   92:       "id": "TEN-008",
+   93:       "action": "field_worker invokes manager-only action",
+   94:       "expected": "403 Forbidden"
+   95:     },
+   96:     {
+   97:       "id": "TEN-009",
+   98:       "action": "organization membership has canonical singular role field",
+   99:       "expected": "context.roles contains that role"
+  100:     },
+  101:     {
+  102:       "id": "TEN-010",
+  103:       "action": "membership is suspended",
+  104:       "expected": "no active organization context"
+  105:     }
+  106:   ],
+  107:   "status": "test specification only; scenarios have not been executed against MongoDB"
+  108: }
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\test\phase104-two-tenant-integration.test-plan.md
+SHA256: 7FE129507E85B88B6182F3B132EF16AA58242C5470E9B75857556506DA7CCBC3
+LINES: 21
+    1: # Phase 104 — Two-Tenant Integration Test Plan
+    2: 
+    3: ## Concrete compatibility issue addressed
+    4: The membership schema defines a singular `role` field, while organization context resolution previously only read a `roles` array. That mismatch could produce an empty role list in the context and break authorization checks that depend on context roles. Context resolution now prefers a legacy `roles` array when present and otherwise normalizes the canonical `role` field into a one-element array.
+    5: 
+    6: ## Test fixtures and scenarios
+    7: See `phase104-two-tenant-integration-matrix.json` for two organizations, active/suspended memberships, example records, and 10 runtime test scenarios.
+    8: 
+    9: ## Required runtime implementation
+   10: The matrix is a test specification, not an executed integration suite. Before production:
+   11: 1. Set up a disposable MongoDB instance.
+   12: 2. Create the two organizations and memberships with real ObjectIds matching the schemas.
+   13: 3. Invoke the actual Nest controllers/services with authenticated test requests.
+   14: 4. Assert status codes and database state for each scenario.
+   15: 5. Include read, create, update, delete, aggregation, report, export, and nested-reference paths.
+   16: 6. Capture test results in CI.
+   17: 
+   18: ## Limitations
+   19: - This phase does not introduce a test framework or MongoDB test service.
+   20: - The role normalization change has only been statically checked; API build and runtime tests were not run.
+   21: - The broader API still requires route-by-route tenant-isolation review.
+
+==============================================================================================================
+5. TENANT CONTEXT AND DATABASE SCOPE EVIDENCE
+==============================================================================================================
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.controller.ts
+SHA256: 06AD51E7A30E46A4800CF7717EDB892B10EF68E4A2444AF0A56F6A802ADAFF4B
+MATCH LINE: 28
+   23:     private readonly organizationAccess: OrganizationAccessService,
+   24:   ) {}
+   25: 
+   26:   private async context(
+   27:     req: any,
+   28:     organizationId?: string,
+   29:   ): Promise<OrganizationContext> {
+   30:     const userId = req.user?.sub || req.user?.userId || req.user?.id;
+   31: 
+   32:     if (!userId) {
+   33:       throw new BadRequestException('Authenticated user ID is missing');
+   34:     }
+   35: 
+   36:     if (!organizationId) {
+   37:       throw new BadRequestException(
+   38:         'Set X-Organization-Id to an organization you belong to',
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.controller.ts
+SHA256: 06AD51E7A30E46A4800CF7717EDB892B10EF68E4A2444AF0A56F6A802ADAFF4B
+MATCH LINE: 36
+   31: 
+   32:     if (!userId) {
+   33:       throw new BadRequestException('Authenticated user ID is missing');
+   34:     }
+   35: 
+   36:     if (!organizationId) {
+   37:       throw new BadRequestException(
+   38:         'Set X-Organization-Id to an organization you belong to',
+   39:       );
+   40:     }
+   41: 
+   42:     return this.organizationAccess.resolveContext(userId, organizationId);
+   43:   }
+   44: 
+   45:   @Get('dashboard')
+   46:   dashboard() {
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.controller.ts
+SHA256: 06AD51E7A30E46A4800CF7717EDB892B10EF68E4A2444AF0A56F6A802ADAFF4B
+MATCH LINE: 42
+   37:       throw new BadRequestException(
+   38:         'Set X-Organization-Id to an organization you belong to',
+   39:       );
+   40:     }
+   41: 
+   42:     return this.organizationAccess.resolveContext(userId, organizationId);
+   43:   }
+   44: 
+   45:   @Get('dashboard')
+   46:   dashboard() {
+   47:     return this.service.dashboard();
+   48:   }
+   49: 
+   50:   @Get('events')
+   51:   list(@Query() q: any) {
+   52:     return this.service.list(q);
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.controller.ts
+SHA256: 06AD51E7A30E46A4800CF7717EDB892B10EF68E4A2444AF0A56F6A802ADAFF4B
+MATCH LINE: 57
+   52:     return this.service.list(q);
+   53:   }
+   54: 
+   55:   @Post('events')
+   56:   create(@Body() b: any, @Req() req: any) {
+   57:     return this.service.create(
+   58:       b,
+   59:       req.user?.sub || req.user?.email || 'owner',
+   60:     );
+   61:   }
+   62: 
+   63:   @Post('events/:id/process')
+   64:   async process(
+   65:     @Param('id') id: string,
+   66:     @Req() req: any,
+   67:     @Headers('x-organization-id') orgId?: string,
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.controller.ts
+SHA256: 06AD51E7A30E46A4800CF7717EDB892B10EF68E4A2444AF0A56F6A802ADAFF4B
+MATCH LINE: 111
+  106: //   private organizationAccess: OrganizationAccessService,
+  107: // ) {}
+  108: 
+  109: // private async context(
+  110: //   req: any,
+  111: //   organizationId?: string,
+  112: // ): Promise<OrganizationContext> {
+  113: //   const userId = req.user?.sub || req.user?.userId || req.user?.id;
+  114: 
+  115: //   if (!userId) {
+  116: //     throw new BadRequestException('Authenticated user ID is missing');
+  117: //   }
+  118: 
+  119: //   if (!organizationId) {
+  120: //     throw new BadRequestException(
+  121: //       'Set X-Organization-Id to an organization you belong to',
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.controller.ts
+SHA256: 06AD51E7A30E46A4800CF7717EDB892B10EF68E4A2444AF0A56F6A802ADAFF4B
+MATCH LINE: 119
+  114: 
+  115: //   if (!userId) {
+  116: //     throw new BadRequestException('Authenticated user ID is missing');
+  117: //   }
+  118: 
+  119: //   if (!organizationId) {
+  120: //     throw new BadRequestException(
+  121: //       'Set X-Organization-Id to an organization you belong to',
+  122: //     );
+  123: //   }
+  124: 
+  125: //   return this.organizationAccess.resolveContext(userId, organizationId);
+  126: // }
+  127: //  @Get('dashboard') dashboard(){return this.service.dashboard();}
+  128: //  @Get('events') list(@Query()q:any){return this.service.list(q);}
+  129: //  @Post('events') create(@Body()b:any,@Req()req:any){return this.service.create(b,req.user?.sub||req.user?.email||'owner');}
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.controller.ts
+SHA256: 06AD51E7A30E46A4800CF7717EDB892B10EF68E4A2444AF0A56F6A802ADAFF4B
+MATCH LINE: 125
+  120: //     throw new BadRequestException(
+  121: //       'Set X-Organization-Id to an organization you belong to',
+  122: //     );
+  123: //   }
+  124: 
+  125: //   return this.organizationAccess.resolveContext(userId, organizationId);
+  126: // }
+  127: //  @Get('dashboard') dashboard(){return this.service.dashboard();}
+  128: //  @Get('events') list(@Query()q:any){return this.service.list(q);}
+  129: //  @Post('events') create(@Body()b:any,@Req()req:any){return this.service.create(b,req.user?.sub||req.user?.email||'owner');}
+  130: //  @Post('events/:id/process')
+  131: // async process(
+  132: //   @Param('id') id: string,
+  133: //   @Req() req: any,
+  134: //   @Headers('x-organization-id') orgId?: string,
+  135: // ) {
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.controller.ts
+SHA256: 06AD51E7A30E46A4800CF7717EDB892B10EF68E4A2444AF0A56F6A802ADAFF4B
+MATCH LINE: 129
+  124: 
+  125: //   return this.organizationAccess.resolveContext(userId, organizationId);
+  126: // }
+  127: //  @Get('dashboard') dashboard(){return this.service.dashboard();}
+  128: //  @Get('events') list(@Query()q:any){return this.service.list(q);}
+  129: //  @Post('events') create(@Body()b:any,@Req()req:any){return this.service.create(b,req.user?.sub||req.user?.email||'owner');}
+  130: //  @Post('events/:id/process')
+  131: // async process(
+  132: //   @Param('id') id: string,
+  133: //   @Req() req: any,
+  134: //   @Headers('x-organization-id') orgId?: string,
+  135: // ) {
+  136: //   const context = await this.context(req, orgId);
+  137: 
+  138: //   return this.service.process(
+  139: //     context,
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.service.ts
+SHA256: F4F75263BD77A2D8584A6D41F123F7B7A73016C39880B9EA3559F5AFAA0CF029
+MATCH LINE: 38
+   33:   else {movementType=b.movementType;if(!allowedMovementTypes.includes(movementType))throw new BadRequestException('Choose a valid movementType for a manual adjustment');}
+   34:   if(['receipt','adjustment_increase'].includes(movementType)) positive(b.unitCostUgx??0,'unitCostUgx',0);
+   35:   const itemList = await this.inventory.listItems({} as any);
+   36:   const item=itemList.find((x:any)=>String(x._id)===String(b.stockItemId));
+   37:   if(!item)throw new NotFoundException('Stock item not found');
+   38:   const event=await this.events.create({
+   39:    eventCode:eventCode(),eventType:b.eventType,sourceModule:String(b.sourceModule||b.eventType).slice(0,80),
+   40:    sourceRecordId:String(b.sourceRecordId||'').slice(0,120),sourceReference:String(b.sourceReference||'').slice(0,120),
+   41:    stockItemId:String(b.stockItemId),quantity,movementType,unitCostUgx:positive(b.unitCostUgx??item.averageUnitCostUgx,'unitCostUgx',0),
+   42:    movementDate,reason:String(b.reason||'').slice(0,500),status:'pending',createdBy:actor
+   43:   });
+   44:   return event;
+   45:  }
+   46:  async process(rawContext: OrganizationContext, id:string,actor=''){
+   47:   const current=await this.events.findById(id);
+   48:   if(!current)throw new NotFoundException('Workflow event not found');
+
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.service.ts
+SHA256: F4F75263BD77A2D8584A6D41F123F7B7A73016C39880B9EA3559F5AFAA0CF029
+MATCH LINE: 52
+   47:   const current=await this.events.findById(id);
+   48:   if(!current)throw new NotFoundException('Workflow event not found');
+   49:   if(current.status==='processed')return current;
+   50:   if(current.status==='cancelled')throw new ConflictException('Cancelled events cannot be processed');
+   51:   if(current.status==='processing')throw new ConflictException('This event is already being processed');
+   52:   const claimed=await this.events.findOneAndUpdate({_id:id,status:{$in:['pending','failed']}},{$set:{status:'processing',errorMessage:''}},{new:true});
+   53:   if(!claimed)throw new ConflictException('Event status changed; refresh and try again');
+   54:   try{
+   55:    // A retry after a partial failure checks for the event code before posting stock a second time.
+   56:    const existing = await this.inventory.findMovementByCode(rawContext, claimed.eventCode);
+   57:    if(existing){
+   58:     claimed.status='processed';claimed.resultNote=`Existing stock movement ${claimed.eventCode} found; duplicate posting prevented.`;
+   59:    }else{
+   60:     const movement = await this.inventory.postMovement(
+   61:   rawContext,
+   62:   {
+
+==============================================================================================================
+6. SOURCE FILE HASH MANIFEST
+==============================================================================================================
+06AD51E7A30E46A4800CF7717EDB892B10EF68E4A2444AF0A56F6A802ADAFF4B  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.controller.ts
+CC6EE6A9A7644EB02578FC1C5E8CBE834591D32904B50442A22937D11DEE2CC4  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.module.ts
+F4F75263BD77A2D8584A6D41F123F7B7A73016C39880B9EA3559F5AFAA0CF029  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.service.ts
+5A942435FEC1C6E1B167236AA6948E9513F9673B2F8761A2FC862EFD7AA05AF5  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\workflow-event.schema.ts
+
+==============================================================================================================
+7. INSPECTION SUMMARY
+==============================================================================================================
+Workflow module files: 4
+Backend TypeScript files scanned: 342
+Workflow reference files: 14
+Module registration matches: 7
+Potential test files: 51
+
+INSPECTION LIMITATIONS:
+1. This is a static source inspection; it does not execute tests.
+2. A reference match does not prove that a database operation is tenant safe.
+3. Existing test discovery is pattern-based and may miss unusual test locations.
+4. No source files, schemas, configuration, or database records were modified.

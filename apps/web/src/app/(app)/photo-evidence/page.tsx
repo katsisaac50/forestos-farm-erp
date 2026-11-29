@@ -47,7 +47,7 @@ async function downloadEvidence(item: Evidence) {
   const isVideo = item.evidenceType === 'video';
   const endpoint = isVideo
     ? `/video-evidence/${item._id}/file`
-    : `/evidence/${item._id}/file`;
+    : `/photo-evidence/${item._id}/file`;
   const t = token();
   const r = await fetch(API + endpoint, {
     headers: t ? { Authorization: 'Bearer ' + t } : {},
@@ -151,7 +151,7 @@ async function uploadFile(
   form.append('caption', meta.caption);
 
   const t = token();
-  const endpoint = isVideo ? '/video-evidence/upload' : '/evidence/upload';
+  const endpoint = isVideo ? '/video-evidence/upload' : '/photo-evidence/upload';
   const r = await fetch(API + endpoint, {
     method: 'POST',
     headers: t ? { Authorization: 'Bearer ' + t } : {},
@@ -183,10 +183,103 @@ export default function EvidencePage() {
   const [evidenceType, setEvidenceType] = useState<'photo' | 'video'>('photo');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+
+// ---- Photo preview (top-level so hooks work) ----
+function PhotoPreview({ id }: { id: string }) {
+  const [src, setSrc] = useState<string>('');
+  const [loading, setLoading] = useState(true);
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    let url = '';
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const t = token();
+
+        const r = await fetch(`${API}/photo-evidence/${id}/file`, {
+          headers: t ? { Authorization: 'Bearer ' + t } : {},
+        });
+
+        if (!r.ok) {
+          if (!cancelled) setErr(`HTTP ${r.status}`);
+          return;
+        }
+
+        const blob = await r.blob();
+
+        if (cancelled) return;
+
+        if (!blob.type.startsWith('image/')) {
+          setErr('Invalid image response');
+          return;
+        }
+
+        url = URL.createObjectURL(blob);
+        setSrc(url);
+
+      } catch (e) {
+        if (!cancelled) {
+          setErr(e instanceof Error ? e.message : 'Failed');
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [id]);
+
+  if (loading) {
+    return (
+      <span className="muted" style={{ fontSize: 12 }}>
+        Loading photo…
+      </span>
+    );
+  }
+
+  if (err) {
+    return (
+      <span className="muted" style={{ fontSize: 12 }}>
+        Error ({err})
+      </span>
+    );
+  }
+
+  return (
+    <a
+      href={src}
+      target="_blank"
+      rel="noopener noreferrer"
+      title="Open full-size photo"
+    >
+      <img
+        src={src}
+        alt="Evidence photograph"
+        loading="lazy"
+        style={{
+          width: 200,
+          height: 120,
+          objectFit: 'contain',
+          borderRadius: 4,
+          border: '1px solid #e5e7eb',
+          background: '#f9fafb',
+          cursor: 'zoom-in',
+        }}
+      />
+    </a>
+  );
+}
+
+
   async function refresh() {
     try {
       const [photoRes, videoRes] = await Promise.all([
-        getData<Evidence[] | { items: Evidence[] }>('/evidence').catch(
+        getData<Evidence[] | { items: Evidence[] }>('/photo-evidence').catch(
           () => [] as Evidence[]
         ),
         getData<Evidence[] | { items: Evidence[] }>('/video-evidence').catch(
@@ -265,7 +358,7 @@ export default function EvidencePage() {
       const endpoint =
         x.evidenceType === 'video'
           ? `/video-evidence/${x._id}/${approve ? 'approve' : 'reject'}`
-          : `/evidence/${x._id}/${approve ? 'approve' : 'reject'}`;
+          : `/photo-evidence/${x._id}/${approve ? 'approve' : 'reject'}`;
       await patchData(endpoint, { reviewNote: note });
       setNotice(approve ? 'Evidence approved.' : 'Evidence rejected.');
       await refresh();
@@ -593,7 +686,7 @@ export default function EvidencePage() {
                         {x.evidenceType === 'video' ? (
                           <VideoPreview id={x._id} />
                         ) : (
-                          <span className="muted">—</span>
+                          <PhotoPreview id={x._id} />
                         )}
                       </td>
                       <td style={{ ...tdLeft, whiteSpace: 'nowrap' }}>
