@@ -6,17 +6,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { ClientSession, Model, Types } from 'mongoose';
 import { Hive } from './hive.schema';
 import { CreateHiveDto } from './dto';
 import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
 import { organizationDocument, organizationFilter } from '../organizations/organization-scope';
 import { ApiaryGlService, HiveLedgerSnapshot } from '../apiary/apiary-gl.service';
+import { UnitOfWork } from '../common/unit-of-work';
 
-/** Errors from the ledger that must abort + roll back the hive write. */
-const LEDGER_FATAL = new Set(['LOCKED_PERIOD', 'UNKNOWN_ACCOUNTS']);
-
-/** Fallback only — the real per-hive fair value lives on the hive document. */
 const DEFAULT_HONEY_FV_PER_KG = 15000;
 
 @Injectable()
@@ -26,6 +23,7 @@ export class HivesService {
   constructor(
     @InjectModel(Hive.name) private model: Model<Hive>,
     private readonly gl: ApiaryGlService,
+    private readonly uow: UnitOfWork,
   ) {}
 
   findAll(rawContext: OrganizationContext) {
@@ -33,18 +31,30 @@ export class HivesService {
     return this.model.find(organizationFilter(context)).sort({ hiveId: 1 }).lean();
   }
 
-  async create(dto: CreateHiveDto, rawContext: OrganizationContext) {
+    async create(dto: CreateHiveDto, rawContext: OrganizationContext) {
+    return this.uow.run((session) => this.createInTransaction(dto, rawContext, session));
+  }
+
+  /**
+   * Transaction-aware hive creation — the caller owns the session.
+   * Does not start/commit/end a transaction.
+   */
+  async createInTransaction(
+    dto: CreateHiveDto,
+    rawContext: OrganizationContext,
+    session: ClientSession,
+  ): Promise<any> {
     const context = requireOrganizationContext(rawContext);
     const payload: any = organizationDocument(
       context,
       dto as unknown as Record<string, unknown>,
     );
-
     this.normaliseForCreate(payload);
 
     let hive: any;
     try {
-      hive = await this.model.create(payload);
+      const created = await this.model.create([payload], { session });
+      hive = created[0];
     } catch (e: any) {
       if (e?.code === 11000) {
         throw new ConflictException(
@@ -54,91 +64,142 @@ export class HivesService {
       throw e;
     }
 
-    try {
-      await this.gl.postAcquisition(context, this.toSnapshot(hive));
-      await this.gl.postHarvest(
-        context,
-        this.toSnapshot(hive),
-        hive.honeyHarvestedKg,
-        hive.honeyHarvestedKg,
-      );
-    } catch (e: any) {
-      if (LEDGER_FATAL.has(e?.code)) {
-        await this.model.findByIdAndDelete(hive._id);
-        throw e;
-      }
-      this.logger.error(
-        `Non-fatal GL failure for new hive ${hive.hiveId}: ${e.message}`,
-        e.stack,
-      );
-    }
+    await this.gl.postAcquisitionInTransaction(context, this.toSnapshot(hive), session);
+    await this.gl.postHarvestInTransaction(
+      context,
+      this.toSnapshot(hive),
+      hive.honeyHarvestedKg,
+      hive.honeyHarvestedKg,
+      session,
+    );
 
-    return hive;
+    return hive.toObject ? hive.toObject() : hive;
   }
 
   async update(id: string, dto: Partial<CreateHiveDto>, rawContext: OrganizationContext) {
     const context = requireOrganizationContext(rawContext);
     if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid hive id');
 
-    const before: any = await this.model
-      .findOne(organizationFilter(context, { _id: id }))
-      .lean();
-    if (!before) throw new NotFoundException('Hive not found');
-
-    const safeDto: any = { ...dto };
-    delete safeDto.organizationId;
-    delete safeDto.createdBy;
-    delete safeDto.biologicalAssetValueUgx; // derived — never trust the client
-
-    const oldKg = this.nonNeg(before.honeyHarvestedKg);
-    const newKg =
-      safeDto.honeyHarvestedKg !== undefined
-        ? this.nonNeg(safeDto.honeyHarvestedKg)
-        : oldKg;
-    const fv =
-      safeDto.fairValuePerKgUgx !== undefined
-        ? this.nonNeg(safeDto.fairValuePerKgUgx)
-        : this.nonNeg(before.fairValuePerKgUgx);
-
-    if (safeDto.honeyHarvestedKg !== undefined) safeDto.honeyHarvestedKg = newKg;
-    if (safeDto.fairValuePerKgUgx !== undefined) safeDto.fairValuePerKgUgx = fv;
-    if (safeDto.purchaseCostUgx !== undefined) {
-      safeDto.purchaseCostUgx = this.nonNeg(safeDto.purchaseCostUgx);
-    }
-
-    if (safeDto.honeyHarvestedKg !== undefined || safeDto.fairValuePerKgUgx !== undefined) {
-      safeDto.biologicalAssetValueUgx = this.bioValue(fv, newKg);
-      if (fv > 0) safeDto.lastValuedAt = new Date();
-    }
-
-    const after: any = await this.model
-      .findOneAndUpdate(organizationFilter(context, { _id: id }), safeDto, {
-        new: true,
-        runValidators: true,
-      })
-      .lean();
-    if (!after) throw new NotFoundException('Hive not found');
-
-    const deltaKg = newKg - oldKg;
-    if (deltaKg === 0 || fv <= 0) return after;
-
-    try {
-      await this.gl.postHarvest(context, this.toSnapshot(after), deltaKg, newKg);
-    } catch (e: any) {
-      if (LEDGER_FATAL.has(e?.code)) {
-        await this.model.updateOne(
-          organizationFilter(context, { _id: id }),
-          { $set: { honeyHarvestedKg: before.honeyHarvestedKg } },
-        );
-        throw e;
+    return this.uow.run(async (session) => {
+      const before: any = await this.model
+        .findOne(organizationFilter(context, { _id: id }))
+        .session(session)
+        .lean();
+      if (!before) throw new NotFoundException('Hive not found');
+      if (before.disposedAt) {
+        throw new ConflictException(`Hive "${before.hiveId}" has been disposed and cannot be edited`);
       }
-      this.logger.error(
-        `Non-fatal GL failure for hive ${after.hiveId} Δ${deltaKg}kg: ${e.message}`,
-        e.stack,
-      );
-    }
 
-    return after;
+      const safeDto: any = { ...dto };
+      delete safeDto.organizationId;
+      delete safeDto.createdBy;
+      delete safeDto.biologicalAssetValueUgx;
+      delete safeDto.revalSeq;
+
+      const oldKg = this.nonNeg(before.honeyHarvestedKg);
+      const newKg =
+        safeDto.honeyHarvestedKg !== undefined
+          ? this.nonNeg(safeDto.honeyHarvestedKg)
+          : oldKg;
+      const fv =
+        safeDto.fairValuePerKgUgx !== undefined
+          ? this.nonNeg(safeDto.fairValuePerKgUgx)
+          : this.nonNeg(before.fairValuePerKgUgx);
+      const fvChanged =
+        safeDto.fairValuePerKgUgx !== undefined &&
+        fv !== this.nonNeg(before.fairValuePerKgUgx);
+
+      if (safeDto.honeyHarvestedKg !== undefined) safeDto.honeyHarvestedKg = newKg;
+      if (safeDto.fairValuePerKgUgx !== undefined) safeDto.fairValuePerKgUgx = fv;
+      if (safeDto.purchaseCostUgx !== undefined) {
+        safeDto.purchaseCostUgx = this.nonNeg(safeDto.purchaseCostUgx);
+      }
+
+      if (safeDto.honeyHarvestedKg !== undefined || safeDto.fairValuePerKgUgx !== undefined) {
+        safeDto.biologicalAssetValueUgx = this.bioValue(fv, newKg);
+        if (fv > 0) safeDto.lastValuedAt = new Date();
+      }
+      if (fvChanged) {
+        safeDto.revalSeq = (before.revalSeq ?? 0) + 1;
+      }
+
+      const after: any = await this.model
+        .findOneAndUpdate(organizationFilter(context, { _id: id }), safeDto, {
+          new: true,
+          runValidators: true,
+          session,
+        })
+        .lean();
+      if (!after) throw new NotFoundException('Hive not found');
+
+      const deltaKg = newKg - oldKg;
+
+      // 2. Harvest delta (same session)
+      if (deltaKg !== 0 && fv > 0) {
+        await this.gl.postHarvestInTransaction(context, this.toSnapshot(after), deltaKg, newKg, session);
+      }
+
+      // 3. Revaluation on FV change (same session)
+      if (fvChanged && oldKg > 0) {
+        const revalDelta = Math.round((fv - this.nonNeg(before.fairValuePerKgUgx)) * oldKg);
+        if (revalDelta !== 0) {
+          await this.gl.postRevaluationInTransaction(
+            context,
+            this.toSnapshot(after),
+            revalDelta,
+            safeDto.revalSeq,
+            fv,
+            session,
+          );
+        }
+      }
+
+      return after;
+    });
+  }
+
+  async dispose(
+    id: string,
+    dto: { reason?: string },
+    rawContext: OrganizationContext,
+  ) {
+    const context = requireOrganizationContext(rawContext);
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid hive id');
+    if (!dto?.reason?.trim()) throw new BadRequestException('Disposal reason is required');
+
+    return this.uow.run(async (session) => {
+      const before: any = await this.model
+        .findOne(organizationFilter(context, { _id: id }))
+        .session(session)
+        .lean();
+      if (!before) throw new NotFoundException('Hive not found');
+      if (before.disposedAt) {
+        throw new ConflictException(
+          `Hive "${before.hiveId}" was already disposed on ${before.disposedAt.toISOString().slice(0, 10)}`,
+        );
+      }
+
+      const updated: any = await this.model
+        .findOneAndUpdate(
+          organizationFilter(context, { _id: id, disposedAt: { $exists: false } }),
+          {
+            $set: {
+              disposedAt: new Date(),
+              disposalReason: dto.reason,
+              colonyStatus: 'Absconded',
+            },
+          },
+          { new: true, session },
+        )
+        .lean();
+      if (!updated) {
+        throw new ConflictException('Hive was disposed by another request');
+      }
+
+      await this.gl.postDisposalInTransaction(context, this.toSnapshot(updated), dto.reason!, session);
+
+      return updated;
+    });
   }
 
   // ---------- private ----------
@@ -162,6 +223,7 @@ export class HivesService {
       honeyHarvestedKg: this.nonNeg(hive.honeyHarvestedKg),
       fairValuePerKgUgx: this.nonNeg(hive.fairValuePerKgUgx),
       purchaseCostUgx: this.nonNeg(hive.purchaseCostUgx),
+      biologicalAssetValueUgx: this.nonNeg(hive.biologicalAssetValueUgx),
       createdBy: hive.createdBy ?? 'system',
     };
   }

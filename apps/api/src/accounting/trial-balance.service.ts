@@ -11,26 +11,40 @@ export type TrialBalanceRow = {
   accountName: string;
   accountType: string;
   normalSide: 'debit' | 'credit';
+  /** Signed pre-period balance: positive = on normal side. */
+  opening: number;
+  /** Activity debit within [from, to]. */
   debit: number;
+  /** Activity credit within [from, to]. */
   credit: number;
-  net: number;            // signed: debit − credit
-  netForDisplay: number;  // positive on the account's normal side
+  /** Signed net change: debit - credit (raw). */
+  net: number;
+  /** Signed closing balance: positive = on normal side. */
+  closing: number;
 };
 
 export type TrialBalanceReport = {
   organizationId: string;
   from: string | null;
   to: string | null;
+  businessLine?: string;
   generatedAt: string;
   rows: TrialBalanceRow[];
   totals: {
+    opening: number;
     debit: number;
     credit: number;
+    closing: number;
     difference: number;
   };
   balanced: boolean;
 };
 
+/**
+ * The canonical aggregation over the ledger.
+ * Every other financial report (P&L, balance sheet, cash flow) uses this
+ * so that reports cannot silently diverge from each other.
+ */
 @Injectable()
 export class TrialBalanceService {
   constructor(
@@ -43,26 +57,119 @@ export class TrialBalanceService {
     rawContext: OrganizationContext,
     from?: Date,
     to?: Date,
+    businessLine?: string,
   ): Promise<TrialBalanceReport> {
     const context = requireOrganizationContext(rawContext);
 
-    // Find all posted journal entries in the date range
-    const entryFilter: Record<string, unknown> = {
+    const baseEntryFilter: Record<string, unknown> = {
       organizationId: context.organizationId,
       posted: true,
       voided: false,
     };
-    if (from || to) {
-      const dateFilter: Record<string, Date> = {};
-      if (from) dateFilter.$gte = from;
-      if (to) dateFilter.$lte = to;
-      entryFilter.date = dateFilter;
-    }
-    const entryIds = (await this.entries.find(entryFilter).distinct('_id')) as any[];
 
-    // Aggregate lines by account
-    const agg = await this.lines.aggregate([
-      { $match: { organizationId: context.organizationId, journalEntryId: { $in: entryIds } } },
+    const openingEntryIds: any[] = from
+      ? ((await this.entries.find({ ...baseEntryFilter, date: { $lt: from } }).distinct('_id')) as any[])
+      : [];
+
+    const dateFilter: Record<string, Date> = {};
+    if (from) dateFilter.$gte = from;
+    if (to) dateFilter.$lte = to;
+    const periodEntryIds: any[] = (await this.entries
+      .find({ ...baseEntryFilter, ...(from || to ? { date: dateFilter } : {}) })
+      .distinct('_id')) as any[];
+
+    const [openingAgg, periodAgg] = await Promise.all([
+      this.aggregateLines(context, openingEntryIds, businessLine),
+      this.aggregateLines(context, periodEntryIds, businessLine),
+    ]);
+
+    const openingByAccount = new Map((openingAgg as any[]).map((a) => [String(a._id), a]));
+    const periodByAccount = new Map((periodAgg as any[]).map((a) => [String(a._id), a]));
+
+    const accounts = await this.accounts.find(organizationFilter(context)).lean();
+    const byId = new Map(accounts.map((a) => [String(a._id), a]));
+
+    const allIds = new Set<string>([
+      ...openingByAccount.keys(),
+      ...periodByAccount.keys(),
+    ]);
+
+    const rows: TrialBalanceRow[] = [];
+    let totalOpening = 0;
+    let totalDebit = 0;
+    let totalCredit = 0;
+    let totalClosing = 0;
+
+    for (const id of allIds) {
+      const meta = byId.get(id);
+      if (!meta) continue;
+
+      const o = (openingByAccount.get(id) as any) ?? { debit: 0, credit: 0 };
+      const p = (periodByAccount.get(id) as any) ?? { debit: 0, credit: 0 };
+
+      const openingRaw = o.debit - o.credit;
+      const openingSigned = meta.normalSide === 'debit' ? openingRaw : -openingRaw;
+
+      const periodNet = p.debit - p.credit;
+      const closingSigned =
+        meta.normalSide === 'debit' ? openingSigned + periodNet : openingSigned - periodNet;
+
+      const opening = round2(openingSigned);
+      const closing = round2(closingSigned);
+
+      rows.push({
+        accountId: id,
+        accountCode: meta.code,
+        accountName: meta.name,
+        accountType: meta.type,
+        normalSide: meta.normalSide as 'debit' | 'credit',
+        opening,
+        debit: round2(p.debit),
+        credit: round2(p.credit),
+        net: round2(periodNet),
+        closing,
+      });
+
+      totalOpening += openingSigned;
+      totalDebit += p.debit;
+      totalCredit += p.credit;
+      totalClosing += closingSigned;
+    }
+
+    rows.sort((a, b) => a.accountCode.localeCompare(b.accountCode));
+
+    const difference = round2(totalDebit - totalCredit);
+    return {
+      organizationId: context.organizationId,
+      from: from ? from.toISOString() : null,
+      to: to ? to.toISOString() : null,
+      businessLine,
+      generatedAt: new Date().toISOString(),
+      rows,
+      totals: {
+        opening: round2(totalOpening),
+        debit: round2(totalDebit),
+        credit: round2(totalCredit),
+        closing: round2(totalClosing),
+        difference,
+      },
+      balanced: Math.abs(difference) < 0.005,
+    };
+  }
+
+  private async aggregateLines(
+    context: OrganizationContext,
+    entryIds: any[],
+    businessLine?: string,
+  ): Promise<any[]> {
+    if (entryIds.length === 0) return [];
+    const match: Record<string, unknown> = {
+      organizationId: context.organizationId,
+      journalEntryId: { $in: entryIds },
+    };
+    if (businessLine) match.businessLine = businessLine;
+    return this.lines.aggregate([
+      { $match: match },
       {
         $group: {
           _id: '$accountId',
@@ -72,55 +179,9 @@ export class TrialBalanceService {
         },
       },
     ]);
-
-    // Fetch account metadata
-    const accounts = await this.accounts
-      .find(organizationFilter(context))
-      .lean();
-    const byId = new Map(accounts.map(a => [String(a._id), a]));
-
-    // Build rows for every account that has activity; skip zero-activity accounts
-    const rows: TrialBalanceRow[] = [];
-    let totalDebit = 0;
-    let totalCredit = 0;
-
-    for (const a of agg) {
-      const meta = byId.get(String(a._id));
-      if (!meta) continue;
-      const net = a.debit - a.credit;
-      const netForDisplay = meta.normalSide === 'debit' ? net : -net;
-      rows.push({
-        accountId: String(a._id),
-        accountCode: meta.code,
-        accountName: meta.name,
-        accountType: meta.type,
-        normalSide: meta.normalSide as 'debit' | 'credit',
-        debit: a.debit,
-        credit: a.credit,
-        net,
-        netForDisplay,
-      });
-      totalDebit += a.debit;
-      totalCredit += a.credit;
-    }
-
-    // Sort by account code (which groups assets, liabilities, revenue, expenses in order)
-    rows.sort((a, b) => a.accountCode.localeCompare(b.accountCode));
-
-    const difference = Math.round((totalDebit - totalCredit) * 100) / 100;
-
-    return {
-      organizationId: context.organizationId,
-      from: from ? from.toISOString() : null,
-      to: to ? to.toISOString() : null,
-      generatedAt: new Date().toISOString(),
-      rows,
-      totals: {
-        debit: totalDebit,
-        credit: totalCredit,
-        difference,
-      },
-      balanced: Math.abs(difference) < 0.005,
-    };
   }
+}
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
 }

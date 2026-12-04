@@ -19,6 +19,7 @@ export class ChartOfAccount {
   normalSide!: string;
   @Prop({ default: true }) active!: boolean;
   @Prop({ default: false }) isSystem!: boolean;
+    @Prop({ default: false }) isCash!: boolean;
   @Prop() description?: string;
   @Prop() createdAt!: Date;
   @Prop() updatedAt!: Date;

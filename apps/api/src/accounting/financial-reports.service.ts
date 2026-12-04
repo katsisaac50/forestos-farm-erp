@@ -4,6 +4,7 @@ import { Model } from 'mongoose';
 import { ChartOfAccount, JournalEntry, JournalLine } from './accounting.schema';
 import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
 import { organizationFilter } from '../organizations/organization-scope';
+import { TrialBalanceService } from './trial-balance.service';
 
 export type ReportLine = {
   accountCode: string;
@@ -16,6 +17,7 @@ export type ProfitAndLoss = {
   organizationId: string;
   from: string;
   to: string;
+  businessLine?: string;
   generatedAt: string;
   revenue: ReportLine[];
   revenueTotal: number;
@@ -25,11 +27,13 @@ export type ProfitAndLoss = {
   expenses: ReportLine[];
   expensesTotal: number;
   netIncome: number;
+  balanced: boolean;
 };
 
 export type BalanceSheet = {
   organizationId: string;
   asOf: string;
+  businessLine?: string;
   generatedAt: string;
   assets: ReportLine[];
   assetsTotal: number;
@@ -60,121 +64,57 @@ export class FinancialReportsService {
     @InjectModel(JournalEntry.name) private entries: Model<JournalEntry>,
     @InjectModel(JournalLine.name) private lines: Model<JournalLine>,
     @InjectModel(ChartOfAccount.name) private accounts: Model<ChartOfAccount>,
+    private readonly trialBalance: TrialBalanceService,
   ) {}
-
-  /** Sum debits/credits per account for posted entries in a date range. */
-  private async aggregate(
-    context: OrganizationContext,
-    dateFilter: { $gte?: Date; $lte?: Date },
-    accountTypes?: string[],
-  ): Promise<Map<string, { debit: number; credit: number }>> {
-    const entryFilter: Record<string, unknown> = {
-      organizationId: context.organizationId,
-      posted: true,
-      voided: false,
-    };
-    if (dateFilter.$gte || dateFilter.$lte) {
-      entryFilter.date = dateFilter;
-    }
-    const entryIds = (await this.entries.find(entryFilter).distinct('_id')) as any[];
-
-    const match: Record<string, unknown> = {
-      organizationId: context.organizationId,
-      journalEntryId: { $in: entryIds },
-    };
-
-    const agg = await this.lines.aggregate([
-      { $match: match },
-      {
-        $group: {
-          _id: '$accountCode',
-          debit: { $sum: '$debit' },
-          credit: { $sum: '$credit' },
-        },
-      },
-    ]);
-
-    const result = new Map<string, { debit: number; credit: number }>();
-    for (const a of agg) {
-      result.set(a._id, { debit: a.debit, credit: a.credit });
-    }
-
-    // If filtering by account types, only keep those codes
-    if (accountTypes && accountTypes.length) {
-      const validAccounts = await this.accounts
-        .find(organizationFilter(context, { type: { $in: accountTypes } }))
-        .lean();
-      const validCodes = new Set(validAccounts.map(a => a.code));
-      for (const code of Array.from(result.keys())) {
-        if (!validCodes.has(code)) result.delete(code);
-      }
-    }
-
-    return result;
-  }
-
-  /** Resolve account metadata for a set of codes. */
-  private async accountMeta(context: OrganizationContext, codes: string[]) {
-    const accounts = await this.accounts
-      .find(organizationFilter(context, { code: { $in: codes } }))
-      .lean();
-    return new Map(accounts.map(a => [a.code, a]));
-  }
 
   async profitAndLoss(
     rawContext: OrganizationContext,
     from: Date,
     to: Date,
+    businessLine?: string,
   ): Promise<ProfitAndLoss> {
     const context = requireOrganizationContext(rawContext);
-    const agg = await this.aggregate(context, { $gte: from, $lte: to });
-    const codes = Array.from(agg.keys());
-    const meta = await this.accountMeta(context, codes);
+    const tb = await this.trialBalance.generate(context, from, to, businessLine);
 
     const revenue: ReportLine[] = [];
     const cogs: ReportLine[] = [];
     const expenses: ReportLine[] = [];
 
-    for (const [code, { debit, credit }] of agg) {
-      const m = meta.get(code);
-      if (!m) continue;
-      // Revenue: normal credit, amount = credit − debit
-      if (m.type === 'revenue') {
-        const amount = credit - debit;
-        if (amount !== 0) {
-          revenue.push({ accountCode: code, accountName: m.name, accountType: m.type, amount });
-        }
-      }
-      // COGS: normal debit, amount = debit − credit
-      else if (m.type === 'cogs') {
-        const amount = debit - credit;
-        if (amount !== 0) {
-          cogs.push({ accountCode: code, accountName: m.name, accountType: m.type, amount });
-        }
-      }
-      // Expense: normal debit
-      else if (m.type === 'expense') {
-        const amount = debit - credit;
-        if (amount !== 0) {
-          expenses.push({ accountCode: code, accountName: m.name, accountType: m.type, amount });
-        }
+    for (const row of tb.rows) {
+      // For P&L we care about *movement* in the period, not opening/closing.
+      // Movement in normal-side terms:
+      //   revenue/equity: credit - debit     => -net
+      //   expense/cogs/asset: debit - credit =>  net
+      if (row.accountType === 'revenue') {
+        const amount = -row.net;
+        if (amount !== 0)
+          revenue.push({ accountCode: row.accountCode, accountName: row.accountName, accountType: row.accountType, amount });
+      } else if (row.accountType === 'cogs') {
+        const amount = row.net;
+        if (amount !== 0)
+          cogs.push({ accountCode: row.accountCode, accountName: row.accountName, accountType: row.accountType, amount });
+      } else if (row.accountType === 'expense') {
+        const amount = row.net;
+        if (amount !== 0)
+          expenses.push({ accountCode: row.accountCode, accountName: row.accountName, accountType: row.accountType, amount });
       }
     }
 
-    revenue.sort((a, b) => a.accountCode.localeCompare(b.accountCode));
-    cogs.sort((a, b) => a.accountCode.localeCompare(b.accountCode));
-    expenses.sort((a, b) => a.accountCode.localeCompare(b.accountCode));
+    sortByCode(revenue);
+    sortByCode(cogs);
+    sortByCode(expenses);
 
-    const revenueTotal = revenue.reduce((s, r) => s + r.amount, 0);
-    const cogsTotal = cogs.reduce((s, r) => s + r.amount, 0);
-    const expensesTotal = expenses.reduce((s, r) => s + r.amount, 0);
-    const grossProfit = revenueTotal - cogsTotal;
-    const netIncome = grossProfit - expensesTotal;
+    const revenueTotal = round2(revenue.reduce((s, r) => s + r.amount, 0));
+    const cogsTotal = round2(cogs.reduce((s, r) => s + r.amount, 0));
+    const expensesTotal = round2(expenses.reduce((s, r) => s + r.amount, 0));
+    const grossProfit = round2(revenueTotal - cogsTotal);
+    const netIncome = round2(grossProfit - expensesTotal);
 
     return {
       organizationId: context.organizationId,
       from: from.toISOString(),
       to: to.toISOString(),
+      businessLine,
       generatedAt: new Date().toISOString(),
       revenue,
       revenueTotal,
@@ -184,19 +124,18 @@ export class FinancialReportsService {
       expenses,
       expensesTotal,
       netIncome,
+      balanced: tb.balanced,
     };
   }
 
   async balanceSheet(
     rawContext: OrganizationContext,
     asOf: Date,
+    businessLine?: string,
   ): Promise<BalanceSheet> {
     const context = requireOrganizationContext(rawContext);
-
-    // Cumulative up to asOf
-    const agg = await this.aggregate(context, { $lte: asOf });
-    const codes = Array.from(agg.keys());
-    const meta = await this.accountMeta(context, codes);
+    // Cumulative up to asOf: from = undefined means "from inception".
+    const tb = await this.trialBalance.generate(context, undefined, asOf, businessLine);
 
     const assets: ReportLine[] = [];
     const liabilities: ReportLine[] = [];
@@ -206,43 +145,40 @@ export class FinancialReportsService {
     let cogsTotal = 0;
     let expensesTotal = 0;
 
-    for (const [code, { debit, credit }] of agg) {
-      const m = meta.get(code);
-      if (!m) continue;
-
-      if (m.type === 'asset') {
-        const amount = debit - credit;
-        if (amount !== 0) assets.push({ accountCode: code, accountName: m.name, accountType: m.type, amount });
-      } else if (m.type === 'liability') {
-        const amount = credit - debit;
-        if (amount !== 0) liabilities.push({ accountCode: code, accountName: m.name, accountType: m.type, amount });
-      } else if (m.type === 'equity') {
-        const amount = credit - debit;
-        if (amount !== 0) equity.push({ accountCode: code, accountName: m.name, accountType: m.type, amount });
-      } else if (m.type === 'revenue') {
-        revenueTotal += credit - debit;
-      } else if (m.type === 'cogs') {
-        cogsTotal += debit - credit;
-      } else if (m.type === 'expense') {
-        expensesTotal += debit - credit;
+    for (const row of tb.rows) {
+      // For BS we care about cumulative closing (signed on normal side).
+      if (row.accountType === 'asset') {
+        if (row.closing !== 0)
+          assets.push({ accountCode: row.accountCode, accountName: row.accountName, accountType: row.accountType, amount: row.closing });
+      } else if (row.accountType === 'liability') {
+        if (row.closing !== 0)
+          liabilities.push({ accountCode: row.accountCode, accountName: row.accountName, accountType: row.accountType, amount: row.closing });
+      } else if (row.accountType === 'equity') {
+        if (row.closing !== 0)
+          equity.push({ accountCode: row.accountCode, accountName: row.accountName, accountType: row.accountType, amount: row.closing });
+      } else if (row.accountType === 'revenue') {
+        revenueTotal += row.closing;
+      } else if (row.accountType === 'cogs') {
+        cogsTotal += row.closing;
+      } else if (row.accountType === 'expense') {
+        expensesTotal += row.closing;
       }
     }
 
-    assets.sort((a, b) => a.accountCode.localeCompare(b.accountCode));
-    liabilities.sort((a, b) => a.accountCode.localeCompare(b.accountCode));
-    equity.sort((a, b) => a.accountCode.localeCompare(b.accountCode));
+    sortByCode(assets);
+    sortByCode(liabilities);
+    sortByCode(equity);
 
-    const retainedEarnings = revenueTotal - cogsTotal - expensesTotal;
-
-    const assetsTotal = assets.reduce((s, r) => s + r.amount, 0);
-    const liabilitiesTotal = liabilities.reduce((s, r) => s + r.amount, 0);
-    const equityTotal = equity.reduce((s, r) => s + r.amount, 0) + retainedEarnings;
-
-    const difference = Math.round((assetsTotal - (liabilitiesTotal + equityTotal)) * 100) / 100;
+    const retainedEarnings = round2(revenueTotal - cogsTotal - expensesTotal);
+    const assetsTotal = round2(assets.reduce((s, r) => s + r.amount, 0));
+    const liabilitiesTotal = round2(liabilities.reduce((s, r) => s + r.amount, 0));
+    const equityTotal = round2(equity.reduce((s, r) => s + r.amount, 0) + retainedEarnings);
+    const difference = round2(assetsTotal - (liabilitiesTotal + equityTotal));
 
     return {
       organizationId: context.organizationId,
       asOf: asOf.toISOString(),
+      businessLine,
       generatedAt: new Date().toISOString(),
       assets,
       assetsTotal,
@@ -263,50 +199,53 @@ export class FinancialReportsService {
   ): Promise<CashFlow> {
     const context = requireOrganizationContext(rawContext);
 
-    // Cash accounts are all asset accounts whose code starts with 10 (1000-1099)
+    // Explicit isCash field — no more regex matching on code prefixes.
     const cashAccounts = await this.accounts
-      .find(organizationFilter(context, {
-        type: 'asset',
-        code: { $regex: /^10/ },
-      }))
+      .find(organizationFilter(context, { isCash: true }))
       .lean();
-    const cashCodes = cashAccounts.map(a => a.code);
+    const cashCodes = cashAccounts.map((a) => a.code);
+    const cashCodeSet = new Set(cashCodes);
 
-    // Opening = cumulative up to (from - 1ms)
-    const openingDate = new Date(from.getTime() - 1);
-    const openingAgg = await this.aggregate(context, { $lte: openingDate });
+    // Opening = cumulative up to just before `from`
+    const openingTb = await this.trialBalance.generate(
+      context,
+      undefined,
+      new Date(from.getTime() - 1),
+    );
     let openingCash = 0;
-    for (const code of cashCodes) {
-      const v = openingAgg.get(code);
-      if (v) openingCash += v.debit - v.credit;
+    for (const row of openingTb.rows) {
+      if (cashCodeSet.has(row.accountCode)) openingCash += row.closing;
     }
 
-    // Movement in the period
-    const periodAgg = await this.aggregate(context, { $gte: from, $lte: to });
-    let closingCash = openingCash;
-    for (const code of cashCodes) {
-      const v = periodAgg.get(code);
-      if (v) closingCash += v.debit - v.credit;
+    // Closing = cumulative up to `to`
+    const closingTb = await this.trialBalance.generate(context, undefined, to);
+    let closingCash = 0;
+    for (const row of closingTb.rows) {
+      if (cashCodeSet.has(row.accountCode)) closingCash += row.closing;
     }
 
-    // Detail: journals that touched a cash account in the period
+    // Detail lines for cash-account movement in period
     const entriesInPeriod = await this.entries
-      .find(organizationFilter(context, {
-        posted: true,
-        voided: false,
-        date: { $gte: from, $lte: to },
-      }))
+      .find(
+        organizationFilter(context, {
+          posted: true,
+          voided: false,
+          date: { $gte: from, $lte: to },
+        }),
+      )
       .lean();
 
-    const entryIds = entriesInPeriod.map(e => e._id);
-    const cashLines = await this.lines.find(
-      organizationFilter(context, {
-        journalEntryId: { $in: entryIds },
-        accountCode: { $in: cashCodes },
-      }),
-    ).lean();
+    const entryIds = entriesInPeriod.map((e) => e._id);
+    const cashLines = await this.lines
+      .find(
+        organizationFilter(context, {
+          journalEntryId: { $in: entryIds },
+          accountCode: { $in: cashCodes },
+        }),
+      )
+      .lean();
 
-    const entryById = new Map(entriesInPeriod.map(e => [String(e._id), e]));
+    const entryById = new Map(entriesInPeriod.map((e) => [String(e._id), e]));
     const inflows: CashFlow['inflows'] = [];
     const outflows: CashFlow['outflows'] = [];
 
@@ -332,11 +271,19 @@ export class FinancialReportsService {
       from: from.toISOString(),
       to: to.toISOString(),
       generatedAt: new Date().toISOString(),
-      openingCash,
-      closingCash,
-      netChange: closingCash - openingCash,
+      openingCash: round2(openingCash),
+      closingCash: round2(closingCash),
+      netChange: round2(closingCash - openingCash),
       inflows,
       outflows,
     };
   }
+}
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+function sortByCode(arr: ReportLine[]): void {
+  arr.sort((a, b) => a.accountCode.localeCompare(b.accountCode));
 }

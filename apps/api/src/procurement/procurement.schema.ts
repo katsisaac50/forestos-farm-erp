@@ -73,6 +73,8 @@ export class PurchaseOrderLine{
  @Prop({required:true,index:true}) orderId:string;
  @Prop({required:true,trim:true}) itemName:string;
  @Prop({default:''}) itemCode:string;
+  @Prop({ enum: ['supplies', 'hive', 'seedling', 'timber', 'equipment'], default: 'supplies' })
+ itemType: string;
  @Prop({required:true,min:0.001}) quantityOrdered:number;
  @Prop({default:0,min:0}) quantityReceived:number;
  @Prop({required:true,min:0}) unitPriceUgx:number;
@@ -108,3 +110,4 @@ export class GoodsReceiptLine{
 }
 export const GoodsReceiptLineSchema=SchemaFactory.createForClass(GoodsReceiptLine);
 GoodsReceiptLineSchema.index({organizationId:1,receiptId:1});
+PurchaseOrderLineSchema.index({ organizationId: 1, itemType: 1 });

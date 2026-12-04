@@ -20,6 +20,7 @@ import {
 import { JournalSequence, JournalSequenceSchema } from '../accounting/journal-sequence.schema';
 import { OrganizationContext } from '../organizations/organization-context';
 import { LockedPeriodError } from '../accounting/accounting.errors';
+import { UnitOfWork } from '../common/unit-of-work';
 
 describe('HivesService (GL integration)', () => {
   let mongo: MongoMemoryReplSet;
@@ -54,7 +55,7 @@ describe('HivesService (GL integration)', () => {
           { name: JournalSequence.name, schema: JournalSequenceSchema },
         ]),
       ],
-      providers: [PostingService, ApiaryGlService, HivesService],
+      providers: [PostingService, ApiaryGlService, HivesService, UnitOfWork],
     }).compile();
 
     service = mod.get(HivesService);
@@ -165,4 +166,18 @@ describe('HivesService (GL integration)', () => {
 
     expect(await hives.countDocuments({})).toBe(0);
   });
+
+  it('rolls back acquisition GL when opening harvest fails fatally', async () => {
+  // Pre-seed a lock so postAcquisition fails inside the transaction.
+  // Under UnitOfWork, the hive insert rolls back with it.
+  await periods.updateMany({ organizationId: orgId }, { $set: { locked: true } });
+
+  await expect(
+    service.create(makeDto({ honeyHarvestedKg: 50 }) as any, ctx),
+  ).rejects.toBeInstanceOf(LockedPeriodError);
+
+  expect(await hives.countDocuments({})).toBe(0);
+  expect(await entries.countDocuments({})).toBe(0);
+  expect(await conn.collection('journallines').countDocuments({})).toBe(0);
+});
 });

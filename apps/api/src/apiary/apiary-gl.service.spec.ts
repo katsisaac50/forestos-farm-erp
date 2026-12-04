@@ -18,6 +18,7 @@ import {
 import { JournalSequence, JournalSequenceSchema } from '../accounting/journal-sequence.schema';
 import { OrganizationContext } from '../organizations/organization-context';
 import { LockedPeriodError } from '../accounting/accounting.errors';
+import { UnitOfWork } from '../common/unit-of-work';
 
 describe('ApiaryGlService', () => {
   let mongo: MongoMemoryReplSet;
@@ -35,12 +36,13 @@ describe('ApiaryGlService', () => {
   userId: 'test-user',
   roles: ['owner'],
 } as OrganizationContext;
-  const hive = (over: Partial<HiveLedgerSnapshot> = {}): HiveLedgerSnapshot => ({
+    const hive = (over: Partial<HiveLedgerSnapshot> = {}): HiveLedgerSnapshot => ({
     hiveObjectId: new Types.ObjectId().toHexString(),
     hiveId: 'H-001',
     honeyHarvestedKg: 0,
     fairValuePerKgUgx: 15000,
     purchaseCostUgx: 200000,
+    biologicalAssetValueUgx: 0,      // ← add
     createdBy: 'tester@example.com',
     ...over,
   });
@@ -58,7 +60,7 @@ describe('ApiaryGlService', () => {
           { name: JournalSequence.name, schema: JournalSequenceSchema },
         ]),
       ],
-      providers: [PostingService, ApiaryGlService],
+      providers: [PostingService, ApiaryGlService, UnitOfWork],
     }).compile();
 
     service = mod.get(ApiaryGlService);

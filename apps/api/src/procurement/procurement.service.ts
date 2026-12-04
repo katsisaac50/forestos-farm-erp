@@ -12,6 +12,9 @@ import {
 import { ProcurementGlService } from './procurement-gl.service';
 import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
 import { organizationFilter } from '../organizations/organization-scope';
+import { UnitOfWork } from '../common/unit-of-work';
+import { HivesService } from '../hives/hives.service';
+import { ClientSession } from 'mongoose';
 
 const supplierStatuses = ['active', 'on_hold', 'inactive'];
 const requestStatuses = ['draft', 'submitted', 'approved', 'rejected', 'converted', 'cancelled'];
@@ -56,6 +59,8 @@ export class ProcurementService {
     @InjectModel(GoodsReceipt.name) private receipts: Model<GoodsReceiptDocument>,
     @InjectModel(GoodsReceiptLine.name) private receiptLines: Model<GoodsReceiptLineDocument>,
     private readonly gl: ProcurementGlService,
+    private readonly uow: UnitOfWork,
+  private readonly hives: HivesService,
   ) {}
 
   async dashboard(organizationId: string) {
@@ -199,62 +204,116 @@ export class ProcurementService {
     }));
   }
 
-  async createOrder(b: any, actor: string, organizationId: string): Promise<any> {
+    async createOrder(b: any, actor: string, organizationId: string): Promise<any> {
     if (!organizationId) throw new BadRequestException('X-Organization-Id required');
     if (!b?.orderCode?.trim() || !b?.supplierId)
       throw new BadRequestException('orderCode and supplierId are required');
+
     const supplier = await this.suppliers.findOne({ _id: b.supplierId, organizationId });
     if (!supplier) throw new NotFoundException('Supplier not found');
     if (supplier.status !== 'active') throw new BadRequestException('Supplier is not active');
+
     const orderDate = date(b.orderDate, 'orderDate', true);
     const expectedDate = date(b.expectedDate, 'expectedDate', true);
     if (expectedDate < orderDate)
       throw new BadRequestException('Expected date cannot be before order date');
+
     const items = Array.isArray(b.lines) ? b.lines : [];
     if (!items.length) throw new BadRequestException('At least one order line is required');
+
     if (b.requestId) {
       const req = await this.requests.findOne({ _id: b.requestId, organizationId });
       if (!req) throw new NotFoundException('Purchase request not found');
       if (!['approved', 'submitted'].includes(req.status))
         throw new BadRequestException('Request must be submitted or approved before conversion');
     }
-    const order = await this.orders.create({
-      organizationId,
-      orderCode: b.orderCode.trim(),
-      supplierId: b.supplierId,
-      requestId: b.requestId || null,
-      orderDate,
-      expectedDate,
-      status: b.status || 'draft',
-      currency: 'UGX',
-      transportCostUgx: num(b.transportCostUgx ?? 0, 'transportCostUgx'),
-      otherCostUgx: num(b.otherCostUgx ?? 0, 'otherCostUgx'),
-      terms: b.terms || '',
-      notes: b.notes || '',
-      createdBy: actor,
-    });
-    try {
+
+    const order = await this.uow.run(async (session) => {
+      const [created] = await this.orders.create(
+        [
+          {
+            organizationId,
+            orderCode: b.orderCode.trim(),
+            supplierId: b.supplierId,
+            requestId: b.requestId || null,
+            orderDate,
+            expectedDate,
+            status: b.status || 'draft',
+            currency: 'UGX',
+            transportCostUgx: num(b.transportCostUgx ?? 0, 'transportCostUgx'),
+            otherCostUgx: num(b.otherCostUgx ?? 0, 'otherCostUgx'),
+            terms: b.terms || '',
+            notes: b.notes || '',
+            createdBy: actor,
+          },
+        ],
+        { session },
+      );
+
       for (const l of items) {
         if (!l?.itemName?.trim()) throw new BadRequestException('Every line needs an itemName');
-        await this.lines.create({
-          organizationId,
-          orderId: String(order._id),
-          itemName: l.itemName.trim(),
-          itemCode: l.itemCode || '',
-          quantityOrdered: num(l.quantityOrdered, 'quantityOrdered', 0.001),
-          quantityReceived: 0,
-          unitPriceUgx: num(l.unitPriceUgx, 'unitPriceUgx'),
-          unit: l.unit || 'piece',
-          notes: l.notes || '',
-        });
+        const itemType = (l.itemType as string) || 'supplies';
+        if (!['supplies', 'hive', 'seedling', 'timber', 'equipment'].includes(itemType)) {
+          throw new BadRequestException(`Invalid itemType "${itemType}"`);
+        }
+
+        await this.lines.create(
+          [
+            {
+              organizationId,
+              orderId: String(created._id),
+              itemName: l.itemName.trim(),
+              itemCode: l.itemCode || '',
+              itemType,
+              quantityOrdered: num(l.quantityOrdered, 'quantityOrdered', 0.001),
+              quantityReceived: 0,
+              unitPriceUgx: num(l.unitPriceUgx, 'unitPriceUgx'),
+              unit: l.unit || 'piece',
+              notes: l.notes || '',
+            },
+          ],
+          { session },
+        );
+
+        // **Cross-module side effect — same transaction.**
+        // Each hive line spawns N Hive docs, each with purchaseCostUgx = unitPriceUgx.
+        // All inside the same session; a failure rolls back the PO and every hive.
+        if (itemType === 'hive') {
+          const qty = Math.floor(Number(l.quantityOrdered));
+          if (!Number.isFinite(qty) || qty < 1) {
+            throw new BadRequestException(
+              `Hive line "${l.itemName}" must have an integer quantity >= 1`,
+            );
+          }
+          for (let i = 1; i <= qty; i++) {
+            await this.hives.createInTransaction(
+              {
+                hiveId: `${b.orderCode.trim()}-${String(i).padStart(3, '0')}`,
+                apiarySite: l.notes || 'Unassigned',
+                hiveType: l.itemName,
+                installedDate: new Date(orderDate),
+                purchaseCostUgx: Number(l.unitPriceUgx),
+                fairValuePerKgUgx: 0,               // defaults to 15000 in HivesService
+                honeyHarvestedKg: 0,
+                colonyStatus: 'Empty',
+              } as any,
+              { organizationId, userId: actor, roles: ['owner'] } as OrganizationContext,
+              session,
+            );
+          }
+        }
       }
-      if (b.requestId) await this.requests.findByIdAndUpdate(b.requestId, { $set: { status: 'converted' } });
-    } catch (e) {
-      await this.orders.findByIdAndDelete(order._id);
-      await this.lines.deleteMany({ orderId: String(order._id) });
-      throw e;
-    }
-    return (await this.listOrders(organizationId)).find(o => String(o._id) === String(order._id));
+
+      if (b.requestId) {
+        await this.requests.findByIdAndUpdate(b.requestId, { $set: { status: 'converted' } }, { session });
+      }
+
+      return created;
+    });
+
+    return (await this.listOrders(organizationId)).find(
+      (o) => String(o._id) === String(order._id),
+    );
   }
 
   async updateOrder(id: string, b: any, organizationId: string) {
@@ -285,85 +344,94 @@ export class ProcurementService {
     return r.map(x => ({ ...x, lines: ls.filter(l => l.receiptId === String(x._id)) }));
   }
 
-  async createReceipt(b: any, actor: string, organizationId: string): Promise<any> {
+    async createReceipt(b: any, actor: string, organizationId: string): Promise<any> {
     if (!organizationId) throw new BadRequestException('X-Organization-Id required');
     if (!b?.orderId || !b?.receiptCode?.trim())
       throw new BadRequestException('orderId and receiptCode are required');
+
     const order = await this.orders.findOne({ _id: b.orderId, organizationId });
     if (!order) throw new NotFoundException('Purchase order not found');
     if (['cancelled', 'received'].includes(order.status))
       throw new BadRequestException('Cannot receive against a cancelled or fully received order');
+
     const receivedDate = date(b.receivedDate, 'receivedDate', true);
     const items = Array.isArray(b.lines) ? b.lines : [];
     if (!items.length) throw new BadRequestException('At least one receipt line is required');
 
-    const receipt = await this.receipts.create({
-      organizationId,
-      orderId: b.orderId,
-      receiptCode: b.receiptCode.trim(),
-      receivedDate,
-      status: b.status || 'received',
-      receivedBy: b.receivedBy || '',
-      deliveryNoteReference: b.deliveryNoteReference || '',
-      notes: b.notes || '',
-      createdBy: actor,
-    });
+    const receipt = await this.uow.run(async (session) => {
+      const [created] = await this.receipts.create(
+        [
+          {
+            organizationId,
+            orderId: b.orderId,
+            receiptCode: b.receiptCode.trim(),
+            receivedDate,
+            status: b.status || 'received',
+            receivedBy: b.receivedBy || '',
+            deliveryNoteReference: b.deliveryNoteReference || '',
+            notes: b.notes || '',
+            createdBy: actor,
+          },
+        ],
+        { session },
+      );
 
-    const createdReceiptLines: any[] = [];
-    const touchedOrderLines: any[] = [];
-    try {
+      const createdReceiptLines: any[] = [];
+
       for (const item of items) {
-        const line = await this.lines.findOne({ _id: item.orderLineId, orderId: b.orderId, organizationId });
-        if (!line) throw new BadRequestException('Receipt line must reference a line on this purchase order');
+        const line = await this.lines
+          .findOne({ _id: item.orderLineId, orderId: b.orderId, organizationId })
+          .session(session);
+        if (!line)
+          throw new BadRequestException('Receipt line must reference a line on this purchase order');
+
         const qty = num(item.quantityReceived, 'quantityReceived', 0.001);
         if (line.quantityReceived + qty > line.quantityOrdered)
-          throw new BadRequestException(`Receipt exceeds outstanding quantity for ${line.itemName}`);
-        const rl = await this.receiptLines.create({
-          organizationId,
-          receiptId: String(receipt._id),
-          orderLineId: String(line._id),
-          quantityReceived: qty,
-          condition: item.condition || '',
-          notes: item.notes || '',
-        });
+          throw new BadRequestException(
+            `Receipt exceeds outstanding quantity for ${line.itemName}`,
+          );
+
+        const [rl] = await this.receiptLines.create(
+          [
+            {
+              organizationId,
+              receiptId: String(created._id),
+              orderLineId: String(line._id),
+              quantityReceived: qty,
+              condition: item.condition || '',
+              notes: item.notes || '',
+            },
+          ],
+          { session },
+        );
         createdReceiptLines.push(rl.toObject());
-        const prevQty = line.quantityReceived;
+
         line.quantityReceived += qty;
-        await line.save();
-        touchedOrderLines.push({ lineId: String(line._id), prevQty });
+        await line.save({ session });
       }
-      const ls = await this.lines.find({ orderId: b.orderId, organizationId }).lean();
-      const allReceived = ls.every(l => l.quantityReceived >= l.quantityOrdered);
-      const anyReceived = ls.some(l => l.quantityReceived > 0);
+
+      // Recompute order status
+      const ls = await this.lines.find({ orderId: b.orderId, organizationId }).session(session).lean();
+      const allReceived = ls.every((l) => l.quantityReceived >= l.quantityOrdered);
+      const anyReceived = ls.some((l) => l.quantityReceived > 0);
       order.status = allReceived ? 'received' : anyReceived ? 'part_received' : 'approved';
-      await order.save();
-    } catch (e) {
-      await this.receipts.findByIdAndDelete(receipt._id);
-      await this.receiptLines.deleteMany({ receiptId: String(receipt._id) });
-      for (const t of touchedOrderLines) {
-        await this.lines.updateOne({ _id: t.lineId }, { $set: { quantityReceived: t.prevQty } });
-      }
-      throw e;
-    }
+      await order.save({ session });
 
-    // Post to GL
-    try {
-      const context: OrganizationContext = { organizationId, userId: actor, roles: [] };
-      const orderLines = await this.lines.find({ orderId: b.orderId, organizationId }).lean();
-      await this.gl.postReceipt(context, receipt.toObject(), createdReceiptLines, orderLines);
-    } catch (e: any) {
-      if (e?.status === 400 && /locked period/i.test(e.message)) {
-        await this.receipts.findByIdAndDelete(receipt._id);
-        await this.receiptLines.deleteMany({ receiptId: String(receipt._id) });
-        for (const t of touchedOrderLines) {
-          await this.lines.updateOne({ _id: t.lineId }, { $set: { quantityReceived: t.prevQty } });
-        }
-        throw e;
-      }
-      this.logger.error(`GL post failed for receipt ${receipt.receiptCode}: ${e.message}`, e.stack);
-    }
+      // Post GL — SAME transaction. If the period is locked, everything rolls back.
+      const context: OrganizationContext = { organizationId, userId: actor, roles: ['owner'] };
+      await this.gl.postReceiptInTransaction(
+        context,
+        created.toObject(),
+        createdReceiptLines,
+        ls as any[],
+        session,
+      );
 
-    return (await this.listReceipts(b.orderId, organizationId))
-      .find(x => String(x._id) === String(receipt._id));
+      return created;
+    });
+
+    return (await this.listReceipts(b.orderId, organizationId)).find(
+      (x) => String(x._id) === String(receipt._id),
+    );
   }
 }

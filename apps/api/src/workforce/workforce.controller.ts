@@ -1,59 +1,68 @@
 import { Body, BadRequestException, Controller, Get, Headers, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { Roles } from '../auth/roles.decorator';
+import { OrganizationAccessService } from '../organizations/organization-access.service';
 import { WorkforceService } from './workforce.service';
 
 @Controller('workforce')
 @Roles('owner')
 export class WorkforceController {
-  constructor(private readonly service: WorkforceService) {}
+  constructor(
+    private readonly service: WorkforceService,
+    private readonly organizationAccess: OrganizationAccessService,
+  ) {}
 
-  private org(id?: string): string {
+  private async org(req: any, id?: string): Promise<string> {
     if (!id) throw new BadRequestException('X-Organization-Id header required');
-    return id;
+    const context = await this.organizationAccess.resolveContext(req.user?.sub, id);
+    return context.organizationId;
   }
 
   @Get('dashboard')
-  dashboard(@Headers('x-organization-id') organizationId?: string) {
-    return this.service.dashboard(this.org(organizationId));
+  async dashboard(@Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+    return this.service.dashboard(await this.org(req, organizationId));
   }
 
   @Get('workers')
-  workers(@Headers('x-organization-id') organizationId?: string) {
-    return this.service.listWorkers(this.org(organizationId));
+  async workers(@Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+    return this.service.listWorkers(await this.org(req, organizationId));
   }
 
   @Post('workers')
-  createWorker(@Body() body: any, @Req() req: any, @Headers('x-organization-id') organizationId?: string) {
-    return this.service.createWorker(body, req.user, this.org(organizationId));
+  async createWorker(@Body() body: any, @Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+    return this.service.createWorker(body, req.user, await this.org(req, organizationId));
   }
 
   @Get('tasks')
-  tasks(@Headers('x-organization-id') organizationId?: string) {
-    return this.service.listTasks(this.org(organizationId));
+  async tasks(@Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+    return this.service.listTasks(await this.org(req, organizationId));
   }
 
   @Post('tasks')
-  createTask(@Body() body: any, @Req() req: any, @Headers('x-organization-id') organizationId?: string) {
-    return this.service.createTask(body, req.user, this.org(organizationId));
+  async createTask(@Body() body: any, @Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+    return this.service.createTask(body, req.user, await this.org(req, organizationId));
   }
 
   @Patch('tasks/:id')
-  updateTask(
+  async updateTask(
     @Param('id') id: string,
     @Body() body: any,
     @Req() req: any,
     @Headers('x-organization-id') organizationId?: string,
   ) {
-    return this.service.updateTask(id, body, req.user, this.org(organizationId));
+    return this.service.updateTask(id, body, req.user, await this.org(req, organizationId));
   }
 
   @Get('entries')
-  entries(@Query('taskId') taskId?: string, @Headers('x-organization-id') organizationId?: string) {
-    return this.service.listEntries(this.org(organizationId), taskId);
+  async entries(
+    @Req() req: any,
+    @Query('taskId') taskId?: string,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    return this.service.listEntries(await this.org(req, organizationId), taskId);
   }
 
   @Post('entries')
-  createEntry(@Body() body: any, @Req() req: any, @Headers('x-organization-id') organizationId?: string) {
-    return this.service.createEntry(body, req.user, this.org(organizationId));
+  async createEntry(@Body() body: any, @Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+    return this.service.createEntry(body, req.user, await this.org(req, organizationId));
   }
 }

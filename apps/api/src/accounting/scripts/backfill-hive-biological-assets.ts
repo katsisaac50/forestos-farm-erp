@@ -128,6 +128,7 @@ async function run() {
             honeyHarvestedKg: kg,
             fairValuePerKgUgx: fv,
             purchaseCostUgx: Number(hive.purchaseCostUgx ?? 0),
+            biologicalAssetValueUgx: Number(hive.biologicalAssetValueUgx ?? 0),
             createdBy: BACKFILL_ACTOR,
           },
           kg, // delta = full cumulative amount (first-ever post for this hive)

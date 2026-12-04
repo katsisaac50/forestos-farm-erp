@@ -12,6 +12,8 @@ import {
 import { ProcurementController } from './procurement.controller';
 import { ProcurementService } from './procurement.service';
 import { ProcurementGlService } from './procurement-gl.service';
+import { HivesModule } from '../hives/hives.module';
+import { OrganizationsModule } from '../organizations/organizations.module';
 
 @Module({
   imports: [
@@ -24,8 +26,11 @@ import { ProcurementGlService } from './procurement-gl.service';
       { name: GoodsReceiptLine.name, schema: GoodsReceiptLineSchema },
     ]),
     AccountingModule,
+    HivesModule,
+    OrganizationsModule,
   ],
   controllers: [ProcurementController],
   providers: [ProcurementService, ProcurementGlService],
+  exports: [ProcurementService],
 })
 export class ProcurementModule {}

@@ -1,8 +1,9 @@
-import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+﻿import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument } from 'mongoose';
 
 @Schema({ timestamps: true })
 export class HarvestPlan {
+  @Prop({ required: true, trim: true }) organizationId!: string;
   @Prop({ required: true, trim: true }) planName!: string;
   @Prop({ required: true, trim: true }) blockId!: string;
   @Prop({ required: true }) proposedStartDate!: string;
@@ -23,9 +24,11 @@ export class HarvestPlan {
 export type HarvestPlanDocument = HydratedDocument<HarvestPlan>;
 export const HarvestPlanSchema = SchemaFactory.createForClass(HarvestPlan);
 HarvestPlanSchema.index({ blockId: 1, proposedStartDate: 1 });
+HarvestPlanSchema.index({ organizationId: 1, blockId: 1, proposedStartDate: 1 });
 
 @Schema({ timestamps: true })
 export class TimberQuote {
+  @Prop({ required: true, trim: true }) organizationId!: string;
   @Prop({ required: true, trim: true }) buyerName!: string;
   @Prop() contactName?: string;
   @Prop() contactDetails?: string;
@@ -42,9 +45,11 @@ export class TimberQuote {
 export type TimberQuoteDocument = HydratedDocument<TimberQuote>;
 export const TimberQuoteSchema = SchemaFactory.createForClass(TimberQuote);
 TimberQuoteSchema.index({ buyerName: 1, quoteDate: -1 });
+TimberQuoteSchema.index({ organizationId: 1, buyerName: 1, quoteDate: -1 });
 
 @Schema({ timestamps: true })
 export class HarvestCost {
+  @Prop({ required: true, trim: true }) organizationId!: string;
   @Prop({ required: true, trim: true }) planId!: string;
   @Prop({ required: true, trim: true }) category!: string;
   @Prop({ required: true, min: 0 }) amountUgx!: number;
@@ -56,3 +61,4 @@ export class HarvestCost {
 export type HarvestCostDocument = HydratedDocument<HarvestCost>;
 export const HarvestCostSchema = SchemaFactory.createForClass(HarvestCost);
 HarvestCostSchema.index({ planId: 1, date: -1 });
+HarvestCostSchema.index({ organizationId: 1, planId: 1, date: -1 });

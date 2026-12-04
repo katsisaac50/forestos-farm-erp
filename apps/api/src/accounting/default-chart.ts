@@ -3,6 +3,7 @@ export type SeedAccount = {
   name: string;
   type: 'asset' | 'liability' | 'equity' | 'revenue' | 'expense' | 'cogs';
   normalSide: 'debit' | 'credit';
+  isCash?: boolean;
 };
 
 export const DEFAULT_CHART: SeedAccount[] = [

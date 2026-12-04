@@ -1,105 +1,114 @@
 import { Body, Controller, Get, Headers, Param, Patch, Post, Query, Req, BadRequestException } from '@nestjs/common';
 import { Roles } from '../auth/roles.decorator';
+import { OrganizationAccessService } from '../organizations/organization-access.service';
 import { ProcurementService } from './procurement.service';
 
 @Controller('procurement')
 @Roles('owner')
 export class ProcurementController {
-  constructor(private readonly service: ProcurementService) {}
+  constructor(
+    private readonly service: ProcurementService,
+    private readonly organizationAccess: OrganizationAccessService,
+  ) {}
 
-  private org(organizationId?: string): string {
+  private async org(req: any, organizationId?: string): Promise<string> {
     if (!organizationId) throw new BadRequestException('X-Organization-Id header required');
-    return organizationId;
+    const context = await this.organizationAccess.resolveContext(req.user?.sub, organizationId);
+    return context.organizationId;
   }
 
   @Get('dashboard')
-  dashboard(@Headers('x-organization-id') organizationId?: string): Promise<any> {
-    return this.service.dashboard(this.org(organizationId));
+  async dashboard(@Req() req: any, @Headers('x-organization-id') organizationId?: string): Promise<any> {
+    return this.service.dashboard(await this.org(req, organizationId));
   }
 
   @Get('suppliers')
-  suppliers(@Query() q: any, @Headers('x-organization-id') organizationId?: string): Promise<any[]> {
-    return this.service.listSuppliers(q, this.org(organizationId));
+  async suppliers(@Req() req: any, @Query() q: any, @Headers('x-organization-id') organizationId?: string): Promise<any[]> {
+    return this.service.listSuppliers(q, await this.org(req, organizationId));
   }
 
   @Post('suppliers')
-  createSupplier(
+  async createSupplier(
     @Body() b: any,
     @Req() req: any,
     @Headers('x-organization-id') organizationId?: string,
   ): Promise<any> {
-    return this.service.createSupplier(b, req.user?.sub || req.user?.email || 'owner', this.org(organizationId));
+    return this.service.createSupplier(b, req.user?.sub || req.user?.email || 'owner', await this.org(req, organizationId));
   }
 
   @Patch('suppliers/:id')
-  updateSupplier(
+  async updateSupplier(
     @Param('id') id: string,
     @Body() b: any,
+    @Req() req: any,
     @Headers('x-organization-id') organizationId?: string,
   ): Promise<any> {
-    return this.service.updateSupplier(id, b, this.org(organizationId));
+    return this.service.updateSupplier(id, b, await this.org(req, organizationId));
   }
 
   @Get('requests')
-  requests(@Headers('x-organization-id') organizationId?: string): Promise<any[]> {
-    return this.service.listRequests(this.org(organizationId));
+  async requests(@Req() req: any, @Headers('x-organization-id') organizationId?: string): Promise<any[]> {
+    return this.service.listRequests(await this.org(req, organizationId));
   }
 
   @Post('requests')
-  createRequest(
+  async createRequest(
     @Body() b: any,
     @Req() req: any,
     @Headers('x-organization-id') organizationId?: string,
   ): Promise<any> {
-    return this.service.createRequest(b, req.user?.sub || req.user?.email || 'owner', this.org(organizationId));
+    return this.service.createRequest(b, req.user?.sub || req.user?.email || 'owner', await this.org(req, organizationId));
   }
 
   @Patch('requests/:id')
-  updateRequest(
+  async updateRequest(
     @Param('id') id: string,
     @Body() b: any,
+    @Req() req: any,
     @Headers('x-organization-id') organizationId?: string,
   ): Promise<any> {
-    return this.service.updateRequest(id, b, this.org(organizationId));
+    return this.service.updateRequest(id, b, await this.org(req, organizationId));
   }
 
   @Get('orders')
-  orders(@Headers('x-organization-id') organizationId?: string): Promise<any[]> {
-    return this.service.listOrders(this.org(organizationId));
+  async orders(@Req() req: any, @Headers('x-organization-id') organizationId?: string): Promise<any[]> {
+    return this.service.listOrders(await this.org(req, organizationId));
   }
 
   @Post('orders')
-  createOrder(
+  async createOrder(
     @Body() b: any,
     @Req() req: any,
     @Headers('x-organization-id') organizationId?: string,
   ): Promise<any> {
-    return this.service.createOrder(b, req.user?.sub || req.user?.email || 'owner', this.org(organizationId));
+    return this.service.createOrder(b, req.user?.sub || req.user?.email || 'owner', await this.org(req, organizationId));
   }
 
   @Patch('orders/:id')
-  updateOrder(
+  async updateOrder(
     @Param('id') id: string,
-    @Body() b: any,
-    @Headers('x-organization-id') organizationId?: string,
-  ): Promise<any> {
-    return this.service.updateOrder(id, b, this.org(organizationId));
-  }
-
-  @Get('receipts')
-  receipts(
-    @Query('orderId') id?: string,
-    @Headers('x-organization-id') organizationId?: string,
-  ): Promise<any[]> {
-    return this.service.listReceipts(id, this.org(organizationId));
-  }
-
-  @Post('receipts')
-  createReceipt(
     @Body() b: any,
     @Req() req: any,
     @Headers('x-organization-id') organizationId?: string,
   ): Promise<any> {
-    return this.service.createReceipt(b, req.user?.sub || req.user?.email || 'owner', this.org(organizationId));
+    return this.service.updateOrder(id, b, await this.org(req, organizationId));
+  }
+
+  @Get('receipts')
+  async receipts(
+    @Req() req: any,
+    @Query('orderId') id?: string,
+    @Headers('x-organization-id') organizationId?: string,
+  ): Promise<any[]> {
+    return this.service.listReceipts(id, await this.org(req, organizationId));
+  }
+
+  @Post('receipts')
+  async createReceipt(
+    @Body() b: any,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ): Promise<any> {
+    return this.service.createReceipt(b, req.user?.sub || req.user?.email || 'owner', await this.org(req, organizationId));
   }
 }

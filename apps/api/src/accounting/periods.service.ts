@@ -4,6 +4,7 @@ import { Model } from 'mongoose';
 import { AccountingPeriod, JournalEntry } from './accounting.schema';
 import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
 import { organizationDocument, organizationFilter } from '../organizations/organization-scope';
+import { TrialBalanceService } from './trial-balance.service';
 
 export type PeriodRow = {
   _id: string;
@@ -26,6 +27,7 @@ export class PeriodsService {
   constructor(
     @InjectModel(AccountingPeriod.name) private periods: Model<AccountingPeriod>,
     @InjectModel(JournalEntry.name) private entries: Model<JournalEntry>,
+    private readonly trialBalance: TrialBalanceService,
   ) {}
 
   async list(rawContext: OrganizationContext): Promise<PeriodRow[]> {
@@ -82,11 +84,9 @@ export class PeriodsService {
     const start = new Date(Date.UTC(year, month - 1, 1));
     const end = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999));
 
-    // 1. Find or create the period
     let period = await this.periods.findOne(
       organizationFilter(context, { periodStart: start, periodEnd: end }),
     );
-
     if (!period) {
       period = await this.periods.create(
         organizationDocument(context, {
@@ -104,7 +104,7 @@ export class PeriodsService {
       );
     }
 
-    // 2. Pre-close checks
+    // Pre-close check 1: no unposted entries
     const unposted = await this.entries.countDocuments(
       organizationFilter(context, {
         date: { $gte: start, $lte: end },
@@ -118,7 +118,18 @@ export class PeriodsService {
       );
     }
 
-    // 3. Flip the lock
+    // Pre-close check 2: the period's own trial balance must balance.
+    // (Defense-in-depth — PostingService already refuses unbalanced entries,
+    // but any direct DB write or legacy data could violate this.)
+    const tb = await this.trialBalance.generate(context, start, end);
+    if (!tb.balanced) {
+      throw new BadRequestException(
+        `Cannot lock period: trial balance is out of balance by ${tb.totals.difference} UGX ` +
+        `for ${start.toISOString().slice(0, 10)} – ${end.toISOString().slice(0, 10)}. ` +
+        `Investigate journal entries before closing.`,
+      );
+    }
+
     period.locked = true;
     period.lockedAt = new Date();
     period.lockedBy = actor;
@@ -127,7 +138,7 @@ export class PeriodsService {
     period.closedBy = actor;
     await period.save();
 
-    return (await this.list(rawContext)).find(p => p._id === String(period!._id))!;
+    return (await this.list(rawContext)).find((p) => p._id === String(period!._id))!;
   }
 
   async reopenPeriod(
@@ -149,9 +160,9 @@ export class PeriodsService {
     period.locked = false;
     period.status = 'open';
     period.reopenReason = `${new Date().toISOString()} — ${actor}: ${reason.trim()}`;
-    // Do not clear lockedAt / closedAt — keep audit trail of the original close
+    // Preserve lockedAt / closedAt as an audit trail of the original close.
     await period.save();
 
-    return (await this.list(rawContext)).find(p => p._id === String(period._id))!;
+    return (await this.list(rawContext)).find((p) => p._id === String(period._id))!;
   }
 }

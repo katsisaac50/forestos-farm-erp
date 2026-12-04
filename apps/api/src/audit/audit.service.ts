@@ -1,6 +1,6 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { ClientSession, Model } from 'mongoose';
 import { AuditEvent } from './audit.schema';
 
 /** Trusted identity must come from the authenticated server-side request context. */
@@ -23,11 +23,26 @@ export class AuditService {
   }
 
   /** Explicitly attributes an event to a validated tenant and actor. */
-  recordForTenant(context: AuditTenantContext, action: string, entityType: string, entityId: string, summary: string, metadata?: Record<string, unknown>) {
+  recordForTenant(
+    context: AuditTenantContext,
+    action: string,
+    entityType: string,
+    entityId: string,
+    summary: string,
+    metadata?: Record<string, unknown>,
+    session?: ClientSession,
+  ) {
     const tenantId = typeof context?.tenantId === 'string' ? context.tenantId.trim() : '';
     const actorEmail = typeof context?.actorEmail === 'string' ? context.actorEmail.trim().toLowerCase() : '';
     if (!tenantId || !actorEmail) throw new ForbiddenException('Trusted tenant and actor context are required for tenant-aware audit events');
-    return this.model.create({ tenantId, actorEmail, action, entityType, entityId, summary, metadata });
+
+    const document = { tenantId, actorEmail, action, entityType, entityId, summary, metadata };
+
+    if (session) {
+      return this.model.create([document], { session }).then(([event]) => event);
+    }
+
+    return this.model.create(document);
   }
 
   /** Tenant-scoped listing. Missing tenant context fails closed. */

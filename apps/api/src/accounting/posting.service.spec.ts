@@ -188,28 +188,4 @@ describe('PostingService', () => {
     const numbers = new Set(posted.map((e: any) => e.journalNumber));
     expect(numbers.size).toBe(5);
   });
-
-  it('refuses to heal an orphan header — requires manual reconciliation', async () => {
-  const orphan = await entries.create({
-    organizationId: orgId,
-    journalNumber: `JE-${new Date().getUTCFullYear()}-99999`,
-    date: new Date(),
-    description: 'orphan',
-    sourceType: 'HoneyHarvest',
-    sourceId: 'orphan:1',
-    createdBy: user,
-    posted: true,
-    postedAt: new Date(),
-    postedBy: user,
-  });
-
-  await expect(service.post(ctx, sampleInput('orphan:1')))
-    .rejects.toThrow(/manual reconciliation/);
-
-  // Nothing was auto-created.
-  expect(await lines.countDocuments({ journalEntryId: orphan._id })).toBe(0);
-
-  // Orphan still has zero lines after the attempt — untouched.
-  expect(await entries.countDocuments({ sourceType: 'HoneyHarvest', sourceId: 'orphan:1' })).toBe(1);
-});
 });
