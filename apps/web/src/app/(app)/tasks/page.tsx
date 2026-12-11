@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { useSession } from '@/lib/session-context';
 import { getData, postData, patchData } from '@/lib/api';
 import {
   MetricCard,
@@ -28,22 +29,35 @@ type Task = {
   title: string;
   workstream: string;
   responsiblePerson: string;
+  responsibleWorkerId?: string;
   dueDate: string;
   priority: string;
   status: string;
   budgetUgx: number;
   actualCostUgx: number;
+  evidenceReference?: string;
   notes?: string;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
+  isArchived?: boolean;
+  archivedAt?: string;
+  archivedBy?: string;
+  archiveReason?: string;
+  restoredAt?: string;
+  restoredBy?: string;
+};
+
+type AssignableWorker = {
+  _id: string;
+  workerCode: string;
+  displayName: string;
 };
 
 type FormState = {
-  taskId: string;
   title: string;
   workstream: string;
-  responsiblePerson: string;
+  responsibleWorkerId: string;
   dueDate: string;
   priority: string;
   status: string;
@@ -53,9 +67,15 @@ type FormState = {
 };
 
 type EditState = {
+  title: string;
+  workstream: string;
+  responsibleWorkerId: string;
+  dueDate: string;
   status: string;
   priority: string;
+  budgetUgx: string;
   actualCostUgx: string;
+  evidenceReference: string;
   notes: string;
 };
 
@@ -66,10 +86,9 @@ const PRIORITIES = ['High', 'Medium', 'Low'];
 const STATUSES = ['Not started', 'In progress', 'Blocked', 'Completed', 'Cancelled'];
 
 const blank = (): FormState => ({
-  taskId: '',
   title: '',
   workstream: 'Forestry',
-  responsiblePerson: '',
+  responsibleWorkerId: '',
   dueDate: new Date().toISOString().slice(0, 10),
   priority: 'Medium',
   status: 'Not started',
@@ -116,6 +135,20 @@ function isOverdue(t: Task): boolean {
 
 export default function Tasks() {
   const [rows, setRows] = useState<Task[]>([]);
+  const [archivedRows, setArchivedRows] = useState<Task[]>([]);
+  const [viewMode, setViewMode] = useState<'active' | 'archived'>('active');
+  const [archiveTarget, setArchiveTarget] = useState<Task | null>(null);
+  const [archiveReason, setArchiveReason] = useState('');
+  const [archiveBusy, setArchiveBusy] = useState(false);
+  const { organizations, activeOrganizationId } = useSession();
+  const activeOrganization = organizations.find((org) => {
+    const item = org as unknown as Record<string, unknown>;
+    return item.id === activeOrganizationId || item.organizationId === activeOrganizationId || item._id === activeOrganizationId;
+  });
+  const organizationRoles = (activeOrganization as unknown as { roles?: string[] } | undefined)?.roles ?? [];
+  const canManageArchive = organizationRoles.some((role) => role === 'owner' || role === 'admin');
+  const [workers, setWorkers] = useState<AssignableWorker[]>([]);
+  const [workerError, setWorkerError] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [form, setForm] = useState<FormState>(blank());
@@ -126,24 +159,63 @@ export default function Tasks() {
   const [sort, setSort] = useState<SortKey>('dueDate');
   const [editing, setEditing] = useState<string | null>(null);
   const [editState, setEditState] = useState<EditState>({
-    status: '',
-    priority: '',
-    actualCostUgx: '',
+    title: '',
+    workstream: 'Forestry',
+    responsibleWorkerId: '',
+    dueDate: '',
+    status: 'Not started',
+    priority: 'Medium',
+    budgetUgx: '0',
+    actualCostUgx: '0',
+    evidenceReference: '',
     notes: '',
   });
 
   async function load() {
-    try {
-      setRows(await getData<Task[]>('/tasks'));
+    const [taskResult, workerResult] = await Promise.allSettled([
+      getData<Task[]>('/tasks'),
+      getData<AssignableWorker[]>('/tasks/assignable-workers'),
+    ]);
+
+    if (taskResult.status === 'fulfilled') {
+      setRows(taskResult.value);
       setError('');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'API unavailable');
+    } else {
+      setError(
+        taskResult.reason instanceof Error
+          ? taskResult.reason.message
+          : 'Could not load tasks.',
+      );
+    }
+
+    if (workerResult.status === 'fulfilled') {
+      setWorkers(workerResult.value);
+      setWorkerError('');
+    } else {
+      setWorkers([]);
+      setWorkerError(
+        workerResult.reason instanceof Error
+          ? workerResult.reason.message
+          : 'Could not load registered workers.',
+      );
     }
   }
 
   useEffect(() => {
     void load();
   }, []);
+
+  // Stage4YB1O archive view: the API independently enforces owner/admin permissions.
+  useEffect(() => {
+    if (viewMode !== 'archived' || !canManageArchive) return;
+    let cancelled = false;
+    getData<Task[]>('/tasks/archived')
+      .then((items) => { if (!cancelled) setArchivedRows(items); })
+      .catch((e) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : 'Could not load archived tasks.');
+      });
+    return () => { cancelled = true; };
+  }, [viewMode, canManageArchive]);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -152,10 +224,9 @@ export default function Tasks() {
     setBusy(true);
     try {
       await postData('/tasks', {
-        taskId: form.taskId.trim(),
         title: form.title.trim(),
         workstream: form.workstream,
-        responsiblePerson: form.responsiblePerson.trim(),
+        responsibleWorkerId: form.responsibleWorkerId,
         dueDate: form.dueDate,
         priority: form.priority,
         status: form.status,
@@ -178,24 +249,65 @@ export default function Tasks() {
   function startEdit(x: Task) {
     setEditing(x._id);
     setEditState({
+      title: x.title ?? '',
+      workstream: x.workstream ?? 'Forestry',
+      responsibleWorkerId: x.responsibleWorkerId ?? '',
+      dueDate: x.dueDate ? x.dueDate.slice(0, 10) : '',
       status: x.status ?? 'Not started',
       priority: x.priority ?? 'Medium',
+      budgetUgx: String(x.budgetUgx ?? 0),
       actualCostUgx: String(x.actualCostUgx ?? 0),
+      evidenceReference: x.evidenceReference ?? '',
       notes: x.notes ?? '',
     });
   }
 
   function cancelEdit() {
     setEditing(null);
-    setEditState({ status: '', priority: '', actualCostUgx: '', notes: '' });
+    setEditState({
+      title: '',
+      workstream: 'Forestry',
+      responsibleWorkerId: '',
+      dueDate: '',
+      status: 'Not started',
+      priority: 'Medium',
+      budgetUgx: '0',
+      actualCostUgx: '0',
+      evidenceReference: '',
+      notes: '',
+    });
   }
 
   async function saveEdit(id: string) {
     try {
+      if (!editState.title.trim()) {
+        throw new Error('Task title is required.');
+      }
+      if (!editState.responsibleWorkerId) {
+        throw new Error('Select a registered active worker.');
+      }
+      if (!editState.dueDate) {
+        throw new Error('Due date is required.');
+      }
+      if (
+        !Number.isFinite(Number(editState.budgetUgx)) ||
+        Number(editState.budgetUgx) < 0 ||
+        !Number.isFinite(Number(editState.actualCostUgx)) ||
+        Number(editState.actualCostUgx) < 0
+      ) {
+        throw new Error('Budget and actual cost must be valid non-negative amounts.');
+      }
+
       await patchData(`/tasks/${id}`, {
+        title: editState.title.trim(),
+        workstream: editState.workstream,
+        responsibleWorkerId: editState.responsibleWorkerId,
+        dueDate: editState.dueDate,
         status: editState.status,
         priority: editState.priority,
+        budgetUgx: Number(editState.budgetUgx),
         actualCostUgx: Number(editState.actualCostUgx),
+        evidenceReference: editState.evidenceReference.trim() || undefined,
         notes: editState.notes.trim() || undefined,
       });
       setNotice('Task updated.');
@@ -204,6 +316,45 @@ export default function Tasks() {
       setTimeout(() => setNotice(''), 4000);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Update failed');
+    }
+  }
+
+  async function submitArchive() {
+    if (!archiveTarget) return;
+    const reason = archiveReason.trim();
+    if (reason.length < 3) {
+      setError('Please provide an archive reason of at least 3 characters.');
+      return;
+    }
+    setArchiveBusy(true);
+    setError('');
+    try {
+      await patchData(`/tasks/${archiveTarget._id}/archive`, { reason });
+      setNotice(`Task ${archiveTarget.taskId} archived.`);
+      setArchiveTarget(null);
+      setArchiveReason('');
+      await load();
+      setTimeout(() => setNotice(''), 4000);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not archive task.');
+    } finally {
+      setArchiveBusy(false);
+    }
+  }
+
+  async function restoreTask(task: Task) {
+    setArchiveBusy(true);
+    setError('');
+    try {
+      await patchData(`/tasks/${task._id}/restore`, {});
+      setNotice(`Task ${task.taskId} restored.`);
+      setArchivedRows((current) => current.filter((item) => item._id !== task._id));
+      await load();
+      setTimeout(() => setNotice(''), 4000);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not restore task.');
+    } finally {
+      setArchiveBusy(false);
     }
   }
 
@@ -231,7 +382,8 @@ export default function Tasks() {
   const totalBudget = rows.reduce((s, r) => s + (r.budgetUgx ?? 0), 0);
   const totalActual = rows.reduce((s, r) => s + (r.actualCostUgx ?? 0), 0);
 
-  const filtered = rows.filter(r => {
+  const sourceRows = viewMode === 'archived' ? archivedRows : rows;
+  const filtered = sourceRows.filter(r => {
     if (workstreamFilter !== 'all' && r.workstream !== workstreamFilter) return false;
     if (filter === 'open') return r.status !== 'Completed' && r.status !== 'Cancelled';
     if (filter === 'overdue') return isOverdue(r);
@@ -263,6 +415,11 @@ export default function Tasks() {
         </p>
 
         {error && <p className="error">{error}</p>}
+        {workerError && (
+          <p className="error">
+            Worker list unavailable: {workerError}
+          </p>
+        )}
         {notice && <NoticeBanner message={notice} />}
 
         {/* Metric cards */}
@@ -316,15 +473,14 @@ export default function Tasks() {
         >
           <form onSubmit={save}>
             <FormSection title="Identification">
-              <label>
-                Task ID *
-                <input
-                  value={form.taskId}
-                  onChange={e => update('taskId', e.target.value)}
-                  placeholder="TK-001"
-                  required
-                />
-              </label>
+              <div>
+                <span className="muted" style={{ display: 'block', fontSize: 13 }}>
+                  Task ID
+                </span>
+                <div style={{ fontWeight: 700, padding: '9px 0' }}>
+                  Automatically assigned when saved
+                </div>
+              </div>
               <label>
                 Title *
                 <input
@@ -341,13 +497,26 @@ export default function Tasks() {
                 </select>
               </label>
               <label>
-                Responsible person *
-                <input
-                  value={form.responsiblePerson}
-                  onChange={e => update('responsiblePerson', e.target.value)}
-                  placeholder="Field crew lead"
+                Responsible worker *
+                <select
+                  value={form.responsibleWorkerId}
+                  onChange={e => update('responsibleWorkerId', e.target.value)}
                   required
-                />
+                  disabled={workers.length === 0}
+                >
+                  <option value="">Select an active registered worker</option>
+                  {workers.map(worker => (
+                    <option key={worker._id} value={worker._id}>
+                      {worker.displayName} ({worker.workerCode})
+                    </option>
+                  ))}
+                </select>
+                {workers.length === 0 && (
+                  <span className="muted" style={{ display: 'block', marginTop: 6 }}>
+                    No active workers available. Register or activate a worker in{' '}
+                    <Link href="/workforce">Workforce</Link>.
+                  </span>
+                )}
               </label>
             </FormSection>
 
@@ -407,7 +576,7 @@ export default function Tasks() {
             </label>
 
             <div style={{ display: 'flex', gap: 8, marginTop: 20 }}>
-              <button className="btn" disabled={busy}>
+              <button className="btn" disabled={busy || workers.length === 0}>
                 {busy ? 'Saving…' : 'Save task'}
               </button>
               <button
@@ -424,6 +593,18 @@ export default function Tasks() {
             </div>
           </form>
         </CollapsibleSection>
+
+        {/* Stage4YB1O archive view */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', margin: '8px 0 16px' }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 18 }}>Task lifecycle</h2>
+            <p className="muted" style={{ margin: '4px 0 0', fontSize: 13 }}>Archived tasks are retained for audit and can be restored by organisation owners or administrators.</p>
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" className={viewMode === 'active' ? 'btn btn-primary' : 'btn'} onClick={() => { setViewMode('active'); setEditing(null); setError(''); }}>Active tasks ({rows.length})</button>
+            {canManageArchive && <button type="button" className={viewMode === 'archived' ? 'btn btn-primary' : 'btn'} onClick={() => { setViewMode('archived'); setEditing(null); setError(''); }}>Archived ({archivedRows.length})</button>}
+          </div>
+        </div>
 
         {/* Filters */}
         <div
@@ -468,6 +649,20 @@ export default function Tasks() {
           </label>
         </div>
 
+        {archiveTarget && (
+          <section className="panel" style={{ marginBottom: 16, border: '1px solid var(--border, #d1d5db)', padding: 18 }}>
+            <h3 style={{ marginTop: 0 }}>Archive task {archiveTarget.taskId}</h3>
+            <p className="muted">The task will leave the active register but remain stored with its audit history. You can restore it later.</p>
+            <label style={{ display: 'block' }}>Reason for archiving *
+              <textarea value={archiveReason} onChange={(e) => setArchiveReason(e.target.value)} minLength={3} maxLength={500} rows={3} style={{ width: '100%', marginTop: 6 }} placeholder="Explain why this task is being archived (3???500 characters)." />
+            </label>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
+              <button type="button" className="btn" disabled={archiveBusy} onClick={() => { setArchiveTarget(null); setArchiveReason(''); }}>Cancel</button>
+              <button type="button" className="btn btn-primary" disabled={archiveBusy || archiveReason.trim().length < 3} onClick={() => void submitArchive()}>{archiveBusy ? 'Archiving???' : 'Confirm archive'}</button>
+            </div>
+          </section>
+        )}
+
         {/* Task table */}
         <section className="panel" style={{ marginBottom: 16 }}>
           <div
@@ -478,7 +673,7 @@ export default function Tasks() {
               marginBottom: 16,
             }}
           >
-            <h2 style={{ margin: 0 }}>Task register</h2>
+            <h2 style={{ margin: 0 }}>Task register</h2>{/* TASK_EDITOR_CONSOLIDATION_V1: single authoritative full editor */}
             <span className="muted" style={{ fontSize: 14 }}>
               {visibleRows.length} {visibleRows.length === 1 ? 'task' : 'tasks'}
             </span>
@@ -486,9 +681,7 @@ export default function Tasks() {
 
           {visibleRows.length === 0 ? (
             <p className="muted" style={{ padding: '24px 0', textAlign: 'center' }}>
-              {filter !== 'all' || workstreamFilter !== 'all'
-                ? 'No tasks match the current filters.'
-                : 'No tasks yet. Click + New task to create the first one.'}
+              {viewMode === 'archived' ? 'No archived tasks are available.' : filter !== 'all' || workstreamFilter !== 'all' ? 'No tasks match the current filters.' : 'No tasks yet. Click + New task to create the first one.'}
             </p>
           ) : (
             <div style={{ overflowX: 'auto' }}>
@@ -507,7 +700,6 @@ export default function Tasks() {
                 </thead>
                 <tbody>
                   {visibleRows.map(x => {
-                    const isEditing = editing === x._id;
                     const overdue = isOverdue(x);
                     return (
                       <tr
@@ -522,6 +714,7 @@ export default function Tasks() {
                         <td style={tdLeft}>
                           <div style={{ fontWeight: 500 }}>{x.title}</div>
                           <div style={{ ...mono, color: '#6b7280', fontSize: 12 }}>{x.taskId}</div>
+                           {viewMode === 'archived' && <div style={{ color: '#6b7280', fontSize: 12, marginTop: 4 }}>Archived {x.archivedAt ? new Date(x.archivedAt).toLocaleString() : '???'}{x.archiveReason ? ` ?? ${x.archiveReason}` : ''}</div>}
                         </td>
                         <td style={tdLeft}>{x.workstream}</td>
                         <td style={tdLeft}>{x.responsiblePerson}</td>
@@ -533,55 +726,12 @@ export default function Tasks() {
                             <span style={{ marginLeft: 6, fontSize: 11, color: '#b91c1c' }}>OVERDUE</span>
                           )}
                         </td>
-                        <td style={tdLeft}>
-                          {isEditing ? (
-                            <select
-                              value={editState.priority}
-                              onChange={e => setEditState({ ...editState, priority: e.target.value })}
-                              style={{ width: 100 }}
-                            >
-                              {PRIORITIES.map(o => <option key={o}>{o}</option>)}
-                            </select>
-                          ) : (
-                            <Badge label={x.priority} tone={priorityTone(x.priority)} />
-                          )}
-                        </td>
-                        <td style={tdLeft}>
-                          {isEditing ? (
-                            <select
-                              value={editState.status}
-                              onChange={e => setEditState({ ...editState, status: e.target.value })}
-                              style={{ width: 130 }}
-                            >
-                              {STATUSES.map(o => <option key={o}>{o}</option>)}
-                            </select>
-                          ) : (
-                            <Badge label={x.status} tone={statusTone(x.status)} />
-                          )}
-                        </td>
-                        <td style={{ ...tdRight, fontWeight: 600 }}>
-                          {isEditing ? (
-                            <input
-                              type="number"
-                              min={0}
-                              value={editState.actualCostUgx}
-                              onChange={e => setEditState({ ...editState, actualCostUgx: e.target.value })}
-                              style={{ width: 100, textAlign: 'right' }}
-                            />
-                          ) : (
-                            (x.actualCostUgx ?? 0).toLocaleString()
-                          )}
-                        </td>
+                        <td style={tdLeft}><Badge label={x.priority} tone={priorityTone(x.priority)} /></td>
+                        <td style={tdLeft}><Badge label={x.status} tone={statusTone(x.status)} /></td>
+                        <td style={{ ...tdRight, fontWeight: 600 }}>{(x.actualCostUgx ?? 0).toLocaleString()}</td>
                         <td style={{ ...tdLeft, whiteSpace: 'nowrap' }}>
-                          {isEditing ? (
-                            <>
-                              <button className="btn" onClick={() => void saveEdit(x._id)} style={{ marginRight: 6 }}>
-                                Save
-                              </button>
-                              <button className="btn" onClick={cancelEdit}>
-                                Cancel
-                              </button>
-                            </>
+                          {viewMode === 'archived' ? (
+                            <button className="btn" disabled={archiveBusy} onClick={() => void restoreTask(x)}>Restore</button>
                           ) : (
                             <>
                               {x.status !== 'Completed' && x.status !== 'Cancelled' && (
@@ -591,12 +741,11 @@ export default function Tasks() {
                                   title="Mark complete"
                                   style={{ marginRight: 6 }}
                                 >
-                                  ✓
+                                  ✔
                                 </button>
                               )}
-                              <button className="btn" onClick={() => startEdit(x)}>
-                                Edit
-                              </button>
+                              <button className="btn" onClick={() => startEdit(x)} style={{ marginRight: 6 }}>Edit</button>
+                              {canManageArchive && <button className="btn" onClick={() => { setArchiveTarget(x); setArchiveReason(''); setError(''); }}>Archive</button>}
                             </>
                           )}
                         </td>
@@ -622,6 +771,165 @@ export default function Tasks() {
             </div>
           )}
         </section>
+
+        {viewMode === 'active' && editing && (
+          <section className="panel" style={{
+            marginBottom: 20,
+            border: '1px solid var(--border, #d1d5db)',
+            borderRadius: 12,
+            padding: 20,
+          }}>
+            <div style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 12,
+              marginBottom: 18,
+            }}>
+              <div>
+                <h2 style={{ margin: 0 }}>Edit task</h2>
+                <p className="muted" style={{ margin: '5px 0 0' }}>
+                  Task ID: {rows.find(x => x._id === editing)?.taskId ?? '—'} · ID is system generated and cannot be changed.
+                </p>
+              </div>
+              <button className="btn" type="button" onClick={cancelEdit}>Close</button>
+            </div>
+
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+              gap: 14,
+            }}>
+              <label>
+                <span>Task title *</span>
+                <input
+                  value={editState.title}
+                  onChange={e => setEditState({ ...editState, title: e.target.value })}
+                  maxLength={180}
+                />
+              </label>
+
+              <label>
+                <span>Workstream *</span>
+                <select
+                  value={editState.workstream}
+                  onChange={e => setEditState({ ...editState, workstream: e.target.value })}
+                >
+                  {WORKSTREAMS.map(x => <option key={x} value={x}>{x}</option>)}
+                </select>
+              </label>
+
+              <label>
+                <span>Responsible worker *</span>
+                <select
+                  value={editState.responsibleWorkerId}
+                  onChange={e => setEditState({ ...editState, responsibleWorkerId: e.target.value })}
+                >
+                  <option value="">Select active worker</option>
+                  {workers.map(w => (
+                    <option key={w._id} value={w._id}>
+                      {w.displayName} ({w.workerCode})
+                    </option>
+                  ))}
+                </select>
+                {workers.length === 0 && (
+                  <small className="muted">
+                    No active workers are currently available. Register or activate a worker first.
+                  </small>
+                )}
+              </label>
+
+              <label>
+                <span>Due date *</span>
+                <input
+                  type="date"
+                  value={editState.dueDate}
+                  onChange={e => setEditState({ ...editState, dueDate: e.target.value })}
+                />
+              </label>
+
+              <label>
+                <span>Priority</span>
+                <select
+                  value={editState.priority}
+                  onChange={e => setEditState({ ...editState, priority: e.target.value })}
+                >
+                  {PRIORITIES.map(x => <option key={x} value={x}>{x}</option>)}
+                </select>
+              </label>
+
+              <label>
+                <span>Status</span>
+                <select
+                  value={editState.status}
+                  onChange={e => setEditState({ ...editState, status: e.target.value })}
+                >
+                  {STATUSES.map(x => <option key={x} value={x}>{x}</option>)}
+                </select>
+              </label>
+
+              <label>
+                <span>Budget (UGX)</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={editState.budgetUgx}
+                  onChange={e => setEditState({ ...editState, budgetUgx: e.target.value })}
+                />
+              </label>
+
+              <label>
+                <span>Actual cost (UGX)</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={editState.actualCostUgx}
+                  onChange={e => setEditState({ ...editState, actualCostUgx: e.target.value })}
+                />
+              </label>
+
+              <label>
+                <span>Evidence reference</span>
+                <input
+                  value={editState.evidenceReference}
+                  onChange={e => setEditState({ ...editState, evidenceReference: e.target.value })}
+                  placeholder="Receipt, document or photo reference"
+                />
+              </label>
+            </div>
+
+            <label style={{ display: 'block', marginTop: 14 }}>
+              <span>Task notes</span>
+              <textarea
+                rows={4}
+                value={editState.notes}
+                onChange={e => setEditState({ ...editState, notes: e.target.value })}
+                style={{ width: '100%', resize: 'vertical' }}
+              />
+            </label>
+
+            <div style={{
+              display: 'flex',
+              justifyContent: 'flex-end',
+              gap: 10,
+              marginTop: 18,
+            }}>
+              <button className="btn" type="button" onClick={cancelEdit}>
+                Cancel
+              </button>
+              <button
+                className="btn btn-primary"
+                type="button"
+                disabled={busy || workers.length === 0}
+                onClick={() => void saveEdit(editing)}
+              >
+                Save all changes
+              </button>
+            </div>
+          </section>
+        )}
 
         <Callout title="Task accountability discipline">
           Overdue tasks are highlighted in red. Mark tasks completed only after verification — the status is part of the audit trail. Actual costs should be updated when invoices or receipts are received; the variance against budget is visible on the summary row.
