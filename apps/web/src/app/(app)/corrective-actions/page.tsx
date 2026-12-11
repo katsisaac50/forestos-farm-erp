@@ -49,7 +49,7 @@ export default function CorrectiveActionsPage(){
        <label>Eligible inspection<select required value={selectedInspection} onChange={e=>setSelectedInspection(e.target.value)}><option value="">Choose an inspection</option>{inspections.filter(i=>['submitted','verified','rejected'].includes(i.status)).map(i=><option key={i._id} value={i._id}>{i.title} — {i.blockCode||i.locationLabel} — {i.status} — {i._id.slice(-6)}</option>)}</select></label>
        {selectedInspection?(()=>{const i=inspections.find(x=>x._id===selectedInspection);return i?<div className="card"><strong>{i.title}</strong><p>Location: {i.blockCode||i.locationLabel}</p><p>Findings: {i.findings||'No findings recorded'}</p><p>Recommended action: {i.correctiveAction||'No recommendation recorded'}</p></div>:null})():null}
        <label>Priority<select value={fromPriority} onChange={e=>setFromPriority(e.target.value as Action['priority'])}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="critical">Critical</option></select></label>
-       <label>Assigned worker login identifier<input required value={fromAssignedTo} onChange={e=>setFromAssignedTo(e.target.value)} maxLength={120} placeholder="Email/username used to sign in"/></label>
+       <label>Assigned worker login identifier<input required value={fromAssignedTo} onChange={e=>setFromAssignedTo(e.target.value)} maxLength={120} placeholder="Worker's account email"/></label>
        <label>Due date and time<input required type="datetime-local" value={fromDueAt} onChange={e=>setFromDueAt(e.target.value)}/></label>
        <button type="submit" disabled={!inspections.some(i=>i._id===selectedInspection&&['submitted','verified','rejected'].includes(i.status))}>Create linked corrective action</button>
       </form>
@@ -61,7 +61,7 @@ export default function CorrectiveActionsPage(){
        <label>Title<input required value={title} onChange={e=>setTitle(e.target.value)} maxLength={120}/></label>
        <label>Description<textarea required value={description} onChange={e=>setDescription(e.target.value)} maxLength={1000} rows={3}/></label>
        <label>Priority<select value={priority} onChange={e=>setPriority(e.target.value as Action['priority'])}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="critical">Critical</option></select></label>
-       <label>Assigned worker login identifier<input required value={assignedTo} onChange={e=>setAssignedTo(e.target.value)} maxLength={120} placeholder="Email/username used to sign in"/></label>
+       <label>Assigned worker login identifier<input required value={assignedTo} onChange={e=>setAssignedTo(e.target.value)} maxLength={120} placeholder="Worker's account email"/></label>
        <label>Due date and time<input required type="datetime-local" value={dueAt} onChange={e=>setDueAt(e.target.value)}/></label>
        <label>Farm block<input value={farmBlock} onChange={e=>setFarmBlock(e.target.value)} maxLength={100}/></label>
        <label>Location label<input value={locationLabel} onChange={e=>setLocationLabel(e.target.value)} maxLength={120}/></label>
