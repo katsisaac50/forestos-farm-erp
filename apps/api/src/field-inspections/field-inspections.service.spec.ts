@@ -1,5 +1,5 @@
 ﻿import { FieldInspectionsService } from './field-inspections.service';
-import { NotFoundException } from '@nestjs/common';
+import {NotFoundException, ForbiddenException} from '@nestjs/common';
 
 describe('FieldInspectionsService tenant scoping', () => {
   const session: any = {};
@@ -77,5 +77,94 @@ describe('FieldInspectionsService tenant write and audit transaction', () => {
       'created', 'field_inspection', saved._id,
       expect.any(String), expect.objectContaining({ organizationId: context.organizationId }), session,
     );
+  });
+});
+
+
+// STAGE4BE_11F5_H7_PERMISSION_REGRESSION_TESTS
+describe('FieldInspectionsService assignment and owner permissions', () => {
+  const id = '64b000000000000000000099';
+  const context: any = {
+    organizationId: '64b000000000000000000001',
+    userId: '64b000000000000000000010',
+    roles: ['field_worker'],
+  };
+  const user = { email: 'worker@example.test' };
+
+  function setup(assignedTo: string, roles: string[] = ['field_worker']) {
+    const session: any = { id: 'h7-field-session' };
+    const record: any = {
+      _id: id,
+      title: 'Block inspection',
+      assignedTo,
+      status: 'open',
+      save: jest.fn().mockResolvedValue(undefined),
+    };
+    const query: any = {
+      session: jest.fn().mockResolvedValue(record),
+    };
+    const model: any = {
+      findOne: jest.fn().mockReturnValue(query),
+    };
+    const audit: any = {
+      recordForTenant: jest.fn().mockResolvedValue(undefined),
+    };
+    const uow: any = {
+      run: jest.fn(async (work: any) => work(session)),
+    };
+    const service = new FieldInspectionsService(model, audit, uow);
+
+    return {
+      service,
+      record,
+      model,
+      audit,
+      context: { ...context, roles },
+    };
+  }
+
+  const dto: any = {
+    findings: 'Fence condition checked',
+    correctiveAction: 'Repair damaged section',
+    evidenceReference: 'PHOTO-001',
+  };
+
+  it('denies a non-owner submitting another member inspection', async () => {
+    const state = setup('another@example.test');
+
+    await expect(
+      state.service.submit(id, dto, user, state.context),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    expect(state.record.save).not.toHaveBeenCalled();
+    expect(state.audit.recordForTenant).not.toHaveBeenCalled();
+  });
+
+  it('allows an assigned member to submit their own inspection case-insensitively', async () => {
+    const state = setup('Worker@Example.test');
+
+    await state.service.submit(id, dto, user, state.context);
+
+    expect(state.record.status).toBe('submitted');
+    expect(state.record.save).toHaveBeenCalled();
+    expect(state.audit.recordForTenant).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: context.organizationId }),
+      'submitted',
+      'field_inspection',
+      id,
+      expect.any(String),
+      expect.objectContaining({ organizationId: context.organizationId }),
+      expect.anything(),
+    );
+  });
+
+  it('allows an organisation owner to submit another member inspection', async () => {
+    const state = setup('another@example.test', ['owner']);
+
+    await state.service.submit(id, dto, user, state.context);
+
+    expect(state.record.status).toBe('submitted');
+    expect(state.record.save).toHaveBeenCalled();
+    expect(state.audit.recordForTenant).toHaveBeenCalled();
   });
 });

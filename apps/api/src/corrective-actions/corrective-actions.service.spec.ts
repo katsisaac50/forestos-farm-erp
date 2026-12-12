@@ -1,5 +1,5 @@
 ﻿import { CorrectiveActionsService } from './corrective-actions.service';
-import { NotFoundException } from '@nestjs/common';
+import {NotFoundException, ForbiddenException} from '@nestjs/common';
 
 describe('CorrectiveActionsService tenant scoping', () => {
   const session: any = {};
@@ -129,5 +129,95 @@ describe('CorrectiveActionsService tenant writes and transaction boundaries', ()
     }));
     expect(model.findById).toBeUndefined();
     expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });
+});
+
+
+// STAGE4BE_11F5_H7_PERMISSION_REGRESSION_TESTS
+describe('CorrectiveActionsService assignment and owner permissions', () => {
+  const id = '64b000000000000000000099';
+  const context: any = {
+    organizationId: '64b000000000000000000001',
+    userId: '64b000000000000000000010',
+    roles: ['field_worker'],
+  };
+  const user = { email: 'worker@example.test' };
+  const dto: any = { status: 'in_progress' };
+
+  function setup(assignedTo: string, roles: string[] = ['field_worker']) {
+    const session: any = { id: 'h7-action-session' };
+    const row: any = {
+      _id: id,
+      title: 'Fence repair',
+      assignedTo,
+      status: 'open',
+      save: jest.fn().mockResolvedValue(undefined),
+    };
+    const query: any = {
+      session: jest.fn().mockResolvedValue(row),
+    };
+    const model: any = {
+      findOne: jest.fn().mockReturnValue(query),
+    };
+    const inspections: any = { findOne: jest.fn() };
+    const audit: any = {
+      recordForTenant: jest.fn().mockResolvedValue(undefined),
+    };
+    const uow: any = {
+      run: jest.fn(async (work: any) => work(session)),
+    };
+    const service = new CorrectiveActionsService(
+      model, inspections, audit, uow,
+    );
+
+    return {
+      service,
+      row,
+      model,
+      audit,
+      context: { ...context, roles },
+    };
+  }
+
+  it('denies a non-owner updating another member corrective action', async () => {
+    const state = setup('another@example.test');
+
+    await expect(
+      state.service.update(id, dto, user, state.context),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    expect(state.row.save).not.toHaveBeenCalled();
+    expect(state.audit.recordForTenant).not.toHaveBeenCalled();
+  });
+
+  it('allows an assigned member to update their own corrective action case-insensitively', async () => {
+    const state = setup('Worker@Example.test');
+
+    await state.service.update(id, dto, user, state.context);
+
+    expect(state.row.status).toBe('in_progress');
+    expect(state.row.save).toHaveBeenCalled();
+    expect(state.audit.recordForTenant).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: context.organizationId }),
+      'updated',
+      'corrective_action',
+      id,
+      expect.any(String),
+      expect.objectContaining({
+        organizationId: context.organizationId,
+        status: 'in_progress',
+      }),
+      expect.anything(),
+    );
+  });
+
+  it('allows an organisation owner to update another member corrective action', async () => {
+    const state = setup('another@example.test', ['owner']);
+
+    await state.service.update(id, dto, user, state.context);
+
+    expect(state.row.status).toBe('in_progress');
+    expect(state.row.save).toHaveBeenCalled();
+    expect(state.audit.recordForTenant).toHaveBeenCalled();
   });
 });
