@@ -25,7 +25,7 @@ export class FieldInspectionsService {
       throw new BadRequestException('Coordinates are outside valid latitude/longitude ranges.');
     }
   }
-  private canManage(context: OrganizationContext) { return hasOrganizationRole(context, ['owner','admin','manager']); }
+  private isOwner(context: OrganizationContext) { return hasOrganizationRole(context, ['owner']); }
   async create(dto: CreateFieldInspectionDto, user: any, rawContext: OrganizationContext) {
     const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
     this.assertCoords(dto.latitude, dto.longitude);
@@ -43,7 +43,7 @@ export class FieldInspectionsService {
   }
   async list(rawContext: OrganizationContext, user: any) {
     const context = requireOrganizationContext(rawContext);
-    const query = this.canManage(context) ? {} : { assignedTo: this.actor(user) };
+    const query = this.isOwner(context) ? {} : { assignedTo: this.actor(user) };
     return this.model.find(organizationFilter(context, query)).sort({ createdAt: -1 }).limit(1000).lean();
   }
   async submit(id: string, dto: SubmitFieldInspectionDto, user: any, rawContext: OrganizationContext) {
@@ -52,7 +52,7 @@ export class FieldInspectionsService {
     return this.uow.run(async (session: ClientSession) => {
       const record = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
       if (!record) throw new NotFoundException('Field inspection not found.');
-      if (!this.canManage(context) && record.assignedTo.toLowerCase() !== actorEmail.toLowerCase()) throw new ForbiddenException('You can submit only inspections assigned to your account.');
+      if (!this.isOwner(context) && record.assignedTo.toLowerCase() !== actorEmail.toLowerCase()) throw new ForbiddenException('You can submit only inspections assigned to your account.');
       if (!['open','rejected'].includes(record.status)) throw new BadRequestException('Only open or rejected inspections can be submitted.');
       record.findings = dto.findings?.trim() || ''; record.correctiveAction = dto.correctiveAction?.trim() || '';
       record.evidenceReference = dto.evidenceReference?.trim() || ''; record.status = 'submitted';
@@ -64,7 +64,7 @@ export class FieldInspectionsService {
   }
   async review(id: string, dto: ReviewFieldInspectionDto, user: any, rawContext: OrganizationContext) {
     const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
-    if (!this.canManage(context)) throw new ForbiddenException('Organisation manager access is required to review inspections.');
+    if (!this.isOwner(context)) throw new ForbiddenException('Organisation owner access is required to review inspections.');
     if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid field inspection id.');
     return this.uow.run(async (session: ClientSession) => {
       const record = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);

@@ -16,13 +16,13 @@ describe('CorrectiveActionsService tenant scoping', () => {
     const chain: any = { sort: jest.fn().mockReturnThis(), limit: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue([]) };
     model.find.mockReturnValue(chain);
     await service.list(manager, context);
-    expect(model.find).toHaveBeenCalledWith(expect.objectContaining({ organizationId: context.organizationId }));
+    expect(model.find).toHaveBeenCalledWith(expect.objectContaining({ organizationId: context.organizationId, assignedTo: manager.email }));
   });
   it('scopes analytics query to trusted organisation', async () => {
     const chain: any = { limit: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue([]) };
     model.find.mockReturnValue(chain);
     const result = await service.analytics(manager, context);
-    expect(model.find).toHaveBeenCalledWith(expect.objectContaining({ organizationId: context.organizationId }));
+    expect(model.find).toHaveBeenCalledWith(expect.objectContaining({ organizationId: context.organizationId, assignedTo: manager.email }));
     expect(result).toMatchObject({ total: 0, byStatus: { open: 0, in_progress: 0, submitted: 0, closed: 0 }, overdue: 0 });
   });
   it('does not find a source inspection outside the active organisation', async () => {

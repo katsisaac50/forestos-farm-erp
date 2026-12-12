@@ -24,4 +24,20 @@ describe('CorrectiveActionsController tenant boundary', () => {
     await expect(controller.review('64b000000000000000000099', {} as any, req, context.organizationId)).rejects.toBeInstanceOf(ForbiddenException);
     expect(service.review).not.toHaveBeenCalled();
   });
+
+  it.each(['admin', 'manager'])(
+    'rejects %s membership from owner-only corrective-action review',
+    async (role) => {
+      access.resolveContext.mockResolvedValue({ ...context, roles: [role] });
+
+      await expect(controller.review(
+        '64b000000000000000000099',
+        {} as any,
+        req,
+        context.organizationId,
+      )).rejects.toBeInstanceOf(ForbiddenException);
+
+      expect(service.review).not.toHaveBeenCalled();
+    },
+  );
 });

@@ -22,7 +22,7 @@ export class CorrectiveActionsService {
     if (!email) throw new BadRequestException('Authenticated actor email is required');
     return email;
   }
-  private canManage(context: OrganizationContext) { return hasOrganizationRole(context, ['owner','admin','manager']); }
+  private isOwner(context: OrganizationContext) { return hasOrganizationRole(context, ['owner']); }
   private async createRecord(data: Record<string, unknown>, context: OrganizationContext, actorEmail: string, session: ClientSession) {
     const payload = organizationDocument(context, { ...data, createdBy: actorEmail } as Record<string, unknown>);
     const [row] = await this.model.create([payload], { session });
@@ -54,7 +54,6 @@ export class CorrectiveActionsService {
     return this.uow.run(async (session) => {
       const inspection: any = await this.inspections.findOne(organizationFilter(context, { _id: inspectionId })).session(session).lean();
       if (!inspection) throw new NotFoundException('Field inspection not found.');
-      if (!this.canManage(context) && String(inspection.assignedTo || '').toLowerCase() !== actorEmail.toLowerCase()) throw new ForbiddenException('You can create actions only from inspections assigned to your account.');
       if (!['submitted','verified','rejected'].includes(inspection.status)) throw new BadRequestException('Inspection must be submitted, verified or rejected before an action can be created.');
       const existing = await this.model.findOne(organizationFilter(context, { sourceInspectionId: String(inspection._id), status: { $ne: 'closed' } })).session(session).lean();
       if (existing) throw new BadRequestException('An unresolved corrective action already exists for this inspection. Close it before creating a follow-up.');
@@ -66,7 +65,7 @@ export class CorrectiveActionsService {
   }
   async list(user: any, rawContext: OrganizationContext) {
     const context = requireOrganizationContext(rawContext);
-    const q = this.canManage(context) ? {} : { assignedTo: this.actor(user) };
+    const q = this.isOwner(context) ? {} : { assignedTo: this.actor(user) };
     const rows = await this.model.find(organizationFilter(context, q)).sort({ dueAt: 1 }).limit(2000).lean();
     const now = Date.now(); return rows.map((r: any) => ({ ...r, overdue: r.status !== 'closed' && new Date(r.dueAt).getTime() < now }));
   }
@@ -76,7 +75,7 @@ export class CorrectiveActionsService {
     return this.uow.run(async (session) => {
       const row = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
       if (!row) throw new NotFoundException('Corrective action not found.');
-      if (!this.canManage(context) && row.assignedTo.toLowerCase() !== actorEmail.toLowerCase()) throw new ForbiddenException('You can update only actions assigned to your account.');
+      if (!this.isOwner(context) && row.assignedTo.toLowerCase() !== actorEmail.toLowerCase()) throw new ForbiddenException('You can update only actions assigned to your account.');
       if (row.status === 'closed') throw new BadRequestException('Closed actions cannot be edited.');
       if (dto.status === 'submitted' && !dto.completionNote?.trim()) throw new BadRequestException('Add a completion note before submission.');
       row.status = dto.status; if (dto.completionNote !== undefined) row.completionNote = dto.completionNote.trim();
@@ -88,7 +87,7 @@ export class CorrectiveActionsService {
   }
   async review(id: string, dto: ReviewCorrectiveActionDto, user: any, rawContext: OrganizationContext) {
     const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
-    if (!this.canManage(context)) throw new ForbiddenException('Organisation manager access is required.');
+    if (!this.isOwner(context)) throw new ForbiddenException('Organisation owner access is required.');
     if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid corrective action id.');
     return this.uow.run(async (session) => {
       const row = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
@@ -105,7 +104,7 @@ export class CorrectiveActionsService {
   }
   async analytics(user: any, rawContext: OrganizationContext) {
     const context = requireOrganizationContext(rawContext);
-    const q = this.canManage(context) ? {} : { assignedTo: this.actor(user) };
+    const q = this.isOwner(context) ? {} : { assignedTo: this.actor(user) };
     const rows = await this.model.find(organizationFilter(context, q)).limit(5000).lean() as any[];
     const status: any = { open: 0, in_progress: 0, submitted: 0, closed: 0 };
     const priority: any = { low: 0, medium: 0, high: 0, critical: 0 }; const blocks: any = {};

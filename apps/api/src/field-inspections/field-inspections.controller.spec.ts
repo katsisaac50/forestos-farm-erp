@@ -25,9 +25,29 @@ describe('FieldInspectionsController tenant boundary', () => {
       .rejects.toBeInstanceOf(ForbiddenException);
     expect(service.review).not.toHaveBeenCalled();
   });
-  it('does not allow a viewer to create an inspection', async () => {
-    access.resolveContext.mockResolvedValue({ ...context, roles: ['viewer'] });
-    await expect(controller.create({} as any, req, context.organizationId)).rejects.toBeInstanceOf(ForbiddenException);
-    expect(service.create).not.toHaveBeenCalled();
+
+  it.each(['admin', 'manager'])(
+    'rejects %s membership from owner-only inspection review',
+    async (role) => {
+      access.resolveContext.mockResolvedValue({ ...context, roles: [role] });
+
+      await expect(controller.review(
+        '64b000000000000000000099',
+        { status: 'verified', reviewNote: 'checked' } as any,
+        req,
+        context.organizationId,
+      )).rejects.toBeInstanceOf(ForbiddenException);
+
+      expect(service.review).not.toHaveBeenCalled();
+    },
+  );
+  it('allows a verified viewer member to create an inspection', async () => {
+    const viewerContext = { ...context, roles: ['viewer'] };
+    access.resolveContext.mockResolvedValue(viewerContext);
+
+    await controller.create({} as any, req, context.organizationId);
+
+    expect(access.resolveContext).toHaveBeenCalledWith(context.userId, context.organizationId);
+    expect(service.create).toHaveBeenCalledWith({}, req.user, viewerContext);
   });
 });

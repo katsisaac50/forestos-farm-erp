@@ -38,7 +38,7 @@ export class CorrectiveActionsController {
   }
   @Post(':id/review')
   async review(@Param('id') id: string, @Body() dto: ReviewCorrectiveActionDto, @Req() req: any, @Headers('x-organization-id') orgId?: string) {
-    const context = await this.context(req, orgId); this.authorize(context, ['owner','admin','manager']);
+    const context = await this.context(req, orgId); this.authorize(context, ['owner']);
     return this.service.review(id, dto, req.user, context);
   }
 }

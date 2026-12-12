@@ -27,7 +27,6 @@ export class FieldInspectionsController {
   @Post()
   async create(@Body() dto: CreateFieldInspectionDto, @Req() req: any, @Headers('x-organization-id') orgId?: string) {
     const context = await this.context(req, orgId);
-    this.authorize(context, ['owner','admin','manager','field_worker']);
     return this.service.create(dto, req.user, context);
   }
   @Post(':id/submit')
@@ -38,7 +37,7 @@ export class FieldInspectionsController {
   @Post(':id/review')
   async review(@Param('id') id: string, @Body() dto: ReviewFieldInspectionDto, @Req() req: any, @Headers('x-organization-id') orgId?: string) {
     const context = await this.context(req, orgId);
-    this.authorize(context, ['owner','admin','manager']);
+    this.authorize(context, ['owner']);
     return this.service.review(id, dto, req.user, context);
   }
 }
