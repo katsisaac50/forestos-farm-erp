@@ -1,7 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument } from 'mongoose';
 
-@Schema({ timestamps: true })
+@Schema({ timestamps: true, autoIndex: false })
 export class InvestmentScenario {
   @Prop({ required: true, trim: true }) scenarioCode!: string;
   @Prop({ required: true, trim: true }) name!: string;
@@ -25,12 +25,17 @@ export class InvestmentScenario {
 export type InvestmentScenarioDocument = HydratedDocument<InvestmentScenario>;
 export const InvestmentScenarioSchema = SchemaFactory.createForClass(InvestmentScenario);
 
-// Non-unique query indexes only. Existing deployed global unique indexes are
-// intentionally not migrated or dropped in this source-only implementation.
+// Tenant-scoped uniqueness. Database migration is performed separately.
+InvestmentScenarioSchema.index(
+  { organizationId: 1, scenarioCode: 1 },
+  { unique: true, name: 'organizationId_1_scenarioCode_1' },
+);
+
+// Supporting non-unique query indexes.
 InvestmentScenarioSchema.index({ organizationId: 1, businessLine: 1, status: 1 });
 InvestmentScenarioSchema.index({ organizationId: 1, createdAt: -1 });
 
-@Schema({ timestamps: true })
+@Schema({ timestamps: true, autoIndex: false })
 export class InvestmentDecision {
   @Prop({ required: true, trim: true }) decisionCode!: string;
   @Prop({ required: true, index: true }) organizationId!: string;
@@ -44,6 +49,12 @@ export class InvestmentDecision {
 
 export type InvestmentDecisionDocument = HydratedDocument<InvestmentDecision>;
 export const InvestmentDecisionSchema = SchemaFactory.createForClass(InvestmentDecision);
+
+// Tenant-scoped uniqueness. Database migration is performed separately.
+InvestmentDecisionSchema.index(
+  { organizationId: 1, decisionCode: 1 },
+  { unique: true, name: 'organizationId_1_decisionCode_1' },
+);
 
 InvestmentDecisionSchema.index({ organizationId: 1, decisionDate: -1 });
 InvestmentDecisionSchema.index({ organizationId: 1, scenarioId: 1 });
