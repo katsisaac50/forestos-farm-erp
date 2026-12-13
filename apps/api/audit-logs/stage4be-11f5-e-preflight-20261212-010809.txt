@@ -1,0 +1,1105 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261212010809
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\katon\AppData\Local\Programs\Microsoft VS Code\fd90a6deb0\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 15164
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+
+========== STAGE 4BE-11F5-E: SCRIPT PREFLIGHT ==========
+
+--- Stage4BE-11F5-A-Integrated-Tenant-Isolation.ps1 ---
+Size: 31856
+Last modified: 12/11/2026 15:34:34
+SHA256: 0D660E04CEC122F2086356F7AC9ED1EB16AF9EA639C0B94FB3E1C0B0F645BEFB
+# Stage4BE-11F5-A - Integrated tenant boundary implementation
+# Windows PowerShell 5.1. Timestamped backups; exact-path and anchor checks; no DB or Git mutations.
+$ErrorActionPreference = "Stop"
+$Root = (Get-Location).Path
+$Stamp = Get-Date -Format "yyyyMMdd_HHmmss"
+$BackupRoot = Join-Path $Root "backups\Stage4BE-11F5-A_$Stamp"
+$ReportRoot = Join-Path $Root "reports"
+New-Item -ItemType Directory -Force -Path $ReportRoot | Out-Null
+$Report = Join-Path $ReportRoot "ForestOS_Stage4BE-11F5-A_$Stamp.txt"
+Start-Transcript -Path $Report -Force | Out-Null
+
+$Files = @(
+ "apps\api\src\field-inspections\field-inspection.schema.ts",
+ "apps\api\src\field-inspections\field-inspections.controller.ts",
+ "apps\api\src\field-inspections\field-inspections.module.ts",
+ "apps\api\src\field-inspections\field-inspections.service.ts",
+ "apps\api\src\corrective-actions\corrective-action.schema.ts",
+ "apps\api\src\corrective-actions\corrective-actions.controller.ts",
+ "apps\api\src\corrective-actions\corrective-actions.module.ts",
+ "apps\api\src\corrective-actions\corrective-actions.service.ts"
+)
+try {
+ Write-Host "========== STAGE4BE-11F5-A: TENANT BOUNDARY IMPLEMENTATION ==========" -ForegroundColor Cyan
+ if (!(Test-Path "apps\api\package.json")) { throw "Run from ForestOS repository root." }
+ foreach($f in $Files) { if(!(Test-Path -LiteralPath $f)){ throw "Required source file missing: $f" } }
+ $scopePath = "apps\api\src\organizations\organization-scope.ts"
+ if(!(Test-Path $scopePath)){ throw "Expected tenant scope utility not found: $scopePath" }
+ $scopeText = Get-Content $scopePath -Raw
+ foreach($token in @("organizationFilter","organizationDocument")) {
+   if($scopeText -notmatch [regex]::Escape($token)){ throw "Tenant utility missing $token; stop without editing." }
+ }
+ $all = @{}
+ foreach($f in $Files){ $all[$f] = Get-Content -LiteralPath $f -Raw }
+ if($all["apps\api\src\field-inspections\field-inspections.service.ts"] -notmatch "async create\(dto: CreateFieldInspectionDto, user: any\)") { throw "Field inspection service differs from audited source; no edits made." }
+ if($all["apps\api\src\corrective-actions\corrective-actions.service.ts"] -notmatch "async createFromInspection\(inspectionId:string,d:CreateFromInspectionDto,u:any\)") { throw "Corrective action service differs from audited source; no edits made." }
+
+ # Backup all targets before the first write.
+ foreach($f in $Files) {
+   $dest = Join-Path $BackupRoot $f
+   New-Item -ItemType Directory -Force -Path (Split-Path $dest -Parent) | Out-Null
+   Copy-Item -LiteralPath $f -Destination $dest
+ }
+ Write-Host "[PASS] Timestamped backup created: $BackupRoot" -ForegroundColor Green
+
+ $new = @{}
+ $new["apps\api\src\field-inspections\field-inspection.schema.ts"] = @'
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, Schema as MongooseSchema } from 'mongoose';
+export type FieldInspectionDocument = HydratedDocument<FieldInspection>;
+
+@Schema({ timestamps: true, collection: 'field_inspections' })
+export class FieldInspection {
+  @Prop({ type: MongooseSchema.Types.ObjectId, index: true })
+  organizationId?: string;
+
+  @Prop({ required: true, trim: true, maxlength: 100, index: true }) title!: string;
+  @Prop({ required: true, enum: ['eucalyptus', 'beekeeping', 'infrastructure', 'general'], index: true })
+  activityType!: 'eucalyptus' | 'beekeeping' | 'infrastructure' | 'general';
+  @Prop({ required: true, enum: ['routine', 'follow_up', 'incident'], index: true })
+  inspectionType!: 'routine' | 'follow_up' | 'incident';
+  @Prop({ required: true, enum: ['open', 'submitted', 'verified', 'rejected'], default: 'open', index: true })
+  status!: 'open' | 'submitted' | 'verified' | 'rejected';
+  @Prop({ required: true, trim: true, maxlength: 120, index: true }) assignedTo!: string;
+  @Prop({ required: true, trim: true, maxlength: 100, index: true }) locationLabel!: string;
+  @Prop({ required: true, min: -90, max: 90 }) latitude!: number;
+  @Prop({ required: true, min: -180, max: 180 }) longitude!: number;
+  @Prop({ trim: true, maxlength: 40 }) blockCode?: string;
+  @Prop({ trim: true, maxlength: 1000 }) checklistSummary?: string;
+  @Prop({ trim: true, maxlength: 1000 }) findings?: string;
+  @Prop({ trim: true, maxlength: 1000 }) correctiveAction?: string;
+  @Prop({ trim: true, maxlength: 500 }) evidenceReference?: string;
+  @Prop({ trim: true, maxlength: 500 }) reviewNote?: string;
+  @Prop() submittedAt?: Date;
+  @Prop() reviewedAt?: Date;
+  @Prop() reviewedBy?: string;
+  @Prop({ required: true }) createdBy!: string;
+}
+export const FieldInspectionSchema = SchemaFactory.createForClass(FieldInspection);
+FieldInspectionSchema.index({ organizationId: 1, createdAt: -1 });
+FieldInspectionSchema.index({ organizationId: 1, assignedTo: 1, createdAt: -1 });
+'@
+
+ $new["apps\api\src\corrective-actions\corrective-action.schema.ts"] = @'
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, Schema as MongooseSchema } from 'mongoose';
+export type CorrectiveActionDocument = HydratedDocument<CorrectiveAction>;
+@Schema({ timestamps: true, collection: 'corrective_actions' })
+export class CorrectiveAction {
+  @Prop({ type: MongooseSchema.Types.ObjectId, index: true }) organizationId?: string;
+  @Prop({ required:true,trim:true,maxlength:120,index:true }) title!:string;
+  @Prop({ required:true,trim:true,maxlength:1000 }) description!:string;
+  @Prop({ required:true,enum:['low','medium','high','critical'],default:'medium',index:true }) priority!:'low'|'medium'|'high'|'critical';
+  @Prop({ required:true,enum:['open','in_progress','submitted','closed'],default:'open',index:true }) status!:'open'|'in_progress'|'submitted'|'closed';
+  @Prop({ required:true,trim:true,maxlength:120,index:true }) assignedTo!:string;
+  @Prop({ trim:true,maxlength:100 }) farmBlock?:string;
+  @Prop({ trim:true,maxlength:120 }) locationLabel?:string;
+  @Prop({ trim:true,maxlength:80,index:true }) sourceInspectionId?:string;
+  @Prop({ trim:true,maxlength:1000 }) completionNote?:string;
+  @Prop({ trim:true,maxlength:500 }) reviewNote?:string;
+  @Prop({ required:true }) dueAt!:Date;
+  @Prop() submittedAt?:Date;
+  @Prop() closedAt?:Date;
+  @Prop() closedBy?:string;
+  @Prop({ required:true }) createdBy!:string;
+}
+export const CorrectiveActionSchema=SchemaFactory.createForClass(CorrectiveAction);
+CorrectiveActionSchema.index({ organizationId: 1, dueAt: 1 });
+CorrectiveActionSchema.index({ organizationId: 1, assignedTo: 1, dueAt: 1 });
+CorrectiveActionSchema.index({ organizationId: 1, sourceInspectionId: 1, status: 1 });
+'@
+
+ $new["apps\api\src\field-inspections\field-inspections.controller.ts"] = @'
+import { BadRequestException, ForbiddenException, Body, Controller, Get, Headers, Param, Post, Req } from '@nestjs/common';
+import { OrganizationAccessService } from '../organizations/organization-access.service';
+import { hasOrganizationRole, OrganizationContext } from '../organizations/organization-context';
+import { FieldInspectionsService } from './field-inspections.service';
+import { CreateFieldInspectionDto, ReviewFieldInspectionDto, SubmitFieldInspectionDto } from './dto';
+
+@Controller('field-inspections')
+export class FieldInspectionsController {
+  constructor(
+    private readonly service: FieldInspectionsService,
+    private readonly organizationAccess: OrganizationAccessService,
+  ) {}
+  private async context(req: any, organizationId?: string): Promise<OrganizationContext> {
+    const userId = req.user?.sub || req.user?.userId || req.user?.id;
+    if (!userId) throw new BadRequestException('Authenticated user ID is missing');
+    if (!organizationId) throw new BadRequestException('Set X-Organization-Id to an organization you belong to');
+    return this.organizationAccess.resolveContext(userId, organizationId);
+  }
+  private authorize(context: OrganizationContext, roles: string[]) {
+    if (!hasOrganizationRole(context, roles)) throw new ForbiddenException('Your organization membership does not permit this operation');
+  }
+  @Get()
+  async list(@Req() req: any, @Headers('x-organization-id') orgId?: string) {
+    const context = await this.context(req, orgId);
+    return this.service.list(context, req.user);
+  }
+  @Post()
+  async create(@Body() dto: CreateFieldInspectionDto, @Req() req: any, @Headers('x-organization-id') orgId?: string) {
+    const context = await this.context(req, orgId);
+    this.authorize(context, ['owner','admin','manager','field_worker']);
+    return this.service.create(dto, req.user, context);
+  }
+  @Post(':id/submit')
+  async submit(@Param('id') id: string, @Body() dto: SubmitFieldInspectionDto, @Req() req: any, @Headers('x-organization-id') orgId?: string) {
+    const context = await this.context(req, orgId);
+    return this.service.submit(id, dto, req.user, context);
+  }
+  @Post(':id/review')
+  async review(@Param('id') id: string, @Body() dto: ReviewFieldInspectionDto, @Req() req: any, @Headers('x-organization-id') orgId?: string) {
+    const context = await this.context(req, orgId);
+    this.authorize(context, ['owner','admin','manager']);
+    return this.service.review(id, dto, req.user, context);
+  }
+}
+'@
+
+ $new["apps\api\src\corrective-actions\corrective-actions.controller.ts"] = @'
+import { BadRequestException, ForbiddenException, Body, Controller, Get, Headers, Param, Post, Req } from '@nestjs/common';
+import { OrganizationAccessService } from '../organizations/organization-access.service';
+import { hasOrganizationRole, OrganizationContext } from '../organizations/organization-context';
+import { CorrectiveActionsService } from './corrective-actions.service';
+import { CreateCorrectiveActionDto, CreateFromInspectionDto, ReviewCorrectiveActionDto, UpdateCorrectiveActionDto } from './dto';
+
+@Controller('corrective-actions')
+export class CorrectiveActionsController {
+  constructor(private readonly service: CorrectiveActionsService, private readonly organizationAccess: OrganizationAccessService) {}
+  private async context(req: any, organizationId?: string): Promise<OrganizationContext> {
+    const userId = req.user?.sub || req.user?.userId || req.user?.id;
+    if (!userId) throw new BadRequestException('Authenticated user ID is missing');
+    if (!organizationId) throw new BadRequestException('Set X-Organization-Id to an organization you belong to');
+    return this.organizationAccess.resolveContext(userId, organizationId);
+  }
+  private authorize(context: OrganizationContext, roles: string[]) {
+    if (!hasOrganizationRole(context, roles)) throw new ForbiddenException('Your organization membership does not permit this operation');
+  }
+  @Get()
+  async list(@Req() req: any, @Headers('x-organization-id') orgId?: string) {
+    const context = await this.context(req, orgId); return this.service.list(req.user, context);
+  }
+  @Get('analytics')
+  async analytics(@Req() req: any, @Headers('x-organization-id') orgId?: string) {
+    const context = await this.context(req, orgId); return this.service.analytics(req.user, context);
+  }
+  @Post()
+  async create(@Body() dto: CreateCorrectiveActionDto, @Req() req: any, @Headers('x-organization-id') orgId?: string) {
+    const context = await this.context(req, orgId); return this.service.create(dto, req.user, context);
+  }
+  @Post('from-inspection/:inspectionId')
+  async createFromInspection(@Param('inspectionId') inspectionId: string, @Body() dto: CreateFromInspectionDto, @Req() req: any, @Headers('x-organization-id') orgId?: string) {
+    const context = await this.context(req, orgId); return this.service.createFromInspection(inspectionId, dto, req.user, context);
+  }
+  @Post(':id/update')
+  async update(@Param('id') id: string, @Body() dto: UpdateCorrectiveActionDto, @Req() req: any, @Headers('x-organization-id') orgId?: string) {
+    const context = await this.context(req, orgId); return this.service.update(id, dto, req.user, context);
+  }
+  @Post(':id/review')
+  async review(@Param('id') id: string, @Body() dto: ReviewCorrectiveActionDto, @Req() req: any, @Headers('x-organization-id') orgId?: string) {
+    const context = await this.context(req, orgId); this.authorize(context, ['owner','admin','manager']);
+    return this.service.review(id, dto, req.user, context);
+  }
+}
+'@
+
+ $new["apps\api\src\field-inspections\field-inspections.module.ts"] = @'
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { OrganizationsModule } from '../organizations/organizations.module';
+import { AuditModule } from '../audit/audit.module';
+import { FieldInspectionsController } from './field-inspections.controller';
+import { FieldInspectionsService } from './field-inspections.service';
+import { FieldInspection, FieldInspectionSchema } from './field-inspection.schema';
+@Module({
+  imports: [MongooseModule.forFeature([{ name: FieldInspection.name, schema: FieldInspectionSchema }]), OrganizationsModule, AuditModule],
+  controllers: [FieldInspectionsController],
+  providers: [FieldInspectionsService],
+})
+export class FieldInspectionsModule {}
+'@
+ $new["apps\api\src\corrective-actions\corrective-actions.module.ts"] = @'
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { OrganizationsModule } from '../organizations/organizations.module';
+import { AuditModule } from '../audit/audit.module';
+import { CorrectiveActionsController } from './corrective-actions.controller';
+import { CorrectiveActionsService } from './corrective-actions.service';
+import { CorrectiveAction, CorrectiveActionSchema } from './corrective-action.schema';
+import { FieldInspection, FieldInspectionSchema } from '../field-inspections/field-inspection.schema';
+@Module({
+  imports: [MongooseModule.forFeature([{ name: CorrectiveAction.name, schema: CorrectiveActionSchema }, { name: FieldInspection.name, schema: FieldInspectionSchema }]), OrganizationsModule, AuditModule],
+  controllers: [CorrectiveActionsController],
+  providers: [CorrectiveActionsService],
+})
+export class CorrectiveActionsModule {}
+'@
+
+ # Service rewrites deliberately use the established organizationFilter helper and
+ # preserve the current response shape, state transitions and endpoint semantics.
+ $new["apps\api\src\field-inspections\field-inspections.service.ts"] = @'
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types, ClientSession } from 'mongoose';
+import { CreateFieldInspectionDto, ReviewFieldInspectionDto, SubmitFieldInspectionDto } from './dto';
+import { FieldInspection, FieldInspectionDocument } from './field-inspection.schema';
+import { OrganizationContext, requireOrganizationContext, hasOrganizationRole } from '../organizations/organization-context';
+import { organizationDocument, organizationFilter } from '../organizations/organization-scope';
+import { AuditService } from '../audit/audit.service';
+import { UnitOfWork } from '../common/unit-of-work';
+
+@Injectable()
+export class FieldInspectionsService {
+  constructor(
+    @InjectModel(FieldInspection.name) private readonly model: Model<FieldInspectionDocument>,
+    private readonly audit: AuditService,
+    private readonly uow: UnitOfWork,
+  ) {}
+  private actor(user: any): string {
+    const value = typeof user?.email === 'string' ? user.email.trim().toLowerCase() : '';
+    if (!value) throw new BadRequestException('Authenticated actor email is required');
+    return value;
+  }
+  private assertCoords(lat: number, lon: number) {
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) {
+      throw new BadRequestException('Coordinates are outside valid latitude/longitude ranges.');
+    }
+  }
+  private canManage(context: OrganizationContext) { return hasOrganizationRole(context, ['owner','admin','manager']); }
+  async create(dto: CreateFieldInspectionDto, user: any, rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+    this.assertCoords(dto.latitude, dto.longitude);
+    const assignedTo = dto.assignedTo.trim(); if (!assignedTo) throw new BadRequestException('Assigned worker is required.');
+    return this.uow.run(async (session: ClientSession) => {
+      const payload = organizationDocument(context, {
+        ...dto, title: dto.title.trim(), assignedTo, locationLabel: dto.locationLabel.trim(),
+        blockCode: dto.blockCode?.trim() || undefined, checklistSummary: dto.checklistSummary?.trim() || undefined,
+        createdBy: actorEmail, status: 'open',
+      } as Record<string, unknown>);
+      const [row] = await this.model.create([payload], { session });
+      await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'created', 'field_inspection', String(row._id), `Created field inspection ${row.title}`, { organizationId: context.organizationId }, session);
+      return row;
+    });
+  }
+  async list(rawContext: OrganizationContext, user: any) {
+    const context = requireOrganizationContext(rawContext);
+    const query = this.canManage(context) ? {} : { assignedTo: this.actor(user) };
+    return this.model.find(organizationFilter(context, query)).sort({ createdAt: -1 }).limit(1000).lean();
+  }
+  async submit(id: string, dto: SubmitFieldInspectionDto, user: any, rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid field inspection id.');
+    return this.uow.run(async (session: ClientSession) => {
+      const record = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+      if (!record) throw new NotFoundException('Field inspection not found.');
+      if (!this.canManage(context) && record.assignedTo.toLowerCase() !== actorEmail.toLowerCase()) throw new ForbiddenException('You can submit only inspections assigned to your account.');
+      if (!['open','rejected'].includes(record.status)) throw new BadRequestException('Only open or rejected inspections can be submitted.');
+      record.findings = dto.findings?.trim() || ''; record.correctiveAction = dto.correctiveAction?.trim() || '';
+      record.evidenceReference = dto.evidenceReference?.trim() || ''; record.status = 'submitted';
+      record.submittedAt = new Date(); record.reviewNote = '';
+      await record.save({ session });
+      await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'submitted', 'field_inspection', String(record._id), `Submitted field inspection ${record.title}`, { organizationId: context.organizationId }, session);
+      return record;
+    });
+  }
+  async review(id: string, dto: ReviewFieldInspectionDto, user: any, rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+    if (!this.canManage(context)) throw new ForbiddenException('Organisation manager access is required to review inspections.');
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid field inspection id.');
+    return this.uow.run(async (session: ClientSession) => {
+      const record = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+      if (!record) throw new NotFoundException('Field inspection not found.');
+      if (record.status !== 'submitted') throw new BadRequestException('Only submitted inspections can be reviewed.');
+      if (!dto.reviewNote.trim()) throw new BadRequestException('A review note is required.');
+      record.status = dto.status; record.reviewNote = dto.reviewNote.trim(); record.reviewedAt = new Date(); record.reviewedBy = actorEmail;
+      await record.save({ session });
+      await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'reviewed', 'field_inspection', String(record._id), `Reviewed field inspection ${record.title}`, { organizationId: context.organizationId, status: dto.status }, session);
+      return record;
+    });
+  }
+}
+'@
+
+ $new["apps\api\src\corrective-actions\corrective-actions.service.ts"] = @'
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { ClientSession, Model, Types } from 'mongoose';
+import { CreateCorrectiveActionDto, CreateFromInspectionDto, ReviewCorrectiveActionDto, UpdateCorrectiveActionDto } from './dto';
+import { FieldInspection, FieldInspectionDocument } from '../field-inspections/field-inspection.schema';
+import { CorrectiveAction, CorrectiveActionDocument } from './corrective-action.schema';
+import { OrganizationContext, requireOrganizationContext, hasOrganizationRole } from '../organizations/organization-context';
+import { organizationDocument, organizationFilter } from '../organizations/organization-scope';
+import { AuditService } from '../audit/audit.service';
+import { UnitOfWork } from '../common/unit-of-work';
+
+@Injectable()
+export class CorrectiveActionsService {
+  constructor(
+    @InjectModel(CorrectiveAction.name) private readonly model: Model<CorrectiveActionDocument>,
+    @InjectModel(FieldInspection.name) private readonly inspections: Model<FieldInspectionDocument>,
+    private readonly audit: AuditService,
+    private readonly uow: UnitOfWork,
+  ) {}
+  private actor(user: any): string {
+    const email = typeof user?.email === 'string' ? user.email.trim().toLowerCase() : '';
+    if (!email) throw new BadRequestException('Authenticated actor email is required');
+    return email;
+  }
+  private canManage(context: OrganizationContext) { return hasOrganizationRole(context, ['owner','admin','manager']); }
+  private async createRecord(data: Record<string, unknown>, context: OrganizationContext, actorEmail: string, session: ClientSession) {
+    const payload = organizationDocument(context, { ...data, createdBy: actorEmail } as Record<string, unknown>);
+    const [row] = await this.model.create([payload], { session });
+    await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'created', 'corrective_action', String(row._id), `Created corrective action ${row.title}`, { organizationId: context.organizationId, sourceInspectionId: row.sourceInspectionId || null }, session);
+    return row;
+  }
+  async create(dto: CreateCorrectiveActionDto, user: any, rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+    const assignedTo = dto.assignedTo.trim(); if (!assignedTo) throw new BadRequestException('Assigned worker is required.');
+    const dueAt = new Date(dto.dueAt); if (!Number.isFinite(dueAt.getTime())) throw new BadRequestException('Invalid due date.');
+    return this.uow.run(async (session) => {
+      if (dto.sourceInspectionId) {
+        if (!Types.ObjectId.isValid(dto.sourceInspectionId)) throw new BadRequestException('Invalid source inspection id.');
+        const source = await this.inspections.findOne(organizationFilter(context, { _id: dto.sourceInspectionId })).session(session).lean();
+        if (!source) throw new NotFoundException('Source inspection not found in this organisation.');
+      }
+      return this.createRecord({
+        title: dto.title.trim(), description: dto.description.trim(), priority: dto.priority, assignedTo, dueAt,
+        farmBlock: dto.farmBlock?.trim() || undefined, locationLabel: dto.locationLabel?.trim() || undefined,
+        sourceInspectionId: dto.sourceInspectionId?.trim() || undefined, status: 'open',
+      }, context, actorEmail, session);
+    });
+  }
+  async createFromInspection(inspectionId: string, dto: CreateFromInspectionDto, user: any, rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+    if (!Types.ObjectId.isValid(inspectionId)) throw new BadRequestException('Invalid field inspection id.');
+    const assignedTo = String(dto.assignedTo || '').trim(); if (!assignedTo) throw new BadRequestException('Assigned worker is required.');
+    const dueAt = new Date(dto.dueAt); if (!Number.isFinite(dueAt.getTime())) throw new BadRequestException('Invalid due date.');
+    return this.uow.run(async (session) => {
+      const inspection: any = await this.inspections.findOne(organizationFilter(context, { _id: inspectionId })).session(session).lean();
+      if (!inspection) throw new NotFoundException('Field inspection not found.');
+      if (!this.canManage(context) && String(inspection.assignedTo || '').toLowerCase() !== actorEmail.toLowerCase()) throw new ForbiddenException('You can create actions only from inspections assigned to your account.');
+      if (!['submitted','verified','rejected'].includes(inspection.status)) throw new BadRequestException('Inspection must be submitted, verified or rejected before an action can be created.');
+      const existing = await this.model.findOne(organizationFilter(context, { sourceInspectionId: String(inspection._id), status: { $ne: 'closed' } })).session(session).lean();
+      if (existing) throw new BadRequestException('An unresolved corrective action already exists for this inspection. Close it before creating a follow-up.');
+      const findings = String(inspection.findings || '').trim(); const recommendation = String(inspection.correctiveAction || '').trim();
+      const title = ('Follow-up: ' + String(inspection.title || 'Field inspection')).slice(0,120);
+      const description = [findings ? `Finding: ${findings}` : '', recommendation ? `Recommended action: ${recommendation}` : '', !findings && !recommendation ? 'Follow up on the inspection findings and document the corrective work.' : ''].filter(Boolean).join('\n').slice(0,1000);
+      return this.createRecord({ title, description, priority: dto.priority, assignedTo, dueAt, farmBlock: inspection.blockCode?.trim() || undefined, locationLabel: inspection.locationLabel?.trim() || undefined, sourceInspectionId: String(inspection._id), status: 'open' }, context, actorEmail, session);
+    });
+  }
+  async list(user: any, rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext);
+    const q = this.canManage(context) ? {} : { assignedTo: this.actor(user) };
+    const rows = await this.model.find(organizationFilter(context, q)).sort({ dueAt: 1 }).limit(2000).lean();
+    const now = Date.now(); return rows.map((r: any) => ({ ...r, overdue: r.status !== 'closed' && new Date(r.dueAt).getTime() < now }));
+  }
+  async update(id: string, dto: UpdateCorrectiveActionDto, user: any, rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid corrective action id.');
+    return this.uow.run(async (session) => {
+      const row = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+      if (!row) throw new NotFoundException('Corrective action not found.');
+      if (!this.canManage(context) && row.assignedTo.toLowerCase() !== actorEmail.toLowerCase()) throw new ForbiddenException('You can update only actions assigned to your account.');
+      if (row.status === 'closed') throw new BadRequestException('Closed actions cannot be edited.');
+      if (dto.status === 'submitted' && !dto.completionNote?.trim()) throw new BadRequestException('Add a completion note before submission.');
+      row.status = dto.status; if (dto.completionNote !== undefined) row.completionNote = dto.completionNote.trim();
+      if (dto.status === 'submitted') row.submittedAt = new Date(); if (dto.status === 'in_progress') row.reviewNote = '';
+      await row.save({ session });
+      await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'updated', 'corrective_action', String(row._id), `Updated corrective action ${row.title}`, { organizationId: context.organizationId, status: dto.status }, session);
+      return row;
+    });
+  }
+  async review(id: string, dto: ReviewCorrectiveActionDto, user: any, rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+    if (!this.canManage(context)) throw new ForbiddenException('Organisation manager access is required.');
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid corrective action id.');
+    return this.uow.run(async (session) => {
+      const row = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+      if (!row) throw new NotFoundException('Corrective action not found.');
+      if (row.status !== 'submitted') throw new BadRequestException('Only submitted actions can be reviewed.');
+      if (!dto.reviewNote.trim()) throw new BadRequestException('Review note is required.');
+      row.status = dto.status; row.reviewNote = dto.reviewNote.trim();
+      if (dto.status === 'closed') { row.closedAt = new Date(); row.closedBy = actorEmail; }
+      else { row.closedAt = undefined; row.closedBy = undefined; }
+      await row.save({ session });
+      await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'reviewed', 'corrective_action', String(row._id), `Reviewed corrective action ${row.title}`, { organizationId: context.organizationId, status: dto.status }, session);
+      return row;
+    });
+  }
+  async analytics(user: any, rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext);
+    const q = this.canManage(context) ? {} : { assignedTo: this.actor(user) };
+    const rows = await this.model.find(organizationFilter(context, q)).limit(5000).lean() as any[];
+    const status: any = { open: 0, in_progress: 0, submitted: 0, closed: 0 };
+    const priority: any = { low: 0, medium: 0, high: 0, critical: 0 }; const blocks: any = {};
+    let overdue = 0, onTime = 0, late = 0; const now = Date.now();
+    for (const row of rows) {
+      if (status[row.status] !== undefined) status[row.status]++;
+      if (priority[row.priority] !== undefined) priority[row.priority]++;
+      const block = row.farmBlock || row.locationLabel || 'Unassigned location'; blocks[block] = (blocks[block] || 0) + 1;
+      if (row.status !== 'closed' && new Date(row.dueAt).getTime() < now) overdue++;
+      if (row.status === 'closed' && row.closedAt) { if (new Date(row.closedAt).getTime() <= new Date(row.dueAt).getTime()) onTime++; else late++; }
+    }
+    return { total: rows.length, byStatus: status, byPriority: priority, byBlock: blocks, overdue, closedOnTime: onTime, closedLate: late,
+      completionRate: rows.length ? Math.round(status.closed / rows.length * 100) : 0,
+      onTimeClosureRate: onTime + late ? Math.round(onTime / (onTime + late) * 100) : null, generatedAt: new Date().toISOString() };
+  }
+}
+'@
+
+ # Ensure no target file changed since audit by verifying exact service signatures above.
+ foreach($f in $Files) {
+   Set-Content -LiteralPath $f -Value $new[$f] -Encoding UTF8
+   Write-Host "[UPDATED] $f"
+ }
+ Write-Host "`n[PASS] Stage4BE-11F5-A source implementation written." -ForegroundColor Green
+ Write-Host "[IMPORTANT] organizationId remains optional in schemas for legacy compatibility; all new service writes stamp trusted organisation context."
+ Write-Host "[IMPORTANT] No legacy records were backfilled, deleted, or reassigned."
+ Write-Host "[NEXT] Run API build and focused/full tests; do not commit until verification passes."
+}
+catch {
+ Write-Host "`n[ERROR] $($_.Exception.Message)" -ForegroundColor Red
+ Write-Host "If failure occurred before [UPDATED], no target source files were changed. If during write, restore only from: $BackupRoot"
+ throw
+}
+finally { Stop-Transcript | Out-Null }
+
+--- Stage4BE-11F5-D-Focused-Tenant-Tests.ps1 ---
+Size: 11041
+Last modified: 12/11/2026 15:40:08
+SHA256: CB46313491880E623853822507E8DF98007704FD411C9B78509D5A1CC3A7A8EA
+# Stage4BE-11F5-D - Focused tenant isolation regression tests
+$ErrorActionPreference = "Stop"
+$Root = (Get-Location).Path
+$Stamp = Get-Date -Format "yyyyMMdd_HHmmss"
+$ReportDir = Join-Path $Root "reports"
+$BackupRoot = Join-Path $Root "backups\Stage4BE-11F5-D_$Stamp"
+New-Item -ItemType Directory -Force -Path $ReportDir | Out-Null
+$Report = Join-Path $ReportDir "ForestOS_Stage4BE-11F5-D_$Stamp.txt"
+Start-Transcript -Path $Report -Force | Out-Null
+$Targets = @(
+ "apps\api\src\field-inspections\field-inspections.controller.spec.ts",
+ "apps\api\src\field-inspections\field-inspections.service.spec.ts",
+ "apps\api\src\corrective-actions\corrective-actions.controller.spec.ts",
+ "apps\api\src\corrective-actions\corrective-actions.service.spec.ts"
+)
+try {
+ Write-Host "========== STAGE4BE-11F5-D: FOCUSED TENANT TESTS ==========" -ForegroundColor Cyan
+ if (!(Test-Path "apps\api\package.json")) { throw "Run from ForestOS repository root." }
+ foreach($f in $Targets) { if(Test-Path $f) { throw "Test file already exists; preserve it and inspect manually: $f" } }
+ foreach($f in $Targets) {
+   $dest=Join-Path $BackupRoot $f
+   New-Item -ItemType Directory -Force -Path (Split-Path $dest -Parent) | Out-Null
+   # Record absence as a marker; no existing source/test file is overwritten.
+   Set-Content -LiteralPath ($dest + ".absent-before") -Value "No file existed before Stage4BE-11F5-D." -Encoding UTF8
+ }
+ $specs = @{}
+ $specs[$Targets[0]] = @'
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { FieldInspectionsController } from './field-inspections.controller';
+
+describe('FieldInspectionsController tenant boundary', () => {
+  const service: any = { list: jest.fn(), create: jest.fn(), submit: jest.fn(), review: jest.fn() };
+  const access: any = { resolveContext: jest.fn() };
+  let controller: FieldInspectionsController;
+  const context = { organizationId: '64b000000000000000000001', userId: '64b000000000000000000010', roles: ['manager'] };
+  const req = { user: { sub: context.userId, email: 'manager@example.test', roles: ['owner'] } };
+  beforeEach(() => { jest.clearAllMocks(); access.resolveContext.mockResolvedValue(context); controller = new FieldInspectionsController(service, access); });
+
+  it('fails closed when X-Organization-Id is missing', async () => {
+    await expect(controller.list(req, undefined)).rejects.toBeInstanceOf(BadRequestException);
+    expect(access.resolveContext).not.toHaveBeenCalled();
+    expect(service.list).not.toHaveBeenCalled();
+  });
+  it('resolves membership before listing and passes trusted context', async () => {
+    await controller.list(req, context.organizationId);
+    expect(access.resolveContext).toHaveBeenCalledWith(context.userId, context.organizationId);
+    expect(service.list).toHaveBeenCalledWith(context, req.user);
+  });
+  it('does not trust JWT owner role when membership role cannot review', async () => {
+    access.resolveContext.mockResolvedValue({ ...context, roles: ['viewer'] });
+    await expect(controller.review('64b000000000000000000099', { status: 'verified', reviewNote: 'checked' } as any, req, context.organizationId))
+      .rejects.toBeInstanceOf(ForbiddenException);
+    expect(service.review).not.toHaveBeenCalled();
+  });
+  it('does not allow a viewer to create an inspection', async () => {
+    access.resolveContext.mockResolvedValue({ ...context, roles: ['viewer'] });
+    await expect(controller.create({} as any, req, context.organizationId)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(service.create).not.toHaveBeenCalled();
+  });
+});
+'@
+ $specs[$Targets[1]] = @'
+import { FieldInspectionsService } from './field-inspections.service';
+import { NotFoundException } from '@nestjs/common';
+
+describe('FieldInspectionsService tenant scoping', () => {
+  const session: any = {};
+  const audit: any = { recordForTenant: jest.fn().mockResolvedValue(undefined) };
+  const uow: any = { run: jest.fn(async (work: any) => work(session)) };
+  const model: any = { find: jest.fn(), findOne: jest.fn() };
+  const context: any = { organizationId: '64b000000000000000000001', userId: '64b000000000000000000010', roles: ['owner'] };
+  const user = { email: 'owner@example.test', roles: ['viewer'] };
+  let service: FieldInspectionsService;
+  beforeEach(() => { jest.clearAllMocks(); service = new FieldInspectionsService(model, audit, uow); });
+
+  it('scopes manager listing to the trusted organisation despite JWT role claims', async () => {
+    const chain: any = { sort: jest.fn().mockReturnThis(), limit: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue([]) };
+    model.find.mockReturnValue(chain);
+    await service.list(context, user);
+    expect(model.find).toHaveBeenCalledWith(expect.objectContaining({ organizationId: context.organizationId }));
+  });
+  it('scopes worker listing by both organisation and assigned identity', async () => {
+    const chain: any = { sort: jest.fn().mockReturnThis(), limit: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue([]) };
+    model.find.mockReturnValue(chain);
+    await service.list({ ...context, roles: ['field_worker'] }, { email: 'worker@example.test', roles: ['owner'] });
+    expect(model.find).toHaveBeenCalledWith(expect.objectContaining({ organizationId: context.organizationId, assignedTo: 'worker@example.test' }));
+  });
+  it('uses organisation-scoped findOne rather than findById for submit', async () => {
+    const chain: any = { session: jest.fn().mockReturnThis() };
+    model.findOne.mockReturnValue(chain);
+    await expect(service.submit('64b000000000000000000099', {}, user, context)).rejects.toBeInstanceOf(NotFoundException);
+    expect(model.findOne).toHaveBeenCalledWith(expect.objectContaining({ organizationId: context.organizationId, _id: '64b000000000000000000099' }));
+    expect((model as any).findById).toBeUndefined();
+  });
+});
+'@
+ $specs[$Targets[2]] = @'
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { CorrectiveActionsController } from './corrective-actions.controller';
+
+describe('CorrectiveActionsController tenant boundary', () => {
+  const service: any = { list: jest.fn(), analytics: jest.fn(), create: jest.fn(), createFromInspection: jest.fn(), update: jest.fn(), review: jest.fn() };
+  const access: any = { resolveContext: jest.fn() };
+  const context = { organizationId: '64b000000000000000000001', userId: '64b000000000000000000010', roles: ['manager'] };
+  const req = { user: { sub: context.userId, email: 'manager@example.test', roles: ['owner'] } };
+  let controller: CorrectiveActionsController;
+  beforeEach(() => { jest.clearAllMocks(); access.resolveContext.mockResolvedValue(context); controller = new CorrectiveActionsController(service, access); });
+
+  it('fails closed when organisation header is absent', async () => {
+    await expect(controller.analytics(req, undefined)).rejects.toBeInstanceOf(BadRequestException);
+    expect(access.resolveContext).not.toHaveBeenCalled();
+    expect(service.analytics).not.toHaveBeenCalled();
+  });
+  it('resolves active membership before analytics', async () => {
+    await controller.analytics(req, context.organizationId);
+    expect(access.resolveContext).toHaveBeenCalledWith(context.userId, context.organizationId);
+    expect(service.analytics).toHaveBeenCalledWith(req.user, context);
+  });
+  it('rejects review based on viewer membership even if JWT says owner', async () => {
+    access.resolveContext.mockResolvedValue({ ...context, roles: ['viewer'] });
+    await expect(controller.review('64b000000000000000000099', {} as any, req, context.organizationId)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(service.review).not.toHaveBeenCalled();
+  });
+});
+'@
+ $specs[$Targets[3]] = @'
+import { CorrectiveActionsService } from './corrective-actions.service';
+import { NotFoundException } from '@nestjs/common';
+
+describe('CorrectiveActionsService tenant scoping', () => {
+  const session: any = {};
+  const audit: any = { recordForTenant: jest.fn().mockResolvedValue(undefined) };
+  const uow: any = { run: jest.fn(async (work: any) => work(session)) };
+  const model: any = { find: jest.fn(), findOne: jest.fn() };
+  const inspections: any = { findOne: jest.fn() };
+  const manager = { email: 'manager@example.test', roles: ['viewer'] };
+  const context: any = { organizationId: '64b000000000000000000001', userId: '64b000000000000000000010', roles: ['manager'] };
+  let service: CorrectiveActionsService;
+  beforeEach(() => { jest.clearAllMocks(); service = new CorrectiveActionsService(model, inspections, audit, uow); });
+
+  it('scopes list query to trusted organisation', async () => {
+    const chain: any = { sort: jest.fn().mockReturnThis(), limit: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue([]) };
+    model.find.mockReturnValue(chain);
+    await service.list(manager, context);
+    expect(model.find).toHaveBeenCalledWith(expect.objectContaining({ organizationId: context.organizationId }));
+  });
+  it('scopes analytics query to trusted organisation', async () => {
+    const chain: any = { limit: jest.fn().mockResolvedValue([]) };
+    model.find.mockReturnValue(chain);
+    const result = await service.analytics(manager, context);
+    expect(model.find).toHaveBeenCalledWith(expect.objectContaining({ organizationId: context.organizationId }));
+    expect(result).toMatchObject({ total: 0, byStatus: { open: 0, in_progress: 0, submitted: 0, closed: 0 }, overdue: 0 });
+  });
+  it('does not find a source inspection outside the active organisation', async () => {
+    const chain: any = { session: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue(null) };
+    inspections.findOne.mockReturnValue(chain);
+    await expect(service.createFromInspection('64b000000000000000000099', { priority: 'high', assignedTo: 'worker@example.test', dueAt: '2026-12-20T00:00:00.000Z' }, manager, context))
+      .rejects.toBeInstanceOf(NotFoundException);
+    expect(inspections.findOne).toHaveBeenCalledWith(expect.objectContaining({ organizationId: context.organizationId, _id: '64b000000000000000000099' }));
+    expect(model.create).toBeUndefined();
+  });
+});
+'@
+
+ foreach($f in $Targets) {
+   $content = $specs[$f]
+   Set-Content -LiteralPath $f -Value $content -Encoding UTF8
+   Write-Host "[CREATED] $f"
+ }
+ Write-Host "`n========== RUN FOCUSED TESTS ==========" -ForegroundColor Cyan
+ npm --prefix apps/api test -- --runInBand --runTestsByPath `
+   src/field-inspections/field-inspections.controller.spec.ts `
+   src/field-inspections/field-inspections.service.spec.ts `
+   src/corrective-actions/corrective-actions.controller.spec.ts `
+   src/corrective-actions/corrective-actions.service.spec.ts
+ if($LASTEXITCODE -ne 0){ throw "Focused tenant tests failed. Preserve report and fix only evidenced failures." }
+ Write-Host "`n[PASS] Focused tenant tests passed." -ForegroundColor Green
+}
+catch {
+ Write-Host "`n[FAIL] $($_.Exception.Message)" -ForegroundColor Red
+ throw
+}
+finally { Stop-Transcript | Out-Null }
+Write-Host "`nReport: $Report"
+
+--- Stage4BE-11F5-D1-Correct-Test-Mocks.ps1 ---
+Size: 2938
+Last modified: 12/11/2026 15:41:46
+SHA256: 4C7D2F5F8411029EC74E4499C946C2319F49217A3EE76D079FD643D6161CC61D
+# Stage4BE-11F5-D1 - Correct two test mocks only
+$ErrorActionPreference = "Stop"
+$Stamp = Get-Date -Format "yyyyMMdd_HHmmss"
+$ReportDir = "reports"
+$BackupRoot = "backups\Stage4BE-11F5-D1_$Stamp"
+New-Item -ItemType Directory -Force -Path $ReportDir | Out-Null
+$Report = Join-Path $ReportDir "ForestOS_Stage4BE-11F5-D1_$Stamp.txt"
+Start-Transcript -Path $Report -Force | Out-Null
+$Targets = @(
+ "apps\api\src\field-inspections\field-inspections.service.spec.ts",
+ "apps\api\src\corrective-actions\corrective-actions.service.spec.ts"
+)
+try {
+ Write-Host "========== STAGE4BE-11F5-D1: TEST MOCK CORRECTION ==========" -ForegroundColor Cyan
+ foreach($f in $Targets){ if(!(Test-Path $f)){ throw "Expected focused test file missing: $f" } }
+ $field = Get-Content -LiteralPath $Targets[0] -Raw
+ $corrective = Get-Content -LiteralPath $Targets[1] -Raw
+$oldField = 'const chain: any = { session: jest.fn().mockReturnThis() };'
+$newField = 'const chain: any = { session: jest.fn().mockResolvedValue(null) };'
+$oldCorrective = 'const chain: any = { limit: jest.fn().mockResolvedValue([]) };'
+$newCorrective = 'const chain: any = { limit: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue([]) };'
+ if(([regex]::Matches($field,[regex]::Escape($oldField))).Count -ne 1){ throw "Field inspection mock anchor not unique; no changes made." }
+ if(([regex]::Matches($corrective,[regex]::Escape($oldCorrective))).Count -ne 1){ throw "Corrective analytics mock anchor not unique; no changes made." }
+ foreach($f in $Targets){
+   $dest=Join-Path $BackupRoot $f
+   New-Item -ItemType Directory -Force -Path (Split-Path $dest -Parent) | Out-Null
+   Copy-Item -LiteralPath $f -Destination $dest
+ }
+ $field = $field.Replace($oldField,$newField)
+ $corrective = $corrective.Replace($oldCorrective,$newCorrective)
+ Set-Content -LiteralPath $Targets[0] -Value $field -Encoding UTF8
+ Set-Content -LiteralPath $Targets[1] -Value $corrective -Encoding UTF8
+ Write-Host "[PASS] Backups created: $BackupRoot" -ForegroundColor Green
+ Write-Host "[UPDATED] Field inspection submit query mock resolves null."
+ Write-Host "[UPDATED] Corrective analytics mock implements limit().lean()."
+ Write-Host "`n========== RUN FOCUSED TESTS ==========" -ForegroundColor Cyan
+ npm --prefix apps/api test -- --runInBand --runTestsByPath `
+   src/field-inspections/field-inspections.controller.spec.ts `
+   src/field-inspections/field-inspections.service.spec.ts `
+   src/corrective-actions/corrective-actions.controller.spec.ts `
+   src/corrective-actions/corrective-actions.service.spec.ts
+ if($LASTEXITCODE -ne 0){ throw "Focused tenant tests still fail. Preserve output; do not change production code without a demonstrated defect." }
+ Write-Host "`n[PASS] All focused tenant tests passed." -ForegroundColor Green
+}
+catch {
+ Write-Host "`n[FAIL] $($_.Exception.Message)" -ForegroundColor Red
+ throw
+}
+finally { Stop-Transcript | Out-Null }
+Write-Host "`nReport: $Report"
+
+--- Stage4BE-11F5-E-Write-Transaction-Tests.ps1 ---
+Size: 9966
+Last modified: 12/11/2026 15:45:48
+SHA256: 1707161053DA5EED94ACDAFC795FC76006213733042278ADCEFF01C100603816
+# Stage4BE-11F5-E - tenant write and transaction tests
+$ErrorActionPreference = "Stop"
+$Root = (Get-Location).Path
+$Stamp = Get-Date -Format "yyyyMMdd_HHmmss"
+$ReportDir = Join-Path $Root "reports"
+$BackupRoot = Join-Path $Root "backups\Stage4BE-11F5-E_$Stamp"
+New-Item -ItemType Directory -Force -Path $ReportDir | Out-Null
+$Report = Join-Path $ReportDir "ForestOS_Stage4BE-11F5-E_$Stamp.txt"
+Start-Transcript -Path $Report -Force | Out-Null
+
+$FieldSpec = "apps\api\src\field-inspections\field-inspections.service.spec.ts"
+$ActionSpec = "apps\api\src\corrective-actions\corrective-actions.service.spec.ts"
+$Targets = @($FieldSpec, $ActionSpec)
+try {
+  Write-Host "========== STAGE4BE-11F5-E: TENANT WRITE / TRANSACTION TESTS ==========" -ForegroundColor Cyan
+  if (!(Test-Path "apps\api\package.json")) { throw "Run from ForestOS repository root." }
+  foreach ($f in $Targets) {
+    if (!(Test-Path -LiteralPath $f)) { throw "Required focused test file missing: $f" }
+  }
+  $fieldText = Get-Content -LiteralPath $FieldSpec -Raw
+  $actionText = Get-Content -LiteralPath $ActionSpec -Raw
+  if ($fieldText -match "STAGE4BE_11F5_E_FIELD_WRITE_TESTS") { throw "Field write tests already appended; refusing duplicate patch." }
+  if ($actionText -match "STAGE4BE_11F5_E_ACTION_WRITE_TESTS") { throw "Corrective action write tests already appended; refusing duplicate patch." }
+  foreach ($f in $Targets) {
+    $dest = Join-Path $BackupRoot $f
+    New-Item -ItemType Directory -Force -Path (Split-Path $dest -Parent) | Out-Null
+    Copy-Item -LiteralPath $f -Destination $dest
+  }
+  Write-Host "[PASS] Backups created: $BackupRoot" -ForegroundColor Green
+
+  $fieldAppend = @'
+
+// STAGE4BE_11F5_E_FIELD_WRITE_TESTS
+describe('FieldInspectionsService tenant write and audit transaction', () => {
+  const session: any = { id: 'field-session' };
+  const saved = { _id: '64b000000000000000000099', title: 'Block inspection' };
+  const audit: any = { recordForTenant: jest.fn().mockResolvedValue(undefined) };
+  const uow: any = { run: jest.fn(async (work: any) => work(session)) };
+  const model: any = { create: jest.fn().mockResolvedValue([saved]) };
+  const context: any = { organizationId: '64b000000000000000000001', userId: '64b000000000000000000010', roles: ['manager'] };
+  const user = { email: 'manager@example.test' };
+  let service: FieldInspectionsService;
+  beforeEach(() => {
+    jest.clearAllMocks();
+    model.create.mockResolvedValue([saved]);
+    audit.recordForTenant.mockResolvedValue(undefined);
+    uow.run.mockImplementation(async (work: any) => work(session));
+    service = new FieldInspectionsService(model, audit, uow);
+  });
+
+  it('stamps trusted organisation and creator on a new inspection and audits in the same session', async () => {
+    const dto: any = {
+      title: ' Block inspection ', activityType: 'eucalyptus', inspectionType: 'routine',
+      assignedTo: 'worker@example.test', locationLabel: 'North block',
+      latitude: 0.4, longitude: 32.5, organizationId: '64b000000000000000000099',
+      createdBy: 'attacker-controlled',
+    };
+    await service.create(dto, user, context);
+    expect(model.create).toHaveBeenCalledTimes(1);
+    const [documents, options] = model.create.mock.calls[0];
+    expect(Array.isArray(documents)).toBe(true);
+    expect(documents[0]).toMatchObject({
+      organizationId: context.organizationId,
+      createdBy: context.userId,
+      title: 'Block inspection',
+      assignedTo: 'worker@example.test',
+      status: 'open',
+    });
+    expect(documents[0].organizationId).not.toBe(dto.organizationId);
+    expect(documents[0].createdBy).not.toBe(dto.createdBy);
+    expect(options.session).toBe(session);
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: context.organizationId, actorEmail: user.email }),
+      'created', 'field_inspection', saved._id,
+      expect.any(String), expect.objectContaining({ organizationId: context.organizationId }), session,
+    );
+  });
+});
+'@
+
+  $actionAppend = @'
+
+// STAGE4BE_11F5_E_ACTION_WRITE_TESTS
+describe('CorrectiveActionsService tenant writes and transaction boundaries', () => {
+  const session: any = { id: 'action-session' };
+  const saved = { _id: '64b000000000000000000099', title: 'Fence repair', sourceInspectionId: '64b000000000000000000088' };
+  const audit: any = { recordForTenant: jest.fn().mockResolvedValue(undefined) };
+  const uow: any = { run: jest.fn(async (work: any) => work(session)) };
+  const model: any = { create: jest.fn().mockResolvedValue([saved]), findOne: jest.fn() };
+  const inspections: any = { findOne: jest.fn() };
+  const context: any = { organizationId: '64b000000000000000000001', userId: '64b000000000000000000010', roles: ['manager'] };
+  const user = { email: 'manager@example.test' };
+  let service: CorrectiveActionsService;
+  beforeEach(() => {
+    jest.clearAllMocks();
+    model.create.mockResolvedValue([saved]);
+    audit.recordForTenant.mockResolvedValue(undefined);
+    uow.run.mockImplementation(async (work: any) => work(session));
+    service = new CorrectiveActionsService(model, inspections, audit, uow);
+  });
+
+  it('stamps trusted organisation and creator on a direct corrective action and audits atomically', async () => {
+    const dto: any = {
+      title: ' Fence repair ', description: ' Repair north fence ', priority: 'high',
+      assignedTo: 'worker@example.test', dueAt: '2026-12-20T00:00:00.000Z',
+      organizationId: '64b000000000000000000099', createdBy: 'attacker-controlled',
+    };
+    await service.create(dto, user, context);
+    const [documents, options] = model.create.mock.calls[0];
+    expect(documents[0]).toMatchObject({
+      organizationId: context.organizationId, createdBy: context.userId,
+      title: 'Fence repair', description: 'Repair north fence',
+      assignedTo: 'worker@example.test', status: 'open',
+    });
+    expect(documents[0].organizationId).not.toBe(dto.organizationId);
+    expect(documents[0].createdBy).not.toBe(dto.createdBy);
+    expect(options.session).toBe(session);
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: context.organizationId, actorEmail: user.email }),
+      'created', 'corrective_action', saved._id,
+      expect.any(String), expect.objectContaining({ organizationId: context.organizationId }), session,
+    );
+  });
+
+  it('scopes unresolved duplicate detection to the active organisation and shares the transaction session', async () => {
+    const inspection = {
+      _id: '64b000000000000000000088', title: 'Inspection 88', status: 'submitted',
+      assignedTo: user.email, findings: 'Loose fence', correctiveAction: 'Repair fence',
+      blockCode: 'B-01', locationLabel: 'North block',
+    };
+    const sourceQuery: any = { session: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue(inspection) };
+    const duplicateQuery: any = { session: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue(null) };
+    inspections.findOne.mockReturnValue(sourceQuery);
+    model.findOne.mockReturnValue(duplicateQuery);
+    model.create.mockResolvedValue([saved]);
+
+    await service.createFromInspection(
+      inspection._id,
+      { priority: 'high', assignedTo: 'worker@example.test', dueAt: '2026-12-20T00:00:00.000Z' } as any,
+      user, context,
+    );
+
+    expect(inspections.findOne).toHaveBeenCalledWith(expect.objectContaining({
+      _id: inspection._id, organizationId: context.organizationId,
+    }));
+    expect(sourceQuery.session).toHaveBeenCalledWith(session);
+    expect(model.findOne).toHaveBeenCalledWith(expect.objectContaining({
+      sourceInspectionId: inspection._id, organizationId: context.organizationId,
+      status: { $ne: 'closed' },
+    }));
+    expect(duplicateQuery.session).toHaveBeenCalledWith(session);
+    const [documents, options] = model.create.mock.calls[0];
+    expect(documents[0]).toMatchObject({
+      organizationId: context.organizationId, createdBy: context.userId,
+      sourceInspectionId: inspection._id, status: 'open',
+    });
+    expect(options.session).toBe(session);
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: context.organizationId, actorEmail: user.email }),
+      'created', 'corrective_action', saved._id,
+      expect.any(String), expect.objectContaining({ organizationId: context.organizationId, sourceInspectionId: inspection._id }), session,
+    );
+  });
+
+  it('returns not found for an update ID outside the active organisation', async () => {
+    const scopedQuery: any = { session: jest.fn().mockResolvedValue(null) };
+    model.findOne.mockReturnValue(scopedQuery);
+    await expect(service.update(
+      '64b000000000000000000099', { status: 'in_progress' } as any, user, context,
+    )).rejects.toBeInstanceOf(NotFoundException);
+    expect(model.findOne).toHaveBeenCalledWith(expect.objectContaining({
+      _id: '64b000000000000000000099', organizationId: context.organizationId,
+    }));
+    expect(model.findById).toBeUndefined();
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });
+});
+'@
+
+  Add-Content -LiteralPath $FieldSpec -Value $fieldAppend -Encoding UTF8
+  Write-Host "[UPDATED] $FieldSpec"
+  Add-Content -LiteralPath $ActionSpec -Value $actionAppend -Encoding UTF8
+  Write-Host "[UPDATED] $ActionSpec"
+
+  Write-Host "`n========== RUN FOCUSED SERVICE TESTS ==========" -ForegroundColor Cyan
+  npm --prefix apps/api test -- --runInBand --runTestsByPath `
+    src/field-inspections/field-inspections.service.spec.ts `
+    src/corrective-actions/corrective-actions.service.spec.ts
+  if ($LASTEXITCODE -ne 0) { throw "Focused service tests failed. Preserve report; diagnose only evidenced failures." }
+  Write-Host "`n[PASS] Focused tenant write and transaction tests passed." -ForegroundColor Green
+}
+catch {
+  Write-Host "`n[FAIL] $($_.Exception.Message)" -ForegroundColor Red
+  throw
+}
+finally { Stop-Transcript | Out-Null }
+Write-Host "`nReport: $Report"
+
+--- Stage4BE-11F5-F-API-Regression.ps1 ---
+Size: 1894
+Last modified: 12/11/2026 15:47:03
+SHA256: 7E0AECFB89513214EF8A087C9DD398C8D21A76C3FC3E025DFAC6353879F03017
+# Stage4BE-11F5-F - full API regression, production build and whitespace check
+$ErrorActionPreference = "Stop"
+$Root = (Get-Location).Path
+$Stamp = Get-Date -Format "yyyyMMdd_HHmmss"
+$ReportDir = Join-Path $Root "reports"
+New-Item -ItemType Directory -Force -Path $ReportDir | Out-Null
+$Report = Join-Path $ReportDir "ForestOS_Stage4BE-11F5-F_$Stamp.txt"
+Start-Transcript -Path $Report -Force | Out-Null
+try {
+  Write-Host "========== STAGE4BE-11F5-F: FULL API REGRESSION ==========" -ForegroundColor Cyan
+  if (!(Test-Path "apps\api\package.json")) { throw "Run from ForestOS repository root." }
+
+  Write-Host "`n--- 1. Full API Jest suite ---" -ForegroundColor Yellow
+  npm --prefix apps/api test -- --runInBand
+  if ($LASTEXITCODE -ne 0) { throw "Full API Jest suite failed." }
+  Write-Host "[PASS] Full API Jest suite." -ForegroundColor Green
+
+  Write-Host "`n--- 2. API production build ---" -ForegroundColor Yellow
+  npm --prefix apps/api run build
+  if ($LASTEXITCODE -ne 0) { throw "API production build failed." }
+  Write-Host "[PASS] API production build." -ForegroundColor Green
+
+  Write-Host "`n--- 3. Git whitespace validation (read-only) ---" -ForegroundColor Yellow
+  git diff --check
+  if ($LASTEXITCODE -ne 0) { throw "git diff --check failed." }
+  git diff --cached --check
+  if ($LASTEXITCODE -ne 0) { throw "git diff --cached --check failed." }
+  Write-Host "[PASS] Working-tree and index whitespace checks." -ForegroundColor Green
+
+  Write-Host "`n--- 4. Changed target files ---" -ForegroundColor Yellow
+  git status --short -- apps/api/src/field-inspections apps/api/src/corrective-actions
+  Write-Host "`n[PASS] Stage4BE-11F5-F completed. No files staged or committed by this script." -ForegroundColor Green
+}
+catch {
+  Write-Host "`n[FAIL] $($_.Exception.Message)" -ForegroundColor Red
+  throw
+}
+finally { Stop-Transcript | Out-Null }
+Write-Host "`nReport: $Report"
+
+--- Stage4BE-11F5-G-Final-Compatibility-Audit.ps1 ---
+Size: 4830
+Last modified: 12/11/2026 15:49:46
+SHA256: 138E2ED1B20CB2782AC1EFFCFFD62C7E0E8938ABE325E8761D91B1E3536FFE2E
+# Stage4BE-11F5-G - final tenant security and compatibility audit (read-only)
+$ErrorActionPreference = "Stop"
+$Root = (Get-Location).Path
+$Stamp = Get-Date -Format "yyyyMMdd_HHmmss"
+$ReportDir = Join-Path $Root "reports"
+New-Item -ItemType Directory -Force -Path $ReportDir | Out-Null
+$Report = Join-Path $ReportDir "ForestOS_Stage4BE-11F5-G_$Stamp.txt"
+Start-Transcript -Path $Report -Force | Out-Null
+
+function Write-Section([string]$Title) {
+  Write-Host "`n========== $Title ==========" -ForegroundColor Cyan
+}
+function Dump-File([string]$Path) {
+  Write-Host "`n--- $Path ---" -ForegroundColor Yellow
+  if (!(Test-Path -LiteralPath $Path)) { Write-Host "[MISSING]"; return }
+  $n = 0
+  Get-Content -LiteralPath $Path | ForEach-Object { $n++; "{0,5}: {1}" -f $n, $_ }
+}
+try {
+  if (!(Test-Path "apps\api\package.json")) { throw "Run from ForestOS repository root." }
+  Write-Section "STAGE4BE-11F5-G: FINAL COMPATIBILITY AUDIT"
+  Write-Host "READ ONLY - NO SOURCE CHANGES - NO DATABASE ACCESS - NO GIT MUTATIONS"
+
+  Write-Section "1. FIELD INSPECTIONS IMPLEMENTATION"
+  @(
+    "apps\api\src\field-inspections\field-inspections.controller.ts",
+    "apps\api\src\field-inspections\field-inspections.service.ts",
+    "apps\api\src\field-inspections\field-inspection.schema.ts",
+    "apps\api\src\field-inspections\field-inspections.module.ts"
+  ) | ForEach-Object { Dump-File $_ }
+
+  Write-Section "2. CORRECTIVE ACTIONS IMPLEMENTATION"
+  @(
+    "apps\api\src\corrective-actions\corrective-actions.controller.ts",
+    "apps\api\src\corrective-actions\corrective-actions.service.ts",
+    "apps\api\src\corrective-actions\corrective-action.schema.ts",
+    "apps\api\src\corrective-actions\corrective-actions.module.ts"
+  ) | ForEach-Object { Dump-File $_ }
+
+  Write-Section "3. AUTHENTICATED USER IDENTITY SOURCES"
+  $AuthFiles = @(
+    "apps\api\src\auth\jwt.strategy.ts",
+    "apps\api\src\auth\auth.service.ts",
+    "apps\api\src\auth\auth.controller.ts",
+    "apps\api\src\auth\jwt-auth.guard.ts"
+  )
+  foreach ($f in $AuthFiles) { if (Test-Path $f) { Dump-File $f } }
+  Write-Host "`n--- Auth identity property references ---"
+  Get-ChildItem "apps\api\src\auth" -Recurse -File -Include *.ts |
+    Select-String -Pattern "email|username|sub:|userId|validate\(" |
+    Select-Object -First 120 Path,LineNumber,Line
+
+  Write-Section "4. FRONTEND ASSIGNMENT CONTRACT"
+  $FrontFiles = @(
+    "apps\web\src\app\(app)\field-inspections\page.tsx",
+    "apps\web\src\app\(app)\corrective-actions\page.tsx",
+    "apps\web\src\app\(app)\operations-intelligence\page.tsx",
+    "apps\web\src\app\(app)\worker-accountability\page.tsx"
+  )
+  foreach ($f in $FrontFiles) { if (Test-Path -LiteralPath $f) { Dump-File $f } }
+  Write-Host "`n--- Assignment-related references across frontend ---"
+  Get-ChildItem "apps\web\src" -Recurse -File -Include *.ts,*.tsx |
+    Select-String -Pattern "assignedTo|workerEmail|username|user\.email|user\.username" |
+    Select-Object -First 180 Path,LineNumber,Line
+
+  Write-Section "5. TENANT HELPER AND AUDIT CONTRACT"
+  @(
+    "apps\api\src\organizations\organization-context.ts",
+    "apps\api\src\organizations\organization-scope.ts",
+    "apps\api\src\audit\audit.service.ts",
+    "apps\api\src\common\unit-of-work.ts"
+  ) | ForEach-Object { Dump-File $_ }
+
+  Write-Section "6. SCHEMA COMPATIBILITY AND LEGACY POLICY"
+  Write-Host "Check organizationId declaration, required/optional status, indexes, and whether a migration/backfill exists."
+  Get-ChildItem "apps\api\src\field-inspections","apps\api\src\corrective-actions" -Recurse -File -Include *.ts |
+    Select-String -Pattern "organizationId|index:|required:|findById|findOne|find\(|create\(|save\(|recordForTenant|unitOfWork" |
+    Select-Object Path,LineNumber,Line
+  Write-Host "`n--- Explicit migration/backfill references in these modules ---"
+  Get-ChildItem "apps\api\src\field-inspections","apps\api\src\corrective-actions" -Recurse -File -Include *.ts |
+    Select-String -Pattern "backfill|migration|legacy|organizationId.*updateMany|updateMany.*organizationId" |
+    Select-Object Path,LineNumber,Line
+
+  Write-Section "7. READ-ONLY GIT BASELINE"
+  git status --short
+  Write-Host "`n--- Staged paths ---"
+  git diff --cached --name-only
+  Write-Host "`n--- Target module diff summary ---"
+  git diff --stat -- apps/api/src/field-inspections apps/api/src/corrective-actions
+
+  Write-Section "8. SAFETY DECLARATION"
+  Write-Host "[PASS] No source files edited."
+  Write-Host "[PASS] No database connection or database operation attempted."
+  Write-Host "[PASS] No files staged, committed, reset, cleaned, checked out, or deleted."
+  Write-Host "`nAudit report: $Report"
+}
+catch {
+  Write-Host "`n[FAIL] $($_.Exception.Message)" -ForegroundColor Red
+  throw
+}
+finally { Stop-Transcript | Out-Null }
+Write-Host "`nReport: $Report"
+
+--- RECENT STAGE 4BE LOGS ---
+
+Name                                            Length LastWriteTime
+----                                            ------ -------------
+stage4be-11f5-e-preflight-20261212-010809.txt      810 12/12/2026 1:08:09 AM
+stage4be-11f4-focused-tests-20261212-010616.txt   1234 12/12/2026 1:06:27 AM
+
+
+
+--- GIT STATUS ---
+
+
+PREFLIGHT COMPLETE. No source or script files changed.
+**********************
+Windows PowerShell transcript end
+End time: 20261212010810
+**********************

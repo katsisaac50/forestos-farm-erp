@@ -8,6 +8,7 @@ import { OrganizationsController } from './organizations.controller';
 import { OrganizationAccessController } from './organization-access.controller';
 import { OrganizationsService } from './organizations.service';
 import { OrganizationAccessService } from './organization-access.service';
+import { OrganizationRegistryWorkerService } from './organization-registry-worker.service';
 
 @Module({
   imports: [
@@ -19,7 +20,7 @@ import { OrganizationAccessService } from './organization-access.service';
     ]),
   ],
   controllers: [OrganizationsController, OrganizationAccessController],
-  providers: [OrganizationsService, OrganizationAccessService],
-  exports: [OrganizationAccessService],
+  providers: [OrganizationsService, OrganizationAccessService, OrganizationRegistryWorkerService],
+  exports: [OrganizationAccessService, OrganizationRegistryWorkerService],
 })
 export class OrganizationsModule {}

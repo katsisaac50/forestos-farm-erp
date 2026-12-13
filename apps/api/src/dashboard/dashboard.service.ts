@@ -4,7 +4,7 @@ import { Model } from 'mongoose';
 import { FinanceTransaction } from '../finance/finance.schema';
 import { SalesOrder } from '../sales/sales.schema';
 import { InventoryItem } from '../inventory/inventory.schema';
-import { FieldTask } from '../tasks/tasks.schema';
+import { ManagementTask } from '../tasks/tasks.schema';
 import { Inspection } from '../inspections/inspection.schema';
 import { Evidence } from '../evidence/evidence.schema';
 import {
@@ -19,7 +19,7 @@ export class DashboardService {
     @InjectModel(FinanceTransaction.name) private finance: Model<FinanceTransaction>,
     @InjectModel(SalesOrder.name) private sales: Model<SalesOrder>,
     @InjectModel(InventoryItem.name) private inventory: Model<InventoryItem>,
-    @InjectModel(FieldTask.name) private tasks: Model<FieldTask>,
+    @InjectModel(ManagementTask.name) private tasks: Model<ManagementTask>,
     @InjectModel(Inspection.name) private inspections: Model<Inspection>,
     @InjectModel(Evidence.name) private evidence: Model<Evidence>,
   ) {}
@@ -42,7 +42,7 @@ export class DashboardService {
       //   this.tasks.find(filter).lean(),
       //   this.inspections.find(filter).lean(),
       //   this.evidence.countDocuments(filter),
-      this.tasks.find().lean(),
+      this.tasks.find(filter).lean(),
       this.inspections.find().lean(),
       this.evidence.countDocuments(filter),
     ]);
@@ -111,7 +111,7 @@ export class DashboardService {
 // import { FinanceTransaction } from '../finance/finance.schema';
 // import { SalesOrder } from '../sales/sales.schema';
 // import { InventoryItem } from '../inventory/inventory.schema';
-// import { FieldTask } from '../tasks/tasks.schema';
+// import { ManagementTask } from '../tasks/tasks.schema';
 // import { Inspection } from '../inspections/inspection.schema';
 // import { Evidence } from '../evidence/evidence.schema';
 
@@ -121,7 +121,7 @@ export class DashboardService {
 //     @InjectModel(FinanceTransaction.name) private finance: Model<FinanceTransaction>,
 //     @InjectModel(SalesOrder.name) private sales: Model<SalesOrder>,
 //     @InjectModel(InventoryItem.name) private inventory: Model<InventoryItem>,
-//     @InjectModel(FieldTask.name) private tasks: Model<FieldTask>,
+//     @InjectModel(ManagementTask.name) private tasks: Model<ManagementTask>,
 //     @InjectModel(Inspection.name) private inspections: Model<Inspection>,
 //     @InjectModel(Evidence.name) private evidence: Model<Evidence>,
 //   ) {}

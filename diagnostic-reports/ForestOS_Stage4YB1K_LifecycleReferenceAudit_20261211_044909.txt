@@ -1,0 +1,2227 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261211044909
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\katon\AppData\Local\Programs\Microsoft VS Code\fd90a6deb0\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 12800
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+
+========== Stage4YB1K : TASK LIFECYCLE REFERENCE AUDIT ==========
+Repository: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity
+Mode: READ ONLY - NO SOURCE OR DATABASE CHANGES
+
+--- 1. MANAGEMENT TASK SCHEMA ---
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
+
+export type ManagementTaskDocument = HydratedDocument<ManagementTask>;
+
+@Schema({ timestamps: true, collection: 'managementtasks' })
+export class ManagementTask {
+  @Prop({ required: true, index: true })
+  organizationId!: string;
+
+  @Prop({ required: true, trim: true })
+  taskId!: string;
+
+  @Prop({ required: true, trim: true })
+  title!: string;
+
+  @Prop({
+    required: true,
+    enum: ['Forestry', 'Beekeeping', 'Finance', 'Sales', 'Admin', 'Compliance'],
+  })
+  workstream!: string;
+
+  @Prop({ required: true, trim: true })
+  responsiblePerson!: string;
+
+  @Prop({ type: String, index: true })
+  responsibleWorkerId?: string;
+
+  @Prop({ required: true })
+  dueDate!: Date;
+
+  @Prop({ enum: ['High', 'Medium', 'Low'], default: 'Medium' })
+  priority!: string;
+
+  @Prop({
+    enum: ['Not started', 'In progress', 'Blocked', 'Completed', 'Cancelled'],
+    default: 'Not started',
+  })
+  status!: string;
+
+  @Prop()
+  completedDate?: Date;
+
+  @Prop({ min: 0, default: 0 })
+  budgetUgx!: number;
+
+  @Prop({ min: 0, default: 0 })
+  actualCostUgx!: number;
+
+  @Prop()
+  evidenceReference?: string;
+
+  @Prop()
+  notes?: string;
+
+  @Prop({ type: String })
+  createdBy?: string;
+
+  @Prop({ type: String })
+  updatedBy?: string;
+}
+
+export const ManagementTaskSchema = SchemaFactory.createForClass(ManagementTask);
+
+// Scope uniqueness to the org â€” two farms can both have a task called TASK-001.
+ManagementTaskSchema.index(
+  { organizationId: 1, taskId: 1 },
+  { unique: true, name: 'uniq_task_id_per_org' },
+);
+
+ManagementTaskSchema.index({ organizationId: 1, status: 1 });
+ManagementTaskSchema.index({ organizationId: 1, dueDate: 1 });
+
+
+
+
+// import {Prop,Schema,SchemaFactory} from '@nestjs/mongoose';
+// @Schema({timestamps:true}) export class ManagementTask {
+//  @Prop({required:true,unique:true,trim:true}) taskId!:string; @Prop({required:true,trim:true}) title!:string;
+//  @Prop({required:true,enum:['Forestry','Beekeeping','Finance','Sales','Admin','Compliance']}) workstream!:string;
+//  @Prop({required:true,trim:true}) responsiblePerson!:string; @Prop({required:true}) dueDate!:Date;
+//  @Prop({enum:['High','Medium','Low'],default:'Medium'}) priority!:string;
+//  @Prop({enum:['Not started','In progress','Blocked','Completed','Cancelled'],default:'Not started'}) status!:string;
+//  @Prop() completedDate?:Date; @Prop({min:0,default:0}) budgetUgx!:number; @Prop({min:0,default:0}) actualCostUgx!:number;
+//  @Prop() evidenceReference?:string; @Prop() notes?:string;
+// }
+// export const ManagementTaskSchema=SchemaFactory.createForClass(ManagementTask);
+
+--- 2. MANAGEMENT TASK SERVICE ---
+
+  apps\api\src\tasks\tasks.service.ts:1:import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+  apps\api\src\tasks\tasks.service.ts:2:import { InjectModel } from '@nestjs/mongoose';
+  apps\api\src\tasks\tasks.service.ts:3:import { Model, Types } from 'mongoose';
+> apps\api\src\tasks\tasks.service.ts:4:import { ManagementTask } from './tasks.schema';
+  apps\api\src\tasks\tasks.service.ts:5:import { TaskSequence } from './task-sequence.schema';
+  apps\api\src\tasks\tasks.service.ts:6:import { FarmWorker } from '../workforce/workforce.schema';
+  apps\api\src\tasks\tasks.service.ts:7:import { CreateTaskDto, UpdateTaskDto } from './dto';
+  apps\api\src\tasks\tasks.service.ts:8:import {
+  apps\api\src\tasks\tasks.service.ts:9:  OrganizationContext,
+  apps\api\src\tasks\tasks.service.ts:17:@Injectable()
+  apps\api\src\tasks\tasks.service.ts:18:export class TasksService {
+  apps\api\src\tasks\tasks.service.ts:19:  constructor(
+> apps\api\src\tasks\tasks.service.ts:20:    @InjectModel(ManagementTask.name)
+> apps\api\src\tasks\tasks.service.ts:21:    private readonly model: Model<ManagementTask>,
+  apps\api\src\tasks\tasks.service.ts:22:    @InjectModel(TaskSequence.name)
+  apps\api\src\tasks\tasks.service.ts:23:    private readonly sequences: Model<TaskSequence>,
+  apps\api\src\tasks\tasks.service.ts:24:    @InjectModel(FarmWorker.name)
+  apps\api\src\tasks\tasks.service.ts:25:    private readonly workers: Model<FarmWorker>,
+  apps\api\src\tasks\tasks.service.ts:26:  ) {}
+  apps\api\src\tasks\tasks.service.ts:27:
+> apps\api\src\tasks\tasks.service.ts:28:  findAll(rawContext: OrganizationContext) {
+  apps\api\src\tasks\tasks.service.ts:29:    const context = requireOrganizationContext(rawContext);
+  apps\api\src\tasks\tasks.service.ts:30:    return this.model
+  apps\api\src\tasks\tasks.service.ts:31:      .find(organizationFilter(context))
+  apps\api\src\tasks\tasks.service.ts:32:      .sort({ dueDate: 1 })
+  apps\api\src\tasks\tasks.service.ts:33:      .limit(500)
+  apps\api\src\tasks\tasks.service.ts:39:
+  apps\api\src\tasks\tasks.service.ts:40:    return this.workers
+  apps\api\src\tasks\tasks.service.ts:41:      .find({
+> apps\api\src\tasks\tasks.service.ts:42:        organizationId: context.organizationId,
+  apps\api\src\tasks\tasks.service.ts:43:        status: 'active',
+  apps\api\src\tasks\tasks.service.ts:44:      })
+  apps\api\src\tasks\tasks.service.ts:45:      .select({ _id: 1, workerCode: 1, displayName: 1 })
+  apps\api\src\tasks\tasks.service.ts:46:      .sort({ displayName: 1, workerCode: 1 })
+  apps\api\src\tasks\tasks.service.ts:47:      .lean();
+  apps\api\src\tasks\tasks.service.ts:58:    const worker = await this.workers
+  apps\api\src\tasks\tasks.service.ts:59:      .findOne({
+  apps\api\src\tasks\tasks.service.ts:60:        _id: workerId,
+> apps\api\src\tasks\tasks.service.ts:61:        organizationId: context.organizationId,
+  apps\api\src\tasks\tasks.service.ts:62:        status: 'active',
+  apps\api\src\tasks\tasks.service.ts:63:      })
+  apps\api\src\tasks\tasks.service.ts:64:      .lean();
+  apps\api\src\tasks\tasks.service.ts:65:
+  apps\api\src\tasks\tasks.service.ts:66:    if (!worker) {
+  apps\api\src\tasks\tasks.service.ts:100:        {
+  apps\api\src\tasks\tasks.service.ts:101:          $max: { value: maxExisting },
+  apps\api\src\tasks\tasks.service.ts:102:          $setOnInsert: {
+> apps\api\src\tasks\tasks.service.ts:103:            organizationId: context.organizationId,
+  apps\api\src\tasks\tasks.service.ts:104:            key: 'management-task',
+  apps\api\src\tasks\tasks.service.ts:105:          },
+  apps\api\src\tasks\tasks.service.ts:106:        },
+  apps\api\src\tasks\tasks.service.ts:107:        { upsert: true },
+  apps\api\src\tasks\tasks.service.ts:108:      );
+  apps\api\src\tasks\tasks.service.ts:127:    }
+  apps\api\src\tasks\tasks.service.ts:128:
+  apps\api\src\tasks\tasks.service.ts:129:    const sequence = await this.sequences
+> apps\api\src\tasks\tasks.service.ts:130:      .findOneAndUpdate(
+  apps\api\src\tasks\tasks.service.ts:131:        filter,
+  apps\api\src\tasks\tasks.service.ts:132:        { $inc: { value: 1 } },
+  apps\api\src\tasks\tasks.service.ts:133:        { new: true, upsert: false },
+  apps\api\src\tasks\tasks.service.ts:134:      )
+  apps\api\src\tasks\tasks.service.ts:135:      .lean();
+  apps\api\src\tasks\tasks.service.ts:141:    return `TK-${String(sequence.value).padStart(6, '0')}`;
+  apps\api\src\tasks\tasks.service.ts:142:  }
+  apps\api\src\tasks\tasks.service.ts:143:
+> apps\api\src\tasks\tasks.service.ts:144:  async create(dto: CreateTaskDto, rawContext: OrganizationContext) {
+  apps\api\src\tasks\tasks.service.ts:145:    const context = requireOrganizationContext(rawContext);
+  apps\api\src\tasks\tasks.service.ts:146:    const worker = await this.resolveWorker(dto.responsibleWorkerId, context);
+  apps\api\src\tasks\tasks.service.ts:147:    const taskId = await this.nextTaskId(context);
+  apps\api\src\tasks\tasks.service.ts:148:
+  apps\api\src\tasks\tasks.service.ts:149:    const payload = organizationDocument(context, {
+  apps\api\src\tasks\tasks.service.ts:163:      updatedBy: context.userId,
+  apps\api\src\tasks\tasks.service.ts:164:    });
+  apps\api\src\tasks\tasks.service.ts:165:
+> apps\api\src\tasks\tasks.service.ts:166:    return this.model.create(payload);
+  apps\api\src\tasks\tasks.service.ts:167:  }
+  apps\api\src\tasks\tasks.service.ts:168:
+> apps\api\src\tasks\tasks.service.ts:169:  async update(
+  apps\api\src\tasks\tasks.service.ts:170:    id: string,
+  apps\api\src\tasks\tasks.service.ts:171:    dto: UpdateTaskDto,
+  apps\api\src\tasks\tasks.service.ts:172:    rawContext: OrganizationContext,
+  apps\api\src\tasks\tasks.service.ts:173:  ) {
+  apps\api\src\tasks\tasks.service.ts:174:    const context = requireOrganizationContext(rawContext);
+  apps\api\src\tasks\tasks.service.ts:215:    safeUpdate.updatedBy = context.userId;
+  apps\api\src\tasks\tasks.service.ts:216:
+  apps\api\src\tasks\tasks.service.ts:217:    const updated = await this.model
+> apps\api\src\tasks\tasks.service.ts:218:      .findOneAndUpdate(
+  apps\api\src\tasks\tasks.service.ts:219:        organizationFilter(context, { _id: id }),
+  apps\api\src\tasks\tasks.service.ts:220:        { $set: safeUpdate },
+  apps\api\src\tasks\tasks.service.ts:221:        { new: true, runValidators: true },
+  apps\api\src\tasks\tasks.service.ts:222:      )
+  apps\api\src\tasks\tasks.service.ts:223:      .lean();
+
+--- 3. MANAGEMENT TASK CONTROLLER ---
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Headers,
+  Param,
+  Patch,
+  Post,
+  Req,
+} from '@nestjs/common';
+import { TasksService } from './tasks.service';
+import { CreateTaskDto, UpdateTaskDto } from './dto';
+import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+@Controller('tasks')
+export class TasksController {
+  constructor(
+    private readonly service: TasksService,
+    private readonly organizationAccess: OrganizationAccessService,
+  ) {}
+
+  private async context(req: any, organizationId?: string) {
+    const userId = req.user?.sub || req.user?.userId || req.user?.id;
+    if (!userId) throw new BadRequestException('Authenticated user ID is missing');
+    if (!organizationId) {
+      throw new BadRequestException('Set X-Organization-Id to an organization you belong to');
+    }
+    return this.organizationAccess.resolveContext(String(userId), organizationId);
+  }
+
+  @Get('assignable-workers')
+  async assignableWorkers(
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    return this.service.listAssignableWorkers(
+      await this.context(req, organizationId),
+    );
+  }
+
+  @Get()
+  async all(@Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+    return this.service.findAll(await this.context(req, organizationId));
+  }
+
+  @Post()
+  async create(
+    @Body() dto: CreateTaskDto,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    return this.service.create(dto, await this.context(req, organizationId));
+  }
+
+  @Patch(':id')
+  async update(
+    @Param('id') id: string,
+    @Body() dto: UpdateTaskDto,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    return this.service.update(id, dto, await this.context(req, organizationId));
+  }
+}
+
+// import {Body,Controller,Get,Patch,Param,Post} from '@nestjs/common';import {TasksService} from './tasks.service';import {CreateTaskDto} from './dto';
+// @Controller('tasks') export class TasksController {constructor(private service:TasksService){} @Get() all(){return this.service.findAll();}@Post() create(@Body() dto:CreateTaskDto){return this.service.create(dto);}@Patch(':id') update(@Param('id') id:string,@Body() dto:Partial<CreateTaskDto>){return this.service.update(id,dto);}}
+
+--- 4. LABOUR ENTRY SCHEMA AND TASK REFERENCES ---
+  apps\api\src\workforce\workforce.schema.ts:1:import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+  apps\api\src\workforce\workforce.schema.ts:2:import { HydratedDocument } from 'mongoose';
+  apps\api\src\workforce\workforce.schema.ts:3:
+  apps\api\src\workforce\workforce.schema.ts:4:@Schema({ timestamps: true })
+  apps\api\src\workforce\workforce.schema.ts:5:export class FarmWorker {
+> apps\api\src\workforce\workforce.schema.ts:6:  @Prop({ required: true, index: true }) organizationId!: string;
+  apps\api\src\workforce\workforce.schema.ts:7:  @Prop({ required: true, trim: true }) workerCode!: string;
+  apps\api\src\workforce\workforce.schema.ts:8:  @Prop({ required: true, trim: true }) displayName!: string;
+  apps\api\src\workforce\workforce.schema.ts:9:  @Prop() contactDetails?: string;
+  apps\api\src\workforce\workforce.schema.ts:10:  @Prop({ required: true, enum: ['field_worker','supervisor','contractor','seasonal','other'] }) workerType!: string;
+  apps\api\src\workforce\workforce.schema.ts:11:  @Prop({ enum: ['active','inactive','seasonal','on_leave'], default: 'active' }) status!: string;
+  apps\api\src\workforce\workforce.schema.ts:12:  @Prop({ min: 0 }) defaultDailyRateUgx?: number;
+  apps\api\src\workforce\workforce.schema.ts:13:  @Prop() skillsOrNotes?: string;
+  apps\api\src\workforce\workforce.schema.ts:14:  @Prop({ required: true }) createdBy!: string;
+  apps\api\src\workforce\workforce.schema.ts:15:}
+  apps\api\src\workforce\workforce.schema.ts:16:export type FarmWorkerDocument = HydratedDocument<FarmWorker>;
+  apps\api\src\workforce\workforce.schema.ts:17:export const FarmWorkerSchema = SchemaFactory.createForClass(FarmWorker);
+> apps\api\src\workforce\workforce.schema.ts:18:FarmWorkerSchema.index({ organizationId: 1, workerCode: 1 }, { unique: true });
+  apps\api\src\workforce\workforce.schema.ts:19:
+  apps\api\src\workforce\workforce.schema.ts:20:@Schema({ timestamps: true })
+> apps\api\src\workforce\workforce.schema.ts:21:export class LabourTask {
+> apps\api\src\workforce\workforce.schema.ts:22:  @Prop({ required: true, index: true }) organizationId!: string;
+> apps\api\src\workforce\workforce.schema.ts:23:  @Prop({ required: true, trim: true }) taskCode!: string;
+  apps\api\src\workforce\workforce.schema.ts:24:  @Prop({ required: true, trim: true }) title!: string;
+  apps\api\src\workforce\workforce.schema.ts:25:  @Prop({ required: true }) activity!: string;
+  apps\api\src\workforce\workforce.schema.ts:26:  @Prop() plantationBlockId?: string;
+  apps\api\src\workforce\workforce.schema.ts:27:  @Prop() assignedWorkerCode?: string;
+  apps\api\src\workforce\workforce.schema.ts:28:  @Prop({ required: true }) plannedDate!: string;
+  apps\api\src\workforce\workforce.schema.ts:29:  @Prop({ enum: ['low','normal','high','urgent'], default: 'normal' }) priority!: string;
+  apps\api\src\workforce\workforce.schema.ts:30:  @Prop({ enum: ['assigned','in_progress','submitted','verified','rejected','cancelled'], default: 'assigned' }) status!: string;
+  apps\api\src\workforce\workforce.schema.ts:31:  @Prop({ min: 0 }) targetQuantity?: number;
+  apps\api\src\workforce\workforce.schema.ts:34:  @Prop() completionNotes?: string;
+  apps\api\src\workforce\workforce.schema.ts:35:  @Prop() verifiedBy?: string;
+  apps\api\src\workforce\workforce.schema.ts:36:  @Prop() verifiedAt?: string;
+  apps\api\src\workforce\workforce.schema.ts:37:  @Prop({ required: true }) createdBy!: string;
+  apps\api\src\workforce\workforce.schema.ts:38:}
+> apps\api\src\workforce\workforce.schema.ts:39:export type LabourTaskDocument = HydratedDocument<LabourTask>;
+> apps\api\src\workforce\workforce.schema.ts:40:export const LabourTaskSchema = SchemaFactory.createForClass(LabourTask);
+> apps\api\src\workforce\workforce.schema.ts:41:LabourTaskSchema.index({ organizationId: 1, taskCode: 1 }, { unique: true });
+> apps\api\src\workforce\workforce.schema.ts:42:LabourTaskSchema.index({ organizationId: 1, plannedDate: 1, status: 1 });
+  apps\api\src\workforce\workforce.schema.ts:43:
+  apps\api\src\workforce\workforce.schema.ts:44:@Schema({ timestamps: true })
+> apps\api\src\workforce\workforce.schema.ts:45:export class LabourEntry {
+> apps\api\src\workforce\workforce.schema.ts:46:  @Prop({ required: true, index: true }) organizationId!: string;
+> apps\api\src\workforce\workforce.schema.ts:47:  @Prop({ required: true }) taskId!: string;
+  apps\api\src\workforce\workforce.schema.ts:48:  @Prop({ required: true }) workerCode!: string;
+  apps\api\src\workforce\workforce.schema.ts:49:  @Prop({ required: true }) workDate!: string;
+  apps\api\src\workforce\workforce.schema.ts:50:  @Prop({ required: true, min: 0 }) hoursWorked!: number;
+  apps\api\src\workforce\workforce.schema.ts:51:  @Prop({ required: true, min: 0 }) outputQuantity!: number;
+  apps\api\src\workforce\workforce.schema.ts:52:  @Prop() outputUnit?: string;
+  apps\api\src\workforce\workforce.schema.ts:53:  @Prop({ required: true, min: 0 }) labourCostUgx!: number;
+  apps\api\src\workforce\workforce.schema.ts:54:  @Prop() notes?: string;
+  apps\api\src\workforce\workforce.schema.ts:55:  @Prop({ required: true }) recordedBy!: string;
+  apps\api\src\workforce\workforce.schema.ts:56:}
+> apps\api\src\workforce\workforce.schema.ts:57:export type LabourEntryDocument = HydratedDocument<LabourEntry>;
+> apps\api\src\workforce\workforce.schema.ts:58:export const LabourEntrySchema = SchemaFactory.createForClass(LabourEntry);
+> apps\api\src\workforce\workforce.schema.ts:59:LabourEntrySchema.index({ organizationId: 1, taskId: 1, workDate: 1 });
+
+--- 5. WORKFORCE SERVICE TASK USAGE ---
+  apps\api\src\workforce\workforce.service.ts:1:import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+  apps\api\src\workforce\workforce.service.ts:2:import { InjectModel } from '@nestjs/mongoose';
+  apps\api\src\workforce\workforce.service.ts:3:import { Model } from 'mongoose';
+> apps\api\src\workforce\workforce.service.ts:4:import { FarmWorker, FarmWorkerDocument, LabourTask, LabourTaskDocument, LabourEntry, LabourEntryDocument } from './workforce.schema';
+  apps\api\src\workforce\workforce.service.ts:5:import { WorkforceGlService } from './workforce-gl.service';
+> apps\api\src\workforce\workforce.service.ts:6:import { AuditService } from '../audit/audit.service';
+  apps\api\src\workforce\workforce.service.ts:7:import { OrganizationContext } from '../organizations/organization-context';
+  apps\api\src\workforce\workforce.service.ts:8:
+  apps\api\src\workforce\workforce.service.ts:9:@Injectable()
+  apps\api\src\workforce\workforce.service.ts:10:export class WorkforceService {
+  apps\api\src\workforce\workforce.service.ts:11:  private readonly logger = new Logger(WorkforceService.name);
+  apps\api\src\workforce\workforce.service.ts:12:
+  apps\api\src\workforce\workforce.service.ts:13:  constructor(
+  apps\api\src\workforce\workforce.service.ts:14:    @InjectModel(FarmWorker.name) private workers: Model<FarmWorkerDocument>,
+  apps\api\src\workforce\workforce.service.ts:15:    @InjectModel(LabourTask.name) private tasks: Model<LabourTaskDocument>,
+> apps\api\src\workforce\workforce.service.ts:16:    @InjectModel(LabourEntry.name) private entries: Model<LabourEntryDocument>,
+  apps\api\src\workforce\workforce.service.ts:17:    private readonly gl: WorkforceGlService,
+> apps\api\src\workforce\workforce.service.ts:18:    private readonly audit: AuditService,
+  apps\api\src\workforce\workforce.service.ts:19:  ) {}
+  apps\api\src\workforce\workforce.service.ts:20:
+  apps\api\src\workforce\workforce.service.ts:21:  async createWorker(dto: any, user: any, organizationId: string) {
+  apps\api\src\workforce\workforce.service.ts:22:    if (!organizationId) throw new BadRequestException('X-Organization-Id required');
+  apps\api\src\workforce\workforce.service.ts:23:    if (!dto.workerCode || !dto.displayName || !dto.workerType)
+  apps\api\src\workforce\workforce.service.ts:24:      throw new BadRequestException('Worker code, display name and worker type are required.');
+  apps\api\src\workforce\workforce.service.ts:25:    if (dto.defaultDailyRateUgx !== undefined && Number(dto.defaultDailyRateUgx) < 0)
+  apps\api\src\workforce\workforce.service.ts:26:      throw new BadRequestException('Daily rate cannot be negative.');
+> apps\api\src\workforce\workforce.service.ts:27:    if (await this.workers.findOne({ organizationId, workerCode: dto.workerCode }).lean())
+  apps\api\src\workforce\workforce.service.ts:28:      throw new BadRequestException('Worker code already exists.');
+  apps\api\src\workforce\workforce.service.ts:29:
+  apps\api\src\workforce\workforce.service.ts:30:    const row: any = await this.workers.create({
+  apps\api\src\workforce\workforce.service.ts:31:      ...dto,
+  apps\api\src\workforce\workforce.service.ts:32:      organizationId,
+  apps\api\src\workforce\workforce.service.ts:33:      defaultDailyRateUgx:
+  apps\api\src\workforce\workforce.service.ts:34:        dto.defaultDailyRateUgx === '' || dto.defaultDailyRateUgx == null
+  apps\api\src\workforce\workforce.service.ts:36:          : Number(dto.defaultDailyRateUgx),
+  apps\api\src\workforce\workforce.service.ts:37:      createdBy: user.email,
+  apps\api\src\workforce\workforce.service.ts:38:    });
+  apps\api\src\workforce\workforce.service.ts:39:
+> apps\api\src\workforce\workforce.service.ts:40:    await this.audit.record(
+  apps\api\src\workforce\workforce.service.ts:41:      user.email,
+  apps\api\src\workforce\workforce.service.ts:42:      'created',
+  apps\api\src\workforce\workforce.service.ts:43:      'farm_worker',
+  apps\api\src\workforce\workforce.service.ts:44:      String(row._id),
+  apps\api\src\workforce\workforce.service.ts:45:      `Created worker record ${row.workerCode}`,
+  apps\api\src\workforce\workforce.service.ts:46:    );
+  apps\api\src\workforce\workforce.service.ts:47:    return row;
+  apps\api\src\workforce\workforce.service.ts:58:  async createTask(dto: any, user: any, organizationId: string) {
+  apps\api\src\workforce\workforce.service.ts:59:    if (!organizationId) throw new BadRequestException('X-Organization-Id required');
+  apps\api\src\workforce\workforce.service.ts:60:    if (!dto.taskCode || !dto.title || !dto.activity || !dto.plannedDate)
+  apps\api\src\workforce\workforce.service.ts:61:      throw new BadRequestException('Task code, title, activity and planned date are required.');
+> apps\api\src\workforce\workforce.service.ts:62:    if (await this.tasks.findOne({ organizationId, taskCode: dto.taskCode }).lean())
+  apps\api\src\workforce\workforce.service.ts:63:      throw new BadRequestException('Task code already exists.');
+  apps\api\src\workforce\workforce.service.ts:64:
+  apps\api\src\workforce\workforce.service.ts:65:    const row: any = await this.tasks.create({
+  apps\api\src\workforce\workforce.service.ts:66:      ...dto,
+  apps\api\src\workforce\workforce.service.ts:67:      organizationId,
+  apps\api\src\workforce\workforce.service.ts:68:      targetQuantity:
+  apps\api\src\workforce\workforce.service.ts:69:        dto.targetQuantity === '' || dto.targetQuantity == null
+  apps\api\src\workforce\workforce.service.ts:71:          : Number(dto.targetQuantity),
+  apps\api\src\workforce\workforce.service.ts:72:      createdBy: user.email,
+  apps\api\src\workforce\workforce.service.ts:73:    });
+  apps\api\src\workforce\workforce.service.ts:74:
+> apps\api\src\workforce\workforce.service.ts:75:    await this.audit.record(
+  apps\api\src\workforce\workforce.service.ts:76:      user.email,
+  apps\api\src\workforce\workforce.service.ts:77:      'created',
+  apps\api\src\workforce\workforce.service.ts:78:      'labour_task',
+  apps\api\src\workforce\workforce.service.ts:79:      String(row._id),
+  apps\api\src\workforce\workforce.service.ts:80:      `Created labour task ${row.taskCode}`,
+  apps\api\src\workforce\workforce.service.ts:81:    );
+  apps\api\src\workforce\workforce.service.ts:82:    return row;
+  apps\api\src\workforce\workforce.service.ts:83:  }
+  apps\api\src\workforce\workforce.service.ts:84:
+  apps\api\src\workforce\workforce.service.ts:85:  async updateTask(id: string, dto: any, user: any, organizationId: string) {
+> apps\api\src\workforce\workforce.service.ts:86:    const row: any = await this.tasks.findOneAndUpdate(
+  apps\api\src\workforce\workforce.service.ts:87:      { _id: id, organizationId },
+  apps\api\src\workforce\workforce.service.ts:88:      dto,
+  apps\api\src\workforce\workforce.service.ts:89:      { new: true, runValidators: true },
+  apps\api\src\workforce\workforce.service.ts:90:    ).lean();
+  apps\api\src\workforce\workforce.service.ts:91:    if (!row) throw new NotFoundException('Labour task not found.');
+  apps\api\src\workforce\workforce.service.ts:92:
+> apps\api\src\workforce\workforce.service.ts:93:    await this.audit.record(
+  apps\api\src\workforce\workforce.service.ts:94:      user.email,
+  apps\api\src\workforce\workforce.service.ts:95:      'updated',
+  apps\api\src\workforce\workforce.service.ts:96:      'labour_task',
+  apps\api\src\workforce\workforce.service.ts:97:      String(row._id),
+  apps\api\src\workforce\workforce.service.ts:98:      `Updated labour task ${row.taskCode}`,
+  apps\api\src\workforce\workforce.service.ts:99:      { fields: Object.keys(dto) },
+  apps\api\src\workforce\workforce.service.ts:100:    );
+  apps\api\src\workforce\workforce.service.ts:101:    return row;
+  apps\api\src\workforce\workforce.service.ts:102:  }
+  apps\api\src\workforce\workforce.service.ts:103:
+> apps\api\src\workforce\workforce.service.ts:104:  listEntries(organizationId: string, taskId?: string) {
+  apps\api\src\workforce\workforce.service.ts:105:    return this.entries
+> apps\api\src\workforce\workforce.service.ts:106:      .find(taskId ? { organizationId, taskId } : { organizationId })
+  apps\api\src\workforce\workforce.service.ts:107:      .sort({ workDate: -1 })
+  apps\api\src\workforce\workforce.service.ts:108:      .lean();
+  apps\api\src\workforce\workforce.service.ts:109:  }
+  apps\api\src\workforce\workforce.service.ts:110:
+  apps\api\src\workforce\workforce.service.ts:111:  async createEntry(dto: any, user: any, organizationId: string) {
+  apps\api\src\workforce\workforce.service.ts:112:    if (!organizationId) throw new BadRequestException('X-Organization-Id required');
+> apps\api\src\workforce\workforce.service.ts:113:    if (!dto.taskId || !dto.workerCode || !dto.workDate ||
+  apps\api\src\workforce\workforce.service.ts:114:        dto.hoursWorked === undefined || dto.outputQuantity === undefined || dto.labourCostUgx === undefined)
+  apps\api\src\workforce\workforce.service.ts:115:      throw new BadRequestException('Task, worker, date, hours, output and labour cost are required.');
+  apps\api\src\workforce\workforce.service.ts:116:
+> apps\api\src\workforce\workforce.service.ts:117:    const task = await this.tasks.findOne({ _id: dto.taskId, organizationId }).lean();
+  apps\api\src\workforce\workforce.service.ts:118:    if (!task) throw new NotFoundException('Labour task not found.');
+> apps\api\src\workforce\workforce.service.ts:119:    if (!await this.workers.findOne({ organizationId, workerCode: dto.workerCode }).lean())
+  apps\api\src\workforce\workforce.service.ts:120:      throw new NotFoundException('Worker code not found.');
+  apps\api\src\workforce\workforce.service.ts:121:
+  apps\api\src\workforce\workforce.service.ts:122:    const hours = Number(dto.hoursWorked), output = Number(dto.outputQuantity), cost = Number(dto.labourCostUgx);
+  apps\api\src\workforce\workforce.service.ts:123:    if (![hours, output, cost].every(Number.isFinite) || hours < 0 || output < 0 || cost < 0)
+  apps\api\src\workforce\workforce.service.ts:124:      throw new BadRequestException('Hours, output and labour cost must be non-negative numbers.');
+  apps\api\src\workforce\workforce.service.ts:125:
+  apps\api\src\workforce\workforce.service.ts:126:    const row: any = await this.entries.create({
+  apps\api\src\workforce\workforce.service.ts:134:
+  apps\api\src\workforce\workforce.service.ts:135:    // Post to GL
+  apps\api\src\workforce\workforce.service.ts:136:    try {
+  apps\api\src\workforce\workforce.service.ts:137:      const context: OrganizationContext = { organizationId, userId: user.email, roles: [] };
+> apps\api\src\workforce\workforce.service.ts:138:      await this.gl.postLabourEntry(context, row.toObject(), task);
+  apps\api\src\workforce\workforce.service.ts:139:    } catch (e: any) {
+  apps\api\src\workforce\workforce.service.ts:140:      if (e?.status === 400 && /locked period/i.test(e.message)) {
+> apps\api\src\workforce\workforce.service.ts:141:        await this.entries.findByIdAndDelete(row._id);
+  apps\api\src\workforce\workforce.service.ts:142:        throw e;
+  apps\api\src\workforce\workforce.service.ts:143:      }
+  apps\api\src\workforce\workforce.service.ts:144:      this.logger.error(`GL post failed for labour entry ${row._id}: ${e.message}`, e.stack);
+  apps\api\src\workforce\workforce.service.ts:145:    }
+  apps\api\src\workforce\workforce.service.ts:146:
+> apps\api\src\workforce\workforce.service.ts:147:    // Audit AFTER GL so we only log successful end-to-end operations
+> apps\api\src\workforce\workforce.service.ts:148:    await this.audit.record(
+  apps\api\src\workforce\workforce.service.ts:149:      user.email,
+  apps\api\src\workforce\workforce.service.ts:150:      'created',
+  apps\api\src\workforce\workforce.service.ts:151:      'labour_entry',
+  apps\api\src\workforce\workforce.service.ts:152:      String(row._id),
+  apps\api\src\workforce\workforce.service.ts:153:      `Recorded labour output for ${dto.workerCode}`,
+> apps\api\src\workforce\workforce.service.ts:154:      { taskId: dto.taskId, hoursWorked: hours, outputQuantity: output, labourCostUgx: cost },
+  apps\api\src\workforce\workforce.service.ts:155:    );
+  apps\api\src\workforce\workforce.service.ts:156:    return row;
+  apps\api\src\workforce\workforce.service.ts:157:  }
+  apps\api\src\workforce\workforce.service.ts:158:
+  apps\api\src\workforce\workforce.service.ts:159:  async dashboard(organizationId: string) {
+  apps\api\src\workforce\workforce.service.ts:160:    const [workers, tasks, entries]: any = await Promise.all([
+  apps\api\src\workforce\workforce.service.ts:161:      this.workers.find({ organizationId }).lean(),
+  apps\api\src\workforce\workforce.service.ts:162:      this.tasks.find({ organizationId }).lean(),
+  apps\api\src\workforce\workforce.service.ts:163:      this.entries.find({ organizationId }).lean(),
+  apps\api\src\workforce\workforce.service.ts:164:    ]);
+  apps\api\src\workforce\workforce.service.ts:165:    const byTask = tasks.map((t: any) => {
+> apps\api\src\workforce\workforce.service.ts:166:      const te = entries.filter((e: any) => String(e.taskId) === String(t._id));
+  apps\api\src\workforce\workforce.service.ts:167:      const hours = te.reduce((s: number, e: any) => s + Number(e.hoursWorked || 0), 0);
+  apps\api\src\workforce\workforce.service.ts:168:      const output = te.reduce((s: number, e: any) => s + Number(e.outputQuantity || 0), 0);
+  apps\api\src\workforce\workforce.service.ts:169:      const costs = te.reduce((s: number, e: any) => s + Number(e.labourCostUgx || 0), 0);
+  apps\api\src\workforce\workforce.service.ts:170:      const units = [...new Set(te.map((e: any) => e.outputUnit).filter(Boolean))];
+  apps\api\src\workforce\workforce.service.ts:171:      return {
+  apps\api\src\workforce\workforce.service.ts:172:        ...t, recordedHours: hours, recordedOutput: output, recordedLabourCostUgx: costs,
+  apps\api\src\workforce\workforce.service.ts:173:        outputUnits: units,
+
+--- 6. ALL API REFERENCES TO MANAGEMENT TASKS AND LABOUR TASK IDS ---
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.module.ts:6
+import { SalesOrder, SalesOrderSchema } from '../sales/sales.schema'; import { InventoryItem, InventoryItemSchema } from '../inventory/inventory.schema';
+import { ManagementTask, ManagementTaskSchema } from '../tasks/tasks.schema';
+import { Inspection, InspectionSchema } from '../inspections/inspection.schema'; import { Evidence, EvidenceSchema } from '../evidence/evidence.schema'; import { DashboardController } from './dashboard.controller';
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.module.ts:19
+      { name: SalesOrder.name, schema: SalesOrderSchema },       { name: InventoryItem.name, schema: InventoryItemSchema },
+      { name: ManagementTask.name, schema: ManagementTaskSchema },
+      { name: Inspection.name, schema: InspectionSchema },       { name: Evidence.name, schema: EvidenceSchema },     ]),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.module.ts:36
+// import { SalesOrder, SalesOrderSchema } from '../sales/sales.schema'; // import { InventoryItem, InventoryItemSchema } from '../inventory/inventory.schema';
+// import { ManagementTask, ManagementTaskSchema } from '../tasks/tasks.schema';
+// import { Inspection, InspectionSchema } from '../inspections/inspection.schema'; // import { Evidence, EvidenceSchema } from '../evidence/evidence.schema'; // import { DashboardController } from './dashboard.controller';
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.module.ts:46
+//     { name: SalesOrder.name, schema: SalesOrderSchema }, //     { name: InventoryItem.name, schema: InventoryItemSchema },
+//     { name: ManagementTask.name, schema: ManagementTaskSchema },
+//     { name: Inspection.name, schema: InspectionSchema }, //     { name: Evidence.name, schema: EvidenceSchema }, //   ])],
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:7
+import { SalesOrder } from '../sales/sales.schema'; import { InventoryItem } from '../inventory/inventory.schema';
+import { ManagementTask } from '../tasks/tasks.schema';
+import { Inspection } from '../inspections/inspection.schema'; import { Evidence } from '../evidence/evidence.schema'; import {
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:22
+    @InjectModel(SalesOrder.name) private sales: Model<SalesOrder>,     @InjectModel(InventoryItem.name) private inventory: Model<InventoryItem>,
+    @InjectModel(ManagementTask.name) private tasks: Model<ManagementTask>,
+    @InjectModel(Inspection.name) private inspections: Model<Inspection>,     @InjectModel(Evidence.name) private evidence: Model<Evidence>,   ) {}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:114
+// import { SalesOrder } from '../sales/sales.schema'; // import { InventoryItem } from '../inventory/inventory.schema';
+// import { ManagementTask } from '../tasks/tasks.schema';
+// import { Inspection } from '../inspections/inspection.schema'; // import { Evidence } from '../evidence/evidence.schema';
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:124
+//     @InjectModel(SalesOrder.name) private sales: Model<SalesOrder>, //     @InjectModel(InventoryItem.name) private inventory: Model<InventoryItem>,
+//     @InjectModel(ManagementTask.name) private tasks: Model<ManagementTask>,
+//     @InjectModel(Inspection.name) private inspections: Model<Inspection>, //     @InjectModel(Evidence.name) private evidence: Model<Evidence>, //   ) {}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.schema.ts:8
+  @Prop({ required: true, trim: true }) captureId!: string;   @Prop({ required: true, trim: true }) clientSubmissionId!: string;
+  @Prop({ required: true, trim: true }) taskId!: string;
+  @Prop({ required: true, trim: true }) workerId!: string;   @Prop({ required: true, enum: ['Inspection', 'Task completion', 'Incident', 'Harvest', 'Other'] }) captureType!: string;   @Prop({ required: true, trim: true, maxlength: 180 }) title!: string;
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.schema.ts:24
+export const FieldCaptureSchema = SchemaFactory.createForClass(FieldCapture); FieldCaptureSchema.index({ organizationId: 1, clientSubmissionId: 1 }, { unique: true });
+FieldCaptureSchema.index({ organizationId: 1, taskId: 1, createdAt: -1 });
+FieldCaptureSchema.index({ organizationId: 1, reviewStatus: 1, createdAt: -1 });
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.service.ts:21
+   private isManager(c: OrganizationContext) { return hasOrganizationRole(c, MANAGERS); }
+  private async assertTask(c: OrganizationContext, taskId: string) {
+    const task = await this.tasks.findOne(organizationFilter(c, { taskId })).lean();     if (!task) throw new NotFoundException('Task not found in selected organization');     return task;
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.service.ts:22
+  private isManager(c: OrganizationContext) { return hasOrganizationRole(c, MANAGERS); }   private async assertTask(c: OrganizationContext, taskId: string) {
+    const task = await this.tasks.findOne(organizationFilter(c, { taskId })).lean();
+    if (!task) throw new NotFoundException('Task not found in selected organization');     return task;   }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.service.ts:32
+      throw new BadRequestException('clientSubmissionId is required (max 120 characters) for retry-safe submission');     }
+    if (!dto.taskId || !dto.title?.trim()) throw new BadRequestException('taskId and title are required');
+    if (!CAPTURE_TYPES.includes(dto.captureType)) throw new BadRequestException('Invalid captureType');     if (dto.notes !== undefined && (typeof dto.notes !== 'string' || dto.notes.length > 5000)) throw new BadRequestException('notes must be text up to 5000 characters');     const prior = await this.captures.findOne(organizationFilter(c, { clientSubmissionId: dto.clientSubmissionId })).lean();
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.service.ts:37
+    const prior = await this.captures.findOne(organizationFilter(c, { clientSubmissionId: dto.clientSubmissionId })).lean();     if (prior) return { ...prior, duplicateSubmission: true };
+    const task: any = await this.assertTask(c, dto.taskId);
+    const assignedIdentityMatches = task.workerId === actorId;     if (!this.isManager(c) && !assignedIdentityMatches) throw new ForbiddenException('Only the assigned worker or a manager may submit evidence for this task');
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.service.ts:65
+    const created = await this.captures.create({       organizationId: c.organizationId, captureId, clientSubmissionId: dto.clientSubmissionId,
+      taskId: dto.taskId, workerId: task.workerId, captureType: dto.captureType, title: dto.title.trim(),
+      notes: dto.notes, evidenceManifest: safeManifest, location, locationConsent,       reviewStatus: 'Submitted', createdBy: actorId,     });
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.service.ts:75
+    const c = requireOrganizationContext(raw);     const query: any = organizationFilter(c);
+    if (filters.taskId) query.taskId = filters.taskId;
+    if (filters.reviewStatus) {       if (!['Submitted', 'Reviewed', 'Needs changes'].includes(filters.reviewStatus)) throw new BadRequestException('Invalid reviewStatus');       query.reviewStatus = filters.reviewStatus;
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.schema.ts:22
+export class FieldTask {   @Prop({ required: true, index: true }) organizationId!: string;
+  @Prop({ required: true, trim: true }) taskId!: string;
+  @Prop({ required: true, trim: true, maxlength: 180 }) title!: string;   @Prop({ trim: true, maxlength: 4000 }) description?: string;   @Prop({ enum: ['Low', 'Medium', 'High', 'Critical'], default: 'Medium' }) priority!: string;
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.schema.ts:40
+} export const FieldTaskSchema = SchemaFactory.createForClass(FieldTask);
+FieldTaskSchema.index({ organizationId: 1, taskId: 1 }, { unique: true });
+FieldTaskSchema.index({ organizationId: 1, workerId: 1, status: 1, dueDate: 1 }); FieldTaskSchema.index({ organizationId: 1, apiaryActionId: 1 });
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.schema.ts:47
+export class FieldTaskEvent {   @Prop({ required: true, index: true }) organizationId!: string;
+  @Prop({ required: true, index: true }) taskId!: string;
+  @Prop({ required: true }) eventType!: string;   @Prop({ required: true }) actorId!: string;   @Prop({ type: Object }) details?: Record<string, unknown>;
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.schema.ts:54
+} export const FieldTaskEventSchema = SchemaFactory.createForClass(FieldTaskEvent);
+FieldTaskEventSchema.index({ organizationId: 1, taskId: 1, createdAt: -1 });
+
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.service.ts:30
+    return worker;   }
+  private async log(context: OrganizationContext, taskId: string, actorId: string, eventType: string, details?: any, note?: string) {
+    await this.events.create({ organizationId: context.organizationId, taskId, actorId, eventType, details, note });   }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.service.ts:31
+  }   private async log(context: OrganizationContext, taskId: string, actorId: string, eventType: string, details?: any, note?: string) {
+    await this.events.create({ organizationId: context.organizationId, taskId, actorId, eventType, details, note });
+  }    async listWorkers(raw: OrganizationContext) {
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.service.ts:75
+      if (!action) throw new NotFoundException('Apiary action not found in selected organization');     }
+    const taskId = `FT-${new Types.ObjectId().toHexString()}`;
+    const task = await this.tasks.create({       organizationId: c.organizationId, taskId, title: dto.title.trim(), description: dto.description,       priority: dto.priority || 'Medium', status: 'Assigned', workerId: dto.workerId,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.service.ts:77
+    const taskId = `FT-${new Types.ObjectId().toHexString()}`;     const task = await this.tasks.create({
+      organizationId: c.organizationId, taskId, title: dto.title.trim(), description: dto.description,
+      priority: dto.priority || 'Medium', status: 'Assigned', workerId: dto.workerId,       apiaryActionId: dto.apiaryActionId, dueDate: dto.dueDate ? new Date(dto.dueDate) : undefined,       createdBy: actorId, updatedBy: actorId,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.service.ts:82
+      createdBy: actorId, updatedBy: actorId,     });
+    await this.log(c, taskId, actorId, 'assigned', { workerId: dto.workerId, priority: task.priority });
+    return task;   }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.service.ts:131
+    }     await task.save();
+    await this.log(c, task.taskId, actorId, 'status_changed', { before, after: status }, dto.note);
+    return task;   }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.service.ts:149
+  async history(id: string, raw: OrganizationContext) {     const c = requireOrganizationContext(raw);
+    const task = await this.tasks.findOne(organizationFilter(c, { _id: id })).select('taskId').lean();
+    if (!task) throw new NotFoundException('Task not found in selected organization');     return this.events.find({ organizationId: c.organizationId, taskId: task.taskId }).sort({ createdAt: -1 }).limit(500).lean();   }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.service.ts:151
+    const task = await this.tasks.findOne(organizationFilter(c, { _id: id })).select('taskId').lean();     if (!task) throw new NotFoundException('Task not found in selected organization');
+    return this.events.find({ organizationId: c.organizationId, taskId: task.taskId }).sort({ createdAt: -1 }).limit(500).lean();
+  } }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.module.ts:3
+import { Module } from '@nestjs/common'; import { MongooseModule } from '@nestjs/mongoose';
+import { ManagementTask, ManagementTaskSchema } from './tasks.schema';
+import { TaskSequence, TaskSequenceSchema } from './task-sequence.schema'; import { FarmWorker, FarmWorkerSchema } from '../workforce/workforce.schema'; import { TasksController } from './tasks.controller';
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.module.ts:13
+  imports: [     MongooseModule.forFeature([
+      { name: ManagementTask.name, schema: ManagementTaskSchema },
+      { name: TaskSequence.name, schema: TaskSequenceSchema },       { name: FarmWorker.name, schema: FarmWorkerSchema },     ]),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.module.ts:24
+export class TasksModule {}
+// import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {ManagementTask,ManagementTaskSchema} from './tasks.schema';import {TasksController} from './tasks.controller';import {TasksService} from './tasks.service';
+// @Module({imports:[MongooseModule.forFeature([{name:ManagementTask.name,schema:ManagementTaskSchema}])],controllers:[TasksController],providers:[TasksService]}) export class TasksModule{}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.module.ts:25
+ // import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {ManagementTask,ManagementTaskSchema} from './tasks.schema';import {TasksController} from './tasks.controller';import {TasksService} from './tasks.service';
+// @Module({imports:[MongooseModule.forFeature([{name:ManagementTask.name,schema:ManagementTaskSchema}])],controllers:[TasksController],providers:[TasksService]}) export class TasksModule{}
+
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:4
+import { HydratedDocument } from 'mongoose';
+export type ManagementTaskDocument = HydratedDocument<ManagementTask>;
+ @Schema({ timestamps: true, collection: 'managementtasks' }) export class ManagementTask {
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:6
+export type ManagementTaskDocument = HydratedDocument<ManagementTask>;
+@Schema({ timestamps: true, collection: 'managementtasks' })
+export class ManagementTask {   @Prop({ required: true, index: true })   organizationId!: string;
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:7
+ @Schema({ timestamps: true, collection: 'managementtasks' })
+export class ManagementTask {
+  @Prop({ required: true, index: true })   organizationId!: string;
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:12
+   @Prop({ required: true, trim: true })
+  taskId!: string;
+   @Prop({ required: true, trim: true })   title!: string;
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:63
+}
+export const ManagementTaskSchema = SchemaFactory.createForClass(ManagementTask);
+ // Scope uniqueness to the org — two farms can both have a task called TASK-001. ManagementTaskSchema.index(
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:66
+ // Scope uniqueness to the org — two farms can both have a task called TASK-001.
+ManagementTaskSchema.index(
+  { organizationId: 1, taskId: 1 },   { unique: true, name: 'uniq_task_id_per_org' }, );
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:67
+// Scope uniqueness to the org — two farms can both have a task called TASK-001. ManagementTaskSchema.index(
+  { organizationId: 1, taskId: 1 },
+  { unique: true, name: 'uniq_task_id_per_org' }, );
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:71
+);
+ManagementTaskSchema.index({ organizationId: 1, status: 1 });
+ManagementTaskSchema.index({ organizationId: 1, dueDate: 1 });
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:72
+ ManagementTaskSchema.index({ organizationId: 1, status: 1 });
+ManagementTaskSchema.index({ organizationId: 1, dueDate: 1 });
+
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:78
+ // import {Prop,Schema,SchemaFactory} from '@nestjs/mongoose';
+// @Schema({timestamps:true}) export class ManagementTask {
+//  @Prop({required:true,unique:true,trim:true}) taskId!:string; @Prop({required:true,trim:true}) title!:string; //  @Prop({required:true,enum:['Forestry','Beekeeping','Finance','Sales','Admin','Compliance']}) workstream!:string; //  @Prop({required:true,trim:true}) responsiblePerson!:string; @Prop({required:true}) dueDate!:Date;
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:79
+// import {Prop,Schema,SchemaFactory} from '@nestjs/mongoose'; // @Schema({timestamps:true}) export class ManagementTask {
+//  @Prop({required:true,unique:true,trim:true}) taskId!:string; @Prop({required:true,trim:true}) title!:string;
+//  @Prop({required:true,enum:['Forestry','Beekeeping','Finance','Sales','Admin','Compliance']}) workstream!:string; //  @Prop({required:true,trim:true}) responsiblePerson!:string; @Prop({required:true}) dueDate!:Date; //  @Prop({enum:['High','Medium','Low'],default:'Medium'}) priority!:string;
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:87
+//  @Prop() evidenceReference?:string; @Prop() notes?:string; // }
+// export const ManagementTaskSchema=SchemaFactory.createForClass(ManagementTask);
+
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.spec.ts:8
+ import { TasksService } from './tasks.service';
+import { ManagementTask, ManagementTaskSchema } from './tasks.schema';
+import { TaskSequence, TaskSequenceSchema } from './task-sequence.schema'; import { UpdateTaskDto } from './dto'; import { OrganizationContext } from '../organizations/organization-context';
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.spec.ts:16
+  let mongo: MongoMemoryReplSet;   let connection: Connection;
+  let tasks: Model<ManagementTask>;
+  let sequences: Model<TaskSequence>;   let service: TasksService;   let workers: any;
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.spec.ts:59
+    connection = await createConnection(mongo.getUri()).asPromise();
+    tasks = connection.model<ManagementTask>(
+      ManagementTask.name,       ManagementTaskSchema,     );
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.spec.ts:60
+     tasks = connection.model<ManagementTask>(
+      ManagementTask.name,
+      ManagementTaskSchema,     );
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.spec.ts:61
+    tasks = connection.model<ManagementTask>(       ManagementTask.name,
+      ManagementTaskSchema,
+    );      sequences = connection.model<TaskSequence>(
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.spec.ts:101
+     const created = await Promise.all(requests);
+    const taskIds = created.map((task: any) => task.taskId);
+     expect(new Set(taskIds).size).toBe(8);     expect(taskIds.sort()).toEqual([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.spec.ts:103
+    const taskIds = created.map((task: any) => task.taskId);
+    expect(new Set(taskIds).size).toBe(8);
+    expect(taskIds.sort()).toEqual([       'TK-000001',       'TK-000002',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.spec.ts:104
+     expect(new Set(taskIds).size).toBe(8);
+    expect(taskIds.sort()).toEqual([
+      'TK-000001',       'TK-000002',       'TK-000003',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.spec.ts:125
+    await tasks.create({       organizationId: orgA,
+      taskId: 'TK-000014',
+      title: 'Existing task',       workstream: 'Forestry',       responsiblePerson: 'Legacy Worker',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.spec.ts:134
+    const created = await service.create(createInput() as any, ctxA);
+    expect(created.taskId).toBe('TK-000015');
+  });    it('stores the selected registered worker and authenticated creator', async () => {
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.ts:4
+import { InjectModel } from '@nestjs/mongoose'; import { Model, Types } from 'mongoose';
+import { ManagementTask } from './tasks.schema';
+import { TaskSequence } from './task-sequence.schema'; import { FarmWorker } from '../workforce/workforce.schema'; import { CreateTaskDto, UpdateTaskDto } from './dto';
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.ts:20
+export class TasksService {   constructor(
+    @InjectModel(ManagementTask.name)
+    private readonly model: Model<ManagementTask>,     @InjectModel(TaskSequence.name)     private readonly sequences: Model<TaskSequence>,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.ts:21
+  constructor(     @InjectModel(ManagementTask.name)
+    private readonly model: Model<ManagementTask>,
+    @InjectModel(TaskSequence.name)     private readonly sequences: Model<TaskSequence>,     @InjectModel(FarmWorker.name)
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.ts:75
+  }
+  private async nextTaskId(context: OrganizationContext): Promise<string> {
+    const filter = organizationFilter(context, { key: 'management-task' });      // Reconcile the counter with existing management-task IDs.
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.ts:81
+    // $max never moves a previously allocated counter backwards.     const existing = await this.model
+      .find(organizationFilter(context, { taskId: /^TK-[0-9]+$/ }))
+      .select({ taskId: 1 })       .lean();
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.ts:82
+    const existing = await this.model       .find(organizationFilter(context, { taskId: /^TK-[0-9]+$/ }))
+      .select({ taskId: 1 })
+      .lean();      const maxExisting = existing.reduce((max, task) => {
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.ts:86
+     const maxExisting = existing.reduce((max, task) => {
+      const match = /^TK-([0-9]+)$/.exec(task.taskId);
+      return match ? Math.max(max, Number(match[1])) : max;     }, 0);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.ts:147
+    const context = requireOrganizationContext(rawContext);     const worker = await this.resolveWorker(dto.responsibleWorkerId, context);
+    const taskId = await this.nextTaskId(context);
+     const payload = organizationDocument(context, {       title: dto.title,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.ts:160
+      evidenceReference: dto.evidenceReference,       notes: dto.notes,
+      taskId,
+      responsibleWorkerId: String(worker._id),       responsiblePerson: worker.displayName,       updatedBy: context.userId,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\scripts\add-org-scope.ts:7
+import { Model } from 'mongoose'; import { AppModule } from '../../app.module';
+import { FarmWorker, LabourTask, LabourEntry } from '../workforce.schema';
+ const ORG_ID = '6aec29f09b731c98872ca3d6';
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\scripts\add-org-scope.ts:13
+async function run() {   const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error', 'warn'] });
+  for (const name of [FarmWorker.name, LabourTask.name, LabourEntry.name]) {
+    const model = app.get<Model<any>>(getModelToken(name));     const res = await model.updateMany(       { organizationId: { $exists: false } },
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce-gl.service.ts:11
+  constructor(private readonly posting: PostingService) {}
+  async postLabourEntry(
+    context: OrganizationContext,     entry: any,     task: any,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce-gl.service.ts:23
+      date: new Date(entry.workDate),       description: `Labour: ${task?.taskCode ?? 'task'} — ${entry.workerCode} (${entry.hoursWorked}h)`,
+      sourceType: 'LabourEntry',
+      sourceId: String(entry._id),       createdBy: entry.recordedBy,       lines: [
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:58
+  async entries(     @Req() req: any,
+    @Query('taskId') taskId?: string,
+    @Headers('x-organization-id') organizationId?: string,   ) {     return this.service.listEntries(await this.org(req, organizationId), taskId);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:61
+    @Headers('x-organization-id') organizationId?: string,   ) {
+    return this.service.listEntries(await this.org(req, organizationId), taskId);
+  }    @Post('entries')
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.module.ts:6
+import { AuditModule } from '../audit/audit.module'; import { OrganizationsModule } from '../organizations/organizations.module';
+import { FarmWorker, FarmWorkerSchema, LabourTask, LabourTaskSchema, LabourEntry, LabourEntrySchema } from './workforce.schema';
+import { WorkforceService } from './workforce.service'; import { WorkforceGlService } from './workforce-gl.service'; import { WorkforceController } from './workforce.controller';
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.module.ts:16
+      { name: FarmWorker.name, schema: FarmWorkerSchema },       { name: LabourTask.name, schema: LabourTaskSchema },
+      { name: LabourEntry.name, schema: LabourEntrySchema },
+    ]),     AccountingModule,     AuditModule,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.schema.ts:45
+ @Schema({ timestamps: true })
+export class LabourEntry {
+  @Prop({ required: true, index: true }) organizationId!: string;   @Prop({ required: true }) taskId!: string;   @Prop({ required: true }) workerCode!: string;
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.schema.ts:47
+export class LabourEntry {   @Prop({ required: true, index: true }) organizationId!: string;
+  @Prop({ required: true }) taskId!: string;
+  @Prop({ required: true }) workerCode!: string;   @Prop({ required: true }) workDate!: string;   @Prop({ required: true, min: 0 }) hoursWorked!: number;
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.schema.ts:57
+  @Prop({ required: true }) recordedBy!: string; }
+export type LabourEntryDocument = HydratedDocument<LabourEntry>;
+export const LabourEntrySchema = SchemaFactory.createForClass(LabourEntry); LabourEntrySchema.index({ organizationId: 1, taskId: 1, workDate: 1 });
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.schema.ts:58
+} export type LabourEntryDocument = HydratedDocument<LabourEntry>;
+export const LabourEntrySchema = SchemaFactory.createForClass(LabourEntry);
+LabourEntrySchema.index({ organizationId: 1, taskId: 1, workDate: 1 });
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.schema.ts:59
+export type LabourEntryDocument = HydratedDocument<LabourEntry>; export const LabourEntrySchema = SchemaFactory.createForClass(LabourEntry);
+LabourEntrySchema.index({ organizationId: 1, taskId: 1, workDate: 1 });
+
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:4
+import { InjectModel } from '@nestjs/mongoose'; import { Model } from 'mongoose';
+import { FarmWorker, FarmWorkerDocument, LabourTask, LabourTaskDocument, LabourEntry, LabourEntryDocument } from './workforce.schema';
+import { WorkforceGlService } from './workforce-gl.service'; import { AuditService } from '../audit/audit.service'; import { OrganizationContext } from '../organizations/organization-context';
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:16
+    @InjectModel(FarmWorker.name) private workers: Model<FarmWorkerDocument>,     @InjectModel(LabourTask.name) private tasks: Model<LabourTaskDocument>,
+    @InjectModel(LabourEntry.name) private entries: Model<LabourEntryDocument>,
+    private readonly gl: WorkforceGlService,     private readonly audit: AuditService,   ) {}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:104
+  }
+  listEntries(organizationId: string, taskId?: string) {
+    return this.entries       .find(taskId ? { organizationId, taskId } : { organizationId })       .sort({ workDate: -1 })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:106
+  listEntries(organizationId: string, taskId?: string) {     return this.entries
+      .find(taskId ? { organizationId, taskId } : { organizationId })
+      .sort({ workDate: -1 })       .lean();   }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:113
+  async createEntry(dto: any, user: any, organizationId: string) {     if (!organizationId) throw new BadRequestException('X-Organization-Id required');
+    if (!dto.taskId || !dto.workerCode || !dto.workDate ||
+        dto.hoursWorked === undefined || dto.outputQuantity === undefined || dto.labourCostUgx === undefined)       throw new BadRequestException('Task, worker, date, hours, output and labour cost are required.');
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:117
+      throw new BadRequestException('Task, worker, date, hours, output and labour cost are required.');
+    const task = await this.tasks.findOne({ _id: dto.taskId, organizationId }).lean();
+    if (!task) throw new NotFoundException('Labour task not found.');     if (!await this.workers.findOne({ organizationId, workerCode: dto.workerCode }).lean())       throw new NotFoundException('Worker code not found.');
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:138
+    try {       const context: OrganizationContext = { organizationId, userId: user.email, roles: [] };
+      await this.gl.postLabourEntry(context, row.toObject(), task);
+    } catch (e: any) {       if (e?.status === 400 && /locked period/i.test(e.message)) {         await this.entries.findByIdAndDelete(row._id);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:154
+      String(row._id),       `Recorded labour output for ${dto.workerCode}`,
+      { taskId: dto.taskId, hoursWorked: hours, outputQuantity: output, labourCostUgx: cost },
+    );     return row;   }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:166
+    ]);     const byTask = tasks.map((t: any) => {
+      const te = entries.filter((e: any) => String(e.taskId) === String(t._id));
+      const hours = te.reduce((s: number, e: any) => s + Number(e.hoursWorked || 0), 0);       const output = te.reduce((s: number, e: any) => s + Number(e.outputQuantity || 0), 0);       const costs = te.reduce((s: number, e: any) => s + Number(e.labourCostUgx || 0), 0);
+
+--- 7. EXISTING AUDIT EVENT PATTERNS ---
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.controller.ts:11
+} from '@nestjs/common'; import { Roles } from '../auth/roles.decorator'; import { OrganizationAccessService } from '../organizations/organization-access.service';
+import { AuditService } from './audit.service';
+ @Controller('audit') export class AuditController {   constructor(     private readonly service: AuditService,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.controller.ts:16
+@Controller('audit') export class AuditController {   constructor(
+    private readonly service: AuditService,
+    private readonly organizationAccess: OrganizationAccessService,   ) {}    @Roles('owner')   @Get()
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.module.ts:4
+import { Module } from '@nestjs/common'; import { MongooseModule } from '@nestjs/mongoose'; import { AuditEvent, AuditEventSchema } from './audit.schema';
+import { AuditService } from './audit.service';
+import { AuditController } from './audit.controller'; import { OrganizationsModule } from '../organizations/organizations.module';  @Module({   imports: [
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.module.ts:14
+    OrganizationsModule,   ],   controllers: [AuditController],
+  providers: [AuditService],
+  exports: [AuditService], }) export class AuditModule {}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.module.ts:15
+  ],   controllers: [AuditController],   providers: [AuditService],
+  exports: [AuditService],
+}) export class AuditModule {}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.service.ts:13
+}  @Injectable()
+export class AuditService {
+  constructor(@InjectModel(AuditEvent.name) private readonly model: Model<AuditEvent>) {}    /**    * Compatibility writer for legacy call sites. Events written here have no tenantId    * and are intentionally excluded from tenant-scoped listings until reconciled.
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.service.ts:19
+  /**    * Compatibility writer for legacy call sites. Events written here have no tenantId    * and are intentionally excluded from tenant-scoped listings until reconciled.
+   * New tenant-aware call sites should use recordForTenant().
+   */   record(actorEmail:string,action:string,entityType:string,entityId:string,summary:string,metadata?:Record<string,unknown>) {     return this.model.create({ actorEmail: actorEmail.toLowerCase(), action, entityType, entityId, summary, metadata });   }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.service.ts:26
+  }    /** Explicitly attributes an event to a validated tenant and actor. */
+  recordForTenant(
+    context: AuditTenantContext,     action: string,     entityType: string,     entityId: string,     summary: string,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.service.ts:4
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'; import { InjectModel } from '@nestjs/mongoose'; import { Model } from 'mongoose';
+import { AuditService } from '../audit/audit.service';
+import { CashPosition, CashflowPlan, CapitalDecision } from '../cashflow/cashflow.schema'; import { CapitalAllocationPolicy, CapitalAllocationProposal } from './capital-allocation.schema'; import { FinancialEscalation } from '../financial-escalations/financial-escalations.schema'; @Injectable() export class CapitalAllocationService {
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.service.ts:17
+  @InjectModel(CashflowPlan.name) private plans:Model<CashflowPlan>,   @InjectModel(CapitalDecision.name) private decisions:Model<CapitalDecision>,   @InjectModel(FinancialEscalation.name) private escalations:Model<FinancialEscalation>,
+  private audit:AuditService,
+ ){}  async dashboard(){   const [policy,rows,positions,plans,decisions,escalations]=await Promise.all([    this.policies.findOne({policyKey:'default'}).lean(),    this.proposals.find().sort({createdAt:-1}).limit(500).lean(),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.service.ts:49
+  const values:any={policyKey:'default',updatedBy:user.email};   for(const f of fields){const n=Number(dto[f]);if(!Number.isFinite(n)||n<0)throw new BadRequestException(`${f} must be a non-negative amount.`);values[f]=n;}   const row=await this.policies.findOneAndUpdate({policyKey:'default'},{$set:values},{new:true,upsert:true,runValidators:true});
+  await this.audit.record(user.email,'updated','capital_allocation_policy',String(row._id),'Updated reserve and capital allocation budgets');
+  return row;  }  async createProposal(dto:any,user:any){   if(!dto.proposalCode?.trim()||!dto.title?.trim()||!dto.purpose?.trim()||!dto.evidenceReference?.trim())throw new BadRequestException('Proposal code, title, purpose and evidence reference are required.');   const amount=Number(dto.amountUgx);if(!Number.isFinite(amount)||amount<=0)throw new BadRequestException('Proposal amount must be greater than zero.');
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.service.ts:58
+  if(!['eucalyptus','beekeeping','infrastructure','other'].includes(dto.businessLine))throw new BadRequestException('Select a valid business line.');   if(await this.proposals.findOne({proposalCode:dto.proposalCode.trim()}).lean())throw new BadRequestException('Proposal code already exists.');   const row=await this.proposals.create({...dto,proposalCode:dto.proposalCode.trim(),amountUgx:amount,status:'proposed',createdBy:user.email});
+  await this.audit.record(user.email,'created','capital_allocation_proposal',String(row._id),`Created capital proposal ${row.proposalCode}`);
+  return row;  }  async review(id:string,dto:any,user:any){   const row:any=await this.proposals.findById(id);if(!row)throw new NotFoundException('Capital proposal not found.');   if(!['approved','rejected','deferred','executed'].includes(dto.status))throw new BadRequestException('Invalid review status.');
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.service.ts:74
+   if(Number(row.amountUgx)>Number(d.summary.indicativeUnallocatedCashUgx||0))throw new BadRequestException('Proposal exceeds indicative unallocated cash after reserves and commitments.');   }   row.status=dto.status;row.reviewedBy=user.email;row.reviewNote=dto.reviewNote.trim();row.reviewedAt=new Date();await row.save();
+  await this.audit.record(user.email,'updated','capital_allocation_proposal',String(row._id),`Capital proposal ${row.proposalCode} status set to ${row.status}`);
+  return row;  } }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:4
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common'; import { InjectModel } from '@nestjs/mongoose'; import { Model } from 'mongoose';
+import { AuditService } from '../audit/audit.service';
+import { CapitalAllocationProposal } from '../capital-allocation/capital-allocation.schema'; import { CapitalSpendRecord } from './capital-spend-verification.schema'; import { SpendEvidenceEvent } from './spend-evidence-event.schema'; @Injectable() export class CapitalSpendVerificationService {
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:14
+  @InjectModel(CapitalSpendRecord.name) private spends:Model<CapitalSpendRecord>,   @InjectModel(CapitalAllocationProposal.name) private proposals:Model<CapitalAllocationProposal>,   @InjectModel(SpendEvidenceEvent.name) private evidenceEvents:Model<SpendEvidenceEvent>,
+  private audit:AuditService,
+ ){}   async reconciliationReport() {   // Read-only, bounded scan. A truncated scan is explicitly marked partial.   const [spendRows, proposalRows] = await Promise.all([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:186
+  if(!['approved','executed'].includes(proposal.status))throw new BadRequestException('Spend records can only link to an approved or executed capital proposal.');   if(await this.spends.findOne({spendCode:dto.spendCode.trim()}).lean())throw new BadRequestException('Spend code already exists.');   const row=await this.spends.create({spendCode:dto.spendCode.trim(),proposalId:String(proposal._id),proposalCode:proposal.proposalCode,businessLine:proposal.businessLine,amountUgx:amount,spendDate:dto.spendDate,supplierOrRecipient:dto.supplierOrRecipient.trim(),evidenceReference:dto.evidenceReference.trim(),status:'submitted',recordedBy:user.email});
+  await this.audit.record(user.email,'created','capital_spend_record',String(row._id),`Submitted spend evidence ${row.spendCode} for ${row.proposalCode}`);
+  return row;  }  async review(id:string,dto:any,user:any){   const row:any=await this.spends.findById(id);   if(!row)throw new NotFoundException('Spend record not found.');
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:220
+   if(!reserved)throw new BadRequestException('Verification would exceed the approved proposal amount. No spend was verified; review the evidence and proposal.');   }   row.status=dto.status;row.reviewedBy=user.email;row.reviewNote=dto.reviewNote.trim();row.reviewedAt=new Date();await row.save();
+  await this.audit.record(user.email,'updated','capital_spend_record',String(row._id),`Spend record ${row.spendCode} marked ${row.status}`);
+  return row;  }   async addEvidenceReference(id:string,dto:any,user:any){   const row:any=await this.spends.findById(id);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:241
+   row.correctionReason=`Evidence reference changed after verification: ${reason}`;   }   await row.save();
+  await this.audit.record(user.email,'updated','capital_spend_evidence',String(row._id),`Updated evidence reference for ${row.spendCode}; prior reference retained in evidence event history`);
+  return row;  }   async requestCorrection(id:string,dto:any,user:any){   const row:any=await this.spends.findById(id);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:254
+  if(row.correctionState==='correction_requested')throw new ConflictException('A correction is already pending for this spend record.');   row.correctionState='correction_requested';row.correctionReason=reason;await row.save();   await this.evidenceEvents.create({spendRecordId:String(row._id),eventType:'correction_requested',actor:user.email,reason,previousValue:JSON.stringify({amountUgx:row.amountUgx,status:row.status}),isFinancialReversal:false});
+  await this.audit.record(user.email,'created','capital_spend_correction_request',String(row._id),`Correction requested for verified spend ${row.spendCode}`);
+  return row;  }   async createReversal(id:string,dto:any,user:any){   const original:any=await this.spends.findById(id);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:286
+   reversal=await this.spends.create({spendCode:reversalCode,proposalId:String(proposal._id),proposalCode:original.proposalCode,businessLine:original.businessLine,amountUgx:Number(original.amountUgx),spendDate,supplierOrRecipient:`REVERSAL: ${original.supplierOrRecipient}`,evidenceReference,status:'rejected',recordedBy:user.email,reviewedBy:user.email,reviewNote:`Reversal of ${original.spendCode}: ${reason}`,reviewedAt:new Date(),correctionState:'reversed',correctionOfSpendId:String(original._id),correctionReason:reason});    original.reversedBySpendId=String(reversal._id);original.correctionState='reversed';original.correctionReason=reason;await original.save();    await this.evidenceEvents.create({spendRecordId:String(original._id),eventType:'reversal_recorded',actor:user.email,reason,previousValue:JSON.stringify({status:original.status,amountUgx:original.amountUgx}),newValue:JSON.stringify({reversalCode,amountUgx:original.amountUgx}),relatedSpendRecordId:String(reversal._id),isFinancialReversal:true});
+   await this.audit.record(user.email,'created','capital_spend_reversal',String(reversal._id),`Recorded reversal ${reversalCode} for verified spend ${original.spendCode}`);
+   return {original:original.toObject(),reversal:reversal.toObject(),warning:'Counter update and record creation are separate operations; reconcile if an error occurs during this workflow.'};   } catch (error) {    // Attempt to restore counter if the separate record creation/save failed.    await this.proposals.updateOne({_id:proposal._id},{$inc:{verifiedSpendUgx:Number(original.amountUgx)}});    throw error;
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:84
+    };     schedulerState = {};     audit = {
+      recordForTenant: jest.fn().mockResolvedValue(undefined),
+    };     uow = {       run: jest.fn(async (work: any) => work({})),     };
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:16
+import {RecoverySchedulerState} from './recovery-scheduler-state.schema'; import {OrganizationContext,requireOrganizationContext} from '../organizations/organization-context'; import {organizationFilter} from '../organizations/organization-scope';
+import {AuditService} from '../audit/audit.service';
+import {UnitOfWork} from '../common/unit-of-work'; import {OrganizationRegistryWorkerService} from '../organizations/organization-registry-worker.service'; import {createRecoveryWorkerContext,RECOVERY_WORKER_AUDIT_EMAIL} from './recovery-worker-context'; @Injectable() export class CaseEvidenceService implements OnModuleInit,OnModuleDestroy {
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:27
+ private schedulerRunPromise?:Promise<any>;  private readonly logger = new Logger(CaseEvidenceService.name);
+ constructor(@InjectModel(CaseEvidence.name) private evidence:Model<CaseEvidence>,@InjectModel(CaseEvidenceEvent.name) private events:Model<CaseEvidenceEvent>,@InjectModel(FinancialInvestigationCase.name) private cases:Model<FinancialInvestigationCase>,@InjectModel(EvidenceRecoveryIncident.name) private incidents:Model<EvidenceRecoveryIncident>,@InjectModel(RecoveryEscalationEvent.name) private escalationEvents:Model<RecoveryEscalationEvent>,@InjectModel(RecoverySchedulerState.name) private schedulerState:Model<RecoverySchedulerState>,private audit:AuditService,private uow:UnitOfWork,private registryWorker:OrganizationRegistryWorkerService){}
+ onModuleInit(){   if(process.env.RECOVERY_ESCALATION_SCHEDULER_ENABLED!=='true')return;   const minutes=Math.max(5,Math.min(1440,Number(process.env.RECOVERY_ESCALATION_INTERVAL_MINUTES)||15));   this.schedulerTimer=setInterval(()=>this.startSchedulerRun(),minutes*60*1000);   (this.schedulerTimer as any).unref?.();
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:528
+     const linkedEvidence=await this.evidence.findOne(organizationFilter(context,{_id:dto.evidenceId})).session(session).lean();      if(!linkedEvidence)throw new NotFoundException('Linked evidence record not found');     }
+    const history=[{at:new Date(),actor,action:'created',reason:'Recovery incident created',fromStatus:'',toStatus:'open',version:1}];
+    const [created]=await this.incidents.create([{      organizationId:context.organizationId,      incidentCode:dto.incidentCode.trim(),      title:dto.title.trim(),      description:dto.description.trim(),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:544
+     recordVersion:1,      history     }],{session});
+    await this.audit.recordForTenant(
+     {tenantId:context.organizationId,actorEmail:actor},      'created',      'evidence_recovery_incident',      String(created._id),      'Created recovery incident '+created.incidentCode,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:577
+    }     if(!changes.length)throw new BadRequestException('No changes supplied');     r.recordVersion+=1;
+    r.history.push({at:new Date(),actor,action:'updated',reason:String(dto.reason||changes.join('; ')).trim(),fromStatus:previous,toStatus:r.status,version:r.recordVersion});
+    await r.save({session});     await this.audit.recordForTenant(      {tenantId:context.organizationId,actorEmail:actor},      'updated',      'evidence_recovery_incident',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:579
+    r.recordVersion+=1;     r.history.push({at:new Date(),actor,action:'updated',reason:String(dto.reason||changes.join('; ')).trim(),fromStatus:previous,toStatus:r.status,version:r.recordVersion});     await r.save({session});
+    await this.audit.recordForTenant(
+     {tenantId:context.organizationId,actorEmail:actor},      'updated',      'evidence_recovery_incident',      String(r._id),      'Updated recovery incident '+r.incidentCode,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:605
+    r.recordVersion+=1;     r.history.push({at:new Date(),actor,action:'closure_approved',reason:reason.trim(),fromStatus:r.status,toStatus:r.status,version:r.recordVersion});     await r.save({session});
+    await this.audit.recordForTenant(
+     {tenantId:context.organizationId,actorEmail:actor},      'closure_approved',      'evidence_recovery_incident',      String(r._id),      'Approved closure of recovery incident '+r.incidentCode,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:635
+    r.recordVersion+=1;     r.history.push({at:new Date(),actor,action:'closed',reason:reason.trim(),fromStatus:previous,toStatus:'closed',version:r.recordVersion});     await r.save({session});
+    await this.audit.recordForTenant(
+     {tenantId:context.organizationId,actorEmail:actor},      'closed',      'evidence_recovery_incident',      String(r._id),      'Closed recovery incident '+r.incidentCode,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:54
+    };      audit = {
+      recordForTenant: jest.fn().mockResolvedValue(undefined),
+    };      session = {};      uow = {
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:179
+      },     ], { session });
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      { tenantId: orgA, actorEmail: 'owner@example.com' },       'created',       'cash_position',       'position-1',       expect.any(String),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:247
+    expect(document.unexpected).toBeUndefined();     expect(document.tenantId).toBeUndefined();
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      { tenantId: orgA, actorEmail: 'owner@example.com' },       'created',       'cashflow_plan',       'plan-1',       expect.any(String),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:272
+    }, user, ctx)).rejects.toThrow('Plan code already exists.');      expect(plans.create).not.toHaveBeenCalled();
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+    expect(q.session).toHaveBeenCalledWith(session);   });    it('rejects a plan whose end date precedes its start date', async () => {     await expect(service.createPlan({
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:347
+    expect(document.unexpected).toBeUndefined();     expect(document.tenantId).toBeUndefined();
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      { tenantId: orgA, actorEmail: 'owner@example.com' },       'created',       'capital_decision',       'decision-1',       expect.any(String),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:382
+    }, user, ctx)).rejects.toThrow('Decision code already exists.');      expect(decisions.create).not.toHaveBeenCalled();
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+    expect(q.session).toHaveBeenCalledWith(session);   });    it('rejects a capital decision with a negative amount', async () => {     await expect(service.createDecision({
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:419
+      { _id: 'position-audit-failure', asOfDate: '2026-12-01' },     ]);
+    audit.recordForTenant.mockRejectedValue(
+      new Error('Simulated audit failure'),     );      await expect(service.createPosition({       asOfDate: '2026-12-01',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:434
+      { session },     );
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      expect.any(Object),       'created',       'cash_position',       'position-audit-failure',       expect.any(String),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:451
+      { _id: 'plan-audit-failure', planCode: 'PLAN-FAIL' },     ]);
+    audit.recordForTenant.mockRejectedValue(
+      new Error('Simulated audit failure'),     );      await expect(service.createPlan({       planCode: 'PLAN-FAIL',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:469
+      { session },     );
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      expect.any(Object),       'created',       'cashflow_plan',       'plan-audit-failure',       expect.any(String),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:488
+      toObject: () => ({ _id: 'decision-audit-failure' }),     }]);
+    audit.recordForTenant.mockRejectedValue(
+      new Error('Simulated audit failure'),     );      await expect(service.createDecision({       decisionCode: 'DEC-FAIL',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:509
+      { session },     );
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      expect.any(Object),       'created',       'capital_decision',       'decision-audit-failure',       expect.any(String),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:4
+import { BadRequestException, Injectable } from '@nestjs/common'; import { InjectModel } from '@nestjs/mongoose'; import { ClientSession, Model } from 'mongoose';
+import { AuditService } from '../audit/audit.service';
+import { UnitOfWork } from '../common/unit-of-work'; import {   OrganizationContext,   requireOrganizationContext, } from '../organizations/organization-context';
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:19
+    @InjectModel(CashPosition.name) private readonly positions: Model<CashPosition>,     @InjectModel(CashflowPlan.name) private readonly plans: Model<CashflowPlan>,     @InjectModel(CapitalDecision.name) private readonly decisions: Model<CapitalDecision>,
+    private readonly audit: AuditService,
+    private readonly uow: UnitOfWork,   ) {}    private actorEmail(user: any): string {     const email = typeof user?.email === 'string' ? user.email.trim().toLowerCase() : '';
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:131
+        recordedBy: actorEmail,       }], { session });
+      await this.audit.recordForTenant(
+        { tenantId: context.organizationId, actorEmail },         'created',         'cash_position',         String(row._id),         `Recorded cash position as of ${row.asOfDate}: UGX ${amount}`,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:198
+        createdBy: actorEmail,       }], { session });
+      await this.audit.recordForTenant(
+        { tenantId: context.organizationId, actorEmail },         'created',         'cashflow_plan',         String(row._id),         `Created cash flow plan ${row.planCode}`,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:282
+        recordedBy: actorEmail,       }], { session });
+      await this.audit.recordForTenant(
+        { tenantId: context.organizationId, actorEmail },         'created',         'capital_decision',         String(row._id),         `Created capital allocation decision ${row.decisionCode}`,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cost-intelligence\cost-intelligence.service.ts:4
+import { BadRequestException, Injectable } from '@nestjs/common'; import { InjectModel } from '@nestjs/mongoose'; import { Model } from 'mongoose';
+import { AuditService } from '../audit/audit.service';
+import { CostBudgetPlan, CostAllocation } from './cost-intelligence.schema';  @Injectable() export class CostIntelligenceService {   constructor(
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cost-intelligence\cost-intelligence.service.ts:12
+  constructor(     @InjectModel(CostBudgetPlan.name) private plans: Model<CostBudgetPlan>,     @InjectModel(CostAllocation.name) private allocations: Model<CostAllocation>,
+    private audit: AuditService,
+  ) {}    async dashboard() {     const [plans, allocations] = await Promise.all([       this.plans.find().sort({ periodStart: -1 }).lean(),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cost-intelligence\cost-intelligence.service.ts:40
+    if (!Number.isFinite(amount) || amount < 0) throw new BadRequestException('Budget must be a valid non-negative UGX amount.');     if (await this.plans.findOne({ budgetCode: dto.budgetCode.trim() }).lean()) throw new BadRequestException('Budget code already exists.');     const row: any = await this.plans.create({ ...dto, budgetCode: dto.budgetCode.trim(), budgetUgx: amount, plannedOutputQuantity: dto.plannedOutputQuantity === '' || dto.plannedOutputQuantity == null ? undefined : Number(dto.plannedOutputQuantity), createdBy: user.email });
+    await this.audit.record(user.email, 'created', 'cost_budget_plan', String(row._id), `Created budget plan ${row.budgetCode}`);
+    return row;   }   async listAllocations(planId?: string) { return this.allocations.find(planId ? { planId } : {}).sort({ date: -1 }).lean(); }   async createAllocation(dto: any, user: any) {     if (!dto.activity?.trim() || !dto.category || !dto.date) throw new BadRequestException('Activity, category and date are required.');
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cost-intelligence\cost-intelligence.service.ts:56
+      if (duplicate) throw new BadRequestException('This source module and reference have already been allocated. Check for duplicate costs.');     }     const row: any = await this.allocations.create({ ...dto, amountUgx: amount, sourceModule, sourceReference: dto.sourceReference?.trim() || undefined, recordedBy: user.email });
+    await this.audit.record(user.email, 'created', 'cost_allocation', String(row._id), `Recorded cost allocation ${row.category}: UGX ${amount}`, { sourceModule, planId: dto.planId || null });
+    return row;   } }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.service.ts:6
+import { Model, Types } from 'mongoose'; import { FinanceTransaction } from './finance.schema'; import { CreateFinanceDto } from './dto';
+import { AuditService } from '../audit/audit.service';
+import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context'; import { organizationDocument, organizationFilter } from '../organizations/organization-scope'; import { FinanceGlAdapter } from '../accounting/finance-gl-adapter.service';  /** Fields that, once a JournalEntry exists for the transaction, cannot be changed. */
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.service.ts:27
+   constructor(     @InjectModel(FinanceTransaction.name) private model: Model<FinanceTransaction>,
+    private readonly audit: AuditService,
+    private readonly gl: FinanceGlAdapter,   ) {}    findAll(rawContext: OrganizationContext) {     const context = requireOrganizationContext(rawContext);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.service.ts:72
+    }      // Step 3: audit
+    await this.audit.record(
+      actorEmail,       'FINANCE_TRANSACTION_CREATED',       'FinanceTransaction',       String(created._id),       `Created finance transaction ${created.transactionId}`,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.service.ts:133
+      }     }
+    await this.audit.record(
+      actorEmail,       'FINANCE_TRANSACTION_UPDATED',       'FinanceTransaction',       String(after._id),       `Updated finance transaction ${after.transactionId}`,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:78
+    };      audit = {
+      recordForTenant: jest.fn().mockResolvedValue(undefined),
+    };      session = {};      uow = {
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:236
+      { session },     );
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      { tenantId: orgA, actorEmail: 'owner@example.com' },       'created',       'financial_investigation_case',       caseId,       expect.stringContaining('CASE-001'),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:258
+   it('propagates audit failure so the create transaction can roll back', async () => {     cases.create.mockResolvedValue([makeRecord()]);
+    audit.recordForTenant.mockRejectedValue(
+      new Error('Audit storage unavailable'),     );      await expect(       service.create(
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:278
+    ).rejects.toThrow('Audit storage unavailable');      expect(uow.run).toHaveBeenCalledTimes(1);
+    expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+  });    it('rejects an update when the expected record version is stale', async () => {     const record = makeRecord({ recordVersion: 3 });
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:302
+      organizationId: orgA,     });     expect(record.save).not.toHaveBeenCalled();
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });    it('prevents closing a case before its required independent second review', async () => {     const record = makeRecord({       status: 'resolved',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:326
+    ).rejects.toThrow('Independent second review required before closure.');      expect(record.save).not.toHaveBeenCalled();
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });    it('does not allow a closed case to be changed through ordinary update', async () => {     const record = makeRecord({ status: 'closed' });
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:375
+     expect(record.closeReason).toBe('Previously documented reason');     expect(record.save).toHaveBeenCalledWith({ session });
+    expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+  });    it('requires a different user to perform an independent second review', async () => {     const record = makeRecord({       createdBy: 'owner@example.com',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:393
+    ).rejects.toThrow('Creator cannot independently review own case.');      expect(record.save).not.toHaveBeenCalled();
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });    it('records an independent second review atomically', async () => {     const record = makeRecord({       createdBy: 'creator@example.com',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:437
+      { session },     );
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: orgA }),       'second_reviewed',       'financial_investigation_case',       caseId,       expect.any(String),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:504
+      { session },     );
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: orgA }),       'reopened',       'financial_investigation_case',       caseId,       expect.any(String),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:530
+    ).rejects.toThrow('Only resolved/closed cases can be reopened.');      expect(record.save).not.toHaveBeenCalled();
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });    it('rejects reopening without a reason before opening a transaction', async () => {     await expect(       service.reopen(caseId, actor, '  ', context),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:9
+} from '@nestjs/common'; import { InjectModel } from '@nestjs/mongoose'; import { ClientSession, Model } from 'mongoose';
+import { AuditService } from '../audit/audit.service';
+import { UnitOfWork } from '../common/unit-of-work'; import {   OrganizationContext,   requireOrganizationContext, } from '../organizations/organization-context';
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:27
+    private readonly cases: Model<FinancialInvestigationCase>,     @InjectModel(FinancialInvestigationCaseEvent.name)     private readonly events: Model<FinancialInvestigationCaseEvent>,
+    private readonly audit: AuditService,
+    private readonly uow: UnitOfWork,   ) {}    private actorEmail(value: string): string {     const actor = typeof value === 'string' ? value.trim().toLowerCase() : '';
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:70
+    metadata: Record<string, unknown>,     session: ClientSession,   ) {
+    await this.audit.recordForTenant(
+      { tenantId: context.organizationId, actorEmail },       action,       'financial_investigation_case',       caseId,       summary,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:56
+    };      audit = {
+      recordForTenant: jest.fn().mockResolvedValue(undefined),
+    };      session = {};      uow = {
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:151
+    expect(documents[0].history).toHaveLength(1);     expect(documents[0].history[0]).toMatchObject({       actor: 'owner@example.com',
+      action: 'CREATED',
+    });      expect(audit.recordForTenant).toHaveBeenCalledWith(       {         tenantId: orgA,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:154
+      action: 'CREATED',     });
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      {         tenantId: orgA,         actorEmail: 'owner@example.com',       },       'created',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:227
+    expect(investigation.save).toHaveBeenCalledWith({ session });     expect(investigation.priority).toBe('Medium');     expect(investigation.history).toHaveLength(1);
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      expect.objectContaining({         tenantId: orgA,         actorEmail: 'owner@example.com',       }),       'updated',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:250
+      service.update(investigationId, { priority: 'Low' } as any, actor, context),     ).rejects.toThrow(NotFoundException);
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });    it('requires a resolution note before marking an investigation resolved', async () => {     const investigation = makeDocument({       investigationId,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:277
+    ).rejects.toThrow('A resolution note is required before marking resolved');      expect(investigation.save).not.toHaveBeenCalled();
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });    it('requires a review note before closing an investigation', async () => {     const investigation = makeDocument({       investigationId,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:305
+    ).rejects.toThrow('A review note is required before closing');      expect(investigation.save).not.toHaveBeenCalled();
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });    it('records resolution history and review metadata for a valid closure', async () => {     const investigation = makeDocument({       investigationId,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:340
+    expect(investigation.reviewedAt).toBeInstanceOf(Date);     expect(investigation.history[0]).toMatchObject({       actor: 'owner@example.com',
+      action: 'UPDATED',
+      reviewNote: 'Independent review completed',     });     expect(investigation.organizationId).toBe(orgA);     expect(investigation.save).toHaveBeenCalledWith({ session });     expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:345
+    });     expect(investigation.organizationId).toBe(orgA);     expect(investigation.save).toHaveBeenCalledWith({ session });
+    expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+  });    it('propagates audit failure so the UnitOfWork can roll back the create', async () => {     model.create.mockResolvedValue([       makeDocument({
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:358
+      }),     ]);
+    audit.recordForTenant.mockRejectedValue(new Error('Audit storage unavailable'));
+     await expect(       service.create(validCreateDto() as any, actor, context),     ).rejects.toThrow('Audit storage unavailable');
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:365
+    ).rejects.toThrow('Audit storage unavailable');      expect(uow.run).toHaveBeenCalledTimes(1);
+    expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+  }); });
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.ts:9
+import { InjectModel } from '@nestjs/mongoose'; import { Model } from 'mongoose'; import { randomUUID } from 'crypto';
+import { AuditService } from '../audit/audit.service';
+import { UnitOfWork } from '../common/unit-of-work'; import {   OrganizationContext,   requireOrganizationContext, } from '../organizations/organization-context';
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.ts:27
+  constructor(     @InjectModel(FinancialInvestigation.name)     private readonly model: Model<FinancialInvestigation>,
+    private readonly audit: AuditService,
+    private readonly uow: UnitOfWork,   ) {}    private actorEmail(actor: string): string {     const email =
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.ts:125
+              {                 at: now,                 actor: email,
+                action: 'CREATED',
+                details: 'Investigation opened',               },             ],           },         ],
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.ts:134
+        { session },       );
+      await this.audit.recordForTenant(
+        {           tenantId: context.organizationId,           actorEmail: email,         },         'created',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.ts:254
+        {           at: new Date(),           actor: email,
+          action: 'UPDATED',
+          before,           changes: allowed,           reviewNote: safe.reviewNote || '',         },       ];
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.ts:263
+       await investigation.save({ session });
+      await this.audit.recordForTenant(
+        {           tenantId: context.organizationId,           actorEmail: email,         },         'updated',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:61
+    };      audit = {
+      recordForTenant: jest.fn().mockResolvedValue(undefined),
+    };      uow = {       run: jest.fn(async (work: any) => work(session)),     };
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:222
+    expect(documents[0].tenantId).toBeUndefined();     expect(documents[0].preparedBy).not.toBe('untrusted@example.invalid');
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      {         tenantId: context.organizationId,         actorEmail: 'owner@example.invalid',       },       'created',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:252
+     expect(transactions.find).not.toHaveBeenCalled();     expect(reconciliations.create).not.toHaveBeenCalled();
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });    it('propagates an audit failure during creation', async () => {     reconciliations.findOne.mockReturnValue(makeQuery(null));     transactions.find.mockReturnValue(makeQuery([]));
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:262
+      { _id: 'bbbbbbbbbbbbbbbbbbbbbbbb' },     ]);
+    audit.recordForTenant.mockRejectedValue(
+      new Error('Audit storage unavailable'),     );      await expect(       service.create(validDto() as any, user, context),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:271
+    ).rejects.toThrow('Audit storage unavailable');      expect(uow.run).toHaveBeenCalled();
+    expect(audit.recordForTenant).toHaveBeenCalled();
+  });    it('reviews a tenant-owned record and audits in the same transaction', async () => {     const record: any = {       _id: 'bbbbbbbbbbbbbbbbbbbbbbbb',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:314
+     expect(record.save).toHaveBeenCalledWith({ session });
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      {         tenantId: context.organizationId,         actorEmail: 'owner@example.invalid',       },       'reviewed',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:344
+      ),     ).rejects.toBeInstanceOf(NotFoundException);
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });    it('rejects a malformed reconciliation ID', async () => {     await expect(       service.review('not-an-object-id', user, undefined, context),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:367
+     reconciliations.findOne.mockReturnValue(makeQuery(record));
+    audit.recordForTenant.mockRejectedValue(
+      new Error('Audit storage unavailable'),     );      await expect(       service.review(
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:9
+} from '@nestjs/common'; import { InjectModel } from '@nestjs/mongoose'; import { ClientSession, Model, Types } from 'mongoose';
+import { AuditService } from '../audit/audit.service';
+import { UnitOfWork } from '../common/unit-of-work'; import {   OrganizationContext,   requireOrganizationContext, } from '../organizations/organization-context';
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:29
+    private readonly reconciliations: Model<FinancialReconciliation>,     @InjectModel(FinanceTransaction.name)     private readonly transactions: Model<FinanceTransaction>,
+    private readonly audit: AuditService,
+    private readonly uow: UnitOfWork,   ) {}    private actorEmail(user: any): string {     const email = typeof user?.email === 'string'
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:186
+        { session },       );
+      await this.audit.recordForTenant(
+        {           tenantId: context.organizationId,           actorEmail,         },         'created',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:247
+       await record.save({ session });
+      await this.audit.recordForTenant(
+        {           tenantId: context.organizationId,           actorEmail,         },         'reviewed',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:48
+      find: jest.fn(),       create: jest.fn(),     };
+    audit = { recordForTenant: jest.fn().mockResolvedValue(undefined) };
+    session = {};     uow = { run: jest.fn(async (work: any) => work(session)) };      service = new HarvestService(plans, quotes, costs, audit, uow);   });
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:118
+    expect(document.organizationId).not.toBe(orgB);     expect(document.createdBy).not.toBe('attacker@example.com');
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      { tenantId: orgA, actorEmail: 'owner@example.com' },       'created',       'harvest_plan',       'plan-1',       expect.any(String),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:134
+      { _id: 'plan-audit-failure', planName: 'Plan' },     ]);
+    audit.recordForTenant.mockRejectedValue(
+      new Error('Simulated audit failure'),     );      await expect(service.createPlan({       planName: 'Plan',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:151
+      { session },     );
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      expect.any(Object),       'created',       'harvest_plan',       'plan-audit-failure',       expect.any(String),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:191
+      { new: true, runValidators: true, session },     );
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      { tenantId: orgA, actorEmail: 'owner@example.com' },       'updated',       'harvest_plan',       'plan-1',       expect.any(String),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:217
+      { new: true, runValidators: true, session },     );
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });    it('propagates plan update audit failure so the transaction cannot commit the update alone', async () => {     const row = { _id: 'plan-1', planName: 'Updated plan' };     plans.findOneAndUpdate.mockReturnValue(query(row));
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:224
+    const row = { _id: 'plan-1', planName: 'Updated plan' };     plans.findOneAndUpdate.mockReturnValue(query(row));
+    audit.recordForTenant.mockRejectedValue(
+      new Error('Simulated audit failure'),     );      await expect(service.updatePlan('plan-1', {       planName: 'Updated plan',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:240
+      { new: true, runValidators: true, session },     );
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      expect.any(Object),       'updated',       'harvest_plan',       'plan-1',       expect.any(String),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:266
+      organizationId: orgA,     });     expect(costs.create).not.toHaveBeenCalled();
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });    it('creates the cost and audit event inside the same tenant-scoped transaction', async () => {     const planQuery = query({ _id: 'plan-1' });     plans.findOne.mockReturnValue(planQuery);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:301
+      }),     ], { session });
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      { tenantId: orgA, actorEmail: 'owner@example.com' },       'created',       'harvest_cost',       'cost-1',       'Recorded Transport planning cost',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:319
+  it('propagates audit failure so the transaction cannot commit a cost alone', async () => {     plans.findOne.mockReturnValue(query({ _id: 'plan-1' }));     costs.create.mockResolvedValue([{ _id: 'cost-audit-failure' }]);
+    audit.recordForTenant.mockRejectedValue(new Error('Simulated audit failure'));
+     await expect(service.createCost({       planId: 'plan-1',       category: 'Transport',       amountUgx: 125000,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:329
+    }, user, ctx)).rejects.toThrow('Simulated audit failure');      expect(costs.create).toHaveBeenCalledTimes(1);
+    expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+    expect(audit.recordForTenant).toHaveBeenCalledWith(       expect.any(Object),       'created',       'harvest_cost',       'cost-audit-failure',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:330
+     expect(costs.create).toHaveBeenCalledTimes(1);     expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      expect.any(Object),       'created',       'harvest_cost',       'cost-audit-failure',       expect.any(String),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:365
+      }),     ], { session });
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      { tenantId: orgA, actorEmail: 'owner@example.com' },       'created',       'timber_quote',       'quote-1',       expect.any(String),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:381
+      { _id: 'quote-audit-failure', buyerName: 'Buyer A' },     ]);
+    audit.recordForTenant.mockRejectedValue(
+      new Error('Simulated audit failure'),     );      await expect(service.createQuote({       buyerName: 'Buyer A',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:400
+      { session },     );
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      expect.any(Object),       'created',       'timber_quote',       'quote-audit-failure',       expect.any(String),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.ts:4
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'; import { InjectModel } from '@nestjs/mongoose'; import { ClientSession, Model } from 'mongoose';
+import { AuditService } from '../audit/audit.service';
+import { UnitOfWork } from '../common/unit-of-work'; import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context'; import { organizationFilter } from '../organizations/organization-scope'; import { HarvestPlan, TimberQuote, HarvestCost } from './harvest.schema';
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.ts:18
+    @InjectModel(HarvestPlan.name) private plans: Model<HarvestPlan>,     @InjectModel(TimberQuote.name) private quotes: Model<TimberQuote>,     @InjectModel(HarvestCost.name) private costs: Model<HarvestCost>,
+    private audit: AuditService,
+    private readonly uow: UnitOfWork,   ) {}    private actorEmail(user: any): string {     const email = typeof user?.email === 'string' ? user.email.trim().toLowerCase() : '';
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.ts:74
+        createdBy: actorEmail,       }], { session });
+      await this.audit.recordForTenant(
+        { tenantId: context.organizationId, actorEmail },         'created',         'harvest_plan',         String(row._id),         `Created harvest plan ${row.planName}`,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.ts:126
+       if (!row) throw new NotFoundException('Harvest plan not found');
+      await this.audit.recordForTenant(
+        { tenantId: context.organizationId, actorEmail },         'updated',         'harvest_plan',         String(row._id),         `Updated harvest plan ${row.planName}`,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.ts:175
+        createdBy: actorEmail,       }], { session });
+      await this.audit.recordForTenant(
+        { tenantId: context.organizationId, actorEmail },         'created',         'timber_quote',         String(row._id),         `Recorded buyer quote from ${row.buyerName}`,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.ts:225
+        createdBy: actorEmail,       }], { session });
+      await this.audit.recordForTenant(
+        { tenantId: context.organizationId, actorEmail },         'created',         'harvest_cost',         String(row._id),         `Recorded ${safeDto.category} planning cost`,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.service.ts:6
+import { Model } from 'mongoose'; import { Inspection } from './inspection.schema'; import { CreateInspectionDto, UpdateInspectionDto } from './dto';
+import { AuditService } from '../audit/audit.service';
+import {   OrganizationContext,   requireOrganizationContext, } from '../organizations/organization-context'; import { organizationFilter } from '../organizations/organization-scope';
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.service.ts:19
+export class InspectionsService {   constructor(     @InjectModel(Inspection.name) private model: Model<Inspection>,
+    private audit: AuditService,
+  ) {}    async list(     user: CurrentUser,     rawContext: OrganizationContext,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.service.ts:59
+      createdBy: user.email.toLowerCase(),     });
+    await this.audit.record(
+      user.email,       'created',       'inspection',       String(row._id),       `Scheduled ${row.title} for ${row.siteOrBlock}`,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.service.ts:111
+// import { Model } from 'mongoose'; // import { Inspection } from './inspection.schema'; // import { CreateInspectionDto, UpdateInspectionDto } from './dto';
+// import { AuditService } from '../audit/audit.service';
+ // @Injectable() // export class InspectionsService { //   constructor( //     @InjectModel(Inspection.name) private model: Model<Inspection>,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.service.ts:117
+// export class InspectionsService { //   constructor( //     @InjectModel(Inspection.name) private model: Model<Inspection>,
+//     private audit: AuditService,
+//   ) {}  //   async list(user: { email: string; role: string }) { //     const filter = //       user.role === 'owner' ? {} : { assignedTo: user.email.toLowerCase() };
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.service.ts:139
+//       assignedTo: dto.assignedTo.trim().toLowerCase(), //       createdBy: user.email.toLowerCase(), //     });
+//     await this.audit.record(
+//       user.email, //       'created', //       'inspection', //       String(row._id), //       `Scheduled ${row.title} for ${row.siteOrBlock}`,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\investment\investment.service.ts:4
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'; import { InjectModel } from '@nestjs/mongoose'; import { Model } from 'mongoose';
+import { AuditService } from '../audit/audit.service';
+import { InvestmentScenario, InvestmentDecision } from './investment.schema';  @Injectable() export class InvestmentService {   constructor(
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\investment\investment.service.ts:12
+  constructor(     @InjectModel(InvestmentScenario.name) private scenarios: Model<InvestmentScenario>,     @InjectModel(InvestmentDecision.name) private decisions: Model<InvestmentDecision>,
+    private audit: AuditService,
+  ) {}    private calculate(s: any) {     const years = Math.max(1, Math.min(40, Math.floor(Number(s.horizonYears))));     const initial = Number(s.initialInvestmentUgx || 0);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\investment\investment.service.ts:80
+    if (dto.residualValueUgx!==undefined && dto.residualValueUgx!=='' && (!Number.isFinite(Number(dto.residualValueUgx)) || Number(dto.residualValueUgx)<0)) throw new BadRequestException('Residual value must be non-negative.');     if (await this.scenarios.findOne({scenarioCode:dto.scenarioCode.trim()}).lean()) throw new BadRequestException('Scenario code already exists.');     const row: any=await this.scenarios.create({...dto,...numeric,scenarioCode:dto.scenarioCode.trim(),residualValueUgx:dto.residualValueUgx===''||dto.residualValueUgx==null?undefined:Number(dto.residualValueUgx),createdBy:user.email});
+    await this.audit.record(user.email,'created','investment_scenario',String(row._id),`Created investment scenario ${row.scenarioCode}`,{businessLine:row.businessLine});
+    return {...row.toObject(),analysis:this.calculate(row)};   }   async updateStatus(id: string, dto: any, user: any) {     if (!['draft','reviewed','approved','rejected'].includes(dto.status)) throw new BadRequestException('Status must be draft, reviewed, approved or rejected.');     const row: any=await this.scenarios.findByIdAndUpdate(id,{status:dto.status},{new:true,runValidators:true}).lean();
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\investment\investment.service.ts:87
+    if (!['draft','reviewed','approved','rejected'].includes(dto.status)) throw new BadRequestException('Status must be draft, reviewed, approved or rejected.');     const row: any=await this.scenarios.findByIdAndUpdate(id,{status:dto.status},{new:true,runValidators:true}).lean();     if (!row) throw new NotFoundException('Investment scenario not found.');
+    await this.audit.record(user.email,'updated','investment_scenario',String(row._id),`Changed scenario ${row.scenarioCode} status to ${row.status}`);
+    return {...row,analysis:this.calculate(row)};   }   async createDecision(dto: any, user: any) {     if (!dto.decisionCode?.trim() || !dto.scenarioId || !dto.decisionDate || !dto.decision || !dto.rationale?.trim()) throw new BadRequestException('Decision code, scenario, date, decision and rationale are required.');     if (!await this.scenarios.findById(dto.scenarioId).lean()) throw new BadRequestException('Scenario not found.');
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\investment\investment.service.ts:95
+    if (!await this.scenarios.findById(dto.scenarioId).lean()) throw new BadRequestException('Scenario not found.');     if (await this.decisions.findOne({decisionCode:dto.decisionCode.trim()}).lean()) throw new BadRequestException('Decision code already exists.');     const row: any=await this.decisions.create({...dto,decisionCode:dto.decisionCode.trim(),recordedBy:user.email});
+    await this.audit.record(user.email,'created','investment_decision',String(row._id),`Recorded investment decision ${row.decisionCode}`,{scenarioId:row.scenarioId,decision:row.decision});
+    return row;   } }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:5
+import { createHash } from 'crypto'; import { InjectModel } from '@nestjs/mongoose'; import { Model } from 'mongoose';
+import { AuditService } from '../audit/audit.service';
+import { FinancialReconciliation } from '../financial-reconciliation/financial-reconciliation.schema'; import { FinancialEscalation } from '../financial-escalations/financial-escalations.schema'; import { CapitalSpendRecord } from '../capital-spend-verification/capital-spend-verification.schema'; import { MonthlyFinancialClose } from './monthly-financial-close.schema'; import { MonthlyCloseVersion } from './monthly-close-version.schema';
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:27
+    @InjectModel(FinancialReconciliation.name) private reconciliations: Model<FinancialReconciliation>,     @InjectModel(FinancialEscalation.name) private escalations: Model<FinancialEscalation>,     @InjectModel(CapitalSpendRecord.name) private spends: Model<CapitalSpendRecord>,
+    private audit: AuditService,
+  ) {}     private fingerprintSnapshot(data: any): string {     const stable = (value: any): any => {
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:91
+      sourceChangedAfterClose = true;       await this.closes.updateOne({_id: close._id, status:'closed', sourceChangedAfterClose:{$ne:true}}, {$set:{sourceChangedAfterClose:true,sourceChangedDetectedAt:new Date()}});       await this.versions.create({closeId:String(close._id),month:selected,eventType:'source_changed',actor:'system',versionNumber:Number(close.closeVersion||1),snapshot:{status:'closed',sourceChangedAfterClose:true,previousFingerprint:close.sourceFingerprint,currentFingerprint:sourceFingerprint},reason:'Current bounded source snapshot differs from the fingerprint captured at close.',sourceFingerprint});
+      await this.audit.record('system','monthly_financial_period_source_changed','monthly_financial_close',String(close._id),`Financial source records changed after period ${selected} was closed`,{month:selected});
+    }     return {       month: selected,       generatedAt: new Date().toISOString(),       close: close ? {...close, sourceFingerprintCurrent: sourceFingerprint, sourceChangedAfterClose} : null,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:168
+      record = await this.closes.create(payload);     }     await this.appendVersion(record, actor, 'draft_saved', String(body.preparerNote).trim());
+    await this.audit.record(actor, 'monthly_financial_close_draft_saved', 'monthly_financial_close', String(record._id), `Saved close checklist for ${body.month}`, { month: body.month, status: payload.status });
+    return record.toObject ? record.toObject() : record;   }    async review(id: string, body: any, actor: string) {     const record: any = await this.closes.findById(id);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:202
+    if (body.exceptionDisposition) record.varianceExplanation = [record.varianceExplanation, `Close exceptions: ${String(body.exceptionDisposition).trim()}`].filter(Boolean).join(' | ');     await record.save();     await this.appendVersion(record, actor, 'closed', String(body.reviewerNote).trim());
+    await this.audit.record(actor, 'monthly_financial_period_closed', 'monthly_financial_close', String(record._id), `Closed financial period ${record.month}`, { month: record.month, unresolvedReconciliations: unresolved.length, criticalOpenEscalations: critical.length });
+    return record.toObject();   }    async versionsForMonth(month: string) {     this.validateMonth(month);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:225
+    record.reviewerNote = [record.reviewerNote, `Reopened by ${actor}: ${reason}`].filter(Boolean).join(' | ');     await record.save();     await this.appendVersion(record, actor, 'reopened', reason);
+    await this.audit.record(actor, 'monthly_financial_period_reopened', 'monthly_financial_close', String(record._id), `Reopened financial period ${record.month}`, { month: record.month, reason });
+    return record.toObject();   } }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.service.ts:52
+  const data=this.clean(body);   try{    const doc=await this.policies.create({...data,policyKey,recordVersion:1,updatedBy:actor});
+   await this.events.create({policyKey,actor,action:'created',reason,before:null,after:this.snapshot(doc),newVersion:1});
+   return doc.toObject();   }catch(e:any){if(e?.code===11000)throw new ConflictException('A policy with this key already exists');throw e;}  }  async update(policyKey:string,body:any,actor:string){   const key=String(policyKey||'').trim().toLowerCase();const reason=String(body?.reason||'').trim();
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\nursery\nursery.service.ts:4
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common'; import { InjectModel } from '@nestjs/mongoose'; import { Model } from 'mongoose';
+import { AuditService } from '../audit/audit.service';
+import { NurseryBatch, NurseryMovement } from './nursery.schema'; import { NurseryGlService } from './nursery-gl.service'; import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';  @Injectable()
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\nursery\nursery.service.ts:16
+  constructor(     @InjectModel(NurseryBatch.name) private batches: Model<NurseryBatch>,     @InjectModel(NurseryMovement.name) private movements: Model<NurseryMovement>,
+    private audit: AuditService,
+    private readonly gl: NurseryGlService,   ) {}    async listBatches(rawContext: OrganizationContext) {     const context = requireOrganizationContext(rawContext);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\nursery\nursery.service.ts:73
+      this.logger.error(`GL post failed for batch ${row.batchCode}: ${e.message}`, e.stack);     }
+    await this.audit.record(user.email, 'created', 'nursery_batch', String(row._id), `Created nursery batch ${row.batchCode}`, { initialQuantity: initial });
+    return row;   }    async addMovement(dto: any, user: any, rawContext: OrganizationContext) {     const context = requireOrganizationContext(rawContext);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\nursery\nursery.service.ts:120
+      this.logger.error(`GL post failed for nursery movement ${movement._id}: ${e.message}`, e.stack);     }
+    await this.audit.record(user.email, 'created', 'nursery_movement', String(movement._id), `Recorded nursery ${dto.movementType} movement`, { batchId: dto.batchId, quantity, resultingStock: nextQuantity });
+    return { movement, resultingStock: nextQuantity };   }    async listMovements(rawContext: OrganizationContext, batchId?: string) {     const context = requireOrganizationContext(rawContext);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:58
+      await this.audit.create({         organizationId: String(d._id),         actor,
+        action: 'organization_created',
+        reason,         details: { slug, name, currency, timezone },       });       return {         organization: d.toObject(),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\plantations\plantations.service.ts:6
+import { Model, Types } from 'mongoose'; import { Plantation } from './plantation.schema'; import { CreatePlantationDto } from './dto';
+import { AuditService } from '../audit/audit.service';
+import { GrowthSample } from '../growth/growth.schema'; import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context'; import { organizationDocument, organizationFilter } from '../organizations/organization-scope';  @Injectable()
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\plantations\plantations.service.ts:15
+export class PlantationsService {   constructor(     @InjectModel(Plantation.name) private model: Model<Plantation>,
+    private audit: AuditService,
+    @InjectModel(GrowthSample.name) private growth: Model<GrowthSample>,   ) {}    findAll(rawContext: OrganizationContext) {     const context = requireOrganizationContext(rawContext);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\plantations\plantations.service.ts:37
+    throw e;   }   if (actorEmail) {
+    await this.audit.recordForTenant(
+      { tenantId: context.organizationId, actorEmail },       'created', 'plantation', String(row._id),       `Created plantation block ${row.blockId}`, { organizationId: context.organizationId },     );   }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\plantations\plantations.service.ts:59
+    ).lean();     if (!x) throw new NotFoundException('Plantation block not found');     if (actorEmail) {
+      await this.audit.recordForTenant(
+        { tenantId: context.organizationId, actorEmail },         'updated', 'plantation', String(x._id),         `Updated plantation block ${x.blockId}`, {           organizationId: context.organizationId,           fields: Object.keys(safeDto),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\regeneration\regeneration.service.ts:4
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common'; import { InjectModel } from '@nestjs/mongoose'; import { Model } from 'mongoose';
+import { AuditService } from '../audit/audit.service';
+import { RegenerationPlan, RegenerationCost, SurvivalCheck } from './regeneration.schema'; import { RegenerationGlService } from './regeneration-gl.service'; import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';  @Injectable()
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\regeneration\regeneration.service.ts:17
+    @InjectModel(RegenerationPlan.name) private plans: Model<RegenerationPlan>,     @InjectModel(RegenerationCost.name) private costs: Model<RegenerationCost>,     @InjectModel(SurvivalCheck.name) private checks: Model<SurvivalCheck>,
+    private audit: AuditService,
+    private readonly gl: RegenerationGlService,   ) {}    async listPlans(rawContext: OrganizationContext) {     const context = requireOrganizationContext(rawContext);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\regeneration\regeneration.service.ts:38
+      targetAreaAcres: dto.targetAreaAcres === '' || dto.targetAreaAcres == null ? undefined : Number(dto.targetAreaAcres),       createdBy: user.email,     });
+    await this.audit.record(user.email, 'created', 'regeneration_plan', String(row._id), `Created regeneration plan ${row.planName}`);
+    return row;   }    async updatePlan(id: string, dto: any, user: any, rawContext: OrganizationContext) {     const context = requireOrganizationContext(rawContext);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\regeneration\regeneration.service.ts:50
+      { new: true, runValidators: true },     ).lean();     if (!row) throw new NotFoundException('Regeneration plan not found');
+    await this.audit.record(user.email, 'updated', 'regeneration_plan', String(row._id), `Updated regeneration plan ${row.planName}`, { fields: Object.keys(dto) });
+    return row;   }    async listCosts(rawContext: OrganizationContext, planId?: string) {     const context = requireOrganizationContext(rawContext);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\regeneration\regeneration.service.ts:90
+      this.logger.error(`GL post failed for regeneration cost ${row._id}: ${e.message}`, e.stack);     }
+    await this.audit.record(user.email, 'created', 'regeneration_cost', String(row._id), `Recorded regeneration cost ${dto.category}`, { planId: dto.planId, amountUgx: Number(dto.amountUgx) });
+    return row;   }    async listChecks(rawContext: OrganizationContext, planId?: string) {     const context = requireOrganizationContext(rawContext);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\regeneration\regeneration.service.ts:121
+      deadOrMissingCount: dead,       recordedBy: user.email,     });
+    await this.audit.record(user.email, 'created', 'survival_check', String(row._id), `Recorded regeneration survival check`, { planId: dto.planId, sampleSize, liveCount, deadOrMissingCount: dead });
+    return row;   }    async dashboard(rawContext: OrganizationContext) {     const context = requireOrganizationContext(rawContext);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.service.spec.ts:50
+    };      audit = {
+      recordForTenant: jest.fn().mockResolvedValue(undefined),
+    };      uow = {       run: jest.fn(async (work: any) => work({ id: 'test-session' })),     };
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.service.ts:8
+import { StatementImport, StatementRow } from './statement-matching.schema'; import { ImportStatementDto } from './dto'; import { FinanceTransaction } from '../finance/finance.schema';
+import { AuditService } from '../audit/audit.service';
+import { UnitOfWork } from '../common/unit-of-work'; import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context'; import { organizationFilter } from '../organizations/organization-scope';  @Injectable()
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.service.ts:19
+    @InjectModel(StatementImport.name) private imports: Model<StatementImport>,     @InjectModel(StatementRow.name) private rows: Model<StatementRow>,     @InjectModel(FinanceTransaction.name) private transactions: Model<FinanceTransaction>,
+    private readonly audit: AuditService,
+    private readonly uow: UnitOfWork,   ) {}    private actorEmail(actor: string): string {     const email = typeof actor === 'string' ? actor.trim().toLowerCase() : '';
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.service.ts:192
+        { ordered: true, session },       );
+      await this.audit.recordForTenant(
+        { tenantId: context.organizationId, actorEmail },         'STATEMENT_IMPORTED',         'StatementImport',         importId,         `Imported ${converted.length} statement rows for ${dto.accountName}`,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.service.ts:276
+       await row.save({ session });
+      await this.audit.recordForTenant(
+        { tenantId: context.organizationId, actorEmail },         `STATEMENT_ROW_${decision.toUpperCase()}`,         'StatementRow',         String(row._id),         `${decision} statement row ${row.rowNumber} in import ${importId}`,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:6
+import { Model } from 'mongoose'; import { FarmWorker, FarmWorkerDocument, LabourTask, LabourTaskDocument, LabourEntry, LabourEntryDocument } from './workforce.schema'; import { WorkforceGlService } from './workforce-gl.service';
+import { AuditService } from '../audit/audit.service';
+import { OrganizationContext } from '../organizations/organization-context';  @Injectable() export class WorkforceService {   private readonly logger = new Logger(WorkforceService.name);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:18
+    @InjectModel(LabourTask.name) private tasks: Model<LabourTaskDocument>,     @InjectModel(LabourEntry.name) private entries: Model<LabourEntryDocument>,     private readonly gl: WorkforceGlService,
+    private readonly audit: AuditService,
+  ) {}    async createWorker(dto: any, user: any, organizationId: string) {     if (!organizationId) throw new BadRequestException('X-Organization-Id required');     if (!dto.workerCode || !dto.displayName || !dto.workerType)
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:40
+      createdBy: user.email,     });
+    await this.audit.record(
+      user.email,       'created',       'farm_worker',       String(row._id),       `Created worker record ${row.workerCode}`,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:75
+      createdBy: user.email,     });
+    await this.audit.record(
+      user.email,       'created',       'labour_task',       String(row._id),       `Created labour task ${row.taskCode}`,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:93
+    ).lean();     if (!row) throw new NotFoundException('Labour task not found.');
+    await this.audit.record(
+      user.email,       'updated',       'labour_task',       String(row._id),       `Updated labour task ${row.taskCode}`,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:148
+    }      // Audit AFTER GL so we only log successful end-to-end operations
+    await this.audit.record(
+      user.email,       'created',       'labour_entry',       String(row._id),       `Recorded labour output for ${dto.workerCode}`,
+
+--- 8. TASK FRONTEND LIFECYCLE CONTROLS ---
+  apps\web\src\app\(app)\tasks\page.tsx:32:  dueDate: string;
+  apps\web\src\app\(app)\tasks\page.tsx:33:  priority: string;
+> apps\web\src\app\(app)\tasks\page.tsx:34:  status: string;
+  apps\web\src\app\(app)\tasks\page.tsx:35:  budgetUgx: number;
+  apps\web\src\app\(app)\tasks\page.tsx:36:  actualCostUgx: number;
+  apps\web\src\app\(app)\tasks\page.tsx:37:  evidenceReference?: string;
+  apps\web\src\app\(app)\tasks\page.tsx:38:  notes?: string;
+  apps\web\src\app\(app)\tasks\page.tsx:54:  dueDate: string;
+  apps\web\src\app\(app)\tasks\page.tsx:55:  priority: string;
+> apps\web\src\app\(app)\tasks\page.tsx:56:  status: string;
+  apps\web\src\app\(app)\tasks\page.tsx:57:  budgetUgx: string;
+  apps\web\src\app\(app)\tasks\page.tsx:58:  actualCostUgx: string;
+  apps\web\src\app\(app)\tasks\page.tsx:59:  notes: string;
+  apps\web\src\app\(app)\tasks\page.tsx:60:};
+  apps\web\src\app\(app)\tasks\page.tsx:65:  responsibleWorkerId: string;
+  apps\web\src\app\(app)\tasks\page.tsx:66:  dueDate: string;
+> apps\web\src\app\(app)\tasks\page.tsx:67:  status: string;
+  apps\web\src\app\(app)\tasks\page.tsx:68:  priority: string;
+  apps\web\src\app\(app)\tasks\page.tsx:69:  budgetUgx: string;
+  apps\web\src\app\(app)\tasks\page.tsx:70:  actualCostUgx: string;
+  apps\web\src\app\(app)\tasks\page.tsx:71:  evidenceReference: string;
+  apps\web\src\app\(app)\tasks\page.tsx:73:};
+  apps\web\src\app\(app)\tasks\page.tsx:74:
+> apps\web\src\app\(app)\tasks\page.tsx:75:type SortKey = 'dueDate' | 'priority' | 'status' | 'cost';
+  apps\web\src\app\(app)\tasks\page.tsx:76:
+  apps\web\src\app\(app)\tasks\page.tsx:77:const WORKSTREAMS = ['Forestry', 'Beekeeping', 'Finance', 'Sales', 'Admin', 'Compliance'];
+  apps\web\src\app\(app)\tasks\page.tsx:78:const PRIORITIES = ['High', 'Medium', 'Low'];
+> apps\web\src\app\(app)\tasks\page.tsx:79:const STATUSES = ['Not started', 'In progress', 'Blocked', 'Completed', 'Cancelled'];
+  apps\web\src\app\(app)\tasks\page.tsx:80:
+  apps\web\src\app\(app)\tasks\page.tsx:81:const blank = (): FormState => ({
+  apps\web\src\app\(app)\tasks\page.tsx:82:  title: '',
+  apps\web\src\app\(app)\tasks\page.tsx:83:  workstream: 'Forestry',
+  apps\web\src\app\(app)\tasks\page.tsx:85:  dueDate: new Date().toISOString().slice(0, 10),
+  apps\web\src\app\(app)\tasks\page.tsx:86:  priority: 'Medium',
+> apps\web\src\app\(app)\tasks\page.tsx:87:  status: 'Not started',
+  apps\web\src\app\(app)\tasks\page.tsx:88:  budgetUgx: '0',
+  apps\web\src\app\(app)\tasks\page.tsx:89:  actualCostUgx: '0',
+  apps\web\src\app\(app)\tasks\page.tsx:90:  notes: '',
+  apps\web\src\app\(app)\tasks\page.tsx:91:});
+  apps\web\src\app\(app)\tasks\page.tsx:92:
+> apps\web\src\app\(app)\tasks\page.tsx:93:function statusTone(s: string): 'ok' | 'warn' | 'danger' | 'info' | 'neutral' {
+  apps\web\src\app\(app)\tasks\page.tsx:94:  switch (s) {
+> apps\web\src\app\(app)\tasks\page.tsx:95:    case 'Completed':
+  apps\web\src\app\(app)\tasks\page.tsx:96:      return 'ok';
+  apps\web\src\app\(app)\tasks\page.tsx:97:    case 'In progress':
+  apps\web\src\app\(app)\tasks\page.tsx:98:      return 'info';
+  apps\web\src\app\(app)\tasks\page.tsx:99:    case 'Blocked':
+  apps\web\src\app\(app)\tasks\page.tsx:121:function isOverdue(t: Task): boolean {
+  apps\web\src\app\(app)\tasks\page.tsx:122:  if (!t.dueDate) return false;
+> apps\web\src\app\(app)\tasks\page.tsx:123:  if (t.status === 'Completed' || t.status === 'Cancelled') return false;
+  apps\web\src\app\(app)\tasks\page.tsx:124:  const due = new Date(t.dueDate).getTime();
+  apps\web\src\app\(app)\tasks\page.tsx:125:  const now = Date.now();
+  apps\web\src\app\(app)\tasks\page.tsx:126:  return due < now;
+  apps\web\src\app\(app)\tasks\page.tsx:127:}
+  apps\web\src\app\(app)\tasks\page.tsx:136:  const [formOpen, setFormOpen] = useState(false);
+  apps\web\src\app\(app)\tasks\page.tsx:137:  const [busy, setBusy] = useState(false);
+> apps\web\src\app\(app)\tasks\page.tsx:138:  const [filter, setFilter] = useState<'all' | 'open' | 'overdue' | 'completed' | 'blocked'>('all');
+> apps\web\src\app\(app)\tasks\page.tsx:139:  const [workstreamFilter, setWorkstreamFilter] = useState<'all' | string>('all');
+  apps\web\src\app\(app)\tasks\page.tsx:140:  const [sort, setSort] = useState<SortKey>('dueDate');
+  apps\web\src\app\(app)\tasks\page.tsx:141:  const [editing, setEditing] = useState<string | null>(null);
+  apps\web\src\app\(app)\tasks\page.tsx:142:  const [editState, setEditState] = useState<EditState>({
+  apps\web\src\app\(app)\tasks\page.tsx:143:    title: '',
+  apps\web\src\app\(app)\tasks\page.tsx:145:    responsibleWorkerId: '',
+  apps\web\src\app\(app)\tasks\page.tsx:146:    dueDate: '',
+> apps\web\src\app\(app)\tasks\page.tsx:147:    status: 'Not started',
+  apps\web\src\app\(app)\tasks\page.tsx:148:    priority: 'Medium',
+  apps\web\src\app\(app)\tasks\page.tsx:149:    budgetUgx: '0',
+  apps\web\src\app\(app)\tasks\page.tsx:150:    actualCostUgx: '0',
+  apps\web\src\app\(app)\tasks\page.tsx:151:    evidenceReference: '',
+  apps\web\src\app\(app)\tasks\page.tsx:159:    ]);
+  apps\web\src\app\(app)\tasks\page.tsx:160:
+> apps\web\src\app\(app)\tasks\page.tsx:161:    if (taskResult.status === 'fulfilled') {
+  apps\web\src\app\(app)\tasks\page.tsx:162:      setRows(taskResult.value);
+  apps\web\src\app\(app)\tasks\page.tsx:163:      setError('');
+  apps\web\src\app\(app)\tasks\page.tsx:164:    } else {
+  apps\web\src\app\(app)\tasks\page.tsx:165:      setError(
+  apps\web\src\app\(app)\tasks\page.tsx:170:    }
+  apps\web\src\app\(app)\tasks\page.tsx:171:
+> apps\web\src\app\(app)\tasks\page.tsx:172:    if (workerResult.status === 'fulfilled') {
+  apps\web\src\app\(app)\tasks\page.tsx:173:      setWorkers(workerResult.value);
+  apps\web\src\app\(app)\tasks\page.tsx:174:      setWorkerError('');
+  apps\web\src\app\(app)\tasks\page.tsx:175:    } else {
+  apps\web\src\app\(app)\tasks\page.tsx:176:      setWorkers([]);
+  apps\web\src\app\(app)\tasks\page.tsx:199:        dueDate: form.dueDate,
+  apps\web\src\app\(app)\tasks\page.tsx:200:        priority: form.priority,
+> apps\web\src\app\(app)\tasks\page.tsx:201:        status: form.status,
+  apps\web\src\app\(app)\tasks\page.tsx:202:        budgetUgx: Number(form.budgetUgx),
+  apps\web\src\app\(app)\tasks\page.tsx:203:        actualCostUgx: Number(form.actualCostUgx),
+  apps\web\src\app\(app)\tasks\page.tsx:204:        notes: form.notes.trim() || undefined,
+  apps\web\src\app\(app)\tasks\page.tsx:205:      });
+  apps\web\src\app\(app)\tasks\page.tsx:216:  }
+  apps\web\src\app\(app)\tasks\page.tsx:217:
+> apps\web\src\app\(app)\tasks\page.tsx:218:  function startEdit(x: Task) {
+  apps\web\src\app\(app)\tasks\page.tsx:219:    setEditing(x._id);
+  apps\web\src\app\(app)\tasks\page.tsx:220:    setEditState({
+  apps\web\src\app\(app)\tasks\page.tsx:221:      title: x.title ?? '',
+  apps\web\src\app\(app)\tasks\page.tsx:222:      workstream: x.workstream ?? 'Forestry',
+  apps\web\src\app\(app)\tasks\page.tsx:223:      responsibleWorkerId: x.responsibleWorkerId ?? '',
+  apps\web\src\app\(app)\tasks\page.tsx:224:      dueDate: x.dueDate ? x.dueDate.slice(0, 10) : '',
+> apps\web\src\app\(app)\tasks\page.tsx:225:      status: x.status ?? 'Not started',
+  apps\web\src\app\(app)\tasks\page.tsx:226:      priority: x.priority ?? 'Medium',
+  apps\web\src\app\(app)\tasks\page.tsx:227:      budgetUgx: String(x.budgetUgx ?? 0),
+  apps\web\src\app\(app)\tasks\page.tsx:228:      actualCostUgx: String(x.actualCostUgx ?? 0),
+  apps\web\src\app\(app)\tasks\page.tsx:229:      evidenceReference: x.evidenceReference ?? '',
+  apps\web\src\app\(app)\tasks\page.tsx:232:  }
+  apps\web\src\app\(app)\tasks\page.tsx:233:
+> apps\web\src\app\(app)\tasks\page.tsx:234:  function cancelEdit() {
+  apps\web\src\app\(app)\tasks\page.tsx:235:    setEditing(null);
+  apps\web\src\app\(app)\tasks\page.tsx:236:    setEditState({
+  apps\web\src\app\(app)\tasks\page.tsx:237:      title: '',
+  apps\web\src\app\(app)\tasks\page.tsx:238:      workstream: 'Forestry',
+  apps\web\src\app\(app)\tasks\page.tsx:239:      responsibleWorkerId: '',
+  apps\web\src\app\(app)\tasks\page.tsx:240:      dueDate: '',
+> apps\web\src\app\(app)\tasks\page.tsx:241:      status: 'Not started',
+  apps\web\src\app\(app)\tasks\page.tsx:242:      priority: 'Medium',
+  apps\web\src\app\(app)\tasks\page.tsx:243:      budgetUgx: '0',
+  apps\web\src\app\(app)\tasks\page.tsx:244:      actualCostUgx: '0',
+  apps\web\src\app\(app)\tasks\page.tsx:245:      evidenceReference: '',
+  apps\web\src\app\(app)\tasks\page.tsx:248:  }
+  apps\web\src\app\(app)\tasks\page.tsx:249:
+> apps\web\src\app\(app)\tasks\page.tsx:250:  async function saveEdit(id: string) {
+  apps\web\src\app\(app)\tasks\page.tsx:251:    try {
+  apps\web\src\app\(app)\tasks\page.tsx:252:      if (!editState.title.trim()) {
+  apps\web\src\app\(app)\tasks\page.tsx:253:        throw new Error('Task title is required.');
+  apps\web\src\app\(app)\tasks\page.tsx:254:      }
+  apps\web\src\app\(app)\tasks\page.tsx:273:        responsibleWorkerId: editState.responsibleWorkerId,
+  apps\web\src\app\(app)\tasks\page.tsx:274:        dueDate: editState.dueDate,
+> apps\web\src\app\(app)\tasks\page.tsx:275:        status: editState.status,
+  apps\web\src\app\(app)\tasks\page.tsx:276:        priority: editState.priority,
+  apps\web\src\app\(app)\tasks\page.tsx:277:        budgetUgx: Number(editState.budgetUgx),
+  apps\web\src\app\(app)\tasks\page.tsx:278:        actualCostUgx: Number(editState.actualCostUgx),
+  apps\web\src\app\(app)\tasks\page.tsx:279:        evidenceReference: editState.evidenceReference.trim() || undefined,
+  apps\web\src\app\(app)\tasks\page.tsx:281:      });
+  apps\web\src\app\(app)\tasks\page.tsx:282:      setNotice('Task updated.');
+> apps\web\src\app\(app)\tasks\page.tsx:283:      cancelEdit();
+  apps\web\src\app\(app)\tasks\page.tsx:284:      await load();
+  apps\web\src\app\(app)\tasks\page.tsx:285:      setTimeout(() => setNotice(''), 4000);
+  apps\web\src\app\(app)\tasks\page.tsx:286:    } catch (e) {
+  apps\web\src\app\(app)\tasks\page.tsx:287:      setError(e instanceof Error ? e.message : 'Update failed');
+  apps\web\src\app\(app)\tasks\page.tsx:289:  }
+  apps\web\src\app\(app)\tasks\page.tsx:290:
+> apps\web\src\app\(app)\tasks\page.tsx:291:  async function quickStatus(x: Task, status: string) {
+  apps\web\src\app\(app)\tasks\page.tsx:292:    try {
+> apps\web\src\app\(app)\tasks\page.tsx:293:      await patchData(`/tasks/${x._id}`, { status });
+> apps\web\src\app\(app)\tasks\page.tsx:294:      setNotice(`Task marked ${status.toLowerCase()}.`);
+  apps\web\src\app\(app)\tasks\page.tsx:295:      await load();
+  apps\web\src\app\(app)\tasks\page.tsx:296:      setTimeout(() => setNotice(''), 4000);
+  apps\web\src\app\(app)\tasks\page.tsx:297:    } catch (e) {
+  apps\web\src\app\(app)\tasks\page.tsx:298:      setError(e instanceof Error ? e.message : 'Update failed');
+  apps\web\src\app\(app)\tasks\page.tsx:304:  }
+  apps\web\src\app\(app)\tasks\page.tsx:305:
+> apps\web\src\app\(app)\tasks\page.tsx:306:  const openCount = rows.filter(
+> apps\web\src\app\(app)\tasks\page.tsx:307:    r => r.status !== 'Completed' && r.status !== 'Cancelled'
+  apps\web\src\app\(app)\tasks\page.tsx:308:  ).length;
+> apps\web\src\app\(app)\tasks\page.tsx:309:  const overdueCount = rows.filter(isOverdue).length;
+> apps\web\src\app\(app)\tasks\page.tsx:310:  const completedCount = rows.filter(r => r.status === 'Completed').length;
+> apps\web\src\app\(app)\tasks\page.tsx:311:  const blockedCount = rows.filter(r => r.status === 'Blocked').length;
+  apps\web\src\app\(app)\tasks\page.tsx:312:  const totalBudget = rows.reduce((s, r) => s + (r.budgetUgx ?? 0), 0);
+  apps\web\src\app\(app)\tasks\page.tsx:313:  const totalActual = rows.reduce((s, r) => s + (r.actualCostUgx ?? 0), 0);
+  apps\web\src\app\(app)\tasks\page.tsx:314:
+> apps\web\src\app\(app)\tasks\page.tsx:315:  const filtered = rows.filter(r => {
+> apps\web\src\app\(app)\tasks\page.tsx:316:    if (workstreamFilter !== 'all' && r.workstream !== workstreamFilter) return false;
+> apps\web\src\app\(app)\tasks\page.tsx:317:    if (filter === 'open') return r.status !== 'Completed' && r.status !== 'Cancelled';
+> apps\web\src\app\(app)\tasks\page.tsx:318:    if (filter === 'overdue') return isOverdue(r);
+> apps\web\src\app\(app)\tasks\page.tsx:319:    if (filter === 'completed') return r.status === 'Completed';
+> apps\web\src\app\(app)\tasks\page.tsx:320:    if (filter === 'blocked') return r.status === 'Blocked';
+  apps\web\src\app\(app)\tasks\page.tsx:321:    return true;
+  apps\web\src\app\(app)\tasks\page.tsx:322:  });
+  apps\web\src\app\(app)\tasks\page.tsx:323:
+> apps\web\src\app\(app)\tasks\page.tsx:324:  const visibleRows = [...filtered].sort((a, b) => {
+  apps\web\src\app\(app)\tasks\page.tsx:325:    switch (sort) {
+  apps\web\src\app\(app)\tasks\page.tsx:326:      case 'priority': {
+  apps\web\src\app\(app)\tasks\page.tsx:327:        const rank = { High: 0, Medium: 1, Low: 2 } as Record<string, number>;
+  apps\web\src\app\(app)\tasks\page.tsx:328:        return (rank[a.priority] ?? 3) - (rank[b.priority] ?? 3);
+  apps\web\src\app\(app)\tasks\page.tsx:329:      }
+> apps\web\src\app\(app)\tasks\page.tsx:330:      case 'status':
+> apps\web\src\app\(app)\tasks\page.tsx:331:        return a.status.localeCompare(b.status);
+  apps\web\src\app\(app)\tasks\page.tsx:332:      case 'cost':
+  apps\web\src\app\(app)\tasks\page.tsx:333:        return (b.actualCostUgx ?? 0) - (a.actualCostUgx ?? 0);
+  apps\web\src\app\(app)\tasks\page.tsx:334:      default:
+  apps\web\src\app\(app)\tasks\page.tsx:335:        return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
+  apps\web\src\app\(app)\tasks\page.tsx:467:              </label>
+  apps\web\src\app\(app)\tasks\page.tsx:468:              <label>
+> apps\web\src\app\(app)\tasks\page.tsx:469:                Status
+> apps\web\src\app\(app)\tasks\page.tsx:470:                <select value={form.status} onChange={e => update('status', e.target.value)}>
+> apps\web\src\app\(app)\tasks\page.tsx:471:                  {STATUSES.map(o => <option key={o}>{o}</option>)}
+  apps\web\src\app\(app)\tasks\page.tsx:472:                </select>
+  apps\web\src\app\(app)\tasks\page.tsx:473:              </label>
+  apps\web\src\app\(app)\tasks\page.tsx:474:            </FormSection>
+  apps\web\src\app\(app)\tasks\page.tsx:475:
+  apps\web\src\app\(app)\tasks\page.tsx:512:                className="btn"
+  apps\web\src\app\(app)\tasks\page.tsx:513:                type="button"
+> apps\web\src\app\(app)\tasks\page.tsx:514:                onClick={() => {
+  apps\web\src\app\(app)\tasks\page.tsx:515:                  setFormOpen(false);
+  apps\web\src\app\(app)\tasks\page.tsx:516:                  setError('');
+  apps\web\src\app\(app)\tasks\page.tsx:517:                }}
+  apps\web\src\app\(app)\tasks\page.tsx:518:                disabled={busy}
+  apps\web\src\app\(app)\tasks\page.tsx:524:        </CollapsibleSection>
+  apps\web\src\app\(app)\tasks\page.tsx:525:
+> apps\web\src\app\(app)\tasks\page.tsx:526:        {/* Filters */}
+  apps\web\src\app\(app)\tasks\page.tsx:527:        <div
+  apps\web\src\app\(app)\tasks\page.tsx:528:          style={{
+  apps\web\src\app\(app)\tasks\page.tsx:529:            display: 'flex',
+  apps\web\src\app\(app)\tasks\page.tsx:530:            flexWrap: 'wrap',
+  apps\web\src\app\(app)\tasks\page.tsx:540:              { key: 'overdue', label: `Overdue (${overdueCount})` },
+  apps\web\src\app\(app)\tasks\page.tsx:541:              { key: 'blocked', label: `Blocked (${blockedCount})` },
+> apps\web\src\app\(app)\tasks\page.tsx:542:              { key: 'completed', label: `Completed (${completedCount})` },
+  apps\web\src\app\(app)\tasks\page.tsx:543:            ]}
+> apps\web\src\app\(app)\tasks\page.tsx:544:            value={filter}
+> apps\web\src\app\(app)\tasks\page.tsx:545:            onChange={k => setFilter(k as typeof filter)}
+  apps\web\src\app\(app)\tasks\page.tsx:546:          />
+  apps\web\src\app\(app)\tasks\page.tsx:547:          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
+  apps\web\src\app\(app)\tasks\page.tsx:548:            <span className="muted">Workstream</span>
+  apps\web\src\app\(app)\tasks\page.tsx:549:            <select
+> apps\web\src\app\(app)\tasks\page.tsx:550:              value={workstreamFilter}
+> apps\web\src\app\(app)\tasks\page.tsx:551:              onChange={e => setWorkstreamFilter(e.target.value)}
+  apps\web\src\app\(app)\tasks\page.tsx:552:              style={{ width: 'auto' }}
+  apps\web\src\app\(app)\tasks\page.tsx:553:            >
+  apps\web\src\app\(app)\tasks\page.tsx:554:              <option value="all">All</option>
+  apps\web\src\app\(app)\tasks\page.tsx:555:              {WORKSTREAMS.map(o => <option key={o}>{o}</option>)}
+  apps\web\src\app\(app)\tasks\page.tsx:561:              <option value="dueDate">Due date (soonest)</option>
+  apps\web\src\app\(app)\tasks\page.tsx:562:              <option value="priority">Priority</option>
+> apps\web\src\app\(app)\tasks\page.tsx:563:              <option value="status">Status</option>
+  apps\web\src\app\(app)\tasks\page.tsx:564:              <option value="cost">Actual cost</option>
+  apps\web\src\app\(app)\tasks\page.tsx:565:            </select>
+  apps\web\src\app\(app)\tasks\page.tsx:566:          </label>
+  apps\web\src\app\(app)\tasks\page.tsx:567:        </div>
+  apps\web\src\app\(app)\tasks\page.tsx:585:          {visibleRows.length === 0 ? (
+  apps\web\src\app\(app)\tasks\page.tsx:586:            <p className="muted" style={{ padding: '24px 0', textAlign: 'center' }}>
+> apps\web\src\app\(app)\tasks\page.tsx:587:              {filter !== 'all' || workstreamFilter !== 'all'
+> apps\web\src\app\(app)\tasks\page.tsx:588:                ? 'No tasks match the current filters.'
+  apps\web\src\app\(app)\tasks\page.tsx:589:                : 'No tasks yet. Click + New task to create the first one.'}
+  apps\web\src\app\(app)\tasks\page.tsx:590:            </p>
+  apps\web\src\app\(app)\tasks\page.tsx:591:          ) : (
+  apps\web\src\app\(app)\tasks\page.tsx:592:            <div style={{ overflowX: 'auto' }}>
+  apps\web\src\app\(app)\tasks\page.tsx:599:                    <th style={thLeft}>Due</th>
+  apps\web\src\app\(app)\tasks\page.tsx:600:                    <th style={thLeft}>Priority</th>
+> apps\web\src\app\(app)\tasks\page.tsx:601:                    <th style={thLeft}>Status</th>
+  apps\web\src\app\(app)\tasks\page.tsx:602:                    <th style={thRight}>Actual (UGX)</th>
+  apps\web\src\app\(app)\tasks\page.tsx:603:                    <th style={thLeft}>Actions</th>
+  apps\web\src\app\(app)\tasks\page.tsx:604:                  </tr>
+  apps\web\src\app\(app)\tasks\page.tsx:605:                </thead>
+  apps\web\src\app\(app)\tasks\page.tsx:648:                          {isEditing ? (
+  apps\web\src\app\(app)\tasks\page.tsx:649:                            <select
+> apps\web\src\app\(app)\tasks\page.tsx:650:                              value={editState.status}
+> apps\web\src\app\(app)\tasks\page.tsx:651:                              onChange={e => setEditState({ ...editState, status: e.target.value })}
+  apps\web\src\app\(app)\tasks\page.tsx:652:                              style={{ width: 130 }}
+  apps\web\src\app\(app)\tasks\page.tsx:653:                            >
+> apps\web\src\app\(app)\tasks\page.tsx:654:                              {STATUSES.map(o => <option key={o}>{o}</option>)}
+  apps\web\src\app\(app)\tasks\page.tsx:655:                            </select>
+  apps\web\src\app\(app)\tasks\page.tsx:656:                          ) : (
+> apps\web\src\app\(app)\tasks\page.tsx:657:                            <Badge label={x.status} tone={statusTone(x.status)} />
+  apps\web\src\app\(app)\tasks\page.tsx:658:                          )}
+  apps\web\src\app\(app)\tasks\page.tsx:659:                        </td>
+  apps\web\src\app\(app)\tasks\page.tsx:660:                        <td style={{ ...tdRight, fontWeight: 600 }}>
+  apps\web\src\app\(app)\tasks\page.tsx:661:                          {isEditing ? (
+  apps\web\src\app\(app)\tasks\page.tsx:674:                          {isEditing ? (
+  apps\web\src\app\(app)\tasks\page.tsx:675:                            <>
+> apps\web\src\app\(app)\tasks\page.tsx:676:                              <button className="btn" onClick={() => void saveEdit(x._id)} style={{ marginRight: 6 }}>
+  apps\web\src\app\(app)\tasks\page.tsx:677:                                Save
+  apps\web\src\app\(app)\tasks\page.tsx:678:                              </button>
+> apps\web\src\app\(app)\tasks\page.tsx:679:                              <button className="btn" onClick={cancelEdit}>
+  apps\web\src\app\(app)\tasks\page.tsx:680:                                Cancel
+  apps\web\src\app\(app)\tasks\page.tsx:681:                              </button>
+  apps\web\src\app\(app)\tasks\page.tsx:682:                            </>
+  apps\web\src\app\(app)\tasks\page.tsx:683:                          ) : (
+  apps\web\src\app\(app)\tasks\page.tsx:684:                            <>
+> apps\web\src\app\(app)\tasks\page.tsx:685:                              {x.status !== 'Completed' && x.status !== 'Cancelled' && (
+  apps\web\src\app\(app)\tasks\page.tsx:686:                                <button
+  apps\web\src\app\(app)\tasks\page.tsx:687:                                  className="btn"
+> apps\web\src\app\(app)\tasks\page.tsx:688:                                  onClick={() => void quickStatus(x, 'Completed')}
+> apps\web\src\app\(app)\tasks\page.tsx:689:                                  title="Mark complete"
+  apps\web\src\app\(app)\tasks\page.tsx:690:                                  style={{ marginRight: 6 }}
+  apps\web\src\app\(app)\tasks\page.tsx:691:                                >
+  apps\web\src\app\(app)\tasks\page.tsx:692:                                  ✓
+  apps\web\src\app\(app)\tasks\page.tsx:693:                                </button>
+  apps\web\src\app\(app)\tasks\page.tsx:694:                              )}
+> apps\web\src\app\(app)\tasks\page.tsx:695:                              <button className="btn" onClick={() => startEdit(x)}>
+  apps\web\src\app\(app)\tasks\page.tsx:696:                                Edit
+  apps\web\src\app\(app)\tasks\page.tsx:697:                              </button>
+  apps\web\src\app\(app)\tasks\page.tsx:698:                            </>
+  apps\web\src\app\(app)\tasks\page.tsx:699:                          )}
+  apps\web\src\app\(app)\tasks\page.tsx:742:                </p>
+  apps\web\src\app\(app)\tasks\page.tsx:743:              </div>
+> apps\web\src\app\(app)\tasks\page.tsx:744:              <button className="btn" type="button" onClick={cancelEdit}>Close</button>
+  apps\web\src\app\(app)\tasks\page.tsx:745:            </div>
+  apps\web\src\app\(app)\tasks\page.tsx:746:
+  apps\web\src\app\(app)\tasks\page.tsx:747:            <div style={{
+  apps\web\src\app\(app)\tasks\page.tsx:748:              display: 'grid',
+  apps\web\src\app\(app)\tasks\page.tsx:809:
+  apps\web\src\app\(app)\tasks\page.tsx:810:              <label>
+> apps\web\src\app\(app)\tasks\page.tsx:811:                <span>Status</span>
+  apps\web\src\app\(app)\tasks\page.tsx:812:                <select
+> apps\web\src\app\(app)\tasks\page.tsx:813:                  value={editState.status}
+> apps\web\src\app\(app)\tasks\page.tsx:814:                  onChange={e => setEditState({ ...editState, status: e.target.value })}
+  apps\web\src\app\(app)\tasks\page.tsx:815:                >
+> apps\web\src\app\(app)\tasks\page.tsx:816:                  {STATUSES.map(x => <option key={x} value={x}>{x}</option>)}
+  apps\web\src\app\(app)\tasks\page.tsx:817:                </select>
+  apps\web\src\app\(app)\tasks\page.tsx:818:              </label>
+  apps\web\src\app\(app)\tasks\page.tsx:819:
+  apps\web\src\app\(app)\tasks\page.tsx:820:              <label>
+  apps\web\src\app\(app)\tasks\page.tsx:866:              marginTop: 18,
+  apps\web\src\app\(app)\tasks\page.tsx:867:            }}>
+> apps\web\src\app\(app)\tasks\page.tsx:868:              <button className="btn" type="button" onClick={cancelEdit}>
+  apps\web\src\app\(app)\tasks\page.tsx:869:                Cancel
+  apps\web\src\app\(app)\tasks\page.tsx:870:              </button>
+  apps\web\src\app\(app)\tasks\page.tsx:871:              <button
+  apps\web\src\app\(app)\tasks\page.tsx:872:                className="btn btn-primary"
+  apps\web\src\app\(app)\tasks\page.tsx:873:                type="button"
+  apps\web\src\app\(app)\tasks\page.tsx:874:                disabled={busy || workers.length === 0}
+> apps\web\src\app\(app)\tasks\page.tsx:875:                onClick={() => void saveEdit(editing)}
+  apps\web\src\app\(app)\tasks\page.tsx:876:              >
+  apps\web\src\app\(app)\tasks\page.tsx:877:                Save all changes
+  apps\web\src\app\(app)\tasks\page.tsx:878:              </button>
+  apps\web\src\app\(app)\tasks\page.tsx:879:            </div>
+  apps\web\src\app\(app)\tasks\page.tsx:882:
+  apps\web\src\app\(app)\tasks\page.tsx:883:        <Callout title="Task accountability discipline">
+> apps\web\src\app\(app)\tasks\page.tsx:884:          Overdue tasks are highlighted in red. Mark tasks completed only after verification — the status is part of the audit trail. Actual costs should be
+updated when invoices or receipts are received; the variance against budget is visible on the summary row.
+  apps\web\src\app\(app)\tasks\page.tsx:885:        </Callout>
+  apps\web\src\app\(app)\tasks\page.tsx:886:      </>
+  apps\web\src\app\(app)\tasks\page.tsx:887:  );
+  apps\web\src\app\(app)\tasks\page.tsx:888:}
+
+--- 9. TASK TEST COVERAGE ---
+  apps\api\src\tasks\tasks.service.spec.ts:10:import { UpdateTaskDto } from './dto';
+> apps\api\src\tasks\tasks.service.spec.ts:11:import { OrganizationContext } from '../organizations/organization-context';
+  apps\api\src\tasks\tasks.service.spec.ts:12:
+> apps\api\src\tasks\tasks.service.spec.ts:13:describe('TasksService', () => {
+  apps\api\src\tasks\tasks.service.spec.ts:14:  let mongo: MongoMemoryReplSet;
+  apps\api\src\tasks\tasks.service.spec.ts:15:  let connection: Connection;
+  apps\api\src\tasks\tasks.service.spec.ts:16:  let tasks: Model<ManagementTask>;
+  apps\api\src\tasks\tasks.service.spec.ts:18:  let service: TasksService;
+> apps\api\src\tasks\tasks.service.spec.ts:19:  let workers: any;
+  apps\api\src\tasks\tasks.service.spec.ts:20:
+  apps\api\src\tasks\tasks.service.spec.ts:21:  const orgA = new Types.ObjectId().toHexString();
+  apps\api\src\tasks\tasks.service.spec.ts:22:  const orgB = new Types.ObjectId().toHexString();
+> apps\api\src\tasks\tasks.service.spec.ts:23:  const workerId = new Types.ObjectId();
+  apps\api\src\tasks\tasks.service.spec.ts:24:
+  apps\api\src\tasks\tasks.service.spec.ts:25:  const ctxA = {
+> apps\api\src\tasks\tasks.service.spec.ts:26:    organizationId: orgA,
+  apps\api\src\tasks\tasks.service.spec.ts:27:    userId: 'task-test-user-a',
+  apps\api\src\tasks\tasks.service.spec.ts:28:    roles: ['owner'],
+> apps\api\src\tasks\tasks.service.spec.ts:29:  } as OrganizationContext;
+  apps\api\src\tasks\tasks.service.spec.ts:30:
+  apps\api\src\tasks\tasks.service.spec.ts:31:  const ctxB = {
+> apps\api\src\tasks\tasks.service.spec.ts:32:    organizationId: orgB,
+  apps\api\src\tasks\tasks.service.spec.ts:33:    userId: 'task-test-user-b',
+  apps\api\src\tasks\tasks.service.spec.ts:34:    roles: ['owner'],
+> apps\api\src\tasks\tasks.service.spec.ts:35:  } as OrganizationContext;
+  apps\api\src\tasks\tasks.service.spec.ts:36:
+> apps\api\src\tasks\tasks.service.spec.ts:37:  const worker = {
+> apps\api\src\tasks\tasks.service.spec.ts:38:    _id: workerId,
+> apps\api\src\tasks\tasks.service.spec.ts:39:    organizationId: orgA,
+> apps\api\src\tasks\tasks.service.spec.ts:40:    displayName: 'Test Field Worker',
+  apps\api\src\tasks\tasks.service.spec.ts:41:    status: 'active',
+  apps\api\src\tasks\tasks.service.spec.ts:42:  };
+  apps\api\src\tasks\tasks.service.spec.ts:43:
+  apps\api\src\tasks\tasks.service.spec.ts:46:    workstream: 'Forestry',
+> apps\api\src\tasks\tasks.service.spec.ts:47:    responsibleWorkerId: workerId.toHexString(),
+  apps\api\src\tasks\tasks.service.spec.ts:48:    dueDate: '2027-01-15',
+  apps\api\src\tasks\tasks.service.spec.ts:49:    ...overrides,
+  apps\api\src\tasks\tasks.service.spec.ts:50:  });
+  apps\api\src\tasks\tasks.service.spec.ts:68:
+> apps\api\src\tasks\tasks.service.spec.ts:69:    await Promise.all([tasks.init(), sequences.init()]);
+  apps\api\src\tasks\tasks.service.spec.ts:70:  }, 180000);
+  apps\api\src\tasks\tasks.service.spec.ts:71:
+  apps\api\src\tasks\tasks.service.spec.ts:72:  afterAll(async () => {
+  apps\api\src\tasks\tasks.service.spec.ts:78:    await Promise.all([
+> apps\api\src\tasks\tasks.service.spec.ts:79:      tasks.deleteMany({}),
+> apps\api\src\tasks\tasks.service.spec.ts:80:      sequences.deleteMany({}),
+  apps\api\src\tasks\tasks.service.spec.ts:81:    ]);
+  apps\api\src\tasks\tasks.service.spec.ts:82:
+> apps\api\src\tasks\tasks.service.spec.ts:83:    workers = {
+  apps\api\src\tasks\tasks.service.spec.ts:84:      findOne: jest.fn().mockReturnValue({
+> apps\api\src\tasks\tasks.service.spec.ts:85:        lean: jest.fn().mockResolvedValue(worker),
+  apps\api\src\tasks\tasks.service.spec.ts:86:      }),
+  apps\api\src\tasks\tasks.service.spec.ts:87:    };
+  apps\api\src\tasks\tasks.service.spec.ts:88:
+> apps\api\src\tasks\tasks.service.spec.ts:89:    service = new TasksService(tasks, sequences, workers);
+  apps\api\src\tasks\tasks.service.spec.ts:90:  });
+  apps\api\src\tasks\tasks.service.spec.ts:91:
+> apps\api\src\tasks\tasks.service.spec.ts:92:  it('allocates unique task IDs during concurrent first-time creation', async () => {
+  apps\api\src\tasks\tasks.service.spec.ts:93:    const requests = Array.from({ length: 8 }, (_, index) =>
+  apps\api\src\tasks\tasks.service.spec.ts:94:      service.create(
+  apps\api\src\tasks\tasks.service.spec.ts:95:        createInput({ title: `Concurrent task ${index + 1}` }) as any,
+  apps\api\src\tasks\tasks.service.spec.ts:100:    const created = await Promise.all(requests);
+> apps\api\src\tasks\tasks.service.spec.ts:101:    const taskIds = created.map((task: any) => task.taskId);
+  apps\api\src\tasks\tasks.service.spec.ts:102:
+> apps\api\src\tasks\tasks.service.spec.ts:103:    expect(new Set(taskIds).size).toBe(8);
+> apps\api\src\tasks\tasks.service.spec.ts:104:    expect(taskIds.sort()).toEqual([
+  apps\api\src\tasks\tasks.service.spec.ts:105:      'TK-000001',
+  apps\api\src\tasks\tasks.service.spec.ts:106:      'TK-000002',
+  apps\api\src\tasks\tasks.service.spec.ts:107:      'TK-000003',
+  apps\api\src\tasks\tasks.service.spec.ts:114:
+> apps\api\src\tasks\tasks.service.spec.ts:115:    expect(await tasks.countDocuments({ organizationId: orgA })).toBe(8);
+  apps\api\src\tasks\tasks.service.spec.ts:116:    expect(await sequences.countDocuments({
+> apps\api\src\tasks\tasks.service.spec.ts:117:      organizationId: orgA,
+  apps\api\src\tasks\tasks.service.spec.ts:118:      key: 'management-task',
+  apps\api\src\tasks\tasks.service.spec.ts:119:    })).toBe(1);
+  apps\api\src\tasks\tasks.service.spec.ts:120:  });
+  apps\api\src\tasks\tasks.service.spec.ts:121:
+> apps\api\src\tasks\tasks.service.spec.ts:122:  it('starts numbering after the highest existing task ID', async () => {
+  apps\api\src\tasks\tasks.service.spec.ts:123:    await tasks.create({
+> apps\api\src\tasks\tasks.service.spec.ts:124:      organizationId: orgA,
+> apps\api\src\tasks\tasks.service.spec.ts:125:      taskId: 'TK-000014',
+  apps\api\src\tasks\tasks.service.spec.ts:126:      title: 'Existing task',
+  apps\api\src\tasks\tasks.service.spec.ts:127:      workstream: 'Forestry',
+> apps\api\src\tasks\tasks.service.spec.ts:128:      responsiblePerson: 'Legacy Worker',
+  apps\api\src\tasks\tasks.service.spec.ts:129:      dueDate: new Date('2027-01-10'),
+  apps\api\src\tasks\tasks.service.spec.ts:130:    });
+  apps\api\src\tasks\tasks.service.spec.ts:131:
+  apps\api\src\tasks\tasks.service.spec.ts:133:
+> apps\api\src\tasks\tasks.service.spec.ts:134:    expect(created.taskId).toBe('TK-000015');
+  apps\api\src\tasks\tasks.service.spec.ts:135:  });
+  apps\api\src\tasks\tasks.service.spec.ts:136:
+> apps\api\src\tasks\tasks.service.spec.ts:137:  it('stores the selected registered worker and authenticated creator', async () => {
+  apps\api\src\tasks\tasks.service.spec.ts:138:    const created = await service.create(createInput() as any, ctxA);
+  apps\api\src\tasks\tasks.service.spec.ts:139:
+> apps\api\src\tasks\tasks.service.spec.ts:140:    expect(workers.findOne).toHaveBeenCalledWith({
+> apps\api\src\tasks\tasks.service.spec.ts:141:      _id: workerId.toHexString(),
+> apps\api\src\tasks\tasks.service.spec.ts:142:      organizationId: orgA,
+  apps\api\src\tasks\tasks.service.spec.ts:143:      status: 'active',
+  apps\api\src\tasks\tasks.service.spec.ts:144:    });
+  apps\api\src\tasks\tasks.service.spec.ts:145:
+> apps\api\src\tasks\tasks.service.spec.ts:146:    expect(created.responsibleWorkerId).toBe(workerId.toHexString());
+> apps\api\src\tasks\tasks.service.spec.ts:147:    expect(created.responsiblePerson).toBe('Test Field Worker');
+> apps\api\src\tasks\tasks.service.spec.ts:148:    expect(created.organizationId).toBe(orgA);
+  apps\api\src\tasks\tasks.service.spec.ts:149:    expect(created.createdBy).toBe(ctxA.userId);
+  apps\api\src\tasks\tasks.service.spec.ts:150:  });
+  apps\api\src\tasks\tasks.service.spec.ts:151:
+> apps\api\src\tasks\tasks.service.spec.ts:152:  it('rejects a worker who is not registered and active in the organisation', async () => {
+> apps\api\src\tasks\tasks.service.spec.ts:153:    workers.findOne.mockReturnValueOnce({
+  apps\api\src\tasks\tasks.service.spec.ts:154:      lean: jest.fn().mockResolvedValue(null),
+  apps\api\src\tasks\tasks.service.spec.ts:155:    });
+  apps\api\src\tasks\tasks.service.spec.ts:156:
+  apps\api\src\tasks\tasks.service.spec.ts:164:
+> apps\api\src\tasks\tasks.service.spec.ts:165:  it('rejects an invalid worker identifier', async () => {
+  apps\api\src\tasks\tasks.service.spec.ts:166:    await expect(
+  apps\api\src\tasks\tasks.service.spec.ts:167:      service.create(
+> apps\api\src\tasks\tasks.service.spec.ts:168:        createInput({ responsibleWorkerId: 'not-an-object-id' }) as any,
+  apps\api\src\tasks\tasks.service.spec.ts:169:        ctxA,
+  apps\api\src\tasks\tasks.service.spec.ts:170:      ),
+  apps\api\src\tasks\tasks.service.spec.ts:171:    ).rejects.toBeInstanceOf(BadRequestException);
+  apps\api\src\tasks\tasks.service.spec.ts:172:
+> apps\api\src\tasks\tasks.service.spec.ts:173:    expect(workers.findOne).not.toHaveBeenCalled();
+  apps\api\src\tasks\tasks.service.spec.ts:174:  });
+  apps\api\src\tasks\tasks.service.spec.ts:175:
+> apps\api\src\tasks\tasks.service.spec.ts:176:  it('updates a single field without requiring the other task fields', async () => {
+  apps\api\src\tasks\tasks.service.spec.ts:177:    const created = await service.create(createInput() as any, ctxA);
+  apps\api\src\tasks\tasks.service.spec.ts:178:
+  apps\api\src\tasks\tasks.service.spec.ts:179:    const updated = await service.update(
+  apps\api\src\tasks\tasks.service.spec.ts:189:
+> apps\api\src\tasks\tasks.service.spec.ts:190:  it('rejects an empty PATCH request', async () => {
+  apps\api\src\tasks\tasks.service.spec.ts:191:    const created = await service.create(createInput() as any, ctxA);
+  apps\api\src\tasks\tasks.service.spec.ts:192:
+  apps\api\src\tasks\tasks.service.spec.ts:193:    await expect(
+  apps\api\src\tasks\tasks.service.spec.ts:201:
+> apps\api\src\tasks\tasks.service.spec.ts:202:  it('does not allow another organisation to update the task', async () => {
+  apps\api\src\tasks\tasks.service.spec.ts:203:    const created = await service.create(createInput() as any, ctxA);
+  apps\api\src\tasks\tasks.service.spec.ts:204:
+  apps\api\src\tasks\tasks.service.spec.ts:205:    await expect(
+  apps\api\src\tasks\tasks.service.spec.ts:216:
+> apps\api\src\tasks\tasks.service.spec.ts:217:  it('lists only tasks belonging to the active organisation', async () => {
+  apps\api\src\tasks\tasks.service.spec.ts:218:    await service.create(createInput() as any, ctxA);
+  apps\api\src\tasks\tasks.service.spec.ts:219:
+  apps\api\src\tasks\tasks.service.spec.ts:220:    await service.create(
+  apps\api\src\tasks\tasks.service.spec.ts:227:    expect(rows).toHaveLength(1);
+> apps\api\src\tasks\tasks.service.spec.ts:228:    expect(rows[0].organizationId).toBe(orgA);
+  apps\api\src\tasks\tasks.service.spec.ts:229:  });
+  apps\api\src\tasks\tasks.service.spec.ts:230:
+> apps\api\src\tasks\tasks.service.spec.ts:231:  it('validates partial DTO fields at runtime', async () => {
+  apps\api\src\tasks\tasks.service.spec.ts:232:    const valid = plainToInstance(UpdateTaskDto, {
+  apps\api\src\tasks\tasks.service.spec.ts:233:      status: 'In progress',
+  apps\api\src\tasks\tasks.service.spec.ts:234:    });
+  apps\api\src\tasks\tasks.service.spec.ts:245:
+> apps\api\src\tasks\tasks.service.spec.ts:246:  it('rejects negative actual cost in the update DTO', async () => {
+  apps\api\src\tasks\tasks.service.spec.ts:247:    const invalid = plainToInstance(UpdateTaskDto, {
+  apps\api\src\tasks\tasks.service.spec.ts:248:      actualCostUgx: -100,
+  apps\api\src\tasks\tasks.service.spec.ts:249:    });
+
+--- 10. GIT STATUS - AUDITED AREAS ---
+
+
+========== AUDIT COMPLETE ==========
+No source files or database records were changed.
+**********************
+Windows PowerShell transcript end
+End time: 20261211044911
+**********************

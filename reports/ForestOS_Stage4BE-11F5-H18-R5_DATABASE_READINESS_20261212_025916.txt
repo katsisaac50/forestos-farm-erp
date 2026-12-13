@@ -1,0 +1,740 @@
+FORESTOS — STAGE 4BE-11F5-H18-R5
+READ-ONLY FINANCIAL DATABASE READINESS AUDIT
+Generated: 2026-12-12T01:59:16.585Z
+Database name: forestos
+Host: 127.0.0.1
+Connection URI and credentials: NOT RECORDED
+Operation mode: READ ONLY
+No insert/update/delete/index/migration operations are included.
+
+==========================================================================================
+1. DATABASE CONNECTION AND COLLECTION INVENTORY
+==========================================================================================
+Connection: SUCCESS
+Database: forestos
+Collection count: 105
+Collections:
+  - accountingperiods
+  - alertstates
+  - apiaryactionevents
+  - apiaryactions
+  - apiaryinspections
+  - auditevents
+  - backuprecords
+  - biologicalassets
+  - biologicalvaluations
+  - capitalallocationpolicies
+  - capitalallocationproposals
+  - capitaldecisions
+  - capitalspendrecords
+  - caseevidenceevents
+  - caseevidences
+  - cashflowplans
+  - cashpositions
+  - chartofaccounts
+  - corrective_actions
+  - costallocations
+  - costbudgetplans
+  - evidence_access_events
+  - evidencerecoveryincidents
+  - evidences
+  - farm_map_features
+  - farmassets
+  - farmrisks
+  - farmworkers
+  - field_inspections
+  - field_navigation_records
+  - fieldcaptures
+  - fieldlogs
+  - fieldtaskevents
+  - fieldtasks
+  - fieldverifications
+  - fieldworkers
+  - financetransactions
+  - financialactions
+  - financialauditentries
+  - financialescalations
+  - financialevidences
+  - financialinvestigationcaseevents
+  - financialinvestigationcases
+  - financialinvestigations
+  - financialreconciliations
+  - goodsreceiptlines
+  - goodsreceipts
+  - growercontracts
+  - growthsamples
+  - harvestcosts
+  - harvestlots
+  - harvestplans
+  - hives
+  - honeyharvests
+  - inspections
+  - inventoryitems
+  - investmentdecisions
+  - investmentscenarios
+  - journalentries
+  - journallines
+  - journalsequences
+  - labourentries
+  - labourtasks
+  - lotsales
+  - maintenancerecords
+  - managementtasks
+  - monthlycloseversions
+  - monthlyfinancialcloses
+  - notificationpolicies
+  - notificationpolicyevents
+  - nurserybatches
+  - nurserymovements
+  - organizationaudits
+  - organizationmemberships
+  - organizations
+  - performancetargets
+  - performanceupdates
+  - photoevidences
+  - plantations
+  - purchaseorderlines
+  - purchaseorders
+  - purchaserequests
+  - recovery_scheduler_state
+  - recoveryescalationevents
+  - regenerationcosts
+  - regenerationplans
+  - registrycommits
+  - registryrecords
+  - riskactions
+  - salesorders
+  - sopruns
+  - soptemplates
+  - spareparts
+  - spendevidenceevents
+  - statementimports
+  - statementrows
+  - stockitems
+  - stockmovements
+  - suppliers
+  - survivalchecks
+  - tasksequences
+  - timberquotes
+  - users
+  - videoevidences
+  - workflowevents
+
+==========================================================================================
+2. FINANCIAL COLLECTION RESOLUTION
+==========================================================================================
+cashflowplans => cashflowplans
+capitaldecisions => capitaldecisions
+financialreconciliations => financialreconciliations
+financialinvestigations => financialinvestigations
+financialinvestigationcases => financialinvestigationcases
+statementimports => statementimports
+statementrows => statementrows
+financetransactions => financetransactions
+
+==========================================================================================
+3. COLLECTION COUNTS AND ORGANISATION ATTRIBUTION
+==========================================================================================
+
+DOMAIN: Cashflow plans
+Collection: cashflowplans
+Total records: 0
+Missing/empty organizationId: 0
+Identifier fields: planCode
+Target uniqueness: organizationId + planCode
+Expected contract: Tenant-scoped unique
+Existing indexes (6):
+{
+  "name": "_id_",
+  "key": {
+    "_id": 1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "planCode_1",
+  "key": {
+    "planCode": 1
+  },
+  "unique": true,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "periodStart_1_periodEnd_1_status_1",
+  "key": {
+    "periodStart": 1,
+    "periodEnd": 1,
+    "status": 1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "organizationId_1",
+  "key": {
+    "organizationId": 1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "organizationId_1_planCode_1",
+  "key": {
+    "organizationId": 1,
+    "planCode": 1
+  },
+  "unique": true,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "organizationId_1_periodStart_1_periodEnd_1_status_1",
+  "key": {
+    "organizationId": 1,
+    "periodStart": 1,
+    "periodEnd": 1,
+    "status": 1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+Duplicate groups across all records (first 100): 0
+[]
+Duplicate groups within the same organisation (first 100): 0
+[]
+Duplicate identifier groups spanning multiple organisations (first 100): 0
+[]
+
+DOMAIN: Capital decisions
+Collection: capitaldecisions
+Total records: 0
+Missing/empty organizationId: 0
+Identifier fields: decisionCode
+Target uniqueness: organizationId + decisionCode
+Expected contract: Tenant-scoped unique
+Existing indexes (5):
+{
+  "name": "_id_",
+  "key": {
+    "_id": 1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "decisionCode_1",
+  "key": {
+    "decisionCode": 1
+  },
+  "unique": true,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "organizationId_1",
+  "key": {
+    "organizationId": 1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "organizationId_1_decisionCode_1",
+  "key": {
+    "organizationId": 1,
+    "decisionCode": 1
+  },
+  "unique": true,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "organizationId_1_decisionDate_-1_createdAt_-1",
+  "key": {
+    "organizationId": 1,
+    "decisionDate": -1,
+    "createdAt": -1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+Duplicate groups across all records (first 100): 0
+[]
+Duplicate groups within the same organisation (first 100): 0
+[]
+Duplicate identifier groups spanning multiple organisations (first 100): 0
+[]
+
+DOMAIN: Financial reconciliations
+Collection: financialreconciliations
+Total records: 0
+Missing/empty organizationId: 0
+Identifier fields: accountName, month
+Target uniqueness: organizationId + accountName + month
+Expected contract: Tenant-scoped unique
+Existing indexes (5):
+{
+  "name": "_id_",
+  "key": {
+    "_id": 1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "accountName_1_month_1",
+  "key": {
+    "accountName": 1,
+    "month": 1
+  },
+  "unique": true,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "month_-1_createdAt_-1",
+  "key": {
+    "month": -1,
+    "createdAt": -1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "organizationId_1",
+  "key": {
+    "organizationId": 1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "organizationId_1_month_-1_accountName_1",
+  "key": {
+    "organizationId": 1,
+    "month": -1,
+    "accountName": 1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+Duplicate groups across all records (first 100): 0
+[]
+Duplicate groups within the same organisation (first 100): 0
+[]
+Duplicate identifier groups spanning multiple organisations (first 100): 0
+[]
+
+DOMAIN: Financial investigations
+Collection: financialinvestigations
+Total records: 0
+Missing/empty organizationId: 0
+Identifier fields: investigationId
+Target uniqueness: Global UUID
+Expected contract: Global unique UUID
+Existing indexes (9):
+{
+  "name": "_id_",
+  "key": {
+    "_id": 1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "investigationId_1",
+  "key": {
+    "investigationId": 1
+  },
+  "unique": true,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "month_1",
+  "key": {
+    "month": 1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "status_1_dueDate_1",
+  "key": {
+    "status": 1,
+    "dueDate": 1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "month_1_createdAt_-1",
+  "key": {
+    "month": 1,
+    "createdAt": -1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "organizationId_1",
+  "key": {
+    "organizationId": 1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "organizationId_1_investigationId_1",
+  "key": {
+    "organizationId": 1,
+    "investigationId": 1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "organizationId_1_status_1_dueDate_1",
+  "key": {
+    "organizationId": 1,
+    "status": 1,
+    "dueDate": 1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "organizationId_1_month_1_createdAt_-1",
+  "key": {
+    "organizationId": 1,
+    "month": 1,
+    "createdAt": -1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+Duplicate groups across all records (first 100): 0
+[]
+Duplicate groups within the same organisation (first 100): 0
+[]
+Duplicate identifier groups spanning multiple organisations (first 100): 0
+[]
+
+DOMAIN: Financial investigation cases
+Collection: financialinvestigationcases
+Total records: 0
+Missing/empty organizationId: 0
+Identifier fields: caseCode
+Target uniqueness: organizationId + caseCode
+Expected contract: Tenant-scoped unique
+Existing indexes (8):
+{
+  "name": "_id_",
+  "key": {
+    "_id": 1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "caseCode_1",
+  "key": {
+    "caseCode": 1
+  },
+  "unique": true,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "status_1",
+  "key": {
+    "status": 1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "status_1_severity_1_updatedAt_-1",
+  "key": {
+    "status": 1,
+    "severity": 1,
+    "updatedAt": -1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "sourceType_1_sourceReference_1",
+  "key": {
+    "sourceType": 1,
+    "sourceReference": 1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "organizationId_1",
+  "key": {
+    "organizationId": 1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "organizationId_1_status_1_severity_1_updatedAt_-1",
+  "key": {
+    "organizationId": 1,
+    "status": 1,
+    "severity": 1,
+    "updatedAt": -1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "organizationId_1_sourceType_1_sourceReference_1",
+  "key": {
+    "organizationId": 1,
+    "sourceType": 1,
+    "sourceReference": 1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+Duplicate groups across all records (first 100): 0
+[]
+Duplicate groups within the same organisation (first 100): 0
+[]
+Duplicate identifier groups spanning multiple organisations (first 100): 0
+[]
+
+DOMAIN: Statement imports
+Collection: statementimports
+Total records: 0
+Missing/empty organizationId: 0
+Identifier fields: importId
+Target uniqueness: Global UUID
+Expected contract: Global unique UUID
+Existing indexes (2):
+{
+  "name": "_id_",
+  "key": {
+    "_id": 1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "importId_1",
+  "key": {
+    "importId": 1
+  },
+  "unique": true,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+Duplicate groups across all records (first 100): 0
+[]
+Duplicate groups within the same organisation (first 100): 0
+[]
+Duplicate identifier groups spanning multiple organisations (first 100): 0
+[]
+
+DOMAIN: Statement rows
+Collection: statementrows
+Total records: 0
+Missing/empty organizationId: 0
+Identifier fields: importId, rowNumber
+Target uniqueness: importId + rowNumber
+Expected contract: Unique row per import
+Existing indexes (3):
+{
+  "name": "_id_",
+  "key": {
+    "_id": 1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "importId_1_rowNumber_1",
+  "key": {
+    "importId": 1,
+    "rowNumber": 1
+  },
+  "unique": true,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "importId_1_matchStatus_1",
+  "key": {
+    "importId": 1,
+    "matchStatus": 1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+Duplicate groups across all records (first 100): 0
+[]
+Duplicate groups within the same organisation (first 100): 0
+[]
+Duplicate identifier groups spanning multiple organisations (first 100): 0
+[]
+
+DOMAIN: Finance transactions
+Collection: financetransactions
+Total records: 3
+Missing/empty organizationId: 0
+Identifier fields: transactionId
+Target uniqueness: organizationId + transactionId
+Expected contract: Tenant-scoped unique
+Existing indexes (5):
+{
+  "name": "_id_",
+  "key": {
+    "_id": 1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "transactionId_1",
+  "key": {
+    "transactionId": 1
+  },
+  "unique": true,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "organizationId_1",
+  "key": {
+    "organizationId": 1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "organizationId_1_transactionId_1",
+  "key": {
+    "organizationId": 1,
+    "transactionId": 1
+  },
+  "unique": true,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+{
+  "name": "organizationId_1_date_-1",
+  "key": {
+    "organizationId": 1,
+    "date": -1
+  },
+  "unique": false,
+  "sparse": false,
+  "partialFilterExpression": null,
+  "expireAfterSeconds": null
+}
+Duplicate groups across all records (first 100): 0
+[]
+Duplicate groups within the same organisation (first 100): 0
+[]
+Duplicate identifier groups spanning multiple organisations (first 100): 0
+[]
+
+==========================================================================================
+4. INDEX READINESS OBSERVATIONS
+==========================================================================================
+This report lists the indexes currently visible to this database account.
+It does not assume schema declarations are deployed.
+Duplicate samples are capped at 100 groups per category.
+Missing organizationId records require an explicit legacy attribution policy.
+Global UUID identifiers are assessed separately from tenant natural keys.
+No index was created, dropped, rebuilt, or synchronized.
+
+==========================================================================================
+5. SAFETY AND EXECUTION SUMMARY
+==========================================================================================
+MongoDB read operations only.
+No writes issued.
+No index modifications issued.
+No migrations issued.
+No schema synchronization issued.
+No credentials or connection URI recorded.
+Completed: 2026-12-12T01:59:16.967Z

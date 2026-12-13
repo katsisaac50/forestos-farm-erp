@@ -1,0 +1,1902 @@
+﻿H18-R6-R8 TEST PATTERN INSPECTION
+Timestamp: 2026-12-12T03:38:00.7326669+01:00
+READ ONLY: No source files or tests changed.
+
+================================================================================
+FILE: src\organizations\organization-authorization.spec.ts
+================================================================================
+import { ForbiddenException } from '@nestjs/common';
+import {
+  FINANCE_ORGANIZATION_ROLES,
+  requireFinanceOrganizationAccess,
+} from './organization-authorization';
+import { OrganizationContext } from './organization-context';
+
+describe('Finance organization authorization', () => {
+  const baseContext = {
+    organizationId: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+    userId: '111111111111111111111111',
+    roles: [],
+  } as OrganizationContext;
+
+  it.each(['owner', 'admin', 'finance'])(
+    'allows the %s organization role',
+    (role) => {
+      const context = { ...baseContext, roles: [role] };
+
+      expect(requireFinanceOrganizationAccess(context)).toBe(context);
+    },
+  );
+
+  it.each(['manager', 'field_worker', 'viewer', 'unknown_role'])(
+    'denies the %s organization role',
+    (role) => {
+      const context = { ...baseContext, roles: [role] };
+
+      expect(() => requireFinanceOrganizationAccess(context))
+        .toThrow(ForbiddenException);
+    },
+  );
+
+  it('denies an empty membership role list', () => {
+    const context = { ...baseContext, roles: [] };
+
+    expect(() => requireFinanceOrganizationAccess(context))
+      .toThrow(ForbiddenException);
+  });
+
+  it('exposes exactly the approved finance roles', () => {
+    expect([...FINANCE_ORGANIZATION_ROLES]).toEqual([
+      'owner',
+      'admin',
+      'finance',
+    ]);
+  });
+});
+
+================================================================================
+FILE: src\organizations\tenant-operation-authorization.controller.spec.ts
+================================================================================
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { ProcurementController } from '../procurement/procurement.controller';
+import { WorkforceController } from '../workforce/workforce.controller';
+import { MaintenanceController } from '../maintenance/maintenance.controller';
+import { RegistryPersistenceController } from '../registry-persistence/registry-persistence.controller';
+
+describe('Tenant operation authorization controllers', () => {
+  const requestedOrgId = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+  const canonicalOrgId = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+  const userId = '111111111111111111111111';
+
+  const req: any = {
+    user: {
+      sub: userId,
+      email: 'owner@example.com',
+      role: 'owner',
+    },
+  };
+
+  const context = {
+    organizationId: canonicalOrgId,
+    userId,
+    roles: ['owner'],
+  };
+
+  const makeService = (names: string[]) =>
+    names.reduce((result: any, name) => {
+      result[name] = jest.fn().mockResolvedValue({});
+      return result;
+    }, {});
+
+  const makeAccess = () => ({
+    resolveContext: jest.fn().mockResolvedValue(context),
+  });
+
+  async function verifyEndpointMatrix(
+    access: any,
+    service: any,
+    endpoints: Array<{
+      name: string;
+      serviceMethod: string;
+      organizationArgumentIndex: number;
+      invoke: () => Promise<any>;
+    }>,
+  ) {
+    for (const endpoint of endpoints) {
+      jest.clearAllMocks();
+
+      await endpoint.invoke();
+
+      expect(access.resolveContext).toHaveBeenCalledTimes(1);
+      expect(access.resolveContext).toHaveBeenCalledWith(
+        userId,
+        requestedOrgId,
+      );
+
+      const calls = service[endpoint.serviceMethod].mock.calls;
+      expect(calls).toHaveLength(1);
+      expect(calls[0][endpoint.organizationArgumentIndex]).toBe(
+        canonicalOrgId,
+      );
+    }
+  }
+
+  describe('ProcurementController', () => {
+    let service: any;
+    let access: any;
+    let controller: ProcurementController;
+
+    beforeEach(() => {
+      service = makeService([
+        'dashboard',
+        'listSuppliers',
+        'createSupplier',
+        'updateSupplier',
+        'listRequests',
+        'createRequest',
+        'updateRequest',
+        'listOrders',
+        'createOrder',
+        'updateOrder',
+        'listReceipts',
+        'createReceipt',
+      ]);
+      access = makeAccess();
+      controller = new ProcurementController(service, access);
+    });
+
+    it('resolves membership for all 12 operations and forwards the canonical organization ID', async () => {
+      const body = { name: 'Test' };
+      const endpoints = [
+        { name: 'dashboard', serviceMethod: 'dashboard', organizationArgumentIndex: 0, invoke: () => controller.dashboard(req, requestedOrgId) },
+        { name: 'suppliers', serviceMethod: 'listSuppliers', organizationArgumentIndex: 1, invoke: () => controller.suppliers(req, {}, requestedOrgId) },
+        { name: 'createSupplier', serviceMethod: 'createSupplier', organizationArgumentIndex: 2, invoke: () => controller.createSupplier(body, req, requestedOrgId) },
+        { name: 'updateSupplier', serviceMethod: 'updateSupplier', organizationArgumentIndex: 2, invoke: () => controller.updateSupplier('id-1', body, req, requestedOrgId) },
+        { name: 'requests', serviceMethod: 'listRequests', organizationArgumentIndex: 0, invoke: () => controller.requests(req, requestedOrgId) },
+        { name: 'createRequest', serviceMethod: 'createRequest', organizationArgumentIndex: 2, invoke: () => controller.createRequest(body, req, requestedOrgId) },
+        { name: 'updateRequest', serviceMethod: 'updateRequest', organizationArgumentIndex: 2, invoke: () => controller.updateRequest('id-1', body, req, requestedOrgId) },
+        { name: 'orders', serviceMethod: 'listOrders', organizationArgumentIndex: 0, invoke: () => controller.orders(req, requestedOrgId) },
+        { name: 'createOrder', serviceMethod: 'createOrder', organizationArgumentIndex: 2, invoke: () => controller.createOrder(body, req, requestedOrgId) },
+        { name: 'updateOrder', serviceMethod: 'updateOrder', organizationArgumentIndex: 2, invoke: () => controller.updateOrder('id-1', body, req, requestedOrgId) },
+        { name: 'receipts', serviceMethod: 'listReceipts', organizationArgumentIndex: 1, invoke: () => controller.receipts(req, 'order-1', requestedOrgId) },
+        { name: 'createReceipt', serviceMethod: 'createReceipt', organizationArgumentIndex: 2, invoke: () => controller.createReceipt(body, req, requestedOrgId) },
+      ];
+
+      await verifyEndpointMatrix(access, service, endpoints);
+    });
+
+    it('rejects a missing organization header before calling the service', async () => {
+      await expect(controller.dashboard(req, undefined)).rejects.toThrow(BadRequestException);
+      expect(access.resolveContext).not.toHaveBeenCalled();
+      expect(service.dashboard).not.toHaveBeenCalled();
+    });
+
+    it('does not call the service when membership is rejected', async () => {
+      access.resolveContext.mockRejectedValue(new ForbiddenException());
+
+      await expect(controller.createOrder({}, req, requestedOrgId)).rejects.toThrow(ForbiddenException);
+
+      expect(service.createOrder).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('WorkforceController', () => {
+    let service: any;
+    let access: any;
+    let controller: WorkforceController;
+
+    beforeEach(() => {
+      service = makeService([
+        'dashboard',
+        'listWorkers',
+        'createWorker',
+        'listTasks',
+        'createTask',
+        'updateTask',
+        'listEntries',
+        'createEntry',
+      ]);
+      access = makeAccess();
+      controller = new WorkforceController(service, access);
+    });
+
+    it('resolves membership for all 8 operations and forwards the canonical organization ID', async () => {
+      const body = { name: 'Test' };
+      const endpoints = [
+        { name: 'dashboard', serviceMethod: 'dashboard', organizationArgumentIndex: 0, invoke: () => controller.dashboard(req, requestedOrgId) },
+        { name: 'workers', serviceMethod: 'listWorkers', organizationArgumentIndex: 0, invoke: () => controller.workers(req, requestedOrgId) },
+        { name: 'createWorker', serviceMethod: 'createWorker', organizationArgumentIndex: 2, invoke: () => controller.createWorker(body, req, requestedOrgId) },
+        { name: 'tasks', serviceMethod: 'listTasks', organizationArgumentIndex: 0, invoke: () => controller.tasks(req, requestedOrgId) },
+        { name: 'createTask', serviceMethod: 'createTask', organizationArgumentIndex: 2, invoke: () => controller.createTask(body, req, requestedOrgId) },
+        { name: 'updateTask', serviceMethod: 'updateTask', organizationArgumentIndex: 3, invoke: () => controller.updateTask('task-1', body, req, requestedOrgId) },
+        { name: 'entries', serviceMethod: 'listEntries', organizationArgumentIndex: 0, invoke: () => controller.entries(req, 'task-1', requestedOrgId) },
+        { name: 'createEntry', serviceMethod: 'createEntry', organizationArgumentIndex: 2, invoke: () => controller.createEntry(body, req, requestedOrgId) },
+      ];
+
+      await verifyEndpointMatrix(access, service, endpoints);
+    });
+
+    it('rejects a missing organization header before calling the service', async () => {
+      await expect(controller.workers(req, undefined)).rejects.toThrow(BadRequestException);
+      expect(access.resolveContext).not.toHaveBeenCalled();
+      expect(service.listWorkers).not.toHaveBeenCalled();
+    });
+
+    it('does not call the service when membership is rejected', async () => {
+      access.resolveContext.mockRejectedValue(new ForbiddenException());
+
+      await expect(controller.createTask({}, req, requestedOrgId)).rejects.toThrow(ForbiddenException);
+
+      expect(service.createTask).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('MaintenanceController', () => {
+    let service: any;
+    let access: any;
+    let controller: MaintenanceController;
+
+    beforeEach(() => {
+      service = makeService([
+        'dashboard',
+        'listAssets',
+        'createAsset',
+        'updateAsset',
+        'listRecords',
+        'createRecord',
+        'updateRecord',
+        'listParts',
+        'createPart',
+        'adjustPart',
+      ]);
+      access = makeAccess();
+      controller = new MaintenanceController(service, access);
+    });
+
+    it('resolves membership for all 10 operations and forwards the canonical organization ID', async () => {
+      const body = { name: 'Test' };
+      const endpoints = [
+        { name: 'dashboard', serviceMethod: 'dashboard', organizationArgumentIndex: 0, invoke: () => controller.dashboard(req, requestedOrgId) },
+        { name: 'assets', serviceMethod: 'listAssets', organizationArgumentIndex: 0, invoke: () => controller.assets(req, {}, requestedOrgId) },
+        { name: 'createAsset', serviceMethod: 'createAsset', organizationArgumentIndex: 2, invoke: () => controller.createAsset(body, req, requestedOrgId) },
+        { name: 'updateAsset', serviceMethod: 'updateAsset', organizationArgumentIndex: 2, invoke: () => controller.updateAsset('asset-1', body, req, requestedOrgId) },
+        { name: 'records', serviceMethod: 'listRecords', organizationArgumentIndex: 0, invoke: () => controller.records(req, 'asset-1', requestedOrgId) },
+        { name: 'createRecord', serviceMethod: 'createRecord', organizationArgumentIndex: 2, invoke: () => controller.createRecord(body, req, requestedOrgId) },
+        { name: 'updateRecord', serviceMethod: 'updateRecord', organizationArgumentIndex: 3, invoke: () => controller.updateRecord('record-1', body, req, requestedOrgId) },
+        { name: 'parts', serviceMethod: 'listParts', organizationArgumentIndex: 0, invoke: () => controller.parts(req, requestedOrgId) },
+        { name: 'createPart', serviceMethod: 'createPart', organizationArgumentIndex: 2, invoke: () => controller.createPart(body, req, requestedOrgId) },
+        { name: 'adjustPart', serviceMethod: 'adjustPart', organizationArgumentIndex: 3, invoke: () => controller.adjustPart('part-1', body, req, requestedOrgId) },
+      ];
+
+      await verifyEndpointMatrix(access, service, endpoints);
+    });
+
+    it('rejects a missing organization header before calling the service', async () => {
+      await expect(controller.parts(req, undefined)).rejects.toThrow(BadRequestException);
+      expect(access.resolveContext).not.toHaveBeenCalled();
+      expect(service.listParts).not.toHaveBeenCalled();
+    });
+
+    it('does not call the service when membership is rejected', async () => {
+      access.resolveContext.mockRejectedValue(new ForbiddenException());
+
+      await expect(controller.createAsset({}, req, requestedOrgId)).rejects.toThrow(ForbiddenException);
+
+      expect(service.createAsset).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('RegistryPersistenceController', () => {
+    let service: any;
+    let access: any;
+    let controller: RegistryPersistenceController;
+
+    beforeEach(() => {
+      service = makeService(['commit']);
+      access = makeAccess();
+      controller = new RegistryPersistenceController(service, access);
+    });
+
+    it('resolves active membership and forwards the canonical organization ID', async () => {
+      const body: any = { batchId: 'batch-1' };
+
+      await controller.commit(req, requestedOrgId, body);
+
+      expect(access.resolveContext).toHaveBeenCalledWith(userId, requestedOrgId);
+      expect(service.commit).toHaveBeenCalledWith(canonicalOrgId, body);
+    });
+
+    it('rejects a missing organization header before calling the service', async () => {
+      await expect(controller.commit(req, undefined, {} as any)).rejects.toThrow(BadRequestException);
+      expect(access.resolveContext).not.toHaveBeenCalled();
+      expect(service.commit).not.toHaveBeenCalled();
+    });
+
+    it('does not commit when membership is rejected', async () => {
+      access.resolveContext.mockRejectedValue(new ForbiddenException());
+
+      await expect(controller.commit(req, requestedOrgId, {} as any)).rejects.toThrow(ForbiddenException);
+
+      expect(service.commit).not.toHaveBeenCalled();
+    });
+  });
+});
+
+================================================================================
+FILE: src\organizations\organization-registry-worker.service.spec.ts
+================================================================================
+import { BadRequestException } from '@nestjs/common';
+import { Types } from 'mongoose';
+import { OrganizationRegistryWorkerService } from './organization-registry-worker.service';
+
+describe('OrganizationRegistryWorkerService', () => {
+  let model: any;
+  let service: OrganizationRegistryWorkerService;
+  let query: any;
+
+  const idA = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+  const idB = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+  const idC = 'cccccccccccccccccccccccc';
+
+  function mockRows(rows: any[]) {
+    query = {
+      select: jest.fn().mockReturnThis(),
+      sort: jest.fn().mockReturnThis(),
+      limit: jest.fn().mockReturnThis(),
+      lean: jest.fn().mockResolvedValue(rows),
+    };
+
+    model.find.mockReturnValue(query);
+  }
+
+  beforeEach(() => {
+    model = {
+      find: jest.fn(),
+    };
+
+    service = new OrganizationRegistryWorkerService(model);
+  });
+
+  it('uses a bounded default page and returns active organization IDs only', async () => {
+    mockRows([
+      { _id: new Types.ObjectId(idA), name: 'Private name A' },
+      { _id: new Types.ObjectId(idB), name: 'Private name B' },
+    ]);
+
+    const result = await service.listActiveOrganizationIds();
+
+    expect(model.find).toHaveBeenCalledWith({ status: 'active' });
+    expect(query.select).toHaveBeenCalledWith({ _id: 1 });
+    expect(query.sort).toHaveBeenCalledWith({ _id: 1 });
+    expect(query.limit).toHaveBeenCalledWith(201);
+
+    expect(result).toEqual({
+      organizationIds: [idA, idB],
+      nextCursor: null,
+      hasMore: false,
+    });
+
+    expect(result).not.toHaveProperty('organizations');
+    expect(JSON.stringify(result)).not.toContain('Private name');
+  });
+
+  it('uses the supplied cursor and returns a continuation cursor when another page exists', async () => {
+    mockRows([
+      { _id: new Types.ObjectId(idB) },
+      { _id: new Types.ObjectId(idC) },
+    ]);
+
+    const result = await service.listActiveOrganizationIds({
+      afterId: idA,
+      limit: 1,
+    });
+
+    expect(model.find).toHaveBeenCalledWith({
+      status: 'active',
+      _id: { $gt: new Types.ObjectId(idA) },
+    });
+
+    expect(query.limit).toHaveBeenCalledWith(2);
+
+    expect(result).toEqual({
+      organizationIds: [idB],
+      nextCursor: idB,
+      hasMore: true,
+    });
+  });
+
+  it('returns an empty terminal page when no active organizations remain', async () => {
+    mockRows([]);
+
+    const result = await service.listActiveOrganizationIds({
+      afterId: idC,
+      limit: 50,
+    });
+
+    expect(result).toEqual({
+      organizationIds: [],
+      nextCursor: null,
+      hasMore: false,
+    });
+  });
+
+  it('rejects invalid cursors before querying the model', async () => {
+    await expect(
+      service.listActiveOrganizationIds({ afterId: 'not-an-object-id' }),
+    ).rejects.toThrow(BadRequestException);
+
+    expect(model.find).not.toHaveBeenCalled();
+  });
+
+  it.each([0, -1, 501, 1.5, NaN])(
+    'rejects invalid batch limits: %s',
+    async (limit) => {
+      await expect(
+        service.listActiveOrganizationIds({ limit }),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(model.find).not.toHaveBeenCalled();
+    },
+  );
+
+  it('accepts the maximum supported batch size', async () => {
+    mockRows([]);
+
+    await service.listActiveOrganizationIds({ limit: 500 });
+
+    expect(query.limit).toHaveBeenCalledWith(501);
+  });
+});
+
+================================================================================
+FILE: src\harvest\harvest.service.spec.ts
+================================================================================
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { HarvestService } from './harvest.service';
+import { OrganizationContext } from '../organizations/organization-context';
+
+describe('HarvestService tenant isolation', () => {
+  const orgA = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+  const orgB = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+  const ctx = {
+    organizationId: orgA,
+    userId: '111111111111111111111111',
+    roles: ['owner'],
+  } as OrganizationContext;
+  const user = { email: ' OWNER@EXAMPLE.COM ' };
+
+  let plans: any;
+  let quotes: any;
+  let costs: any;
+  let audit: any;
+  let uow: any;
+  let session: any;
+  let service: HarvestService;
+
+  const query = (value: any) => {
+    const q: any = {
+      sort: jest.fn(() => q),
+      session: jest.fn(() => q),
+      lean: jest.fn().mockResolvedValue(value),
+    };
+    return q;
+  };
+
+  beforeEach(() => {
+    plans = {
+      find: jest.fn(),
+      findOne: jest.fn(),
+      findOneAndUpdate: jest.fn(),
+      create: jest.fn(),
+    };
+    quotes = {
+      find: jest.fn(),
+      findOne: jest.fn(),
+      create: jest.fn(),
+    };
+    costs = {
+      find: jest.fn(),
+      create: jest.fn(),
+    };
+    audit = { recordForTenant: jest.fn().mockResolvedValue(undefined) };
+    session = {};
+    uow = { run: jest.fn(async (work: any) => work(session)) };
+
+    service = new HarvestService(plans, quotes, costs, audit, uow);
+  });
+
+  it('scopes plan listing to the resolved organisation', async () => {
+    const rows = [{ _id: 'p1' }];
+    const q = query(rows);
+    plans.find.mockReturnValue(q);
+
+    await expect(service.listPlans(ctx)).resolves.toBe(rows);
+    expect(plans.find).toHaveBeenCalledWith({ organizationId: orgA });
+    expect(q.sort).toHaveBeenCalledWith({ proposedStartDate: 1 });
+  });
+
+  it('scopes quote listing to the resolved organisation', async () => {
+    const rows = [{ _id: 'q1' }];
+    const q = query(rows);
+    quotes.find.mockReturnValue(q);
+
+    await expect(service.listQuotes(ctx)).resolves.toBe(rows);
+    expect(quotes.find).toHaveBeenCalledWith({ organizationId: orgA });
+    expect(q.sort).toHaveBeenCalledWith({ quoteDate: -1 });
+  });
+
+  it('scopes cost listing and optional plan filter to the resolved organisation', async () => {
+    const rows = [{ _id: 'c1' }];
+    const q = query(rows);
+    costs.find.mockReturnValue(q);
+
+    await expect(service.listCosts('plan-1', ctx)).resolves.toBe(rows);
+    expect(costs.find).toHaveBeenCalledWith({
+      planId: 'plan-1',
+      organizationId: orgA,
+    });
+    expect(q.sort).toHaveBeenCalledWith({ date: -1 });
+  });
+
+  it('creates a plan and audit event inside the same tenant-scoped transaction', async () => {
+    const row = {
+      _id: 'plan-1',
+      planName: 'North Block Harvest',
+      blockId: 'BLK-001',
+    };
+    plans.create.mockResolvedValue([row]);
+
+    await expect(service.createPlan({
+      planName: 'North Block Harvest',
+      blockId: 'BLK-001',
+      proposedStartDate: '2027-01-01',
+      organizationId: orgB,
+      createdBy: 'attacker@example.com',
+    }, user, ctx)).resolves.toBe(row);
+
+    expect(uow.run).toHaveBeenCalledTimes(1);
+
+    expect(plans.create).toHaveBeenCalledWith([
+      expect.objectContaining({
+        organizationId: orgA,
+        createdBy: 'owner@example.com',
+        planName: 'North Block Harvest',
+      }),
+    ], { session });
+
+    const document = plans.create.mock.calls[0][0][0];
+    expect(document.organizationId).not.toBe(orgB);
+    expect(document.createdBy).not.toBe('attacker@example.com');
+
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      { tenantId: orgA, actorEmail: 'owner@example.com' },
+      'created',
+      'harvest_plan',
+      'plan-1',
+      expect.any(String),
+      { organizationId: orgA },
+      session,
+    );
+  });
+
+  it('propagates plan creation audit failure so the transaction cannot commit a plan alone', async () => {
+    plans.create.mockResolvedValue([
+      { _id: 'plan-audit-failure', planName: 'Plan' },
+    ]);
+
+    audit.recordForTenant.mockRejectedValue(
+      new Error('Simulated audit failure'),
+    );
+
+    await expect(service.createPlan({
+      planName: 'Plan',
+      blockId: 'BLK-001',
+      proposedStartDate: '2027-01-01',
+    }, user, ctx)).rejects.toThrow('Simulated audit failure');
+
+    expect(uow.run).toHaveBeenCalledTimes(1);
+
+    expect(plans.create).toHaveBeenCalledWith(
+      expect.any(Array),
+      { session },
+    );
+
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      expect.any(Object),
+      'created',
+      'harvest_plan',
+      'plan-audit-failure',
+      expect.any(String),
+      expect.any(Object),
+      session,
+    );
+  });
+
+  it('rejects plan creation without the required authenticated actor email', async () => {
+    await expect(service.createPlan({
+      planName: 'Plan',
+      blockId: 'BLK-001',
+      proposedStartDate: '2027-01-01',
+    }, {}, ctx)).rejects.toThrow(BadRequestException);
+
+    expect(plans.create).not.toHaveBeenCalled();
+  });
+
+  it('updates a plan inside the same tenant-scoped transaction as its audit event', async () => {
+    const row = { _id: 'plan-1', planName: 'Updated plan' };
+    const q = query(row);
+    plans.findOneAndUpdate.mockReturnValue(q);
+
+    await expect(service.updatePlan('plan-1', {
+      planName: 'Updated plan',
+      organizationId: orgB,
+      createdBy: 'attacker@example.com',
+    }, user, ctx)).resolves.toBe(row);
+
+    expect(uow.run).toHaveBeenCalledTimes(1);
+
+    expect(plans.findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: 'plan-1', organizationId: orgA },
+      { planName: 'Updated plan' },
+      { new: true, runValidators: true, session },
+    );
+
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      { tenantId: orgA, actorEmail: 'owner@example.com' },
+      'updated',
+      'harvest_plan',
+      'plan-1',
+      expect.any(String),
+      expect.any(Object),
+      session,
+    );
+  });
+
+  it('returns not found when updating a plan outside the active organisation', async () => {
+    plans.findOneAndUpdate.mockReturnValue(query(null));
+
+    await expect(service.updatePlan('foreign-plan', {
+      planName: 'Attempted update',
+    }, user, ctx)).rejects.toThrow(NotFoundException);
+
+    expect(uow.run).toHaveBeenCalledTimes(1);
+
+    expect(plans.findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: 'foreign-plan', organizationId: orgA },
+      { planName: 'Attempted update' },
+      { new: true, runValidators: true, session },
+    );
+
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });
+
+  it('propagates plan update audit failure so the transaction cannot commit the update alone', async () => {
+    const row = { _id: 'plan-1', planName: 'Updated plan' };
+    plans.findOneAndUpdate.mockReturnValue(query(row));
+
+    audit.recordForTenant.mockRejectedValue(
+      new Error('Simulated audit failure'),
+    );
+
+    await expect(service.updatePlan('plan-1', {
+      planName: 'Updated plan',
+    }, user, ctx)).rejects.toThrow('Simulated audit failure');
+
+    expect(uow.run).toHaveBeenCalledTimes(1);
+
+    expect(plans.findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: 'plan-1', organizationId: orgA },
+      { planName: 'Updated plan' },
+      { new: true, runValidators: true, session },
+    );
+
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      expect.any(Object),
+      'updated',
+      'harvest_plan',
+      'plan-1',
+      expect.any(String),
+      expect.any(Object),
+      session,
+    );
+  });
+
+  it('rejects a cost referencing a plan outside the active organisation', async () => {
+    plans.findOne.mockReturnValue(query(null));
+
+    await expect(service.createCost({
+      planId: 'foreign-plan',
+      category: 'Transport',
+      amountUgx: 100000,
+      date: '2026-12-01',
+    }, user, ctx)).rejects.toThrow(NotFoundException);
+
+    expect(plans.findOne).toHaveBeenCalledWith({
+      _id: 'foreign-plan',
+      organizationId: orgA,
+    });
+    expect(costs.create).not.toHaveBeenCalled();
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });
+
+  it('creates the cost and audit event inside the same tenant-scoped transaction', async () => {
+    const planQuery = query({ _id: 'plan-1' });
+    plans.findOne.mockReturnValue(planQuery);
+
+    const row = { _id: 'cost-1', amountUgx: 125000 };
+    costs.create.mockResolvedValue([row]);
+
+    await expect(service.createCost({
+      planId: 'plan-1',
+      category: 'Transport',
+      amountUgx: '125000',
+      date: '2026-12-01',
+      organizationId: orgB,
+      createdBy: 'attacker@example.com',
+    }, user, ctx)).resolves.toBe(row);
+
+    expect(uow.run).toHaveBeenCalledTimes(1);
+    expect(plans.findOne).toHaveBeenCalledWith({
+      _id: 'plan-1',
+      organizationId: orgA,
+    });
+    expect(planQuery.session).toHaveBeenCalledWith(session);
+
+    expect(costs.create).toHaveBeenCalledWith([
+      expect.objectContaining({
+        planId: 'plan-1',
+        organizationId: orgA,
+        createdBy: 'owner@example.com',
+        amountUgx: 125000,
+      }),
+    ], { session });
+
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      { tenantId: orgA, actorEmail: 'owner@example.com' },
+      'created',
+      'harvest_cost',
+      'cost-1',
+      'Recorded Transport planning cost',
+      {
+        organizationId: orgA,
+        planId: 'plan-1',
+        amountUgx: 125000,
+      },
+      session,
+    );
+  });
+
+  it('propagates audit failure so the transaction cannot commit a cost alone', async () => {
+    plans.findOne.mockReturnValue(query({ _id: 'plan-1' }));
+    costs.create.mockResolvedValue([{ _id: 'cost-audit-failure' }]);
+    audit.recordForTenant.mockRejectedValue(new Error('Simulated audit failure'));
+
+    await expect(service.createCost({
+      planId: 'plan-1',
+      category: 'Transport',
+      amountUgx: 125000,
+      date: '2026-12-01',
+    }, user, ctx)).rejects.toThrow('Simulated audit failure');
+
+    expect(costs.create).toHaveBeenCalledTimes(1);
+    expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      expect.any(Object),
+      'created',
+      'harvest_cost',
+      'cost-audit-failure',
+      expect.any(String),
+      expect.any(Object),
+      session,
+    );
+  });
+
+  it('creates a timber quote and audit event inside the same tenant-scoped transaction', async () => {
+    const row = { _id: 'quote-1', buyerName: 'Buyer A' };
+    quotes.create.mockResolvedValue([row]);
+
+    await expect(service.createQuote({
+      buyerName: 'Buyer A',
+      productSpecification: 'GU7 sawlogs',
+      unit: 'm3',
+      quoteDate: '2026-12-01',
+      pricePerUnit: '90000',
+      organizationId: orgB,
+      createdBy: 'attacker@example.com',
+    }, user, ctx)).resolves.toBe(row);
+
+    expect(uow.run).toHaveBeenCalledTimes(1);
+
+    expect(quotes.create).toHaveBeenCalledWith([
+      expect.objectContaining({
+        organizationId: orgA,
+        createdBy: 'owner@example.com',
+        pricePerUnit: 90000,
+      }),
+    ], { session });
+
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      { tenantId: orgA, actorEmail: 'owner@example.com' },
+      'created',
+      'timber_quote',
+      'quote-1',
+      expect.any(String),
+      { organizationId: orgA },
+      session,
+    );
+  });
+
+  it('propagates quote creation audit failure so the transaction cannot commit a quote alone', async () => {
+    quotes.create.mockResolvedValue([
+      { _id: 'quote-audit-failure', buyerName: 'Buyer A' },
+    ]);
+
+    audit.recordForTenant.mockRejectedValue(
+      new Error('Simulated audit failure'),
+    );
+
+    await expect(service.createQuote({
+      buyerName: 'Buyer A',
+      productSpecification: 'GU7 sawlogs',
+      unit: 'm3',
+      quoteDate: '2026-12-01',
+      pricePerUnit: '90000',
+    }, user, ctx)).rejects.toThrow('Simulated audit failure');
+
+    expect(uow.run).toHaveBeenCalledTimes(1);
+
+    expect(quotes.create).toHaveBeenCalledWith(
+      expect.any(Array),
+      { session },
+    );
+
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      expect.any(Object),
+      'created',
+      'timber_quote',
+      'quote-audit-failure',
+      expect.any(String),
+      expect.any(Object),
+      session,
+    );
+  });
+
+  it('scopes scenario plan, costs and quote lookups to the active organisation', async () => {
+    const plan = {
+      _id: 'plan-1',
+      planName: 'North Block',
+      blockId: 'BLK-001',
+      status: 'planned',
+      readinessStatus: 'not_ready',
+      expectedVolume: 10,
+      volumeUnit: 'm3',
+    };
+    const quote = {
+      _id: 'quote-1',
+      buyerName: 'Buyer A',
+      unit: 'm3',
+      pricePerUnit: 90000,
+      quoteDate: '2026-12-01',
+    };
+    const costRows = [{ category: 'Transport', amountUgx: 100000 }];
+
+    plans.findOne.mockReturnValue(query(plan));
+    costs.find.mockReturnValue(query(costRows));
+    quotes.findOne.mockReturnValue(query(quote));
+
+    const result = await service.scenario('plan-1', 'quote-1', ctx);
+
+    expect(plans.findOne).toHaveBeenCalledWith({
+      _id: 'plan-1',
+      organizationId: orgA,
+    });
+    expect(costs.find).toHaveBeenCalledWith({
+      planId: 'plan-1',
+      organizationId: orgA,
+    });
+    expect(quotes.findOne).toHaveBeenCalledWith({
+      _id: 'quote-1',
+      organizationId: orgA,
+    });
+    expect(result.grossProceedsUgx).toBe(900000);
+    expect(result.plannedCostsUgx).toBe(100000);
+    expect(result.estimatedMarginUgx).toBe(800000);
+  });
+
+  it('does not retrieve scenario costs or quotes when the plan is outside the organisation', async () => {
+    plans.findOne.mockReturnValue(query(null));
+
+    await expect(service.scenario('foreign-plan', 'foreign-quote', ctx))
+      .rejects.toThrow(NotFoundException);
+
+    expect(plans.findOne).toHaveBeenCalledWith({
+      _id: 'foreign-plan',
+      organizationId: orgA,
+    });
+    expect(costs.find).not.toHaveBeenCalled();
+    expect(quotes.findOne).not.toHaveBeenCalled();
+  });
+
+  it('rejects scenario quote lookup when the quote is outside the organisation', async () => {
+    plans.findOne.mockReturnValue(query({
+      _id: 'plan-1',
+      planName: 'North Block',
+      blockId: 'BLK-001',
+      expectedVolume: 10,
+      volumeUnit: 'm3',
+    }));
+    costs.find.mockReturnValue(query([]));
+    quotes.findOne.mockReturnValue(query(null));
+
+    await expect(service.scenario('plan-1', 'foreign-quote', ctx))
+      .rejects.toThrow(NotFoundException);
+
+    expect(quotes.findOne).toHaveBeenCalledWith({
+      _id: 'foreign-quote',
+      organizationId: orgA,
+    });
+  });
+
+  it('fails closed when organization context is missing', () => {
+    expect(() => service.listPlans(undefined as any)).toThrow();
+  });
+});
+
+================================================================================
+FILE: src\cashflow\cashflow.service.spec.ts
+================================================================================
+import { BadRequestException } from '@nestjs/common';
+import { CashflowService } from './cashflow.service';
+import { OrganizationContext } from '../organizations/organization-context';
+
+describe('CashflowService tenant isolation', () => {
+  const orgA = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+  const orgB = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+
+  const ctx = {
+    organizationId: orgA,
+    userId: '111111111111111111111111',
+    roles: ['owner'],
+  } as OrganizationContext;
+
+  const user = { email: ' OWNER@EXAMPLE.COM ' };
+
+  let positions: any;
+  let plans: any;
+  let decisions: any;
+  let audit: any;
+  let uow: any;
+  let session: any;
+  let service: CashflowService;
+
+  const query = (value: any) => {
+    const q: any = {
+      sort: jest.fn(() => q),
+      limit: jest.fn(() => q),
+      session: jest.fn(() => q),
+      lean: jest.fn().mockResolvedValue(value),
+    };
+    return q;
+  };
+
+  beforeEach(() => {
+    positions = {
+      find: jest.fn(),
+      create: jest.fn(),
+    };
+
+    plans = {
+      find: jest.fn(),
+      findOne: jest.fn(),
+      create: jest.fn(),
+    };
+
+    decisions = {
+      find: jest.fn(),
+      findOne: jest.fn(),
+      create: jest.fn(),
+    };
+
+    audit = {
+      recordForTenant: jest.fn().mockResolvedValue(undefined),
+    };
+
+    session = {};
+
+    uow = {
+      run: jest.fn(async (work: any) => work(session)),
+    };
+
+    service = new CashflowService(
+      positions,
+      plans,
+      decisions,
+      audit,
+      uow,
+    );
+  });
+
+  it('scopes cash position listing to the resolved organization', async () => {
+    const rows = [{ _id: 'position-1' }];
+    const q = query(rows);
+    positions.find.mockReturnValue(q);
+
+    await expect(service.listPositions(ctx)).resolves.toBe(rows);
+
+    expect(positions.find).toHaveBeenCalledWith({ organizationId: orgA });
+    expect(q.sort).toHaveBeenCalledWith({
+      asOfDate: -1,
+      createdAt: -1,
+    });
+  });
+
+  it('scopes cashflow plan listing to the resolved organization', async () => {
+    const rows = [{ _id: 'plan-1' }];
+    const q = query(rows);
+    plans.find.mockReturnValue(q);
+
+    await expect(service.listPlans(ctx)).resolves.toBe(rows);
+
+    expect(plans.find).toHaveBeenCalledWith({ organizationId: orgA });
+    expect(q.sort).toHaveBeenCalledWith({ periodStart: 1 });
+  });
+
+  it('scopes capital decision listing to the resolved organization', async () => {
+    const rows = [{ _id: 'decision-1' }];
+    const q = query(rows);
+    decisions.find.mockReturnValue(q);
+
+    await expect(service.listDecisions(ctx)).resolves.toBe(rows);
+
+    expect(decisions.find).toHaveBeenCalledWith({ organizationId: orgA });
+    expect(q.sort).toHaveBeenCalledWith({ decisionDate: -1 });
+  });
+
+  it('scopes all three dashboard reads to the resolved organization', async () => {
+    const positionRows = [{ _id: 'position-1', openingCashUgx: 100000 }];
+    const planRows = [
+      { category: 'inflow', status: 'planned', plannedAmountUgx: 50000 },
+      { category: 'outflow', status: 'planned', plannedAmountUgx: 10000 },
+    ];
+    const decisionRows = [
+      { status: 'draft', proposedAmountUgx: 15000 },
+    ];
+
+    const positionQuery = query(positionRows);
+    const planQuery = query(planRows);
+    const decisionQuery = query(decisionRows);
+
+    positions.find.mockReturnValue(positionQuery);
+    plans.find.mockReturnValue(planQuery);
+    decisions.find.mockReturnValue(decisionQuery);
+
+    const result = await service.dashboard(ctx);
+
+    expect(positions.find).toHaveBeenCalledWith({ organizationId: orgA });
+    expect(plans.find).toHaveBeenCalledWith({ organizationId: orgA });
+    expect(decisions.find).toHaveBeenCalledWith({ organizationId: orgA });
+
+    expect(positionQuery.limit).toHaveBeenCalledWith(1);
+    expect(result.latestCashPosition).toBe(positionRows[0]);
+    expect(result.totals.plannedInflowsUgx).toBe(50000);
+    expect(result.totals.plannedOutflowsUgx).toBe(10000);
+    expect(result.capitalDecisionSummary.draftOrApprovedCount).toBe(1);
+    expect(result.capitalDecisionSummary.proposedAmountUgx).toBe(15000);
+  });
+
+  it('rejects a missing organization context before querying', async () => {
+    await expect(
+      service.listPositions(undefined as any),
+    ).rejects.toThrow();
+
+    expect(positions.find).not.toHaveBeenCalled();
+  });
+
+  it('creates a cash position with trusted tenant and actor values and same-session audit', async () => {
+    const row = {
+      _id: 'position-1',
+      asOfDate: '2026-12-01',
+    };
+
+    positions.create.mockResolvedValue([row]);
+
+    await expect(service.createPosition({
+      asOfDate: '2026-12-01',
+      openingCashUgx: '125000',
+      note: 'Verified cash snapshot',
+      organizationId: orgB,
+      tenantId: orgB,
+      recordedBy: 'attacker@example.com',
+      createdBy: 'attacker@example.com',
+      unexpected: 'not allowed',
+    }, user, ctx)).resolves.toBe(row);
+
+    expect(uow.run).toHaveBeenCalledTimes(1);
+
+    expect(positions.create).toHaveBeenCalledWith([
+      {
+        asOfDate: '2026-12-01',
+        openingCashUgx: 125000,
+        note: 'Verified cash snapshot',
+        organizationId: orgA,
+        recordedBy: 'owner@example.com',
+      },
+    ], { session });
+
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      { tenantId: orgA, actorEmail: 'owner@example.com' },
+      'created',
+      'cash_position',
+      'position-1',
+      expect.any(String),
+      { organizationId: orgA },
+      session,
+    );
+  });
+
+  it('rejects a cash position without a valid non-negative amount', async () => {
+    await expect(service.createPosition({
+      asOfDate: '2026-12-01',
+      openingCashUgx: -1,
+      note: 'Invalid amount',
+    }, user, ctx)).rejects.toThrow(BadRequestException);
+
+    expect(uow.run).not.toHaveBeenCalled();
+    expect(positions.create).not.toHaveBeenCalled();
+  });
+
+  it('creates a cashflow plan with tenant ownership and same-session audit', async () => {
+    const row = {
+      _id: 'plan-1',
+      planCode: 'PLAN-001',
+    };
+
+    plans.findOne.mockReturnValue(query(null));
+    plans.create.mockResolvedValue([row]);
+
+    await expect(service.createPlan({
+      planCode: ' PLAN-001 ',
+      title: 'Eucalyptus operating costs',
+      periodStart: '2027-01-01',
+      periodEnd: '2027-03-31',
+      category: 'outflow',
+      plannedAmountUgx: '250000',
+      confidence: 'medium',
+      note: 'Quarterly plan',
+      organizationId: orgB,
+      tenantId: orgB,
+      createdBy: 'attacker@example.com',
+      unexpected: 'not allowed',
+    }, user, ctx)).resolves.toBe(row);
+
+    expect(uow.run).toHaveBeenCalledTimes(1);
+
+    expect(plans.findOne).toHaveBeenCalledWith({
+      planCode: 'PLAN-001',
+      organizationId: orgA,
+    });
+
+    expect(plans.create).toHaveBeenCalledWith([
+      expect.objectContaining({
+        planCode: 'PLAN-001',
+        organizationId: orgA,
+        plannedAmountUgx: 250000,
+        createdBy: 'owner@example.com',
+      }),
+    ], { session });
+
+    const document = plans.create.mock.calls[0][0][0];
+    expect(document.organizationId).not.toBe(orgB);
+    expect(document.createdBy).not.toBe('attacker@example.com');
+    expect(document.unexpected).toBeUndefined();
+    expect(document.tenantId).toBeUndefined();
+
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      { tenantId: orgA, actorEmail: 'owner@example.com' },
+      'created',
+      'cashflow_plan',
+      'plan-1',
+      expect.any(String),
+      { organizationId: orgA },
+      session,
+    );
+  });
+
+  it('rejects a duplicate plan code within the active organization', async () => {
+    const q = query({ _id: 'existing-plan' });
+    plans.findOne.mockReturnValue(q);
+
+    await expect(service.createPlan({
+      planCode: 'PLAN-001',
+      title: 'Plan',
+      periodStart: '2027-01-01',
+      periodEnd: '2027-01-31',
+      category: 'outflow',
+      plannedAmountUgx: 1000,
+    }, user, ctx)).rejects.toThrow('Plan code already exists.');
+
+    expect(plans.create).not.toHaveBeenCalled();
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+    expect(q.session).toHaveBeenCalledWith(session);
+  });
+
+  it('rejects a plan whose end date precedes its start date', async () => {
+    await expect(service.createPlan({
+      planCode: 'PLAN-002',
+      title: 'Invalid period',
+      periodStart: '2027-02-01',
+      periodEnd: '2027-01-01',
+      category: 'outflow',
+      plannedAmountUgx: 1000,
+    }, user, ctx)).rejects.toThrow(BadRequestException);
+
+    expect(uow.run).not.toHaveBeenCalled();
+  });
+
+  it('creates a capital decision with tenant ownership and same-session audit', async () => {
+    const row = {
+      _id: 'decision-1',
+      decisionCode: 'DEC-001',
+      toObject: () => ({
+        _id: 'decision-1',
+        decisionCode: 'DEC-001',
+        organizationId: orgA,
+      }),
+    };
+
+    decisions.findOne.mockReturnValue(query(null));
+    decisions.create.mockResolvedValue([row]);
+
+    const result = await service.createDecision({
+      decisionCode: ' DEC-001 ',
+      decisionDate: '2026-12-01',
+      purpose: 'Plantation investment',
+      destination: 'eucalyptus',
+      proposedAmountUgx: '50000',
+      protectedReserveUgx: '10000',
+      cashAvailableUgx: '100000',
+      otherCommittedUgx: '15000',
+      rationale: 'Approved planning scenario',
+      status: 'draft',
+      organizationId: orgB,
+      tenantId: orgB,
+      recordedBy: 'attacker@example.com',
+      createdBy: 'attacker@example.com',
+      unexpected: 'not allowed',
+    }, user, ctx);
+
+    expect(uow.run).toHaveBeenCalledTimes(1);
+
+    expect(decisions.findOne).toHaveBeenCalledWith({
+      decisionCode: 'DEC-001',
+      organizationId: orgA,
+    });
+
+    expect(decisions.create).toHaveBeenCalledWith([
+      expect.objectContaining({
+        decisionCode: 'DEC-001',
+        organizationId: orgA,
+        proposedAmountUgx: 50000,
+        protectedReserveUgx: 10000,
+        cashAvailableUgx: 100000,
+        otherCommittedUgx: 15000,
+        recordedBy: 'owner@example.com',
+        status: 'draft',
+      }),
+    ], { session });
+
+    const document = decisions.create.mock.calls[0][0][0];
+    expect(document.organizationId).not.toBe(orgB);
+    expect(document.recordedBy).not.toBe('attacker@example.com');
+    expect(document.unexpected).toBeUndefined();
+    expect(document.tenantId).toBeUndefined();
+
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      { tenantId: orgA, actorEmail: 'owner@example.com' },
+      'created',
+      'capital_decision',
+      'decision-1',
+      expect.any(String),
+      {
+        organizationId: orgA,
+        investableCashAtEntryUgx: 75000,
+        proposedAmountUgx: 50000,
+      },
+      session,
+    );
+
+    expect(result.investableCashAtEntryUgx).toBe(75000);
+    expect(result.withinEnteredCashLimit).toBe(true);
+  });
+
+  it('rejects a duplicate capital decision code within the active organization', async () => {
+    const q = query({ _id: 'existing-decision' });
+    decisions.findOne.mockReturnValue(q);
+
+    await expect(service.createDecision({
+      decisionCode: 'DEC-001',
+      decisionDate: '2026-12-01',
+      purpose: 'Investment',
+      destination: 'eucalyptus',
+      proposedAmountUgx: 100,
+      protectedReserveUgx: 0,
+      cashAvailableUgx: 1000,
+      otherCommittedUgx: 0,
+      rationale: 'Test',
+    }, user, ctx)).rejects.toThrow('Decision code already exists.');
+
+    expect(decisions.create).not.toHaveBeenCalled();
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+    expect(q.session).toHaveBeenCalledWith(session);
+  });
+
+  it('rejects a capital decision with a negative amount', async () => {
+    await expect(service.createDecision({
+      decisionCode: 'DEC-002',
+      decisionDate: '2026-12-01',
+      purpose: 'Investment',
+      destination: 'eucalyptus',
+      proposedAmountUgx: -1,
+      protectedReserveUgx: 0,
+      cashAvailableUgx: 1000,
+      otherCommittedUgx: 0,
+      rationale: 'Invalid amount',
+    }, user, ctx)).rejects.toThrow(BadRequestException);
+
+    expect(uow.run).not.toHaveBeenCalled();
+    expect(decisions.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects creation when the authenticated actor email is missing', async () => {
+    await expect(service.createPosition({
+      asOfDate: '2026-12-01',
+      openingCashUgx: 1000,
+      note: 'Test',
+    }, {}, ctx)).rejects.toThrow('Authenticated user email is missing');
+
+    expect(uow.run).not.toHaveBeenCalled();
+    expect(positions.create).not.toHaveBeenCalled();
+  });
+
+  it('propagates cash position audit failure to the transaction boundary', async () => {
+    positions.create.mockResolvedValue([
+      { _id: 'position-audit-failure', asOfDate: '2026-12-01' },
+    ]);
+
+    audit.recordForTenant.mockRejectedValue(
+      new Error('Simulated audit failure'),
+    );
+
+    await expect(service.createPosition({
+      asOfDate: '2026-12-01',
+      openingCashUgx: 1000,
+      note: 'Test',
+    }, user, ctx)).rejects.toThrow('Simulated audit failure');
+
+    expect(positions.create).toHaveBeenCalledWith(
+      expect.any(Array),
+      { session },
+    );
+
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      expect.any(Object),
+      'created',
+      'cash_position',
+      'position-audit-failure',
+      expect.any(String),
+      expect.any(Object),
+      session,
+    );
+  });
+
+  it('propagates cashflow plan audit failure to the transaction boundary', async () => {
+    plans.findOne.mockReturnValue(query(null));
+    plans.create.mockResolvedValue([
+      { _id: 'plan-audit-failure', planCode: 'PLAN-FAIL' },
+    ]);
+
+    audit.recordForTenant.mockRejectedValue(
+      new Error('Simulated audit failure'),
+    );
+
+    await expect(service.createPlan({
+      planCode: 'PLAN-FAIL',
+      title: 'Test plan',
+      periodStart: '2027-01-01',
+      periodEnd: '2027-01-31',
+      category: 'outflow',
+      plannedAmountUgx: 1000,
+    }, user, ctx)).rejects.toThrow('Simulated audit failure');
+
+    expect(plans.create).toHaveBeenCalledWith(
+      expect.any(Array),
+      { session },
+    );
+
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      expect.any(Object),
+      'created',
+      'cashflow_plan',
+      'plan-audit-failure',
+      expect.any(String),
+      expect.any(Object),
+      session,
+    );
+  });
+
+  it('propagates capital decision audit failure to the transaction boundary', async () => {
+    decisions.findOne.mockReturnValue(query(null));
+    decisions.create.mockResolvedValue([{
+      _id: 'decision-audit-failure',
+      decisionCode: 'DEC-FAIL',
+      toObject: () => ({ _id: 'decision-audit-failure' }),
+    }]);
+
+    audit.recordForTenant.mockRejectedValue(
+      new Error('Simulated audit failure'),
+    );
+
+    await expect(service.createDecision({
+      decisionCode: 'DEC-FAIL',
+      decisionDate: '2026-12-01',
+      purpose: 'Investment',
+      destination: 'eucalyptus',
+      proposedAmountUgx: 100,
+      protectedReserveUgx: 0,
+      cashAvailableUgx: 1000,
+      otherCommittedUgx: 0,
+      rationale: 'Test',
+    }, user, ctx)).rejects.toThrow('Simulated audit failure');
+
+    expect(decisions.create).toHaveBeenCalledWith(
+      expect.any(Array),
+      { session },
+    );
+
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      expect.any(Object),
+      'created',
+      'capital_decision',
+      'decision-audit-failure',
+      expect.any(String),
+      expect.any(Object),
+      session,
+    );
+  });
+});
+
+================================================================================
+FILE: src\finance\finance.controller.spec.ts
+================================================================================
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { FinanceController } from './finance.controller';
+
+describe('FinanceController finance authorization', () => {
+  const orgId = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+  const userId = '111111111111111111111111';
+
+  const context = {
+    organizationId: orgId,
+    userId,
+    roles: ['owner'],
+  };
+
+  let controller: FinanceController;
+  let service: any;
+  let organizationAccess: any;
+
+  beforeEach(() => {
+    service = {
+      findAll: jest.fn().mockResolvedValue([]),
+      create: jest.fn().mockResolvedValue({ created: true }),
+    };
+
+    organizationAccess = {
+      resolveContext: jest.fn().mockResolvedValue(context),
+    };
+
+    controller = new FinanceController(service, organizationAccess);
+  });
+
+  it.each(['owner', 'admin', 'finance'])(
+    'allows the %s role to access finance',
+    async (role) => {
+      organizationAccess.resolveContext.mockResolvedValue({
+        ...context,
+        roles: [role],
+      });
+
+      await controller.all({ user: { sub: userId } }, orgId);
+
+      expect(service.findAll).toHaveBeenCalledWith({
+        ...context,
+        roles: [role],
+      });
+    },
+  );
+
+  it.each(['manager', 'field_worker', 'viewer', 'unknown_role'])(
+    'denies the %s role before finance service access',
+    async (role) => {
+      organizationAccess.resolveContext.mockResolvedValue({
+        ...context,
+        roles: [role],
+      });
+
+      await expect(
+        controller.all({ user: { sub: userId } }, orgId),
+      ).rejects.toThrow(ForbiddenException);
+
+      expect(service.findAll).not.toHaveBeenCalled();
+    },
+  );
+
+  it('normalizes the authenticated actor identity before finance creation', async () => {
+    const dto = { description: 'Test finance entry' };
+
+    await controller.create(
+      dto as any,
+      { user: { sub: userId, email: ' OWNER@EXAMPLE.COM ' } },
+      orgId,
+    );
+
+    expect(service.create).toHaveBeenCalledWith(
+      dto,
+      context,
+      'owner@example.com',
+    );
+  });
+
+  it('rejects finance creation when authenticated actor identity is missing', async () => {
+    await expect(
+      controller.create(
+        {} as any,
+        { user: { userId } },
+        orgId,
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    expect(service.create).not.toHaveBeenCalled();
+  });
+});
+
+================================================================================
+FILE: tsconfig.json
+================================================================================
+{
+    "compilerOptions":  {
+                            "module":  "commonjs",
+                            "declaration":  true,
+                            "esModuleInterop":  true,
+                            "types":  [
+                                          "node",
+                                           "jest"
+                                      ],
+                            "removeComments":  true,
+                            "emitDecoratorMetadata":  true,
+                            "experimentalDecorators":  true,
+                            "target":  "ES2022",
+                            "sourceMap":  true,
+                            "outDir":  "./dist",
+                            "rootDir":  "./src",
+                            "strict":  true,
+                            "strictPropertyInitialization":  false,
+                            "skipLibCheck":  true
+                        },
+  "include": [
+    "src/**/*.ts"
+  ],
+    "exclude":  [
+                    "phase192-auth-guard-backup-20261104",
+                    "dist"
+                ]
+}
+
+================================================================================
+FILE: package.json
+================================================================================
+{
+  "name": "forestos-api",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "start:dev": "nest start --watch",
+    "build": "nest build",
+    "start:prod": "node dist/main",
+    "test:phase112": "node ../../scripts/phase112-model-fixture-contract-tests.js",
+    "test:phase113:preflight": "node ../../scripts/phase113-mongodb-runtime-preflight.js",
+    "test:phase114:integrity": "node ../../scripts/phase114-fixture-integrity-audit.js",
+    "test:phase114:contract": "node ../../scripts/phase114-fixture-integrity-contract-tests.js",
+    "test:phase115:contract": "node ../../scripts/phase115-auth-membership-contract-tests.js",
+    "test:phase115:live": "node ../../scripts/phase115-live-auth-membership-probe.js",
+    "audit:phase116:tenant-routes": "node ../../scripts/phase116-tenant-route-audit.js",
+    "test:phase116:contract": "node ../../scripts/phase116-tenant-route-audit-contract-tests.js",
+    "audit:phase117:tenant-queries": "node ../../scripts/phase117-service-tenant-query-audit.js",
+    "test:phase117:contract": "node ../../scripts/phase117-service-tenant-query-contract-tests.js",
+    "audit:phase118:remediation-matrix": "node ../../scripts/phase118-route-service-remediation-matrix.js",
+    "test:phase118:contract": "node ../../scripts/phase118-route-service-contract-tests.js",
+    "test:phase119:live": "node ../../scripts/phase119-plantation-tenant-read-probe.js",
+    "test:phase119:contract": "node ../../scripts/phase119-plantation-tenant-contract-tests.js",
+    "audit:phase120:tenant-coverage": "node ../../scripts/phase120-critical-domain-tenant-coverage.js",
+    "test:phase120:contract": "node ../../scripts/phase120-critical-domain-tenant-contract-tests.js",
+    "audit:phase121:sales-inventory": "node ../../scripts/phase121-sales-inventory-remediation-readiness.js",
+    "test:phase121:contract": "node ../../scripts/phase121-sales-inventory-contract-tests.js",
+    "test:phase122:contract": "node ../../scripts/phase122-sales-inventory-tenant-contract-tests.js",
+    "audit:phase122:tenant-remediation": "node ../../scripts/phase122-sales-inventory-tenant-contract-tests.js",
+    "audit:phase123:legacy-tenant-data": "node ../../scripts/phase123-legacy-tenant-data-migration-audit.js",
+    "test:phase123:contract": "node ../../scripts/phase123-legacy-tenant-data-migration-contract-tests.js",
+    "dryrun:phase124:tenant-migration": "node ../../scripts/phase124-approved-tenant-migration-dry-run.js",
+    "test:phase124:contract": "node ../../scripts/phase124-approved-tenant-migration-contract-tests.js",
+    "audit:phase125:schema-index": "node ../../scripts/phase125-schema-index-readiness-audit.js",
+    "test:phase125:contract": "node ../../scripts/phase125-schema-index-readiness-contract-tests.js",
+    "audit:phase126:inventory-tenant": "node ../../scripts/phase126-inventory-control-tenant-ownership-audit.js",
+    "test:phase126:contract": "node ../../scripts/phase126-inventory-control-tenant-contract-tests.js",
+    "test:phase127:contract": "node ../../scripts/phase127-inventory-control-tenant-contract-tests.js",
+    "audit:phase127:tenant-contract": "node ../../scripts/phase127-inventory-control-tenant-contract-tests.js",
+    "test:phase128:contract": "node ../../scripts/phase128-inventory-migration-preflight-contract-tests.js",
+    "preflight:phase128:inventory": "node ../../scripts/phase128-inventory-migration-preflight.js",
+    "test:phase129:contract": "node ../../scripts/phase129-inventory-migration-rehearsal-contract-tests.js",
+    "rehearse:phase129:inventory": "node ../../scripts/phase129-inventory-migration-rehearsal.js",
+    "test:phase130:contract": "node ../../scripts/phase130-inventory-migration-execution-guard-contract-tests.js",
+    "guard:phase130:inventory-migration": "node ../../scripts/phase130-inventory-migration-execution-guard.js",
+    "test:phase131:contract": "node ../../scripts/phase131-inventory-migration-reconciliation-contract-tests.js",
+    "reconcile:phase131:inventory": "node ../../scripts/phase131-inventory-migration-reconciliation.js",
+    "test:phase132:contract": "node ../../scripts/phase132-inventory-migration-release-decision-contract-tests.js",
+    "decision:phase132:inventory": "node ../../scripts/phase132-inventory-migration-release-decision.js",
+    "test:phase133:contract": "node ../../scripts/phase133-post-change-verification-contract-tests.js",
+    "verify:phase133:post-change": "node ../../scripts/phase133-post-change-verification.js",
+    "test:phase134:contract": "node ../../scripts/phase134-incident-response-rollback-decision-contract-tests.js",
+    "incident:phase134:review": "node ../../scripts/phase134-incident-response-rollback-decision.js",
+    "test:phase135:contract": "node ../../scripts/phase135-incident-register-corrective-actions-contract-tests.js",
+    "incidents:phase135:review": "node ../../scripts/phase135-incident-register-corrective-actions.js",
+    "test:phase136:contract": "node ../../scripts/phase136-corrective-action-effectiveness-contract-tests.js",
+    "improvement:phase136:review": "node ../../scripts/phase136-corrective-action-effectiveness.js",
+    "test:phase137:contract": "node ../../scripts/phase137-improvement-action-plan-contract-tests.js",
+    "improvement:phase137:plan": "node ../../scripts/phase137-improvement-action-plan.js",
+    "test:phase138:contract": "node ../../scripts/phase138-management-kpi-analytics-contract-tests.js",
+    "analytics:phase138:kpi": "node ../../scripts/phase138-management-kpi-analytics.js",
+    "test:phase139:contract": "node ../../scripts/phase139-forestry-apiary-scorecards-contract-tests.js",
+    "analytics:phase139:scorecards": "node ../../scripts/phase139-forestry-apiary-scorecards.js",
+    "test:phase140:contract": "node ../../scripts/phase140-farm-operations-inspections-contract-tests.js",
+    "operations:phase140:report": "node ../../scripts/phase140-farm-operations-inspections.js",
+    "test:phase141:contract": "node ../../scripts/phase141-capa-management-contract-tests.js",
+    "capa:phase141:report": "node ../../scripts/phase141-capa-management.js",
+    "test:phase142:contract": "node ../../scripts/phase142-farm-task-execution-contract-tests.js",
+    "tasks:phase142:report": "node ../../scripts/phase142-farm-task-execution.js",
+    "test:phase143:contract": "node ../../scripts/phase143-supervisor-verification-evidence-contract-tests.js",
+    "verification:phase143:report": "node ../../scripts/phase143-supervisor-verification-evidence.js",
+    "test:phase144:contract": "node ../../scripts/phase144-recurring-failure-intelligence-contract-tests.js",
+    "risk:phase144:report": "node ../../scripts/phase144-recurring-failure-intelligence.js",
+    "test:phase145:contract": "node ../../scripts/phase145-unified-farm-operations-dashboard-contract-tests.js",
+    "dashboard:phase145:report": "node ../../scripts/phase145-unified-farm-operations-dashboard.js",
+    "test:phase146:contract": "node ../../scripts/phase146-automated-data-integration-pipeline-contract-tests.js",
+    "integrate:phase146": "node ../../scripts/phase146-automated-data-integration-pipeline.js",
+    "test:phase147:contract": "node ../../scripts/phase147-data-quality-reconciliation-engine-contract-tests.js",
+    "reconcile:phase147": "node ../../scripts/phase147-data-quality-reconciliation-engine.js",
+    "test:phase148:contract": "node ../../scripts/phase148-decision-action-intelligence-engine-contract-tests.js",
+    "decide:phase148": "node ../../scripts/phase148-decision-action-intelligence-engine.js",
+    "test:phase149:contract": "node ../../scripts/phase149-corrective-action-lifecycle-verification-engine-contract-tests.js",
+    "capa:phase149": "node ../../scripts/phase149-corrective-action-lifecycle-verification-engine.js",
+    "test:phase150:contract": "node ../../scripts/phase150-management-command-centre-contract-tests.js",
+    "command:phase150": "node ../../scripts/phase150-management-command-centre.js",
+    "test:phase151:contract": "node ../../scripts/phase151-live-operations-data-integration-gateway-contract-tests.js",
+    "gateway:phase151": "node ../../scripts/phase151-live-operations-data-integration-gateway.js",
+    "test:phase152:contract": "node ../../scripts/phase152-master-data-registry-idempotent-import-contract-tests.js",
+    "registry:phase152": "node ../../scripts/phase152-master-data-registry-idempotent-import.js",
+    "test:phase153:contract": "node ../../scripts/phase153-transactional-persistence-adapter-contract-tests.js",
+    "store:phase153": "node ../../scripts/phase153-transactional-persistence-adapter.js",
+    "test:phase154:contract": "node ../../scripts/phase154-mongodb-transactional-persistence-adapter-contract-tests.js",
+    "adapter:phase154:help": "node -e \"console.log('See PHASE154_NOTES.md; inject Mongoose connection, record model, commit model, tenantId and batch into commitMongoBatch().')\"",
+    "test:phase155:contract": "node ../../scripts/phase155-api-database-integration-contract-tests.js",
+    "test:phase156:contract": "node ../../scripts/phase156-mongodb-reliability-contract-tests.js",
+    "test:phase156:mongodb": "node ../../scripts/phase156-mongodb-integration-tests.js",
+    "audit:phase157:api": "node ../../scripts/phase157-api-reliability-audit.js",
+    "preflight:phase158:build-integration": "node ../../scripts/phase158-build-integration-preflight.js",
+    "test:phase158:contract": "node ../../scripts/phase158-build-integration-preflight-contract-tests.js",
+    "test:phase159:contract": "node ../../scripts/phase159-idempotent-retry-contract-tests.js",
+    "verify:phase160:runtime": "node ../../scripts/phase160-runtime-verification.js",
+    "test:phase160:contract": "node ../../scripts/phase160-runtime-verification-contract-tests.js",
+    "test:phase161:contract": "node ../../scripts/phase161-tenant-isolation-probe-contract-tests.js",
+    "probe:phase161:tenant-isolation": "node ../../scripts/phase161-live-tenant-isolation-probe.js",
+    "test:phase162:contract": "node ../../scripts/phase162-live-api-smoke-contract-tests.js",
+    "test:phase163:contract": "node ../../scripts/phase163-registry-batch-integration-contract-tests.js",
+    "test:phase163:live": "node ../../scripts/phase163-registry-batch-integration-probe.js",
+    "test:phase165:contract": "node ../../scripts/phase165-concurrency-recovery-contract-tests.js",
+    "test:phase165:live": "node ../../scripts/phase165-concurrency-recovery-integration-tests.js",
+    "test:phase166:contract": "node ../../scripts/phase166-transaction-fault-injection-contract-tests.js",
+    "test:phase166:live": "node ../../scripts/phase166-transaction-fault-injection-integration-tests.js",
+    "test:phase167:contract": "node ../../scripts/phase167-recovery-idempotency-contract-tests.js",
+    "test:phase167:live": "node ../../scripts/phase167-recovery-idempotency-integration-tests.js",
+    "release:phase168:gate": "node ../../scripts/phase168-production-release-gate.js",
+    "test:phase168:contract": "node ../../scripts/phase168-production-release-gate-contract-tests.js",
+    "test:phase169:contract": "node ../../scripts/phase169-security-tenant-isolation-contract-tests.js",
+    "audit:phase169:security": "node ../../scripts/phase169-security-tenant-isolation-audit.js",
+    "test:phase170:contract": "node ../../scripts/phase170-runtime-authorization-contract-tests.js",
+    "probe:phase170:authorization": "node ../../scripts/phase170-runtime-authorization-probe.js",
+    "test:phase171:contract": "node ../../scripts/phase171-security-remediation-contract-tests.js",
+    "audit:phase171:security-readiness": "node ../../scripts/phase171-security-remediation-readiness.js",
+    "audit:phase172:tenant-data-access": "node ../../scripts/phase172-tenant-data-access-audit.js",
+    "test:phase172:contract": "node ../../scripts/phase172-tenant-data-access-contract-tests.js",
+    "test:phase173:contract": "node ../../scripts/phase173-registry-tenant-scope-contract-tests.js",
+    "audit:phase173:registry-tenant-scope": "node ../../scripts/phase173-registry-tenant-scope-audit.js",
+    "test:phase174:contract": "node ../../scripts/phase174-live-registry-isolation-contract-tests.js",
+    "test:phase174:live": "node ../../scripts/phase174-live-registry-isolation-probe.js",
+    "test:phase175:contract": "node ../../scripts/phase175-cross-tenant-write-contract-tests.js",
+    "test:phase175:live": "node ../../scripts/phase175-cross-tenant-write-protection-probe.js",
+    "test:phase176:contract": "node ../../scripts/phase176-audit-trail-integrity-contract-tests.js",
+    "audit:phase176:trail-integrity": "node ../../scripts/phase176-audit-trail-integrity-audit.js",
+    "test:phase177:contract": "node ../../scripts/phase177-audit-tenant-migration-plan-contract-tests.js",
+    "plan:phase177:audit-migration": "node ../../scripts/phase177-audit-tenant-migration-plan.js",
+    "test:phase178:contract": "node ../../scripts/phase178-explicit-tenant-audit-context-contract-tests.js",
+    "test:phase179:contract": "node ../../scripts/phase179-audit-writer-conversion-contract-tests.js",
+    "audit:phase179:audit-writers": "node ../../scripts/phase179-audit-writer-coverage-audit.js",
+    "test:phase180:contract": "node ../../scripts/phase180-audit-writer-migration-readiness-contract-tests.js",
+    "audit:phase180:readiness": "node ../../scripts/phase180-audit-writer-migration-readiness.js",
+    "test:phase181:contract": "node ../../scripts/phase181-audit-call-chain-trace-contract-tests.js",
+    "audit:phase181:trace": "node ../../scripts/phase181-audit-call-chain-trace.js",
+    "test:phase182:contract": "node ../../scripts/phase182-auth-guard-configuration-contract-tests.js",
+    "audit:phase182:auth": "node ../../scripts/phase182-auth-guard-configuration-audit.js",
+    "test:phase183:contract": "node ../../scripts/phase183-public-route-and-jwt-startup-gate-contract-tests.js",
+    "audit:phase183:public-routes": "node ../../scripts/phase183-public-route-and-jwt-startup-gate.js",
+    "test:phase184:contract": "node ../../scripts/phase184-jwt-startup-safety-contract-tests.js",
+    "audit:phase184:jwt-startup": "node ../../scripts/phase184-jwt-startup-safety-audit.js",
+    "test:phase185:contract": "node ../../scripts/phase185-auth-runtime-readiness-contract-tests.js",
+    "audit:phase185:auth-runtime-readiness": "node ../../scripts/phase185-auth-runtime-readiness.js",
+    "test:phase186:contract": "node ../../scripts/phase186-jwt-verification-consistency-contract-tests.js",
+    "audit:phase186:jwt-consistency": "node ../../scripts/phase186-jwt-verification-consistency-audit.js",
+    "test:phase187:contract": "node ../../scripts/phase187-jwt-runtime-contract-tests.js",
+    "probe:phase187:jwt-contract": "node ../../scripts/phase187-jwt-runtime-contract-probe.js",
+    "test:phase188:contract": "node ../../scripts/phase188-authentication-http-smoke-contract-tests.js",
+    "preflight:phase188:runtime": "node ../../scripts/phase188-runtime-build-preflight.js",
+    "test:phase188:http": "node ../../scripts/phase188-authentication-http-smoke.js",
+    "preflight:phase189:build": "node ../../scripts/phase189-build-reproducibility-audit.js",
+    "test:phase189:contract": "node ../../scripts/phase189-build-reproducibility-contract-tests.js",
+    "bootstrap:phase190:lockfile": "node ../../scripts/phase190-lockfile-bootstrap.js",
+    "audit:phase190:build": "node ../../scripts/phase190-build-lockfile-readiness.js",
+    "test:phase190:contract": "node ../../scripts/phase190-build-lockfile-contract-tests.js",
+    "preflight:phase191:build": "node ../../scripts/phase191-clean-install-build-gate.js preflight",
+    "install:phase191:clean": "node ../../scripts/phase191-clean-install-build-gate.js install",
+    "build:phase191:verified": "node ../../scripts/phase191-clean-install-build-gate.js build",
+    "test:phase191:contract": "node ../../scripts/phase191-clean-install-build-contract-tests.js",
+    "diagnose:phase192:dependencies": "node ../../scripts/phase192-dependency-recovery-diagnostics.js",
+    "test:phase192:contract": "node ../../scripts/phase192-dependency-recovery-contract-tests.js",
+    "recover:phase193:lockfile": "node ../../scripts/phase193-lockfile-recovery-gate.js --generate-lockfile",
+    "preflight:phase193:lockfile": "node ../../scripts/phase193-lockfile-recovery-gate.js",
+    "test:phase193:contract": "node ../../scripts/phase193-lockfile-recovery-contract-tests.js",
+    "preflight:phase194:api": "node ../../scripts/phase194-api-build-recovery-orchestrator.js --preflight",
+    "install:phase194:api": "node ../../scripts/phase194-api-build-recovery-orchestrator.js --install",
+    "build:phase194:api": "node ../../scripts/phase194-api-build-recovery-orchestrator.js --build",
+    "recover:phase194:api": "node ../../scripts/phase194-api-build-recovery-orchestrator.js --all",
+    "test:phase194:contract": "node ../../scripts/phase194-api-build-recovery-contract-tests.js",
+    "diagnose:phase195:registry": "node ../../scripts/phase195-registry-lockfile-recovery-diagnostics.js",
+    "test:phase195:contract": "node ../../scripts/phase195-registry-lockfile-recovery-contract-tests.js",
+    "preflight:phase196:lockfile": "node ../../scripts/phase196-local-lockfile-recovery.js",
+    "recover:phase196:lockfile": "node ../../scripts/phase196-local-lockfile-recovery.js --recover",
+    "test:phase196:contract": "node ../../scripts/phase196-local-lockfile-recovery-contract-tests.js",
+    "preflight:phase197:lockfile": "node ../../scripts/phase197-trusted-lockfile-provenance-gate.js",
+    "test:phase197:contract": "node ../../scripts/phase197-trusted-lockfile-provenance-contract-tests.js",
+    "preflight:phase198:lockfile": "node ../../scripts/phase198-trusted-lockfile-intake.js",
+    "inspect:phase198:lockfile": "node ../../scripts/phase198-trusted-lockfile-intake.js --candidate <path-to-trusted-package-lock.json>",
+    "import:phase198:lockfile": "node ../../scripts/phase198-trusted-lockfile-intake.js --candidate <path-to-trusted-package-lock.json> --import",
+    "test:phase198:contract": "node ../../scripts/phase198-trusted-lockfile-intake-contract-tests.js",
+    "preflight:phase199:build": "node ../../scripts/phase199-build-evidence-gate.js",
+    "build:phase199:verified": "node ../../scripts/phase199-build-evidence-gate.js --build",
+    "test:phase199:contract": "node ../../scripts/phase199-build-evidence-gate-contract-tests.js",
+    "audit:phase200:release-evidence": "node ../../scripts/phase200_release_evidence_bundle.js",
+    "test:phase200:contract": "node ../../scripts/phase200_release_evidence_bundle_contract_tests.js",
+    "preflight:phase201:build": "node ../../scripts/phase201_trusted_build_execution_gate.js",
+    "install:phase201:verified": "node ../../scripts/phase201_trusted_build_execution_gate.js --install",
+    "build:phase201:verified": "node ../../scripts/phase201_trusted_build_execution_gate.js --build",
+    "test:phase201:contract": "node ../../scripts/phase201_trusted_build_execution_gate_contract_tests.js",
+    "preflight:phase202:lockfile": "node ../../scripts/phase202_trusted_lockfile_acquisition_kit.js",
+    "validate:phase202:lockfile": "node ../../scripts/phase202_trusted_lockfile_acquisition_kit.js --validate-candidate <path-to-package-lock.json>",
+    "test:phase202:contract": "node ../../scripts/phase202_trusted_lockfile_acquisition_kit_contract_tests.js",
+    "test:phase203:provenance": "node ../../scripts/phase203_lockfile_provenance_attestation_contract_tests.js",
+    "audit:phase203:provenance": "node ../../scripts/phase203_lockfile_provenance_attestation.js",
+    "audit:phase204:trusted-sources": "node ../../scripts/phase204_trusted_source_inventory.js",
+    "test:phase204:contract": "node ../../scripts/phase204_trusted_source_inventory_contract_tests.js",
+    "handoff:phase205:lockfile": "node ../../scripts/phase205_authoritative_lockfile_handoff.js",
+    "test:phase205:contract": "node ../../scripts/phase205_authoritative_lockfile_handoff_contract_tests.js",
+    "accept:phase206:lockfile": "node ../../scripts/phase206_lockfile_acceptance_gate.js",
+    "test:phase206:contract": "node ../../scripts/phase206_lockfile_acceptance_gate_contract_tests.js",
+    "preflight:phase207:build-recovery": "node ../../scripts/phase207_registry_build_recovery.js",
+    "probe:phase207:registry": "node ../../scripts/phase207_registry_build_recovery.js --probe-registry",
+    "install:phase207:clean": "node ../../scripts/phase207_registry_build_recovery.js --install",
+    "build:phase207:api": "node ../../scripts/phase207_registry_build_recovery.js --build",
+    "test:phase207:contract": "node ../../scripts/phase207_registry_build_recovery_contract_tests.js",
+    "recover:phase208:ci-lockfile": "node ../../scripts/phase208_ci_lockfile_recovery_contract_tests.js",
+    "test:phase208:contract": "node ../../scripts/phase208_ci_lockfile_recovery_contract_tests.js",
+    "verify:phase209:ci-artifact": "node ../../scripts/phase209_ci_artifact_verifier.js",
+    "test:phase209:contract": "node ../../scripts/phase209_ci_artifact_verifier_contract_tests.js",
+    "test:phase210:contract": "node ../../scripts/phase210_verified_api_build_contract_tests.js",
+    "workflow:phase210:readme": "echo See .github/workflows/forestos-api-verified-build.yml",
+    "test:phase212:contract": "node ../../scripts/phase212_ci_build_outcome_evidence_contract_tests.js",
+    "preflight:phase215:lockfile": "node ../../scripts/phase215_trusted_lockfile_recovery.js --root ../..",
+    "seed:accounts": "ts-node scripts/seed-biological-asset-accounts.ts",
+    "migrate:po-item-type": "ts-node src/procurement/scripts/migrate-po-item-type.ts",
+    "backfill:biological-assets": "ts-node scripts/backfill-hive-biological-assets.ts",
+    "backfill:is-cash": "ts-node scripts/backfill-is-cash.ts",
+    "seed:apiary": "ts-node scripts/seed-apiary-data.ts",
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "test:cov": "jest --coverage"
+  },
+  "dependencies": {
+    "@nestjs/common": "^10.4.15",
+    "@nestjs/core": "^10.4.15",
+    "@nestjs/jwt": "^10.2.0",
+    "@nestjs/mongoose": "^10.1.0",
+    "@nestjs/passport": "^10.0.3",
+    "@nestjs/platform-express": "^10.4.15",
+    "bcryptjs": "^2.4.3",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.14.1",
+    "dotenv": "^18.0.9",
+    "mongoose": "^8.9.5",
+    "multer": "^1.4.5-lts.2",
+    "passport": "^0.7.0",
+    "passport-jwt": "^4.0.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^10.4.9",
+    "@nestjs/testing": "^10.4.22",
+    "@types/bcryptjs": "^2.4.6",
+    "@types/express": "^5.0.6",
+    "@types/jest": "^29.5.14",
+    "@types/multer": "^2.3.0",
+    "@types/node": "^22.20.5",
+    "@types/passport-jwt": "^4.0.1",
+    "jest": "^29.7.0",
+    "mongodb-memory-server": "^10.4.3",
+    "mongodb-memory-server-core": "^10.4.3",
+    "ts-jest": "^29.4.15",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.7.2"
+  },
+  "jest": {
+    "moduleFileExtensions": [
+      "js",
+      "json",
+      "ts"
+    ],
+    "rootDir": "src",
+    "testRegex": ".*\\.spec\\.ts$",
+    "transform": {
+      "^.+\\.(t|j)s$": [
+        "ts-jest",
+        {
+          "tsconfig": "tsconfig.json"
+        }
+      ]
+    },
+    "globals": {
+      "MONGOMS_SYSTEM_BINARY": "C:\\path\\to\\mongod.exe"
+    },
+    "testEnvironment": "node",
+    "testTimeout": 60000
+  },
+  "workflow:phase212:build-evidence": "echo See .github/workflows/forestos-api-verified-build.yml and PHASE212_NOTES.md",
+  "test:phase215:contract": "node ../../scripts/phase215_trusted_lockfile_recovery_contract_tests.js"
+}
+
+================================================================================
+ROOT FILE: package.json
+================================================================================
+{
+  "name": "forestos",
+  "private": true,
+  "scripts": {
+    "build:web": "cd apps/web && npm run build",
+    "build:api": "cd apps/api && npm run build",
+    "build": "npm run build:web && npm run build:api",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "husky": "^9.1.7"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10"
+  }
+}

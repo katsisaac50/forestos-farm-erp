@@ -1,0 +1,1977 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261211033428
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\katon\AppData\Local\Programs\Microsoft VS Code\fd90a6deb0\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 12800
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+
+========== STAGE 4Q: TASK SYSTEM SOURCE REVIEW ==========
+
+
+========== FILE: apps\api\src\tasks\tasks.schema.ts ==========
+Lines: 78
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    2: import { HydratedDocument } from 'mongoose';
+    3:
+    4: export type FieldTaskDocument = HydratedDocument<FieldTask>;
+    5:
+    6: @Schema({ timestamps: true })
+    7: export class FieldTask {
+    8:   @Prop({ required: true, index: true })
+    9:   organizationId!: string;
+   10:
+   11:   @Prop({ required: true, trim: true })
+   12:   taskId!: string;
+   13:
+   14:   @Prop({ required: true, trim: true })
+   15:   title!: string;
+   16:
+   17:   @Prop({
+   18:     required: true,
+   19:     enum: ['Forestry', 'Beekeeping', 'Finance', 'Sales', 'Admin', 'Compliance'],
+   20:   })
+   21:   workstream!: string;
+   22:
+   23:   @Prop({ required: true, trim: true })
+   24:   responsiblePerson!: string;
+   25:
+   26:   @Prop({ required: true })
+   27:   dueDate!: Date;
+   28:
+   29:   @Prop({ enum: ['High', 'Medium', 'Low'], default: 'Medium' })
+   30:   priority!: string;
+   31:
+   32:   @Prop({
+   33:     enum: ['Not started', 'In progress', 'Blocked', 'Completed', 'Cancelled'],
+   34:     default: 'Not started',
+   35:   })
+   36:   status!: string;
+   37:
+   38:   @Prop()
+   39:   completedDate?: Date;
+   40:
+   41:   @Prop({ min: 0, default: 0 })
+   42:   budgetUgx!: number;
+   43:
+   44:   @Prop({ min: 0, default: 0 })
+   45:   actualCostUgx!: number;
+   46:
+   47:   @Prop()
+   48:   evidenceReference?: string;
+   49:
+   50:   @Prop()
+   51:   notes?: string;
+   52: }
+   53:
+   54: export const FieldTaskSchema = SchemaFactory.createForClass(FieldTask);
+   55:
+   56: // Scope uniqueness to the org â€” two farms can both have a task called TASK-001.
+   57: FieldTaskSchema.index(
+   58:   { organizationId: 1, taskId: 1 },
+   59:   { unique: true, name: 'uniq_task_id_per_org' },
+   60: );
+   61:
+   62: FieldTaskSchema.index({ organizationId: 1, status: 1 });
+   63: FieldTaskSchema.index({ organizationId: 1, dueDate: 1 });
+   64:
+   65:
+   66:
+   67:
+   68: // import {Prop,Schema,SchemaFactory} from '@nestjs/mongoose';
+   69: // @Schema({timestamps:true}) export class FieldTask {
+   70: //  @Prop({required:true,unique:true,trim:true}) taskId!:string; @Prop({required:true,trim:true}) title!:string;
+   71: //  @Prop({required:true,enum:['Forestry','Beekeeping','Finance','Sales','Admin','Compliance']}) workstream!:string;
+   72: //  @Prop({required:true,trim:true}) responsiblePerson!:string; @Prop({required:true}) dueDate!:Date;
+   73: //  @Prop({enum:['High','Medium','Low'],default:'Medium'}) priority!:string;
+   74: //  @Prop({enum:['Not started','In progress','Blocked','Completed','Cancelled'],default:'Not started'}) status!:string;
+   75: //  @Prop() completedDate?:Date; @Prop({min:0,default:0}) budgetUgx!:number; @Prop({min:0,default:0}) actualCostUgx!:number;
+   76: //  @Prop() evidenceReference?:string; @Prop() notes?:string;
+   77: // }
+   78: // export const FieldTaskSchema=SchemaFactory.createForClass(FieldTask);
+
+
+========== FILE: apps\api\src\tasks\dto.ts ==========
+Lines: 9
+    1: import {IsDateString,IsIn,IsNumber,IsOptional,IsString,Min} from 'class-validator';
+    2: export class CreateTaskDto {
+    3:  @IsString() taskId!:string; @IsString() title!:string; @IsIn(['Forestry','Beekeeping','Finance','Sales','Admin','Compliance']) workstream!:string;
+    4:  @IsString() responsiblePerson!:string; @IsDateString() dueDate!:string;
+    5:  @IsOptional() @IsIn(['High','Medium','Low']) priority?:string;
+    6:  @IsOptional() @IsIn(['Not started','In progress','Blocked','Completed','Cancelled']) status?:string;
+    7:  @IsOptional() @IsDateString() completedDate?:string; @IsOptional() @IsNumber() @Min(0) budgetUgx?:number;
+    8:  @IsOptional() @IsNumber() @Min(0) actualCostUgx?:number; @IsOptional() @IsString() evidenceReference?:string; @IsOptional() @IsString() notes?:string;
+    9: }
+
+
+========== FILE: apps\api\src\tasks\tasks.module.ts ==========
+Lines: 19
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { FieldTask, FieldTaskSchema } from './tasks.schema';
+    4: import { TasksController } from './tasks.controller';
+    5: import { TasksService } from './tasks.service';
+    6: import { OrganizationsModule } from '../organizations/organizations.module';
+    7:
+    8: @Module({
+    9:   imports: [
+   10:     MongooseModule.forFeature([{ name: FieldTask.name, schema: FieldTaskSchema }]),
+   11:     OrganizationsModule,
+   12:   ],
+   13:   controllers: [TasksController],
+   14:   providers: [TasksService],
+   15: })
+   16: export class TasksModule {}
+   17:
+   18: // import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {FieldTask,FieldTaskSchema} from './tasks.schema';import {TasksController} from './tasks.controller';import {TasksService} from './tasks.service';
+   19: // @Module({imports:[MongooseModule.forFeature([{name:FieldTask.name,schema:FieldTaskSchema}])],controllers:[TasksController],providers:[TasksService]}) export class TasksModule{}
+
+
+========== FILE: apps\api\src\tasks\tasks.service.ts ==========
+Lines: 60
+    1: import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+    2: import { InjectModel } from '@nestjs/mongoose';
+    3: import { Model, Types } from 'mongoose';
+    4: import { FieldTask } from './tasks.schema';
+    5: import { CreateTaskDto } from './dto';
+    6: import {
+    7:   OrganizationContext,
+    8:   requireOrganizationContext,
+    9: } from '../organizations/organization-context';
+   10: import {
+   11:   organizationDocument,
+   12:   organizationFilter,
+   13: } from '../organizations/organization-scope';
+   14:
+   15: @Injectable()
+   16: export class TasksService {
+   17:   constructor(
+   18:     @InjectModel(FieldTask.name) private model: Model<FieldTask>,
+   19:   ) {}
+   20:
+   21:   findAll(rawContext: OrganizationContext) {
+   22:     const context = requireOrganizationContext(rawContext);
+   23:     return this.model
+   24:       .find(organizationFilter(context))
+   25:       .sort({ dueDate: 1 })
+   26:       .limit(500)
+   27:       .lean();
+   28:   }
+   29:
+   30:   create(dto: CreateTaskDto, rawContext: OrganizationContext) {
+   31:     const context = requireOrganizationContext(rawContext);
+   32:     const payload = organizationDocument(context, dto as unknown as Record<string, unknown>);
+   33:     return this.model.create(payload);
+   34:   }
+   35:
+   36:   async update(
+   37:     id: string,
+   38:     dto: Partial<CreateTaskDto>,
+   39:     rawContext: OrganizationContext,
+   40:   ) {
+   41:     const context = requireOrganizationContext(rawContext);
+   42:     if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid task id');
+   43:
+   44:     const safeUpdate: Record<string, unknown> = { ...dto };
+   45:     delete (safeUpdate as any).organizationId;
+   46:
+   47:     const updated = await this.model
+   48:       .findOneAndUpdate(
+   49:         organizationFilter(context, { _id: id }),
+   50:         safeUpdate,
+   51:         { new: true, runValidators: true },
+   52:       )
+   53:       .lean();
+   54:     if (!updated) throw new NotFoundException('Task not found');
+   55:     return updated;
+   56:   }
+   57: }
+   58:
+   59: // import {Injectable,NotFoundException} from '@nestjs/common';import {InjectModel} from '@nestjs/mongoose';import {Model} from 'mongoose';import {FieldTask} from './tasks.schema';import {CreateTaskDto} from './dto';
+   60: // @Injectable() export class TasksService {constructor(@InjectModel(FieldTask.name) private model:Model<FieldTask>){} findAll(){return this.model.find().sort({dueDate:1}).limit(500).lean();} create(dto:CreateTaskDto){return this.model.create(dto);} async update(id:string,dto:Partial<CreateTaskDto>){const x=await this.model.findByIdAndUpdate(id,dto,{new:true,runValidators:true}).lean();if(!x)throw new NotFoundException('Task not found');return x;}}
+
+
+========== FILE: apps\api\src\tasks\tasks.controller.ts ==========
+Lines: 58
+    1: import {
+    2:   BadRequestException,
+    3:   Body,
+    4:   Controller,
+    5:   Get,
+    6:   Headers,
+    7:   Param,
+    8:   Patch,
+    9:   Post,
+   10:   Req,
+   11: } from '@nestjs/common';
+   12: import { TasksService } from './tasks.service';
+   13: import { CreateTaskDto } from './dto';
+   14: import { OrganizationAccessService } from '../organizations/organization-access.service';
+   15:
+   16: @Controller('tasks')
+   17: export class TasksController {
+   18:   constructor(
+   19:     private readonly service: TasksService,
+   20:     private readonly organizationAccess: OrganizationAccessService,
+   21:   ) {}
+   22:
+   23:   private async context(req: any, organizationId?: string) {
+   24:     const userId = req.user?.sub || req.user?.userId || req.user?.id;
+   25:     if (!userId) throw new BadRequestException('Authenticated user ID is missing');
+   26:     if (!organizationId) {
+   27:       throw new BadRequestException('Set X-Organization-Id to an organization you belong to');
+   28:     }
+   29:     return this.organizationAccess.resolveContext(String(userId), organizationId);
+   30:   }
+   31:
+   32:   @Get()
+   33:   async all(@Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+   34:     return this.service.findAll(await this.context(req, organizationId));
+   35:   }
+   36:
+   37:   @Post()
+   38:   async create(
+   39:     @Body() dto: CreateTaskDto,
+   40:     @Req() req: any,
+   41:     @Headers('x-organization-id') organizationId?: string,
+   42:   ) {
+   43:     return this.service.create(dto, await this.context(req, organizationId));
+   44:   }
+   45:
+   46:   @Patch(':id')
+   47:   async update(
+   48:     @Param('id') id: string,
+   49:     @Body() dto: Partial<CreateTaskDto>,
+   50:     @Req() req: any,
+   51:     @Headers('x-organization-id') organizationId?: string,
+   52:   ) {
+   53:     return this.service.update(id, dto, await this.context(req, organizationId));
+   54:   }
+   55: }
+   56:
+   57: // import {Body,Controller,Get,Patch,Param,Post} from '@nestjs/common';import {TasksService} from './tasks.service';import {CreateTaskDto} from './dto';
+   58: // @Controller('tasks') export class TasksController {constructor(private service:TasksService){} @Get() all(){return this.service.findAll();}@Post() create(@Body() dto:CreateTaskDto){return this.service.create(dto);}@Patch(':id') update(@Param('id') id:string,@Body() dto:Partial<CreateTaskDto>){return this.service.update(id,dto);}}
+
+
+========== FILE: apps\api\src\dashboard\dashboard.module.ts ==========
+Lines: 53
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { FinanceTransaction, FinanceTransactionSchema } from '../finance/finance.schema';
+    4: import { SalesOrder, SalesOrderSchema } from '../sales/sales.schema';
+    5: import { InventoryItem, InventoryItemSchema } from '../inventory/inventory.schema';
+    6: import { FieldTask, FieldTaskSchema } from '../tasks/tasks.schema';
+    7: import { Inspection, InspectionSchema } from '../inspections/inspection.schema';
+    8: import { Evidence, EvidenceSchema } from '../evidence/evidence.schema';
+    9: import { DashboardController } from './dashboard.controller';
+   10: import { DashboardService } from './dashboard.service';
+   11: import { OrganizationsModule } from '../organizations/organizations.module';
+   12:
+   13: @Module({
+   14:   imports: [
+   15:     MongooseModule.forFeature([
+   16:       { name: FinanceTransaction.name, schema: FinanceTransactionSchema },
+   17:       { name: SalesOrder.name, schema: SalesOrderSchema },
+   18:       { name: InventoryItem.name, schema: InventoryItemSchema },
+   19:       { name: FieldTask.name, schema: FieldTaskSchema },
+   20:       { name: Inspection.name, schema: InspectionSchema },
+   21:       { name: Evidence.name, schema: EvidenceSchema },
+   22:     ]),
+   23:     OrganizationsModule,
+   24:   ],
+   25:   controllers: [DashboardController],
+   26:   providers: [DashboardService],
+   27: })
+   28: export class DashboardModule {}
+   29:
+   30:
+   31: // import { Module } from '@nestjs/common';
+   32: // import { MongooseModule } from '@nestjs/mongoose';
+   33: // import { FinanceTransaction, FinanceTransactionSchema } from '../finance/finance.schema';
+   34: // import { SalesOrder, SalesOrderSchema } from '../sales/sales.schema';
+   35: // import { InventoryItem, InventoryItemSchema } from '../inventory/inventory.schema';
+   36: // import { FieldTask, FieldTaskSchema } from '../tasks/tasks.schema';
+   37: // import { Inspection, InspectionSchema } from '../inspections/inspection.schema';
+   38: // import { Evidence, EvidenceSchema } from '../evidence/evidence.schema';
+   39: // import { DashboardController } from './dashboard.controller';
+   40: // import { DashboardService } from './dashboard.service';
+   41: // @Module({
+   42: //   imports: [MongooseModule.forFeature([
+   43: //     { name: FinanceTransaction.name, schema: FinanceTransactionSchema },
+   44: //     { name: SalesOrder.name, schema: SalesOrderSchema },
+   45: //     { name: InventoryItem.name, schema: InventoryItemSchema },
+   46: //     { name: FieldTask.name, schema: FieldTaskSchema },
+   47: //     { name: Inspection.name, schema: InspectionSchema },
+   48: //     { name: Evidence.name, schema: EvidenceSchema },
+   49: //   ])],
+   50: //   controllers: [DashboardController],
+   51: //   providers: [DashboardService],
+   52: // })
+   53: // export class DashboardModule {}
+
+
+========== FILE: apps\api\src\dashboard\dashboard.service.ts ==========
+Lines: 189
+    1: import { Injectable } from '@nestjs/common';
+    2: import { InjectModel } from '@nestjs/mongoose';
+    3: import { Model } from 'mongoose';
+    4: import { FinanceTransaction } from '../finance/finance.schema';
+    5: import { SalesOrder } from '../sales/sales.schema';
+    6: import { InventoryItem } from '../inventory/inventory.schema';
+    7: import { FieldTask } from '../tasks/tasks.schema';
+    8: import { Inspection } from '../inspections/inspection.schema';
+    9: import { Evidence } from '../evidence/evidence.schema';
+   10: import {
+   11:   OrganizationContext,
+   12:   requireOrganizationContext,
+   13: } from '../organizations/organization-context';
+   14: import { organizationFilter } from '../organizations/organization-scope';
+   15:
+   16: @Injectable()
+   17: export class DashboardService {
+   18:   constructor(
+   19:     @InjectModel(FinanceTransaction.name) private finance: Model<FinanceTransaction>,
+   20:     @InjectModel(SalesOrder.name) private sales: Model<SalesOrder>,
+   21:     @InjectModel(InventoryItem.name) private inventory: Model<InventoryItem>,
+   22:     @InjectModel(FieldTask.name) private tasks: Model<FieldTask>,
+   23:     @InjectModel(Inspection.name) private inspections: Model<Inspection>,
+   24:     @InjectModel(Evidence.name) private evidence: Model<Evidence>,
+   25:   ) {}
+   26:
+   27:   async summary(rawContext: OrganizationContext) {
+   28:     const context = requireOrganizationContext(rawContext);
+   29:     const filter = organizationFilter(context);
+   30:
+   31:     console.log('org filter:', JSON.stringify(filter));
+   32:
+   33:     const [transactions, orders, items, tasks, inspections, evidenceCount] = await Promise.all([
+   34:       // Scoped â€” these schemas already have organizationId
+   35:       this.finance.find(filter).lean(),
+   36:       this.sales.find(filter).lean(),
+   37:       this.inventory.find(filter).lean(),
+   38:
+   39:       // âš ï¸ TEMPORARY â€” these schemas do not yet have organizationId.
+   40:       // After adding the field + backfilling + scoping their services,
+   41:       // change these three lines to use `filter`:
+   42:       //   this.tasks.find(filter).lean(),
+   43:       //   this.inspections.find(filter).lean(),
+   44:       //   this.evidence.countDocuments(filter),
+   45:       this.tasks.find().lean(),
+   46:       this.inspections.find().lean(),
+   47:       this.evidence.countDocuments(filter),
+   48:     ]);
+   49:
+   50:     const income = transactions.filter(x => x.direction === 'Income').reduce((s, x) => s + Number(x.amountUgx || 0), 0);
+   51:     const expenses = transactions.filter(x => x.direction === 'Expense').reduce((s, x) => s + Number(x.amountUgx || 0), 0);
+   52:     const transfers = transactions.filter(x => x.direction === 'Transfer').reduce((s, x) => s + Number(x.amountUgx || 0), 0);
+   53:     const salesValue = orders.filter(x => x.status !== 'Cancelled').reduce((s, x) => s + Number(x.quantity || 0) * Number(x.unitPriceUgx || 0), 0);
+   54:     const salesPaid = orders.filter(x => x.status !== 'Cancelled').reduce((s, x) => s + Number(x.amountPaidUgx || 0), 0);
+   55:     const outstanding = Math.max(0, salesValue - salesPaid);
+   56:     const lowStock = items.filter(x => Number(x.openingStock || 0) + Number(x.received || 0) - Number(x.used || 0) <= Number(x.reorderLevel || 0)).length;
+   57:     const openTasks = tasks.filter(x => !['Completed', 'Cancelled'].includes(x.status)).length;
+   58:     const overdueTasks = tasks.filter(x => !['Completed', 'Cancelled'].includes(x.status) && x.dueDate && new Date(x.dueDate) < new Date()).length;
+   59:     const today = new Date(); today.setHours(0, 0, 0, 0);
+   60:     const sevenDays = new Date(today); sevenDays.setDate(sevenDays.getDate() + 7);
+   61:     const openInspections = inspections.filter((x: any) => x.status !== 'Completed');
+   62:     const overdueInspections = openInspections.filter((x: any) => new Date(x.dueDate) < today);
+   63:     const dueSoonInspections = openInspections.filter((x: any) => new Date(x.dueDate) >= today && new Date(x.dueDate) <= sevenDays);
+   64:     const highRiskInspections = openInspections.filter((x: any) => ['High', 'Critical'].includes(x.priority));
+   65:     const monthly: Record<string, { incomeUgx: number; expensesUgx: number; netUgx: number }> = {};
+   66:     for (const tx of transactions as any[]) {
+   67:       const date = new Date(tx.date); if (Number.isNaN(date.getTime())) continue;
+   68:       const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+   69:       if (!monthly[key]) monthly[key] = { incomeUgx: 0, expensesUgx: 0, netUgx: 0 };
+   70:       if (tx.direction === 'Income') monthly[key].incomeUgx += Number(tx.amountUgx || 0);
+   71:       if (tx.direction === 'Expense') monthly[key].expensesUgx += Number(tx.amountUgx || 0);
+   72:     }
+   73:     Object.values(monthly).forEach(v => v.netUgx = v.incomeUgx - v.expensesUgx);
+   74:     const byLine: Record<string, { income: number; expenses: number; net: number }> = {};
+   75:     for (const tx of transactions) {
+   76:       const line = tx.businessLine || 'Unclassified';
+   77:       if (!byLine[line]) byLine[line] = { income: 0, expenses: 0, net: 0 };
+   78:       if (tx.direction === 'Income') byLine[line].income += Number(tx.amountUgx || 0);
+   79:       if (tx.direction === 'Expense') byLine[line].expenses += Number(tx.amountUgx || 0);
+   80:     }
+   81:     Object.values(byLine).forEach(v => v.net = v.income - v.expenses);
+   82:     return {
+   83:       generatedAt: new Date().toISOString(),
+   84:       finance: { recordedIncomeUgx: income, recordedExpensesUgx: expenses, operatingNetUgx: income - expenses, transfersUgx: transfers },
+   85:       sales: { orderValueUgx: salesValue, amountPaidUgx: salesPaid, outstandingUgx: outstanding, orderCount: orders.length },
+   86:       operations: { inventoryItems: items.length, lowStockItems: lowStock, openTasks, overdueTasks },
+   87:       inspections: { total: inspections.length, open: openInspections.length, overdue: overdueInspections.length, dueWithin7Days: dueSoonInspections.length, highOrCriticalOpen: highRiskInspections.length, evidenceCount },
+   88:       monthlyFinancialTrend: Object.entries(monthly).sort(([a], [b]) => a.localeCompare(b)).slice(-12).map(([month, values]) => ({ month, ...values })),
+   89:       attentionItems: [
+   90:         ...overdueInspections.slice(0, 10).map((x: any) => ({ type: 'Overdue inspection', priority: 'High', title: x.title, siteOrBlock: x.siteOrBlock, dueDate: x.dueDate, status: x.status })),
+   91:         ...highRiskInspections.slice(0, 10).map((x: any) => ({ type: 'High-risk inspection', priority: x.priority, title: x.title, siteOrBlock: x.siteOrBlock, dueDate: x.dueDate, status: x.status })),
+   92:         ...tasks.filter((x: any) => !['Completed', 'Cancelled'].includes(x.status) && x.dueDate && new Date(x.dueDate) < today).slice(0, 10).map((x: any) => ({ type: 'Overdue task', priority: 'Medium', title: x.title || x.taskName || 'Field task', siteOrBlock: x.siteOrBlock || '', dueDate: x.dueDate, status: x.status })),
+   93:       ].slice(0, 20),
+   94:       performanceByBusinessLine: byLine,
+   95:       warnings: [
+   96:         'Cash balance is not calculated from transactions alone until opening balances and transfers are reconciled.',
+   97:         'Sales order value and finance income are separate views; do not add them together.',
+   98:         'This dashboard summarizes recorded data and may be incomplete if transactions are missing.',
+   99:       ],
+  100:     };
+  101:   }
+  102: }
+  103:
+  104:
+  105:
+  106:
+  107:
+  108: // import { Injectable } from '@nestjs/common';
+  109: // import { InjectModel } from '@nestjs/mongoose';
+  110: // import { Model } from 'mongoose';
+  111: // import { FinanceTransaction } from '../finance/finance.schema';
+  112: // import { SalesOrder } from '../sales/sales.schema';
+  113: // import { InventoryItem } from '../inventory/inventory.schema';
+  114: // import { FieldTask } from '../tasks/tasks.schema';
+  115: // import { Inspection } from '../inspections/inspection.schema';
+  116: // import { Evidence } from '../evidence/evidence.schema';
+  117:
+  118: // @Injectable()
+  119: // export class DashboardService {
+  120: //   constructor(
+  121: //     @InjectModel(FinanceTransaction.name) private finance: Model<FinanceTransaction>,
+  122: //     @InjectModel(SalesOrder.name) private sales: Model<SalesOrder>,
+  123: //     @InjectModel(InventoryItem.name) private inventory: Model<InventoryItem>,
+  124: //     @InjectModel(FieldTask.name) private tasks: Model<FieldTask>,
+  125: //     @InjectModel(Inspection.name) private inspections: Model<Inspection>,
+  126: //     @InjectModel(Evidence.name) private evidence: Model<Evidence>,
+  127: //   ) {}
+  128: //   async summary() {
+  129: //     const [transactions, orders, items, tasks, inspections, evidenceCount] = await Promise.all([
+  130: //       this.finance.find().lean(),
+  131: //       this.sales.find().lean(),
+  132: //       this.inventory.find().lean(),
+  133: //       this.tasks.find().lean(),
+  134: //       this.inspections.find().lean(),
+  135: //       this.evidence.countDocuments(),
+  136: //     ]);
+  137: //     const income = transactions.filter(x => x.direction === 'Income').reduce((s,x) => s + Number(x.amountUgx || 0), 0);
+  138: //     const expenses = transactions.filter(x => x.direction === 'Expense').reduce((s,x) => s + Number(x.amountUgx || 0), 0);
+  139: //     const transfers = transactions.filter(x => x.direction === 'Transfer').reduce((s,x) => s + Number(x.amountUgx || 0), 0);
+  140: //     const salesValue = orders.filter(x => x.status !== 'Cancelled').reduce((s,x) => s + Number(x.quantity || 0) * Number(x.unitPriceUgx || 0), 0);
+  141: //     const salesPaid = orders.filter(x => x.status !== 'Cancelled').reduce((s,x) => s + Number(x.amountPaidUgx || 0), 0);
+  142: //     const outstanding = Math.max(0, salesValue - salesPaid);
+  143: //     const lowStock = items.filter(x => Number(x.openingStock || 0) + Number(x.received || 0) - Number(x.used || 0) <= Number(x.reorderLevel || 0)).length;
+  144: //     const openTasks = tasks.filter(x => !['Completed','Cancelled'].includes(x.status)).length;
+  145: //     const overdueTasks = tasks.filter(x => !['Completed','Cancelled'].includes(x.status) && x.dueDate && new Date(x.dueDate) < new Date()).length;
+  146: //     const today=new Date(); today.setHours(0,0,0,0);
+  147: //     const sevenDays=new Date(today); sevenDays.setDate(sevenDays.getDate()+7);
+  148: //     const openInspections=inspections.filter((x:any)=>x.status!=='Completed');
+  149: //     const overdueInspections=openInspections.filter((x:any)=>new Date(x.dueDate)<today);
+  150: //     const dueSoonInspections=openInspections.filter((x:any)=>new Date(x.dueDate)>=today&&new Date(x.dueDate)<=sevenDays);
+  151: //     const highRiskInspections=openInspections.filter((x:any)=>['High','Critical'].includes(x.priority));
+  152: //     const monthly:Record<string,{incomeUgx:number;expensesUgx:number;netUgx:number}>={};
+  153: //     for(const tx of transactions as any[]){
+  154: //       const date=new Date(tx.date); if(Number.isNaN(date.getTime())) continue;
+  155: //       const key=`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}`;
+  156: //       if(!monthly[key])monthly[key]={incomeUgx:0,expensesUgx:0,netUgx:0};
+  157: //       if(tx.direction==='Income')monthly[key].incomeUgx+=Number(tx.amountUgx||0);
+  158: //       if(tx.direction==='Expense')monthly[key].expensesUgx+=Number(tx.amountUgx||0);
+  159: //     }
+  160: //     Object.values(monthly).forEach(v=>v.netUgx=v.incomeUgx-v.expensesUgx);
+  161: //     const byLine: Record<string,{income:number;expenses:number;net:number}> = {};
+  162: //     for (const tx of transactions) {
+  163: //       const line = tx.businessLine || 'Unclassified';
+  164: //       if (!byLine[line]) byLine[line] = {income:0,expenses:0,net:0};
+  165: //       if (tx.direction === 'Income') byLine[line].income += Number(tx.amountUgx || 0);
+  166: //       if (tx.direction === 'Expense') byLine[line].expenses += Number(tx.amountUgx || 0);
+  167: //     }
+  168: //     Object.values(byLine).forEach(v => v.net = v.income - v.expenses);
+  169: //     return {
+  170: //       generatedAt: new Date().toISOString(),
+  171: //       finance: { recordedIncomeUgx: income, recordedExpensesUgx: expenses, operatingNetUgx: income - expenses, transfersUgx: transfers },
+  172: //       sales: { orderValueUgx: salesValue, amountPaidUgx: salesPaid, outstandingUgx: outstanding, orderCount: orders.length },
+  173: //       operations: { inventoryItems: items.length, lowStockItems: lowStock, openTasks, overdueTasks },
+  174: //       inspections: { total: inspections.length, open: openInspections.length, overdue: overdueInspections.length, dueWithin7Days: dueSoonInspections.length, highOrCriticalOpen: highRiskInspections.length, evidenceCount },
+  175: //       monthlyFinancialTrend: Object.entries(monthly).sort(([a],[b])=>a.localeCompare(b)).slice(-12).map(([month,values])=>({month,...values})),
+  176: //       attentionItems: [
+  177: //         ...overdueInspections.slice(0,10).map((x:any)=>({type:'Overdue inspection',priority:'High',title:x.title,siteOrBlock:x.siteOrBlock,dueDate:x.dueDate,status:x.status})),
+  178: //         ...highRiskInspections.slice(0,10).map((x:any)=>({type:'High-risk inspection',priority:x.priority,title:x.title,siteOrBlock:x.siteOrBlock,dueDate:x.dueDate,status:x.status})),
+  179: //         ...tasks.filter((x:any)=>!['Completed','Cancelled'].includes(x.status)&&x.dueDate&&new Date(x.dueDate)<today).slice(0,10).map((x:any)=>({type:'Overdue task',priority:'Medium',title:x.title||x.taskName||'Field task',siteOrBlock:x.siteOrBlock||'',dueDate:x.dueDate,status:x.status}))
+  180: //       ].slice(0,20),
+  181: //       performanceByBusinessLine: byLine,
+  182: //       warnings: [
+  183: //         'Cash balance is not calculated from transactions alone until opening balances and transfers are reconciled.',
+  184: //         'Sales order value and finance income are separate views; do not add them together.',
+  185: //         'This dashboard summarizes recorded data and may be incomplete if transactions are missing.',
+  186: //       ],
+  187: //     };
+  188: //   }
+  189: // }
+
+
+========== FILE: apps\api\src\field-workforce\field-workforce.schema.ts ==========
+Lines: 54
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    2:
+    3: @Schema({ timestamps: true })
+    4: export class FieldWorker {
+    5:   @Prop({ required: true, index: true }) organizationId!: string;
+    6:   @Prop({ required: true, trim: true }) workerId!: string;
+    7:   @Prop({ required: true, trim: true, maxlength: 120 }) displayName!: string;
+    8:   @Prop({ trim: true, lowercase: true }) email?: string;
+    9:   @Prop({ trim: true }) phone?: string;
+   10:   @Prop({ enum: ['Active', 'Inactive'], default: 'Active' }) status!: string;
+   11:   @Prop({ trim: true }) skills?: string;
+   12:   @Prop({ required: true }) createdBy!: string;
+   13:   @Prop({ required: true }) updatedBy!: string;
+   14: }
+   15: export const FieldWorkerSchema = SchemaFactory.createForClass(FieldWorker);
+   16: FieldWorkerSchema.index({ organizationId: 1, workerId: 1 }, { unique: true });
+   17: FieldWorkerSchema.index({ organizationId: 1, status: 1, displayName: 1 });
+   18:
+   19: @Schema({ timestamps: true })
+   20: export class FieldTask {
+   21:   @Prop({ required: true, index: true }) organizationId!: string;
+   22:   @Prop({ required: true, trim: true }) taskId!: string;
+   23:   @Prop({ required: true, trim: true, maxlength: 180 }) title!: string;
+   24:   @Prop({ trim: true, maxlength: 4000 }) description?: string;
+   25:   @Prop({ enum: ['Low', 'Medium', 'High', 'Critical'], default: 'Medium' }) priority!: string;
+   26:   @Prop({ enum: ['Assigned', 'Accepted', 'In progress', 'Blocked', 'Submitted', 'Approved', 'Rejected', 'Cancelled'], default: 'Assigned' }) status!: string;
+   27:   @Prop({ required: true, index: true }) workerId!: string;
+   28:   @Prop({ trim: true }) apiaryActionId?: string;
+   29:   @Prop() dueDate?: Date;
+   30:   @Prop() startedAt?: Date;
+   31:   @Prop() submittedAt?: Date;
+   32:   @Prop() reviewedAt?: Date;
+   33:   @Prop({ trim: true, maxlength: 2000 }) completionNotes?: string;
+   34:   @Prop({ type: [String], default: [] }) evidenceReferences!: string[];
+   35:   @Prop({ trim: true, maxlength: 1000 }) reviewNotes?: string;
+   36:   @Prop({ required: true }) createdBy!: string;
+   37:   @Prop({ required: true }) updatedBy!: string;
+   38: }
+   39: export const FieldTaskSchema = SchemaFactory.createForClass(FieldTask);
+   40: FieldTaskSchema.index({ organizationId: 1, taskId: 1 }, { unique: true });
+   41: FieldTaskSchema.index({ organizationId: 1, workerId: 1, status: 1, dueDate: 1 });
+   42: FieldTaskSchema.index({ organizationId: 1, apiaryActionId: 1 });
+   43:
+   44: @Schema({ timestamps: true })
+   45: export class FieldTaskEvent {
+   46:   @Prop({ required: true, index: true }) organizationId!: string;
+   47:   @Prop({ required: true, index: true }) taskId!: string;
+   48:   @Prop({ required: true }) eventType!: string;
+   49:   @Prop({ required: true }) actorId!: string;
+   50:   @Prop({ type: Object }) details?: Record<string, unknown>;
+   51:   @Prop({ trim: true, maxlength: 1000 }) note?: string;
+   52: }
+   53: export const FieldTaskEventSchema = SchemaFactory.createForClass(FieldTaskEvent);
+   54: FieldTaskEventSchema.index({ organizationId: 1, taskId: 1, createdAt: -1 });
+
+
+========== FILE: apps\api\src\field-workforce\field-workforce.module.ts ==========
+Lines: 19
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { OrganizationsModule } from '../organizations/organizations.module';
+    4: import { ApiaryAction, ApiaryActionSchema } from '../apiary-actions/apiary-actions.schema';
+    5: import { FieldWorker, FieldWorkerSchema, FieldTask, FieldTaskSchema, FieldTaskEvent, FieldTaskEventSchema } from './field-workforce.schema';
+    6: import { FieldWorkforceController } from './field-workforce.controller';
+    7: import { FieldWorkforceService } from './field-workforce.service';
+    8:
+    9: @Module({
+   10:   imports: [MongooseModule.forFeature([
+   11:     { name: FieldWorker.name, schema: FieldWorkerSchema },
+   12:     { name: FieldTask.name, schema: FieldTaskSchema },
+   13:     { name: FieldTaskEvent.name, schema: FieldTaskEventSchema },
+   14:     { name: ApiaryAction.name, schema: ApiaryActionSchema },
+   15:   ]), OrganizationsModule],
+   16:   controllers: [FieldWorkforceController],
+   17:   providers: [FieldWorkforceService],
+   18: })
+   19: export class FieldWorkforceModule {}
+
+
+========== FILE: apps\api\src\field-workforce\field-workforce.service.ts ==========
+Lines: 153
+    1: import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+    2: import { InjectModel } from '@nestjs/mongoose';
+    3: import { Model, Types } from 'mongoose';
+    4: import { OrganizationContext, hasOrganizationRole, requireOrganizationContext } from '../organizations/organization-context';
+    5: import { organizationFilter } from '../organizations/organization-scope';
+    6: import { ApiaryAction } from '../apiary-actions/apiary-actions.schema';
+    7: import { FieldWorker, FieldTask, FieldTaskEvent } from './field-workforce.schema';
+    8:
+    9: const PRIORITIES = ['Low', 'Medium', 'High', 'Critical'];
+   10: const STATUSES = ['Assigned', 'Accepted', 'In progress', 'Blocked', 'Submitted', 'Approved', 'Rejected', 'Cancelled'];
+   11: const MANAGER_ROLES = ['owner', 'admin', 'manager', 'supervisor', 'Owner', 'Admin', 'Manager', 'Supervisor'];
+   12:
+   13: @Injectable()
+   14: export class FieldWorkforceService {
+   15:   constructor(
+   16:     @InjectModel(FieldWorker.name) private readonly workers: Model<FieldWorker>,
+   17:     @InjectModel(FieldTask.name) private readonly tasks: Model<FieldTask>,
+   18:     @InjectModel(FieldTaskEvent.name) private readonly events: Model<FieldTaskEvent>,
+   19:     @InjectModel(ApiaryAction.name) private readonly actions: Model<ApiaryAction>,
+   20:   ) {}
+   21:
+   22:   private manager(context: OrganizationContext) {
+   23:     if (!hasOrganizationRole(context, MANAGER_ROLES)) throw new ForbiddenException('Manager or supervisor role required');
+   24:   }
+   25:   private async worker(context: OrganizationContext, workerId: string) {
+   26:     const worker = await this.workers.findOne(organizationFilter(context, { workerId, status: 'Active' })).lean();
+   27:     if (!worker) throw new NotFoundException('Active worker not found in selected organization');
+   28:     return worker;
+   29:   }
+   30:   private async log(context: OrganizationContext, taskId: string, actorId: string, eventType: string, details?: any, note?: string) {
+   31:     await this.events.create({ organizationId: context.organizationId, taskId, actorId, eventType, details, note });
+   32:   }
+   33:
+   34:   async listWorkers(raw: OrganizationContext) {
+   35:     const c = requireOrganizationContext(raw);
+   36:     return this.workers.find(organizationFilter(c)).sort({ displayName: 1 }).limit(1000).lean();
+   37:   }
+   38:   async createWorker(dto: any, raw: OrganizationContext, actorId: string) {
+   39:     const c = requireOrganizationContext(raw); this.manager(c);
+   40:     if (!dto?.displayName?.trim()) throw new BadRequestException('displayName is required');
+   41:     const workerId = String(dto.workerId || `FW-${new Types.ObjectId().toHexString()}`);
+   42:     return this.workers.create({
+   43:       organizationId: c.organizationId, workerId, displayName: dto.displayName.trim(),
+   44:       email: dto.email, phone: dto.phone, skills: dto.skills, status: dto.status || 'Active',
+   45:       createdBy: actorId, updatedBy: actorId,
+   46:     });
+   47:   }
+   48:
+   49:   async listTasks(raw: OrganizationContext, filters: any = {}) {
+   50:     const c = requireOrganizationContext(raw);
+   51:     const query: any = organizationFilter(c);
+   52:     if (filters.status) {
+   53:       if (!STATUSES.includes(filters.status)) throw new BadRequestException('Invalid status filter');
+   54:       query.status = filters.status;
+   55:     }
+   56:     if (filters.workerId) query.workerId = filters.workerId;
+   57:     if (filters.overdueOnly === 'true') {
+   58:       query.dueDate = { $lt: new Date() };
+   59:       query.status = { $nin: ['Approved', 'Cancelled'] };
+   60:     }
+   61:     const limit = Math.min(500, Math.max(1, Number(filters.limit) || 100));
+   62:     return this.tasks.find(query).sort({ dueDate: 1, createdAt: -1 }).limit(limit).lean();
+   63:   }
+   64:
+   65:   async createTask(dto: any, raw: OrganizationContext, actorId: string) {
+   66:     const c = requireOrganizationContext(raw); this.manager(c);
+   67:     if (!dto?.title?.trim() || !dto?.workerId) throw new BadRequestException('title and workerId are required');
+   68:     if (dto.priority && !PRIORITIES.includes(dto.priority)) throw new BadRequestException('Invalid priority');
+   69:     if (dto.dueDate && Number.isNaN(Date.parse(dto.dueDate))) throw new BadRequestException('dueDate must be a valid date');
+   70:     await this.worker(c, dto.workerId);
+   71:     if (dto.apiaryActionId) {
+   72:       const action = await this.actions.findOne(organizationFilter(c, { actionId: dto.apiaryActionId })).select('actionId').lean();
+   73:       if (!action) throw new NotFoundException('Apiary action not found in selected organization');
+   74:     }
+   75:     const taskId = `FT-${new Types.ObjectId().toHexString()}`;
+   76:     const task = await this.tasks.create({
+   77:       organizationId: c.organizationId, taskId, title: dto.title.trim(), description: dto.description,
+   78:       priority: dto.priority || 'Medium', status: 'Assigned', workerId: dto.workerId,
+   79:       apiaryActionId: dto.apiaryActionId, dueDate: dto.dueDate ? new Date(dto.dueDate) : undefined,
+   80:       createdBy: actorId, updatedBy: actorId,
+   81:     });
+   82:     await this.log(c, taskId, actorId, 'assigned', { workerId: dto.workerId, priority: task.priority });
+   83:     return task;
+   84:   }
+   85:
+   86:   async transition(id: string, dto: any, raw: OrganizationContext, actorId: string) {
+   87:     const c = requireOrganizationContext(raw);
+   88:     const task = await this.tasks.findOne(organizationFilter(c, { _id: id }));
+   89:     if (!task) throw new NotFoundException('Task not found in selected organization');
+   90:     const manager = hasOrganizationRole(c, MANAGER_ROLES);
+   91:     const ownWorker = task.workerId === actorId;
+   92:     const status = dto?.status;
+   93:     if (!status || !STATUSES.includes(status)) throw new BadRequestException('A valid status is required');
+   94:     const managerOnly = ['Assigned', 'Approved', 'Rejected', 'Cancelled'];
+   95:     if (managerOnly.includes(status) && !manager) throw new ForbiddenException('Manager or supervisor role required for this transition');
+   96:     if (!manager && !ownWorker) throw new ForbiddenException('Only the assigned worker or a manager may update this task');
+   97:     const allowed: Record<string, string[]> = {
+   98:       Assigned: ['Accepted', 'Cancelled'],
+   99:       Accepted: ['In progress', 'Blocked', 'Cancelled'],
+  100:       'In progress': ['Blocked', 'Submitted', 'Cancelled'],
+  101:       Blocked: ['In progress', 'Cancelled'],
+  102:       Submitted: ['Approved', 'Rejected'],
+  103:       Rejected: ['In progress', 'Cancelled'],
+  104:       Approved: [],
+  105:       Cancelled: [],
+  106:     };
+  107:     if (!manager && !(allowed[task.status] || []).includes(status)) {
+  108:       throw new BadRequestException(`Transition ${task.status} -> ${status} is not allowed`);
+  109:     }
+  110:     if (manager && !STATUSES.includes(status)) throw new BadRequestException('Invalid status');
+  111:     if (status === 'Accepted' && !manager && !ownWorker) throw new ForbiddenException('Only assigned worker may accept');
+  112:     const before = task.status;
+  113:     task.status = status;
+  114:     task.updatedBy = actorId;
+  115:     if (status === 'In progress' && !task.startedAt) task.startedAt = new Date();
+  116:     if (status === 'Submitted') {
+  117:       task.submittedAt = new Date();
+  118:       if (dto.completionNotes !== undefined) task.completionNotes = String(dto.completionNotes).slice(0, 2000);
+  119:       if (dto.evidenceReferences !== undefined) {
+  120:         if (!Array.isArray(dto.evidenceReferences) || dto.evidenceReferences.some((x: any) => typeof x !== 'string' || x.length > 500)) {
+  121:           throw new BadRequestException('evidenceReferences must be an array of strings, each at most 500 characters');
+  122:         }
+  123:         task.evidenceReferences = dto.evidenceReferences.slice(0, 20);
+  124:       }
+  125:     }
+  126:     if (status === 'Approved' || status === 'Rejected') {
+  127:       task.reviewedAt = new Date();
+  128:       if (dto.reviewNotes !== undefined) task.reviewNotes = String(dto.reviewNotes).slice(0, 1000);
+  129:     }
+  130:     await task.save();
+  131:     await this.log(c, task.taskId, actorId, 'status_changed', { before, after: status }, dto.note);
+  132:     return task;
+  133:   }
+  134:
+  135:   async summary(raw: OrganizationContext) {
+  136:     const c = requireOrganizationContext(raw);
+  137:     const rows: any[] = await this.tasks.find(organizationFilter(c)).select('status priority dueDate').limit(10000).lean();
+  138:     const result: any = { total: rows.length, overdue: 0, byStatus: {} };
+  139:     for (const s of STATUSES) result.byStatus[s] = 0;
+  140:     for (const r of rows) {
+  141:       result.byStatus[r.status] = (result.byStatus[r.status] || 0) + 1;
+  142:       if (!['Approved', 'Cancelled'].includes(r.status) && r.dueDate && new Date(r.dueDate).getTime() < Date.now()) result.overdue++;
+  143:     }
+  144:     return result;
+  145:   }
+  146:
+  147:   async history(id: string, raw: OrganizationContext) {
+  148:     const c = requireOrganizationContext(raw);
+  149:     const task = await this.tasks.findOne(organizationFilter(c, { _id: id })).select('taskId').lean();
+  150:     if (!task) throw new NotFoundException('Task not found in selected organization');
+  151:     return this.events.find({ organizationId: c.organizationId, taskId: task.taskId }).sort({ createdAt: -1 }).limit(500).lean();
+  152:   }
+  153: }
+
+
+========== FILE: apps\api\src\field-capture\field-capture.module.ts ==========
+Lines: 20
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { OrganizationsModule } from '../organizations/organizations.module';
+    4: import { FieldTask, FieldTaskSchema } from '../field-workforce/field-workforce.schema';
+    5: import { FieldCapture, FieldCaptureSchema } from './field-capture.schema';
+    6: import { FieldCaptureController } from './field-capture.controller';
+    7: import { FieldCaptureService } from './field-capture.service';
+    8: import { EvidenceStorageService } from './evidence-storage.service';
+    9: import { EvidenceAccessEvent, EvidenceAccessEventSchema } from './evidence-access-event.schema';
+   10:
+   11: @Module({
+   12:   imports: [MongooseModule.forFeature([
+   13:     { name: FieldCapture.name, schema: FieldCaptureSchema },
+   14:     { name: FieldTask.name, schema: FieldTaskSchema },
+   15:     { name: EvidenceAccessEvent.name, schema: EvidenceAccessEventSchema },
+   16:   ]), OrganizationsModule],
+   17:   controllers: [FieldCaptureController],
+   18:   providers: [FieldCaptureService, EvidenceStorageService],
+   19: })
+   20: export class FieldCaptureModule {}
+
+
+========== FILE: apps\api\src\workforce\workforce.schema.ts ==========
+Lines: 59
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    2: import { HydratedDocument } from 'mongoose';
+    3:
+    4: @Schema({ timestamps: true })
+    5: export class FarmWorker {
+    6:   @Prop({ required: true, index: true }) organizationId!: string;
+    7:   @Prop({ required: true, trim: true }) workerCode!: string;
+    8:   @Prop({ required: true, trim: true }) displayName!: string;
+    9:   @Prop() contactDetails?: string;
+   10:   @Prop({ required: true, enum: ['field_worker','supervisor','contractor','seasonal','other'] }) workerType!: string;
+   11:   @Prop({ enum: ['active','inactive','seasonal','on_leave'], default: 'active' }) status!: string;
+   12:   @Prop({ min: 0 }) defaultDailyRateUgx?: number;
+   13:   @Prop() skillsOrNotes?: string;
+   14:   @Prop({ required: true }) createdBy!: string;
+   15: }
+   16: export type FarmWorkerDocument = HydratedDocument<FarmWorker>;
+   17: export const FarmWorkerSchema = SchemaFactory.createForClass(FarmWorker);
+   18: FarmWorkerSchema.index({ organizationId: 1, workerCode: 1 }, { unique: true });
+   19:
+   20: @Schema({ timestamps: true })
+   21: export class LabourTask {
+   22:   @Prop({ required: true, index: true }) organizationId!: string;
+   23:   @Prop({ required: true, trim: true }) taskCode!: string;
+   24:   @Prop({ required: true, trim: true }) title!: string;
+   25:   @Prop({ required: true }) activity!: string;
+   26:   @Prop() plantationBlockId?: string;
+   27:   @Prop() assignedWorkerCode?: string;
+   28:   @Prop({ required: true }) plannedDate!: string;
+   29:   @Prop({ enum: ['low','normal','high','urgent'], default: 'normal' }) priority!: string;
+   30:   @Prop({ enum: ['assigned','in_progress','submitted','verified','rejected','cancelled'], default: 'assigned' }) status!: string;
+   31:   @Prop({ min: 0 }) targetQuantity?: number;
+   32:   @Prop() unit?: string;
+   33:   @Prop() instructions?: string;
+   34:   @Prop() completionNotes?: string;
+   35:   @Prop() verifiedBy?: string;
+   36:   @Prop() verifiedAt?: string;
+   37:   @Prop({ required: true }) createdBy!: string;
+   38: }
+   39: export type LabourTaskDocument = HydratedDocument<LabourTask>;
+   40: export const LabourTaskSchema = SchemaFactory.createForClass(LabourTask);
+   41: LabourTaskSchema.index({ organizationId: 1, taskCode: 1 }, { unique: true });
+   42: LabourTaskSchema.index({ organizationId: 1, plannedDate: 1, status: 1 });
+   43:
+   44: @Schema({ timestamps: true })
+   45: export class LabourEntry {
+   46:   @Prop({ required: true, index: true }) organizationId!: string;
+   47:   @Prop({ required: true }) taskId!: string;
+   48:   @Prop({ required: true }) workerCode!: string;
+   49:   @Prop({ required: true }) workDate!: string;
+   50:   @Prop({ required: true, min: 0 }) hoursWorked!: number;
+   51:   @Prop({ required: true, min: 0 }) outputQuantity!: number;
+   52:   @Prop() outputUnit?: string;
+   53:   @Prop({ required: true, min: 0 }) labourCostUgx!: number;
+   54:   @Prop() notes?: string;
+   55:   @Prop({ required: true }) recordedBy!: string;
+   56: }
+   57: export type LabourEntryDocument = HydratedDocument<LabourEntry>;
+   58: export const LabourEntrySchema = SchemaFactory.createForClass(LabourEntry);
+   59: LabourEntrySchema.index({ organizationId: 1, taskId: 1, workDate: 1 });
+
+
+========== FILE: apps\api\src\workforce\workforce.module.ts ==========
+Lines: 25
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { AccountingModule } from '../accounting/accounting.module';
+    4: import { AuditModule } from '../audit/audit.module';
+    5: import { OrganizationsModule } from '../organizations/organizations.module';
+    6: import { FarmWorker, FarmWorkerSchema, LabourTask, LabourTaskSchema, LabourEntry, LabourEntrySchema } from './workforce.schema';
+    7: import { WorkforceService } from './workforce.service';
+    8: import { WorkforceGlService } from './workforce-gl.service';
+    9: import { WorkforceController } from './workforce.controller';
+   10:
+   11: @Module({
+   12:   imports: [
+   13:     MongooseModule.forFeature([
+   14:       { name: FarmWorker.name, schema: FarmWorkerSchema },
+   15:       { name: LabourTask.name, schema: LabourTaskSchema },
+   16:       { name: LabourEntry.name, schema: LabourEntrySchema },
+   17:     ]),
+   18:     AccountingModule,
+   19:     AuditModule,
+   20:     OrganizationsModule,
+   21:   ],
+   22:   controllers: [WorkforceController],
+   23:   providers: [WorkforceService, WorkforceGlService],
+   24: })
+   25: export class WorkforceModule {}
+
+
+========== FILE: apps\api\src\workforce\workforce.service.ts ==========
+Lines: 204
+    1: import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+    2: import { InjectModel } from '@nestjs/mongoose';
+    3: import { Model } from 'mongoose';
+    4: import { FarmWorker, FarmWorkerDocument, LabourTask, LabourTaskDocument, LabourEntry, LabourEntryDocument } from './workforce.schema';
+    5: import { WorkforceGlService } from './workforce-gl.service';
+    6: import { AuditService } from '../audit/audit.service';
+    7: import { OrganizationContext } from '../organizations/organization-context';
+    8:
+    9: @Injectable()
+   10: export class WorkforceService {
+   11:   private readonly logger = new Logger(WorkforceService.name);
+   12:
+   13:   constructor(
+   14:     @InjectModel(FarmWorker.name) private workers: Model<FarmWorkerDocument>,
+   15:     @InjectModel(LabourTask.name) private tasks: Model<LabourTaskDocument>,
+   16:     @InjectModel(LabourEntry.name) private entries: Model<LabourEntryDocument>,
+   17:     private readonly gl: WorkforceGlService,
+   18:     private readonly audit: AuditService,
+   19:   ) {}
+   20:
+   21:   async createWorker(dto: any, user: any, organizationId: string) {
+   22:     if (!organizationId) throw new BadRequestException('X-Organization-Id required');
+   23:     if (!dto.workerCode || !dto.displayName || !dto.workerType)
+   24:       throw new BadRequestException('Worker code, display name and worker type are required.');
+   25:     if (dto.defaultDailyRateUgx !== undefined && Number(dto.defaultDailyRateUgx) < 0)
+   26:       throw new BadRequestException('Daily rate cannot be negative.');
+   27:     if (await this.workers.findOne({ organizationId, workerCode: dto.workerCode }).lean())
+   28:       throw new BadRequestException('Worker code already exists.');
+   29:
+   30:     const row: any = await this.workers.create({
+   31:       ...dto,
+   32:       organizationId,
+   33:       defaultDailyRateUgx:
+   34:         dto.defaultDailyRateUgx === '' || dto.defaultDailyRateUgx == null
+   35:           ? undefined
+   36:           : Number(dto.defaultDailyRateUgx),
+   37:       createdBy: user.email,
+   38:     });
+   39:
+   40:     await this.audit.record(
+   41:       user.email,
+   42:       'created',
+   43:       'farm_worker',
+   44:       String(row._id),
+   45:       `Created worker record ${row.workerCode}`,
+   46:     );
+   47:     return row;
+   48:   }
+   49:
+   50:   listWorkers(organizationId: string) {
+   51:     return this.workers.find({ organizationId }).lean();
+   52:   }
+   53:
+   54:   listTasks(organizationId: string) {
+   55:     return this.tasks.find({ organizationId }).sort({ plannedDate: -1 }).lean();
+   56:   }
+   57:
+   58:   async createTask(dto: any, user: any, organizationId: string) {
+   59:     if (!organizationId) throw new BadRequestException('X-Organization-Id required');
+   60:     if (!dto.taskCode || !dto.title || !dto.activity || !dto.plannedDate)
+   61:       throw new BadRequestException('Task code, title, activity and planned date are required.');
+   62:     if (await this.tasks.findOne({ organizationId, taskCode: dto.taskCode }).lean())
+   63:       throw new BadRequestException('Task code already exists.');
+   64:
+   65:     const row: any = await this.tasks.create({
+   66:       ...dto,
+   67:       organizationId,
+   68:       targetQuantity:
+   69:         dto.targetQuantity === '' || dto.targetQuantity == null
+   70:           ? undefined
+   71:           : Number(dto.targetQuantity),
+   72:       createdBy: user.email,
+   73:     });
+   74:
+   75:     await this.audit.record(
+   76:       user.email,
+   77:       'created',
+   78:       'labour_task',
+   79:       String(row._id),
+   80:       `Created labour task ${row.taskCode}`,
+   81:     );
+   82:     return row;
+   83:   }
+   84:
+   85:   async updateTask(id: string, dto: any, user: any, organizationId: string) {
+   86:     const row: any = await this.tasks.findOneAndUpdate(
+   87:       { _id: id, organizationId },
+   88:       dto,
+   89:       { new: true, runValidators: true },
+   90:     ).lean();
+   91:     if (!row) throw new NotFoundException('Labour task not found.');
+   92:
+   93:     await this.audit.record(
+   94:       user.email,
+   95:       'updated',
+   96:       'labour_task',
+   97:       String(row._id),
+   98:       `Updated labour task ${row.taskCode}`,
+   99:       { fields: Object.keys(dto) },
+  100:     );
+  101:     return row;
+  102:   }
+  103:
+  104:   listEntries(organizationId: string, taskId?: string) {
+  105:     return this.entries
+  106:       .find(taskId ? { organizationId, taskId } : { organizationId })
+  107:       .sort({ workDate: -1 })
+  108:       .lean();
+  109:   }
+  110:
+  111:   async createEntry(dto: any, user: any, organizationId: string) {
+  112:     if (!organizationId) throw new BadRequestException('X-Organization-Id required');
+  113:     if (!dto.taskId || !dto.workerCode || !dto.workDate ||
+  114:         dto.hoursWorked === undefined || dto.outputQuantity === undefined || dto.labourCostUgx === undefined)
+  115:       throw new BadRequestException('Task, worker, date, hours, output and labour cost are required.');
+  116:
+  117:     const task = await this.tasks.findOne({ _id: dto.taskId, organizationId }).lean();
+  118:     if (!task) throw new NotFoundException('Labour task not found.');
+  119:     if (!await this.workers.findOne({ organizationId, workerCode: dto.workerCode }).lean())
+  120:       throw new NotFoundException('Worker code not found.');
+  121:
+  122:     const hours = Number(dto.hoursWorked), output = Number(dto.outputQuantity), cost = Number(dto.labourCostUgx);
+  123:     if (![hours, output, cost].every(Number.isFinite) || hours < 0 || output < 0 || cost < 0)
+  124:       throw new BadRequestException('Hours, output and labour cost must be non-negative numbers.');
+  125:
+  126:     const row: any = await this.entries.create({
+  127:       ...dto,
+  128:       organizationId,
+  129:       hoursWorked: hours,
+  130:       outputQuantity: output,
+  131:       labourCostUgx: cost,
+  132:       recordedBy: user.email,
+  133:     });
+  134:
+  135:     // Post to GL
+  136:     try {
+  137:       const context: OrganizationContext = { organizationId, userId: user.email, roles: [] };
+  138:       await this.gl.postLabourEntry(context, row.toObject(), task);
+  139:     } catch (e: any) {
+  140:       if (e?.status === 400 && /locked period/i.test(e.message)) {
+  141:         await this.entries.findByIdAndDelete(row._id);
+  142:         throw e;
+  143:       }
+  144:       this.logger.error(`GL post failed for labour entry ${row._id}: ${e.message}`, e.stack);
+  145:     }
+  146:
+  147:     // Audit AFTER GL so we only log successful end-to-end operations
+  148:     await this.audit.record(
+  149:       user.email,
+  150:       'created',
+  151:       'labour_entry',
+  152:       String(row._id),
+  153:       `Recorded labour output for ${dto.workerCode}`,
+  154:       { taskId: dto.taskId, hoursWorked: hours, outputQuantity: output, labourCostUgx: cost },
+  155:     );
+  156:     return row;
+  157:   }
+  158:
+  159:   async dashboard(organizationId: string) {
+  160:     const [workers, tasks, entries]: any = await Promise.all([
+  161:       this.workers.find({ organizationId }).lean(),
+  162:       this.tasks.find({ organizationId }).lean(),
+  163:       this.entries.find({ organizationId }).lean(),
+  164:     ]);
+  165:     const byTask = tasks.map((t: any) => {
+  166:       const te = entries.filter((e: any) => String(e.taskId) === String(t._id));
+  167:       const hours = te.reduce((s: number, e: any) => s + Number(e.hoursWorked || 0), 0);
+  168:       const output = te.reduce((s: number, e: any) => s + Number(e.outputQuantity || 0), 0);
+  169:       const costs = te.reduce((s: number, e: any) => s + Number(e.labourCostUgx || 0), 0);
+  170:       const units = [...new Set(te.map((e: any) => e.outputUnit).filter(Boolean))];
+  171:       return {
+  172:         ...t, recordedHours: hours, recordedOutput: output, recordedLabourCostUgx: costs,
+  173:         outputUnits: units,
+  174:         costPerOutputUnit: output > 0 && units.length <= 1 ? costs / output : null,
+  175:         entryCount: te.length,
+  176:       };
+  177:     });
+  178:     const totalHours = entries.reduce((s: number, e: any) => s + Number(e.hoursWorked || 0), 0);
+  179:     const totalOutput = entries.reduce((s: number, e: any) => s + Number(e.outputQuantity || 0), 0);
+  180:     const totalCost = entries.reduce((s: number, e: any) => s + Number(e.labourCostUgx || 0), 0);
+  181:     return {
+  182:       generatedAt: new Date().toISOString(),
+  183:       totals: {
+  184:         workers: workers.length,
+  185:         activeWorkers: workers.filter((w: any) => w.status === 'active').length,
+  186:         tasks: tasks.length,
+  187:         openTasks: tasks.filter((t: any) => !['verified','cancelled'].includes(t.status)).length,
+  188:         submittedTasks: tasks.filter((t: any) => t.status === 'submitted').length,
+  189:         verifiedTasks: tasks.filter((t: any) => t.status === 'verified').length,
+  190:         recordedHours: totalHours,
+  191:         recordedOutput: totalOutput,
+  192:         recordedLabourCostUgx: totalCost,
+  193:         averageCostPerOutputUnit: totalOutput > 0 ? totalCost / totalOutput : null,
+  194:       },
+  195:       tasks: byTask,
+  196:       notes: [
+  197:         'Output quantities should only be compared when activity, unit, quality standard and conditions are comparable.',
+  198:         'Cost per output unit uses recorded labour cost and recorded output; it is not a full farm production cost.',
+  199:         'Labour entries post Dr Expense / Cr Cash on creation.',
+  200:         'Worker records contain personal contact information; restrict access and collect only what is necessary.',
+  201:       ],
+  202:     };
+  203:   }
+  204: }
+
+
+========== FILE: apps\api\src\workforce\workforce.controller.ts ==========
+Lines: 68
+    1: import { Body, BadRequestException, Controller, Get, Headers, Param, Patch, Post, Query, Req } from '@nestjs/common';
+    2: import { Roles } from '../auth/roles.decorator';
+    3: import { OrganizationAccessService } from '../organizations/organization-access.service';
+    4: import { WorkforceService } from './workforce.service';
+    5:
+    6: @Controller('workforce')
+    7: @Roles('owner')
+    8: export class WorkforceController {
+    9:   constructor(
+   10:     private readonly service: WorkforceService,
+   11:     private readonly organizationAccess: OrganizationAccessService,
+   12:   ) {}
+   13:
+   14:   private async org(req: any, id?: string): Promise<string> {
+   15:     if (!id) throw new BadRequestException('X-Organization-Id header required');
+   16:     const context = await this.organizationAccess.resolveContext(req.user?.sub, id);
+   17:     return context.organizationId;
+   18:   }
+   19:
+   20:   @Get('dashboard')
+   21:   async dashboard(@Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+   22:     return this.service.dashboard(await this.org(req, organizationId));
+   23:   }
+   24:
+   25:   @Get('workers')
+   26:   async workers(@Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+   27:     return this.service.listWorkers(await this.org(req, organizationId));
+   28:   }
+   29:
+   30:   @Post('workers')
+   31:   async createWorker(@Body() body: any, @Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+   32:     return this.service.createWorker(body, req.user, await this.org(req, organizationId));
+   33:   }
+   34:
+   35:   @Get('tasks')
+   36:   async tasks(@Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+   37:     return this.service.listTasks(await this.org(req, organizationId));
+   38:   }
+   39:
+   40:   @Post('tasks')
+   41:   async createTask(@Body() body: any, @Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+   42:     return this.service.createTask(body, req.user, await this.org(req, organizationId));
+   43:   }
+   44:
+   45:   @Patch('tasks/:id')
+   46:   async updateTask(
+   47:     @Param('id') id: string,
+   48:     @Body() body: any,
+   49:     @Req() req: any,
+   50:     @Headers('x-organization-id') organizationId?: string,
+   51:   ) {
+   52:     return this.service.updateTask(id, body, req.user, await this.org(req, organizationId));
+   53:   }
+   54:
+   55:   @Get('entries')
+   56:   async entries(
+   57:     @Req() req: any,
+   58:     @Query('taskId') taskId?: string,
+   59:     @Headers('x-organization-id') organizationId?: string,
+   60:   ) {
+   61:     return this.service.listEntries(await this.org(req, organizationId), taskId);
+   62:   }
+   63:
+   64:   @Post('entries')
+   65:   async createEntry(@Body() body: any, @Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+   66:     return this.service.createEntry(body, req.user, await this.org(req, organizationId));
+   67:   }
+   68: }
+
+
+========== FILE: apps\web\src\app\(app)\tasks\page.tsx ==========
+Lines: 631
+    1: 'use client';
+    2: import Link from 'next/link';
+    3: import { useEffect, useState } from 'react';
+    4: import { getData, postData, patchData } from '@/lib/api';
+    5: import {
+    6:   MetricCard,
+    7:   Segmented,
+    8:   Badge,
+    9:   FormSection,
+   10:   CollapsibleSection,
+   11:   NoticeBanner,
+   12:   Callout,
+   13:   thLeft,
+   14:   thRight,
+   15:   tdLeft,
+   16:   tdRight,
+   17:   tableStyle,
+   18:   theadRow,
+   19:   bodyRow,
+   20:   footerRow,
+   21:   mono,
+   22: } from '@/components/ui';
+   23:
+   24: type Task = {
+   25:   _id: string;
+   26:   taskId: string;
+   27:   organizationId: string;
+   28:   title: string;
+   29:   workstream: string;
+   30:   responsiblePerson: string;
+   31:   dueDate: string;
+   32:   priority: string;
+   33:   status: string;
+   34:   budgetUgx: number;
+   35:   actualCostUgx: number;
+   36:   notes?: string;
+   37:   createdBy: string;
+   38:   createdAt: string;
+   39:   updatedAt: string;
+   40: };
+   41:
+   42: type FormState = {
+   43:   taskId: string;
+   44:   title: string;
+   45:   workstream: string;
+   46:   responsiblePerson: string;
+   47:   dueDate: string;
+   48:   priority: string;
+   49:   status: string;
+   50:   budgetUgx: string;
+   51:   actualCostUgx: string;
+   52:   notes: string;
+   53: };
+   54:
+   55: type EditState = {
+   56:   status: string;
+   57:   priority: string;
+   58:   actualCostUgx: string;
+   59:   notes: string;
+   60: };
+   61:
+   62: type SortKey = 'dueDate' | 'priority' | 'status' | 'cost';
+   63:
+   64: const WORKSTREAMS = ['Forestry', 'Beekeeping', 'Finance', 'Sales', 'Admin', 'Compliance'];
+   65: const PRIORITIES = ['High', 'Medium', 'Low'];
+   66: const STATUSES = ['Not started', 'In progress', 'Blocked', 'Completed', 'Cancelled'];
+   67:
+   68: const blank = (): FormState => ({
+   69:   taskId: '',
+   70:   title: '',
+   71:   workstream: 'Forestry',
+   72:   responsiblePerson: '',
+   73:   dueDate: new Date().toISOString().slice(0, 10),
+   74:   priority: 'Medium',
+   75:   status: 'Not started',
+   76:   budgetUgx: '0',
+   77:   actualCostUgx: '0',
+   78:   notes: '',
+   79: });
+   80:
+   81: function statusTone(s: string): 'ok' | 'warn' | 'danger' | 'info' | 'neutral' {
+   82:   switch (s) {
+   83:     case 'Completed':
+   84:       return 'ok';
+   85:     case 'In progress':
+   86:       return 'info';
+   87:     case 'Blocked':
+   88:       return 'danger';
+   89:     case 'Cancelled':
+   90:       return 'neutral';
+   91:     default:
+   92:       return 'warn';
+   93:   }
+   94: }
+   95:
+   96: function priorityTone(p: string): 'ok' | 'warn' | 'danger' | 'neutral' {
+   97:   switch (p) {
+   98:     case 'High':
+   99:       return 'danger';
+  100:     case 'Medium':
+  101:       return 'warn';
+  102:     case 'Low':
+  103:       return 'neutral';
+  104:     default:
+  105:       return 'neutral';
+  106:   }
+  107: }
+  108:
+  109: function isOverdue(t: Task): boolean {
+  110:   if (!t.dueDate) return false;
+  111:   if (t.status === 'Completed' || t.status === 'Cancelled') return false;
+  112:   const due = new Date(t.dueDate).getTime();
+  113:   const now = Date.now();
+  114:   return due < now;
+  115: }
+  116:
+  117: export default function Tasks() {
+  118:   const [rows, setRows] = useState<Task[]>([]);
+  119:   const [error, setError] = useState('');
+  120:   const [notice, setNotice] = useState('');
+  121:   const [form, setForm] = useState<FormState>(blank());
+  122:   const [formOpen, setFormOpen] = useState(false);
+  123:   const [busy, setBusy] = useState(false);
+  124:   const [filter, setFilter] = useState<'all' | 'open' | 'overdue' | 'completed' | 'blocked'>('all');
+  125:   const [workstreamFilter, setWorkstreamFilter] = useState<'all' | string>('all');
+  126:   const [sort, setSort] = useState<SortKey>('dueDate');
+  127:   const [editing, setEditing] = useState<string | null>(null);
+  128:   const [editState, setEditState] = useState<EditState>({
+  129:     status: '',
+  130:     priority: '',
+  131:     actualCostUgx: '',
+  132:     notes: '',
+  133:   });
+  134:
+  135:   async function load() {
+  136:     try {
+  137:       setRows(await getData<Task[]>('/tasks'));
+  138:       setError('');
+  139:     } catch (e) {
+  140:       setError(e instanceof Error ? e.message : 'API unavailable');
+  141:     }
+  142:   }
+  143:
+  144:   useEffect(() => {
+  145:     void load();
+  146:   }, []);
+  147:
+  148:   async function save(e: React.FormEvent) {
+  149:     e.preventDefault();
+  150:     setError('');
+  151:     setNotice('');
+  152:     setBusy(true);
+  153:     try {
+  154:       await postData('/tasks', {
+  155:         taskId: form.taskId.trim(),
+  156:         title: form.title.trim(),
+  157:         workstream: form.workstream,
+  158:         responsiblePerson: form.responsiblePerson.trim(),
+  159:         dueDate: form.dueDate,
+  160:         priority: form.priority,
+  161:         status: form.status,
+  162:         budgetUgx: Number(form.budgetUgx),
+  163:         actualCostUgx: Number(form.actualCostUgx),
+  164:         notes: form.notes.trim() || undefined,
+  165:       });
+  166:       setNotice('Task created.');
+  167:       setForm(blank());
+  168:       setFormOpen(false);
+  169:       await load();
+  170:       setTimeout(() => setNotice(''), 4000);
+  171:     } catch (e) {
+  172:       setError(e instanceof Error ? e.message : 'Save failed');
+  173:     } finally {
+  174:       setBusy(false);
+  175:     }
+  176:   }
+  177:
+  178:   function startEdit(x: Task) {
+  179:     setEditing(x._id);
+  180:     setEditState({
+  181:       status: x.status ?? 'Not started',
+  182:       priority: x.priority ?? 'Medium',
+  183:       actualCostUgx: String(x.actualCostUgx ?? 0),
+  184:       notes: x.notes ?? '',
+  185:     });
+  186:   }
+  187:
+  188:   function cancelEdit() {
+  189:     setEditing(null);
+  190:     setEditState({ status: '', priority: '', actualCostUgx: '', notes: '' });
+  191:   }
+  192:
+  193:   async function saveEdit(id: string) {
+  194:     try {
+  195:       await patchData(`/tasks/${id}`, {
+  196:         status: editState.status,
+  197:         priority: editState.priority,
+  198:         actualCostUgx: Number(editState.actualCostUgx),
+  199:         notes: editState.notes.trim() || undefined,
+  200:       });
+  201:       setNotice('Task updated.');
+  202:       cancelEdit();
+  203:       await load();
+  204:       setTimeout(() => setNotice(''), 4000);
+  205:     } catch (e) {
+  206:       setError(e instanceof Error ? e.message : 'Update failed');
+  207:     }
+  208:   }
+  209:
+  210:   async function quickStatus(x: Task, status: string) {
+  211:     try {
+  212:       await patchData(`/tasks/${x._id}`, { status });
+  213:       setNotice(`Task marked ${status.toLowerCase()}.`);
+  214:       await load();
+  215:       setTimeout(() => setNotice(''), 4000);
+  216:     } catch (e) {
+  217:       setError(e instanceof Error ? e.message : 'Update failed');
+  218:     }
+  219:   }
+  220:
+  221:   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
+  222:     setForm(prev => ({ ...prev, [key]: value }));
+  223:   }
+  224:
+  225:   const openCount = rows.filter(
+  226:     r => r.status !== 'Completed' && r.status !== 'Cancelled'
+  227:   ).length;
+  228:   const overdueCount = rows.filter(isOverdue).length;
+  229:   const completedCount = rows.filter(r => r.status === 'Completed').length;
+  230:   const blockedCount = rows.filter(r => r.status === 'Blocked').length;
+  231:   const totalBudget = rows.reduce((s, r) => s + (r.budgetUgx ?? 0), 0);
+  232:   const totalActual = rows.reduce((s, r) => s + (r.actualCostUgx ?? 0), 0);
+  233:
+  234:   const filtered = rows.filter(r => {
+  235:     if (workstreamFilter !== 'all' && r.workstream !== workstreamFilter) return false;
+  236:     if (filter === 'open') return r.status !== 'Completed' && r.status !== 'Cancelled';
+  237:     if (filter === 'overdue') return isOverdue(r);
+  238:     if (filter === 'completed') return r.status === 'Completed';
+  239:     if (filter === 'blocked') return r.status === 'Blocked';
+  240:     return true;
+  241:   });
+  242:
+  243:   const visibleRows = [...filtered].sort((a, b) => {
+  244:     switch (sort) {
+  245:       case 'priority': {
+  246:         const rank = { High: 0, Medium: 1, Low: 2 } as Record<string, number>;
+  247:         return (rank[a.priority] ?? 3) - (rank[b.priority] ?? 3);
+  248:       }
+  249:       case 'status':
+  250:         return a.status.localeCompare(b.status);
+  251:       case 'cost':
+  252:         return (b.actualCostUgx ?? 0) - (a.actualCostUgx ?? 0);
+  253:       default:
+  254:         return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
+  255:     }
+  256:   });
+  257:
+  258:   return (
+  259:     <>
+  260:         <h1>Field tasks</h1>
+  261:         <p className="muted" style={{ marginBottom: 24 }}>
+  262:           Task register Â· assignments, deadlines, and cost tracking
+  263:         </p>
+  264:
+  265:         {error && <p className="error">{error}</p>}
+  266:         {notice && <NoticeBanner message={notice} />}
+  267:
+  268:         {/* Metric cards */}
+  269:         <div
+  270:           style={{
+  271:             display: 'grid',
+  272:             gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+  273:             gap: 16,
+  274:             marginBottom: 24,
+  275:           }}
+  276:         >
+  277:           <MetricCard
+  278:             label="Open tasks"
+  279:             value={String(openCount)}
+  280:             detail={`${rows.length} total`}
+  281:             tone={openCount > 0 ? 'neutral' : 'success'}
+  282:           />
+  283:           <MetricCard
+  284:             label="Overdue"
+  285:             value={String(overdueCount)}
+  286:             detail={overdueCount > 0 ? 'Past due date' : 'Nothing overdue'}
+  287:             tone={overdueCount > 0 ? 'danger' : 'neutral'}
+  288:           />
+  289:           <MetricCard
+  290:             label="Blocked"
+  291:             value={String(blockedCount)}
+  292:             detail={blockedCount > 0 ? 'Needs intervention' : 'Nothing blocked'}
+  293:             tone={blockedCount > 0 ? 'warn' : 'neutral'}
+  294:           />
+  295:           <MetricCard
+  296:             label="Actual cost"
+  297:             value={`${totalActual.toLocaleString()} UGX`}
+  298:             detail={
+  299:               totalBudget > 0
+  300:                 ? `of ${totalBudget.toLocaleString()} budgeted (${(
+  301:                     (100 * totalActual) /
+  302:                     totalBudget
+  303:                   ).toFixed(0)}%)`
+  304:                 : 'No budget recorded'
+  305:             }
+  306:             tone={totalActual > totalBudget && totalBudget > 0 ? 'warn' : 'neutral'}
+  307:           />
+  308:         </div>
+  309:
+  310:         {/* Collapsible create form */}
+  311:         <CollapsibleSection
+  312:           title="Create task"
+  313:           open={formOpen}
+  314:           onToggle={() => setFormOpen(o => !o)}
+  315:           actionLabel="+ New task"
+  316:         >
+  317:           <form onSubmit={save}>
+  318:             <FormSection title="Identification">
+  319:               <label>
+  320:                 Task ID *
+  321:                 <input
+  322:                   value={form.taskId}
+  323:                   onChange={e => update('taskId', e.target.value)}
+  324:                   placeholder="TK-001"
+  325:                   required
+  326:                 />
+  327:               </label>
+  328:               <label>
+  329:                 Title *
+  330:                 <input
+  331:                   value={form.title}
+  332:                   onChange={e => update('title', e.target.value)}
+  333:                   placeholder="Weeding round 3 - BLK-001"
+  334:                   required
+  335:                 />
+  336:               </label>
+  337:               <label>
+  338:                 Workstream *
+  339:                 <select value={form.workstream} onChange={e => update('workstream', e.target.value)}>
+  340:                   {WORKSTREAMS.map(o => <option key={o}>{o}</option>)}
+  341:                 </select>
+  342:               </label>
+  343:               <label>
+  344:                 Responsible person *
+  345:                 <input
+  346:                   value={form.responsiblePerson}
+  347:                   onChange={e => update('responsiblePerson', e.target.value)}
+  348:                   placeholder="Field crew lead"
+  349:                   required
+  350:                 />
+  351:               </label>
+  352:             </FormSection>
+  353:
+  354:             <FormSection title="Schedule & priority">
+  355:               <label>
+  356:                 Due date *
+  357:                 <input
+  358:                   type="date"
+  359:                   value={form.dueDate}
+  360:                   onChange={e => update('dueDate', e.target.value)}
+  361:                   required
+  362:                 />
+  363:               </label>
+  364:               <label>
+  365:                 Priority
+  366:                 <select value={form.priority} onChange={e => update('priority', e.target.value)}>
+  367:                   {PRIORITIES.map(o => <option key={o}>{o}</option>)}
+  368:                 </select>
+  369:               </label>
+  370:               <label>
+  371:                 Status
+  372:                 <select value={form.status} onChange={e => update('status', e.target.value)}>
+  373:                   {STATUSES.map(o => <option key={o}>{o}</option>)}
+  374:                 </select>
+  375:               </label>
+  376:             </FormSection>
+  377:
+  378:             <FormSection title="Costs (UGX)">
+  379:               <label>
+  380:                 Budget
+  381:                 <input
+  382:                   type="number"
+  383:                   min={0}
+  384:                   value={form.budgetUgx}
+  385:                   onChange={e => update('budgetUgx', e.target.value)}
+  386:                 />
+  387:               </label>
+  388:               <label>
+  389:                 Actual cost
+  390:                 <input
+  391:                   type="number"
+  392:                   min={0}
+  393:                   value={form.actualCostUgx}
+  394:                   onChange={e => update('actualCostUgx', e.target.value)}
+  395:                 />
+  396:               </label>
+  397:             </FormSection>
+  398:
+  399:             <label style={{ display: 'block', marginTop: 16 }}>
+  400:               Notes
+  401:               <textarea
+  402:                 value={form.notes}
+  403:                 onChange={e => update('notes', e.target.value)}
+  404:                 rows={2}
+  405:                 style={{ width: '100%', marginTop: 4 }}
+  406:               />
+  407:             </label>
+  408:
+  409:             <div style={{ display: 'flex', gap: 8, marginTop: 20 }}>
+  410:               <button className="btn" disabled={busy}>
+  411:                 {busy ? 'Savingâ€¦' : 'Save task'}
+  412:               </button>
+  413:               <button
+  414:                 className="btn"
+  415:                 type="button"
+  416:                 onClick={() => {
+  417:                   setFormOpen(false);
+  418:                   setError('');
+  419:                 }}
+  420:                 disabled={busy}
+  421:               >
+  422:                 Cancel
+  423:               </button>
+  424:             </div>
+  425:           </form>
+  426:         </CollapsibleSection>
+  427:
+  428:         {/* Filters */}
+  429:         <div
+  430:           style={{
+  431:             display: 'flex',
+  432:             flexWrap: 'wrap',
+  433:             gap: 12,
+  434:             alignItems: 'center',
+  435:             marginBottom: 16,
+  436:           }}
+  437:         >
+  438:           <Segmented
+  439:             options={[
+  440:               { key: 'all', label: `All (${rows.length})` },
+  441:               { key: 'open', label: `Open (${openCount})` },
+  442:               { key: 'overdue', label: `Overdue (${overdueCount})` },
+  443:               { key: 'blocked', label: `Blocked (${blockedCount})` },
+  444:               { key: 'completed', label: `Completed (${completedCount})` },
+  445:             ]}
+  446:             value={filter}
+  447:             onChange={k => setFilter(k as typeof filter)}
+  448:           />
+  449:           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
+  450:             <span className="muted">Workstream</span>
+  451:             <select
+  452:               value={workstreamFilter}
+  453:               onChange={e => setWorkstreamFilter(e.target.value)}
+  454:               style={{ width: 'auto' }}
+  455:             >
+  456:               <option value="all">All</option>
+  457:               {WORKSTREAMS.map(o => <option key={o}>{o}</option>)}
+  458:             </select>
+  459:           </label>
+  460:           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
+  461:             <span className="muted">Sort by</span>
+  462:             <select value={sort} onChange={e => setSort(e.target.value as SortKey)} style={{ width: 'auto' }}>
+  463:               <option value="dueDate">Due date (soonest)</option>
+  464:               <option value="priority">Priority</option>
+  465:               <option value="status">Status</option>
+  466:               <option value="cost">Actual cost</option>
+  467:             </select>
+  468:           </label>
+  469:         </div>
+  470:
+  471:         {/* Task table */}
+  472:         <section className="panel" style={{ marginBottom: 16 }}>
+  473:           <div
+  474:             style={{
+  475:               display: 'flex',
+  476:               justifyContent: 'space-between',
+  477:               alignItems: 'baseline',
+  478:               marginBottom: 16,
+  479:             }}
+  480:           >
+  481:             <h2 style={{ margin: 0 }}>Task register</h2>
+  482:             <span className="muted" style={{ fontSize: 14 }}>
+  483:               {visibleRows.length} {visibleRows.length === 1 ? 'task' : 'tasks'}
+  484:             </span>
+  485:           </div>
+  486:
+  487:           {visibleRows.length === 0 ? (
+  488:             <p className="muted" style={{ padding: '24px 0', textAlign: 'center' }}>
+  489:               {filter !== 'all' || workstreamFilter !== 'all'
+  490:                 ? 'No tasks match the current filters.'
+  491:                 : 'No tasks yet. Click + New task to create the first one.'}
+  492:             </p>
+  493:           ) : (
+  494:             <div style={{ overflowX: 'auto' }}>
+  495:               <table style={tableStyle}>
+  496:                 <thead>
+  497:                   <tr style={theadRow}>
+  498:                     <th style={thLeft}>Task</th>
+  499:                     <th style={thLeft}>Workstream</th>
+  500:                     <th style={thLeft}>Responsible</th>
+  501:                     <th style={thLeft}>Due</th>
+  502:                     <th style={thLeft}>Priority</th>
+  503:                     <th style={thLeft}>Status</th>
+  504:                     <th style={thRight}>Actual (UGX)</th>
+  505:                     <th style={thLeft}>Actions</th>
+  506:                   </tr>
+  507:                 </thead>
+  508:                 <tbody>
+  509:                   {visibleRows.map(x => {
+  510:                     const isEditing = editing === x._id;
+  511:                     const overdue = isOverdue(x);
+  512:                     return (
+  513:                       <tr
+  514:                         key={x._id}
+  515:                         style={{
+  516:                           ...bodyRow,
+  517:                           backgroundColor: overdue ? '#fef2f2' : undefined,
+  518:                         }}
+  519:                         onMouseEnter={e => (e.currentTarget.style.backgroundColor = overdue ? '#fee2e2' : '#f9fafb')}
+  520:                         onMouseLeave={e => (e.currentTarget.style.backgroundColor = overdue ? '#fef2f2' : '')}
+  521:                       >
+  522:                         <td style={tdLeft}>
+  523:                           <div style={{ fontWeight: 500 }}>{x.title}</div>
+  524:                           <div style={{ ...mono, color: '#6b7280', fontSize: 12 }}>{x.taskId}</div>
+  525:                         </td>
+  526:                         <td style={tdLeft}>{x.workstream}</td>
+  527:                         <td style={tdLeft}>{x.responsiblePerson}</td>
+  528:                         <td style={{ ...tdLeft, whiteSpace: 'nowrap' }}>
+  529:                           <span style={{ color: overdue ? '#b91c1c' : undefined, fontWeight: overdue ? 600 : undefined }}>
+  530:                             {x.dueDate?.slice(0, 10)}
+  531:                           </span>
+  532:                           {overdue && (
+  533:                             <span style={{ marginLeft: 6, fontSize: 11, color: '#b91c1c' }}>OVERDUE</span>
+  534:                           )}
+  535:                         </td>
+  536:                         <td style={tdLeft}>
+  537:                           {isEditing ? (
+  538:                             <select
+  539:                               value={editState.priority}
+  540:                               onChange={e => setEditState({ ...editState, priority: e.target.value })}
+  541:                               style={{ width: 100 }}
+  542:                             >
+  543:                               {PRIORITIES.map(o => <option key={o}>{o}</option>)}
+  544:                             </select>
+  545:                           ) : (
+  546:                             <Badge label={x.priority} tone={priorityTone(x.priority)} />
+  547:                           )}
+  548:                         </td>
+  549:                         <td style={tdLeft}>
+  550:                           {isEditing ? (
+  551:                             <select
+  552:                               value={editState.status}
+  553:                               onChange={e => setEditState({ ...editState, status: e.target.value })}
+  554:                               style={{ width: 130 }}
+  555:                             >
+  556:                               {STATUSES.map(o => <option key={o}>{o}</option>)}
+  557:                             </select>
+  558:                           ) : (
+  559:                             <Badge label={x.status} tone={statusTone(x.status)} />
+  560:                           )}
+  561:                         </td>
+  562:                         <td style={{ ...tdRight, fontWeight: 600 }}>
+  563:                           {isEditing ? (
+  564:                             <input
+  565:                               type="number"
+  566:                               min={0}
+  567:                               value={editState.actualCostUgx}
+  568:                               onChange={e => setEditState({ ...editState, actualCostUgx: e.target.value })}
+  569:                               style={{ width: 100, textAlign: 'right' }}
+  570:                             />
+  571:                           ) : (
+  572:                             (x.actualCostUgx ?? 0).toLocaleString()
+  573:                           )}
+  574:                         </td>
+  575:                         <td style={{ ...tdLeft, whiteSpace: 'nowrap' }}>
+  576:                           {isEditing ? (
+  577:                             <>
+  578:                               <button className="btn" onClick={() => void saveEdit(x._id)} style={{ marginRight: 6 }}>
+  579:                                 Save
+  580:                               </button>
+  581:                               <button className="btn" onClick={cancelEdit}>
+  582:                                 Cancel
+  583:                               </button>
+  584:                             </>
+  585:                           ) : (
+  586:                             <>
+  587:                               {x.status !== 'Completed' && x.status !== 'Cancelled' && (
+  588:                                 <button
+  589:                                   className="btn"
+  590:                                   onClick={() => void quickStatus(x, 'Completed')}
+  591:                                   title="Mark complete"
+  592:                                   style={{ marginRight: 6 }}
+  593:                                 >
+  594:                                   âœ“
+  595:                                 </button>
+  596:                               )}
+  597:                               <button className="btn" onClick={() => startEdit(x)}>
+  598:                                 Edit
+  599:                               </button>
+  600:                             </>
+  601:                           )}
+  602:                         </td>
+  603:                       </tr>
+  604:                     );
+  605:                   })}
+  606:                 </tbody>
+  607:                 <tfoot>
+  608:                   <tr style={footerRow}>
+  609:                     <td style={tdLeft} colSpan={4}>
+  610:                       Totals ({visibleRows.length} shown)
+  611:                     </td>
+  612:                     <td style={tdLeft} colSpan={2}>
+  613:                       Budget: {visibleRows.reduce((s, x) => s + (x.budgetUgx ?? 0), 0).toLocaleString()}
+  614:                     </td>
+  615:                     <td style={tdRight}>
+  616:                       {visibleRows.reduce((s, x) => s + (x.actualCostUgx ?? 0), 0).toLocaleString()}
+  617:                     </td>
+  618:                     <td style={tdLeft}>â€”</td>
+  619:                   </tr>
+  620:                 </tfoot>
+  621:               </table>
+  622:             </div>
+  623:           )}
+  624:         </section>
+  625:
+  626:         <Callout title="Task accountability discipline">
+  627:           Overdue tasks are highlighted in red. Mark tasks completed only after verification â€” the status is part of the audit trail. Actual costs should be updated when invoices or receipts are received; the variance against budget is visible on the summary row.
+  628:         </Callout>
+  629:       </>
+  630:   );
+  631: }
+
+
+========== FILE: apps\web\src\app\(app)\workforce\page.tsx ==========
+Lines: 129
+    1: 'use client';
+    2: import Link from 'next/link';
+    3: import { useEffect, useState } from 'react';
+    4: import { getData, postData, patchData } from '@/lib/api';
+    5:
+    6: type Worker={_id:string;workerCode:string;displayName:string;workerType:string;status:string;defaultDailyRateUgx?:number;contactDetails?:string};
+    7: type Task={_id:string;taskCode:string;title:string;activity:string;plantationBlockId?:string;assignedWorkerCode?:string;plannedDate:string;priority:string;status:string;targetQuantity?:number;unit?:string;instructions?:string;recordedHours?:number;recordedOutput?:number;recordedLabourCostUgx?:number;costPerOutputUnit?:number;outputUnits?:string[]};
+    8: type Entry={_id:string;taskId:string;workerCode:string;workDate:string;hoursWorked:number;outputQuantity:number;outputUnit?:string;labourCostUgx:number;notes?:string};
+    9: type Block={blockId:string};
+   10: const today=new Date().toISOString().slice(0,10);
+   11: const emptyWorker=()=>({workerCode:'',displayName:'',contactDetails:'',workerType:'field_worker',status:'active',defaultDailyRateUgx:'',skillsOrNotes:''});
+   12: const emptyTask=()=>({taskCode:'',title:'',activity:'Planting',plantationBlockId:'',assignedWorkerCode:'',plannedDate:today,priority:'normal',status:'assigned',targetQuantity:'',unit:'seedlings',instructions:''});
+   13: const emptyEntry=()=>({taskId:'',workerCode:'',workDate:today,hoursWorked:'',outputQuantity:'',outputUnit:'seedlings',labourCostUgx:'',notes:''});
+   14: const money=(n:number|undefined|null)=>n==null?'â€”':new Intl.NumberFormat('en-UG',{style:'currency',currency:'UGX',maximumFractionDigits:0}).format(n);
+   15:
+   16: export default function Workforce(){
+   17:  const [workers,setWorkers]=useState<Worker[]>([]),[tasks,setTasks]=useState<Task[]>([]),[entries,setEntries]=useState<Entry[]>([]),[blocks,setBlocks]=useState<Block[]>([]);
+   18:  const [wf,setWf]=useState(emptyWorker()),[tf,setTf]=useState(emptyTask()),[ef,setEf]=useState(emptyEntry()),[error,setError]=useState(''),[notice,setNotice]=useState('');
+   19:  async function load(){try{const [d,w,t,e,b]=await Promise.all([getData<any>('/workforce/dashboard'),getData<Worker[]>('/workforce/workers'),getData<Task[]>('/workforce/tasks'),getData<Entry[]>('/workforce/entries'),getData<Block[]>('/plantations')]);setWorkers(w);setTasks(d.tasks);setEntries(e);setBlocks(b);if(!tf.plantationBlockId&&b.length)setTf(x=>({...x,plantationBlockId:b[0].blockId}));if(!tf.assignedWorkerCode&&w.length)setTf(x=>({...x,assignedWorkerCode:w[0].workerCode}));if(!ef.taskId&&d.tasks.length)setEf(x=>({...x,taskId:d.tasks[0]._id}));if(!ef.workerCode&&w.length)setEf(x=>({...x,workerCode:w[0].workerCode}));setError('')}catch(e){setError(e instanceof Error?e.message:'Could not load workforce records. Sign in with an owner account.')}}
+   20:  useEffect(()=>{void load()},[]);
+   21:  async function saveWorker(e:React.FormEvent){e.preventDefault();try{const body:any={...wf};if(body.defaultDailyRateUgx==='')delete body.defaultDailyRateUgx;else body.defaultDailyRateUgx=Number(body.defaultDailyRateUgx);await postData('/workforce/workers',body);setNotice('Worker record saved.');setWf(emptyWorker());await load()}catch(e){setError(e instanceof Error?e.message:'Could not save worker')}}
+   22:  async function saveTask(e:React.FormEvent){e.preventDefault();try{const body:any={...tf};if(body.targetQuantity==='')delete body.targetQuantity;else body.targetQuantity=Number(body.targetQuantity);if(!body.plantationBlockId)delete body.plantationBlockId;if(!body.assignedWorkerCode)delete body.assignedWorkerCode;await postData('/workforce/tasks',body);setNotice('Work task created.');setTf(emptyTask());await load()}catch(e){setError(e instanceof Error?e.message:'Could not save task')}}
+   23:  async function saveEntry(e:React.FormEvent){e.preventDefault();try{await postData('/workforce/entries',{...ef,hoursWorked:Number(ef.hoursWorked),outputQuantity:Number(ef.outputQuantity),labourCostUgx:Number(ef.labourCostUgx)});setNotice('Labour entry recorded.');await load()}catch(e){setError(e instanceof Error?e.message:'Could not save labour entry')}}
+   24:  async function updateStatus(id:string,status:string){try{await patchData(`/workforce/tasks/${id}`,{status,...(status==='verified'?{verifiedAt:new Date().toISOString(),verifiedBy:'owner'}:{})});setNotice(`Task status updated to ${status}.`);await load()}catch(e){setError(e instanceof Error?e.message:'Could not update task')}}
+   25:  const totalHours=entries.reduce((s,e)=>s+Number(e.hoursWorked||0),0),totalCost=entries.reduce((s,e)=>s+Number(e.labourCostUgx||0),0);
+   26:
+   27:  return (
+   28:   <>
+   29:     <h1>Workforce &amp; labour productivity</h1>
+   30:     <p className="muted">Assign measurable work, record labour hours and costs, and verify completion. Use objective standards rather than assumptions.</p>
+   31:     {error&&<p className="error">{error}</p>}
+   32:     {notice&&<p className="panel">{notice}</p>}
+   33:     <section className="grid">
+   34:      <div className="panel"><h3>Workers</h3><strong>{workers.length}</strong></div>
+   35:      <div className="panel"><h3>Tasks</h3><strong>{tasks.length}</strong></div>
+   36:      <div className="panel"><h3>Recorded hours</h3><strong>{totalHours.toFixed(1)}</strong></div>
+   37:      <div className="panel"><h3>Recorded labour cost</h3><strong>{money(totalCost)}</strong></div>
+   38:     </section>
+   39:     <section className="panel">
+   40:      <h2>Register worker</h2>
+   41:      <form onSubmit={saveWorker}>
+   42:       <label>Worker code<input value={wf.workerCode} onChange={e=>setWf({...wf,workerCode:e.target.value})} required/></label>
+   43:       <label>Display name<input value={wf.displayName} onChange={e=>setWf({...wf,displayName:e.target.value})} required/></label>
+   44:       <label>Contact details (optional)<input value={wf.contactDetails} onChange={e=>setWf({...wf,contactDetails:e.target.value})}/></label>
+   45:       <label>Worker type<select value={wf.workerType} onChange={e=>setWf({...wf,workerType:e.target.value})}>{['field_worker','supervisor','contractor','seasonal','other'].map(x=><option key={x}>{x}</option>)}</select></label>
+   46:       <label>Status<select value={wf.status} onChange={e=>setWf({...wf,status:e.target.value})}>{['active','inactive','seasonal','on_leave'].map(x=><option key={x}>{x}</option>)}</select></label>
+   47:       <label>Default daily rate (UGX, optional)<input type="number" min="0" value={wf.defaultDailyRateUgx} onChange={e=>setWf({...wf,defaultDailyRateUgx:e.target.value})}/></label>
+   48:       <label>Skills / notes<textarea value={wf.skillsOrNotes} onChange={e=>setWf({...wf,skillsOrNotes:e.target.value})}/></label>
+   49:       <button className="btn">Save worker</button>
+   50:      </form>
+   51:     </section>
+   52:     <section className="panel">
+   53:      <h2>Create work assignment</h2>
+   54:      <form onSubmit={saveTask}>
+   55:       <label>Task code<input value={tf.taskCode} onChange={e=>setTf({...tf,taskCode:e.target.value})} required/></label>
+   56:       <label>Title<input value={tf.title} onChange={e=>setTf({...tf,title:e.target.value})} required/></label>
+   57:       <label>Activity<select value={tf.activity} onChange={e=>setTf({...tf,activity:e.target.value})}>{['Planting','Weeding','Firebreak maintenance','Pruning','Tree counting','Growth measurement','Harvest preparation','Nursery work','Hive inspection','Site maintenance','Other'].map(x=><option key={x}>{x}</option>)}</select></label>
+   58:       <label>Plantation block (optional)<select value={tf.plantationBlockId} onChange={e=>setTf({...tf,plantationBlockId:e.target.value})}><option value="">Not assigned to a block</option>{blocks.map(b=><option key={b.blockId}>{b.blockId}</option>)}</select></label>
+   59:       <label>Assigned worker (optional)<select value={tf.assignedWorkerCode} onChange={e=>setTf({...tf,assignedWorkerCode:e.target.value})}><option value="">Unassigned</option>{workers.map(w=><option key={w.workerCode} value={w.workerCode}>{w.workerCode} Â· {w.displayName}</option>)}</select></label>
+   60:       <label>Planned date<input type="date" value={tf.plannedDate} onChange={e=>setTf({...tf,plannedDate:e.target.value})} required/></label>
+   61:       <label>Priority<select value={tf.priority} onChange={e=>setTf({...tf,priority:e.target.value})}>{['low','normal','high','urgent'].map(x=><option key={x}>{x}</option>)}</select></label>
+   62:       <label>Target quantity (optional)<input type="number" min="0" value={tf.targetQuantity} onChange={e=>setTf({...tf,targetQuantity:e.target.value})}/></label>
+   63:       <label>Target unit<input value={tf.unit} onChange={e=>setTf({...tf,unit:e.target.value})}/></label>
+   64:       <label>Instructions<textarea value={tf.instructions} onChange={e=>setTf({...tf,instructions:e.target.value})}/></label>
+   65:       <button className="btn">Create task</button>
+   66:      </form>
+   67:     </section>
+   68:     <section className="panel">
+   69:      <h2>Record labour and output</h2>
+   70:      {tasks.length===0||workers.length===0?<p>Create at least one task and one worker first.</p>:<form onSubmit={saveEntry}>
+   71:       <label>Task<select value={ef.taskId} onChange={e=>setEf({...ef,taskId:e.target.value})} required>{tasks.map(t=><option key={t._id} value={t._id}>{t.taskCode} Â· {t.title}</option>)}</select></label>
+   72:       <label>Worker<select value={ef.workerCode} onChange={e=>setEf({...ef,workerCode:e.target.value})} required>{workers.map(w=><option key={w.workerCode} value={w.workerCode}>{w.workerCode} Â· {w.displayName}</option>)}</select></label>
+   73:       <label>Work date<input type="date" value={ef.workDate} onChange={e=>setEf({...ef,workDate:e.target.value})} required/></label>
+   74:       <label>Hours worked<input type="number" min="0" step="0.25" value={ef.hoursWorked} onChange={e=>setEf({...ef,hoursWorked:e.target.value})} required/></label>
+   75:       <label>Output quantity<input type="number" min="0" step="any" value={ef.outputQuantity} onChange={e=>setEf({...ef,outputQuantity:e.target.value})} required/></label>
+   76:       <label>Output unit<input value={ef.outputUnit} onChange={e=>setEf({...ef,outputUnit:e.target.value})}/></label>
+   77:       <label>Labour cost (UGX)<input type="number" min="0" step="any" value={ef.labourCostUgx} onChange={e=>setEf({...ef,labourCostUgx:e.target.value})} required/></label>
+   78:       <label>Notes<textarea value={ef.notes} onChange={e=>setEf({...ef,notes:e.target.value})}/></label>
+   79:       <button className="btn">Save labour entry</button>
+   80:      </form>}
+   81:     </section>
+   82:     <section className="panel">
+   83:      <h2>Task register &amp; verification</h2>
+   84:      <div style={{overflowX:'auto'}}><table>
+   85:       <thead><tr><th>Task</th><th>Activity</th><th>Block</th><th>Worker</th><th>Date</th><th>Target</th><th>Output</th><th>Hours</th><th>Labour cost</th><th>Status</th><th>Action</th></tr></thead>
+   86:       <tbody>{tasks.map(t=><tr key={t._id}>
+   87:        <td>{t.taskCode} Â· {t.title}</td>
+   88:        <td>{t.activity}</td>
+   89:        <td>{t.plantationBlockId||'â€”'}</td>
+   90:        <td>{workers.find(w=>w.workerCode===t.assignedWorkerCode)?.displayName||t.assignedWorkerCode||'â€”'}</td>
+   91:        <td>{t.plannedDate}</td>
+   92:        <td>{t.targetQuantity??'â€”'} {t.unit||''}</td>
+   93:        <td>{t.recordedOutput??0} {t.outputUnits?.join('/')||''}</td>
+   94:        <td>{Number(t.recordedHours||0).toFixed(1)}</td>
+   95:        <td>{money(t.recordedLabourCostUgx)}</td>
+   96:        <td>{t.status}</td>
+   97:        <td>{!['verified','cancelled'].includes(t.status)&&<select value="" onChange={e=>{if(e.target.value)void updateStatus(t._id,e.target.value)}}><option value="">Change status</option>{['assigned','in_progress','submitted','verified','rejected','cancelled'].filter(s=>s!==t.status).map(s=><option key={s}>{s}</option>)}</select>}</td>
+   98:       </tr>)}</tbody>
+   99:      </table></div>
+  100:      <p className="muted">Verify work against agreed quality and safety standards, not output quantity alone.</p>
+  101:     </section>
+  102:     <section className="panel">
+  103:      <h2>Labour entry history</h2>
+  104:      <div style={{overflowX:'auto'}}><table>
+  105:       <thead><tr><th>Date</th><th>Task</th><th>Worker</th><th>Hours</th><th>Output</th><th>Unit</th><th>Labour cost</th></tr></thead>
+  106:       <tbody>{entries.map(e=><tr key={e._id}>
+  107:        <td>{e.workDate}</td>
+  108:        <td>{tasks.find(t=>t._id===e.taskId)?.taskCode||e.taskId}</td>
+  109:        <td>{workers.find(w=>w.workerCode===e.workerCode)?.displayName||e.workerCode}</td>
+  110:        <td>{e.hoursWorked}</td>
+  111:        <td>{e.outputQuantity}</td>
+  112:        <td>{e.outputUnit||'â€”'}</td>
+  113:        <td>{money(e.labourCostUgx)}</td>
+  114:       </tr>)}</tbody>
+  115:      </table></div>
+  116:     </section>
+  117:     <section className="panel">
+  118:      <h2>Productivity interpretation</h2>
+  119:      <ul>
+  120:       <li>Compare similar activities, units, quality standards, terrain, weather and work conditions.</li>
+  121:       <li>Use verified outputs when evaluating productivity; submitted work is not automatically accepted.</li>
+  122:       <li>Cost per output unit uses recorded labour costs only, not materials, transport, tools or overheads.</li>
+  123:       <li>Record time and cost honestly. Do not use productivity measures as the sole basis for disciplinary decisions.</li>
+  124:       <li>Labour records are separate from finance transactions and need reconciliation.</li>
+  125:      </ul>
+  126:     </section>
+  127:    </>
+  128:  );
+  129: }
+
+--- 2. Model token references ---
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.module.ts:6: import { FieldTask, FieldTaskSchema } from '../tasks/tasks.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.module.ts:19: { name: FieldTask.name, schema: FieldTaskSchema },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.module.ts:36: // import { FieldTask, FieldTaskSchema } from '../tasks/tasks.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.module.ts:46: //     { name: FieldTask.name, schema: FieldTaskSchema },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:7: import { FieldTask } from '../tasks/tasks.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:22: @InjectModel(FieldTask.name) private tasks: Model<FieldTask>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:114: // import { FieldTask } from '../tasks/tasks.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:124: //     @InjectModel(FieldTask.name) private tasks: Model<FieldTask>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.module.ts:4: import { FieldTask, FieldTaskSchema } from '../field-workforce/field-workforce.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.module.ts:14: { name: FieldTask.name, schema: FieldTaskSchema },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.service.ts:6: import { FieldTask } from '../field-workforce/field-workforce.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.service.ts:17: @InjectModel(FieldTask.name) private readonly tasks: Model<FieldTask>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.module.ts:5: import { FieldWorker, FieldWorkerSchema, FieldTask, FieldTaskSchema, FieldTaskEvent, FieldTaskEventSchema } from './field-workforce.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.module.ts:12: { name: FieldTask.name, schema: FieldTaskSchema },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.service.ts:7: import { FieldWorker, FieldTask, FieldTaskEvent } from './field-workforce.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.service.ts:17: @InjectModel(FieldTask.name) private readonly tasks: Model<FieldTask>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.module.ts:3: import { FieldTask, FieldTaskSchema } from './tasks.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.module.ts:10: MongooseModule.forFeature([{ name: FieldTask.name, schema: FieldTaskSchema }]),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.module.ts:18: // import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {FieldTask,FieldTaskSchema} from './tasks.schema';import {TasksController} from './tasks.controller';import {TasksService} from './tasks.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.module.ts:19: // @Module({imports:[MongooseModule.forFeature([{name:FieldTask.name,schema:FieldTaskSchema}])],controllers:[TasksController],providers:[TasksService]}) export class TasksModule{}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.ts:4: import { FieldTask } from './tasks.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.ts:18: @InjectModel(FieldTask.name) private model: Model<FieldTask>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.ts:59: // import {Injectable,NotFoundException} from '@nestjs/common';import {InjectModel} from '@nestjs/mongoose';import {Model} from 'mongoose';import {FieldTask} from './tasks.schema';import {CreateTaskDto} from './dto';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.ts:60: // @Injectable() export class TasksService {constructor(@InjectModel(FieldTask.name) private model:Model<FieldTask>){} findAll(){return this.model.find().sort({dueDate:1}).limit(500).lean();} create(dto:CreateTaskDto){return this.model.create(dto);} async update(id:string,dto:Partial<CreateTaskDto>){const x=await this.model.findByIdAndUpdate(id,dto,{new:true,runValidators:true}).lean();if(!x)throw new NotFoundException('Task not found');return x;}}
+
+--- 3. Frontend API references ---
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:26: taskId: string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:30: responsiblePerson: string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:43: taskId: string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:46: responsiblePerson: string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:69: taskId: '',
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:72: responsiblePerson: '',
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:155: taskId: form.taskId.trim(),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:158: responsiblePerson: form.responsiblePerson.trim(),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:195: await patchData(`/tasks/${id}`, {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:212: await patchData(`/tasks/${x._id}`, { status });
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:322: value={form.taskId}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:323: onChange={e => update('taskId', e.target.value)}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:346: value={form.responsiblePerson}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:347: onChange={e => update('responsiblePerson', e.target.value)}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:524: <div style={{ ...mono, color: '#6b7280', fontSize: 12 }}>{x.taskId}</div>
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:527: <td style={tdLeft}>{x.responsiblePerson}</td>
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\workforce\page.tsx:8: type Entry={_id:string;taskId:string;workerCode:string;workDate:string;hoursWorked:number;outputQuantity:number;outputUnit?:string;labourCostUgx:number;notes?:string};
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\workforce\page.tsx:13: const emptyEntry=()=>({taskId:'',workerCode:'',workDate:today,hoursWorked:'',outputQuantity:'',outputUnit:'seedlings',labourCostUgx:'',notes:''});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\workforce\page.tsx:19: async function load(){try{const [d,w,t,e,b]=await Promise.all([getData<any>('/workforce/dashboard'),getData<Worker[]>('/workforce/workers'),getData<Task[]>('/workforce/tasks'),getData<Entry[]>('/workforce/entries'),getData<Block[]>('/plantations')]);setWorkers(w);setTasks(d.tasks);setEntries(e);setBlocks(b);if(!tf.plantationBlockId&&b.length)setTf(x=>({...x,plantationBlockId:b[0].blockId}));if(!tf.assignedWorkerCode&&w.length)setTf(x=>({...x,assignedWorkerCode:w[0].workerCode}));if(!ef.taskId&&d.tasks.length)setEf(x=>({...x,taskId:d.tasks[0]._id}));if(!ef.workerCode&&w.length)setEf(x=>({...x,workerCode:w[0].workerCode}));setError('')}catch(e){setError(e instanceof Error?e.message:'Could not load workforce records. Sign in with an owner account.')}}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\workforce\page.tsx:21: async function saveWorker(e:React.FormEvent){e.preventDefault();try{const body:any={...wf};if(body.defaultDailyRateUgx==='')delete body.defaultDailyRateUgx;else body.defaultDailyRateUgx=Number(body.defaultDailyRateUgx);await postData('/workforce/workers',body);setNotice('Worker record saved.');setWf(emptyWorker());await load()}catch(e){setError(e instanceof Error?e.message:'Could not save worker')}}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\workforce\page.tsx:71: <label>Task<select value={ef.taskId} onChange={e=>setEf({...ef,taskId:e.target.value})} required>{tasks.map(t=><option key={t._id} value={t._id}>{t.taskCode} · {t.title}</option>)}</select></label>
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\workforce\page.tsx:108: <td>{tasks.find(t=>t._id===e.taskId)?.taskCode||e.taskId}</td>
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\page.tsx:401: href="/tasks"
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\lib\field-capture-queue.ts:3: taskId: string;
+
+--- 4. Git status ---
+
+
+========== STAGE 4Q COMPLETE ==========
+**********************
+Windows PowerShell transcript end
+End time: 20261211033429
+**********************

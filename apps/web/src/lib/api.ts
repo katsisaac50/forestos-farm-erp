@@ -129,6 +129,20 @@ export async function getData<T>(path: string): Promise<T> {
   return request<T>(path, { method: 'GET' });
 }
 
+/** Verify a requested organization using an explicit organization header. */
+export async function getDataForOrganization<T>(
+  path: string,
+  organizationId: string,
+): Promise<T> {
+  if (!organizationId.trim()) {
+    throw new ApiError(400, 'An organization must be selected.');
+  }
+  return request<T>(path, {
+    method: 'GET',
+    headers: { 'X-Organization-Id': organizationId },
+  });
+}
+
 /**
  * POST JSON data.
  * Preserves the existing API signature.

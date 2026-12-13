@@ -1,0 +1,496 @@
+﻿STAGE32I-H-R13A REGISTRY PROVIDER CONTRACT AUDIT
+
+============================================================
+FILE: src\organizations\organization.schema.ts
+============================================================
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
+
+@Schema({ timestamps: true, versionKey: false })
+export class Organization {
+  @Prop({
+    required: true,
+    trim: true,
+    lowercase: true,
+    match: /^[a-z0-9][a-z0-9-]{2,62}$/,
+  })
+  slug!: string;
+
+  @Prop({ required: true, trim: true, maxlength: 160 })
+  name!: string;
+
+  @Prop({ type: String, enum: ['active', 'suspended'], default: 'active' })
+  status!: string;
+
+  @Prop({ type: String, trim: true, maxlength: 3, default: 'UGX' })
+  baseCurrency!: string;
+
+  @Prop({ type: String, trim: true, maxlength: 100, default: 'Africa/Kampala' })
+  timezone!: string;
+
+  @Prop({ type: String, trim: true, maxlength: 80 })
+  country?: string;
+
+  @Prop({ required: true, trim: true, maxlength: 120 })
+  createdBy!: string;
+
+  @Prop({ type: Number, default: 1 })
+  recordVersion!: number;
+}
+
+export type OrganizationDocument = HydratedDocument<Organization>;
+
+export const OrganizationSchema = SchemaFactory.createForClass(Organization);
+
+OrganizationSchema.index({ slug: 1 }, { unique: true });
+OrganizationSchema.index({ status: 1, createdAt: -1 });
+
+
+
+
+// import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+// import { HydratedDocument } from 'mongoose';
+
+// export type OrganizationDocument = HydratedDocument<Organization>;
+
+// @Schema({ timestamps: true, versionKey: false })
+// export class Organization {
+//   @Prop({
+//     required: true,
+//     unique: true,
+//     trim: true,
+//     lowercase: true,
+//     match: /^[a-z0-9][a-z0-9-]{2,62}$/,
+//   })
+//   slug!: string;
+
+//   @Prop({ required: true, trim: true, maxlength: 160 })
+//   name!: string;
+
+//   @Prop({ type: String, enum: ['active', 'suspended'], default: 'active' })
+//   status!: string;
+
+//   @Prop({ type: String, trim: true, maxlength: 3, default: 'UGX' })
+//   baseCurrency!: string;
+
+//   @Prop({ type: String, trim: true, maxlength: 100, default: 'Africa/Kampala' })
+//   timezone!: string;
+
+//   @Prop({ type: String, trim: true, maxlength: 80 })
+//   country?: string;
+
+//   @Prop({ required: true, trim: true, maxlength: 120 })
+//   createdBy!: string;
+
+//   @Prop({ type: Number, default: 1 })
+//   recordVersion!: number;
+// }
+
+// export const OrganizationSchema = SchemaFactory.createForClass(Organization);
+
+// OrganizationSchema.index({ slug: 1 }, { unique: true });
+// OrganizationSchema.index({ status: 1, createdAt: -1 });
+
+============================================================
+FILE: src\organizations\organizations.module.ts
+============================================================
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { Organization, OrganizationSchema } from './organization.schema';
+import { OrganizationMembership, OrganizationMembershipSchema } from './organization-membership.schema';
+import { OrganizationAudit, OrganizationAuditSchema } from './organization-audit.schema';
+import { User, UserSchema } from '../auth/user.schema';
+import { OrganizationsController } from './organizations.controller';
+import { OrganizationAccessController } from './organization-access.controller';
+import { OrganizationsService } from './organizations.service';
+import { OrganizationAccessService } from './organization-access.service';
+
+@Module({
+  imports: [
+    MongooseModule.forFeature([
+      { name: Organization.name, schema: OrganizationSchema },
+      { name: OrganizationMembership.name, schema: OrganizationMembershipSchema },
+      { name: OrganizationAudit.name, schema: OrganizationAuditSchema },
+      { name: User.name, schema: UserSchema },
+    ]),
+  ],
+  controllers: [OrganizationsController, OrganizationAccessController],
+  providers: [OrganizationsService, OrganizationAccessService],
+  exports: [OrganizationAccessService],
+})
+export class OrganizationsModule {}
+
+============================================================
+FILE: src\organizations\organizations.service.ts
+============================================================
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import { Organization } from './organization.schema';
+import { OrganizationMembership } from './organization-membership.schema';
+import { OrganizationAudit } from './organization-audit.schema';
+import { User } from '../auth/user.schema';
+
+@Injectable()
+export class OrganizationsService {
+  constructor(
+    @InjectModel(Organization.name) private orgs: Model<Organization>,
+    @InjectModel(OrganizationMembership.name) private memberships: Model<OrganizationMembership>,
+    @InjectModel(OrganizationAudit.name) private audit: Model<OrganizationAudit>,
+    @InjectModel(User.name) private users: Model<User>,
+  ) {}
+
+  async list() {
+    const items = await this.orgs.find({}).sort({ createdAt: -1 }).limit(500).lean();
+    return {
+      items,
+      total: items.length,
+      limit: 500,
+      note: 'Registry view only; listing does not grant access to organization data.',
+    };
+  }
+
+  async create(b: any, actor: string) {
+    const slug = String(b?.slug || '').trim().toLowerCase();
+    const name = String(b?.name || '').trim();
+    const reason = String(b?.reason || '').trim();
+    const currency = String(b?.baseCurrency || 'UGX').trim().toUpperCase();
+    const timezone = String(b?.timezone || 'Africa/Kampala').trim();
+
+    if (!/^[a-z0-9][a-z0-9-]{2,62}$/.test(slug))
+      throw new BadRequestException('slug must be 3â€“63 lowercase letters, numbers, or hyphens');
+    if (!name || name.length > 160)
+      throw new BadRequestException('name is required (max 160 characters)');
+    if (reason.length < 10 || reason.length > 1000)
+      throw new BadRequestException('reason must contain 10â€“1000 characters');
+    if (!/^[A-Z]{3}$/.test(currency))
+      throw new BadRequestException('baseCurrency must be a 3-letter currency code');
+
+    try {
+      const d = await this.orgs.create({
+        slug,
+        name,
+        status: 'active',
+        baseCurrency: currency,
+        timezone,
+        country: String(b?.country || 'Uganda').trim().slice(0, 80),
+        createdBy: actor,
+        recordVersion: 1,
+      });
+      await this.audit.create({
+        organizationId: String(d._id),
+        actor,
+        action: 'organization_created',
+        reason,
+        details: { slug, name, currency, timezone },
+      });
+      return {
+        organization: d.toObject(),
+        note: 'No membership is granted automatically; a separate authorized membership grant is required.',
+      };
+    } catch (e: any) {
+      if (e?.code === 11000) throw new ConflictException('Organization slug already exists');
+      throw e;
+    }
+  }
+
+  async addMembership(b: any, actor: string) {
+    const organizationId = String(b?.organizationId || '').trim();
+    const userIdRaw = String(b?.userId || '').trim().toLowerCase();
+    const role = String(b?.role || '');
+    const reason = String(b?.reason || '').trim();
+
+    if (!organizationId || !userIdRaw)
+      throw new BadRequestException('organizationId and userId are required');
+
+    // NEW: validate the userId is a valid Mongo ObjectId
+    if (!Types.ObjectId.isValid(userIdRaw)) {
+      throw new BadRequestException(
+        'userId must be a valid 24-character Mongo ObjectId (not an email address)',
+      );
+    }
+
+    if (!['owner', 'admin', 'manager', 'field_worker', 'finance', 'viewer'].includes(role))
+      throw new BadRequestException('Unsupported membership role');
+    if (reason.length < 10 || reason.length > 1000)
+      throw new BadRequestException('reason must contain 10â€“1000 characters');
+
+    // NEW: verify the organization exists and is active
+    const org = await this.orgs.findById(organizationId).lean();
+    if (!org) throw new NotFoundException('Organization not found');
+    if (org.status !== 'active')
+      throw new ConflictException('Organization is suspended');
+
+    // NEW: verify the target user actually exists
+    const targetUser = await this.users.findById(userIdRaw).select('_id email active').lean();
+    if (!targetUser) {
+      throw new NotFoundException('User not found. Create the user account first via /api/auth/users.');
+    }
+    if (!targetUser.active) {
+      throw new ConflictException('User account is deactivated.');
+    }
+
+    try {
+      const m = await this.memberships.create({
+        organizationId,
+        userId: userIdRaw,
+        role,
+        status: 'active',
+        addedBy: actor,
+      });
+      await this.audit.create({
+        organizationId,
+        actor,
+        action: 'membership_added',
+        reason,
+        details: { userId: userIdRaw, role, membershipId: String(m._id) },
+      });
+      return m.toObject();
+    } catch (e: any) {
+      if (e?.code === 11000) throw new ConflictException('Membership already exists');
+      throw e;
+    }
+  }
+
+  async membershipsFor(id: string) {
+    if (!(await this.orgs.findById(id).lean()))
+      throw new NotFoundException('Organization not found');
+    const items = await this.memberships
+      .find({ organizationId: id })
+      .sort({ createdAt: -1 })
+      .limit(1000)
+      .lean();
+    return { organizationId: id, items, total: items.length };
+  }
+
+  async history(id: string, limit = 100) {
+    if (!(await this.orgs.findById(id).lean()))
+      throw new NotFoundException('Organization not found');
+    return this.audit
+      .find({ organizationId: id })
+      .sort({ createdAt: -1 })
+      .limit(Math.max(1, Math.min(500, Math.floor(Number(limit) || 100))))
+      .lean();
+  }
+}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\backfill.service.ts:25: @InjectModel(FinanceTransaction.name) private transactions: Model<FinanceTransaction>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\backfill.service.ts:26: @InjectModel(JournalEntry.name) private entries: Model<JournalEntry>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\finance-gl-adapter.service.ts:22: @InjectModel(ChartOfAccount.name) private accounts: Model<ChartOfAccount>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\finance-gl-adapter.service.ts:23: @InjectModel(JournalEntry.name) private journalEntries: Model<JournalEntry>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\financial-reports.service.ts:64: @InjectModel(JournalEntry.name) private entries: Model<JournalEntry>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\financial-reports.service.ts:65: @InjectModel(JournalLine.name) private lines: Model<JournalLine>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\financial-reports.service.ts:66: @InjectModel(ChartOfAccount.name) private accounts: Model<ChartOfAccount>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\journal-entries.service.ts:53: @InjectModel(JournalEntry.name) private entries: Model<JournalEntry>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\journal-entries.service.ts:54: @InjectModel(JournalLine.name) private lines: Model<JournalLine>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\journal-entries.service.ts:55: @InjectModel(ChartOfAccount.name) private accounts: Model<ChartOfAccount>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\periods.service.ts:28: @InjectModel(AccountingPeriod.name) private periods: Model<AccountingPeriod>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\periods.service.ts:29: @InjectModel(JournalEntry.name) private entries: Model<JournalEntry>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.ts:45: @InjectModel(JournalEntry.name) private entries: Model<JournalEntry>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.ts:46: @InjectModel(JournalLine.name) private lines: Model<JournalLine>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.ts:47: @InjectModel(ChartOfAccount.name) private accounts: Model<ChartOfAccount>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.ts:48: @InjectModel(AccountingPeriod.name) private periods: Model<AccountingPeriod>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.ts:49: @InjectModel(JournalSequence.name) private sequences: Model<JournalSequence>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\reports.service.ts:37: @InjectModel(ChartOfAccount.name) private accounts: Model<ChartOfAccount>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\reports.service.ts:38: @InjectModel(JournalLine.name) private lines: Model<JournalLine>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\reports.service.ts:39: @InjectModel(JournalEntry.name) private entries: Model<JournalEntry>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\trial-balance.service.ts:51: @InjectModel(JournalEntry.name) private entries: Model<JournalEntry>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\trial-balance.service.ts:52: @InjectModel(JournalLine.name) private lines: Model<JournalLine>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\trial-balance.service.ts:53: @InjectModel(ChartOfAccount.name) private accounts: Model<ChartOfAccount>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\alert-center\alert-center.service.ts:15: @InjectModel(AlertState.name) private states:Model<AlertStateDocument>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\alert-center\alert-center.service.ts:16: @InjectModel(StockItem.name) private stock:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\alert-center\alert-center.service.ts:17: @InjectModel(LabourTask.name) private tasks:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\alert-center\alert-center.service.ts:18: @InjectModel(WorkflowEvent.name) private workflows:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\alert-center\alert-center.service.ts:19: @InjectModel(PerformanceTarget.name) private targets:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\alert-center\alert-center.service.ts:20: @InjectModel(PerformanceUpdate.name) private updates:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\alert-center\alert-center.service.ts:21: @InjectModel(FarmRisk.name) private risks:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.service.ts:17: @InjectModel(ApiaryAction.name) private readonly actions: Model<ApiaryAction>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.service.ts:18: @InjectModel(ApiaryActionEvent.name) private readonly events: Model<ApiaryActionEvent>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.service.ts:19: @InjectModel(Hive.name) private readonly hives: Model<Hive>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.service.ts:20: @InjectModel(ApiaryInspection.name) private readonly inspections: Model<ApiaryInspection>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-intelligence\apiary-intelligence.service.ts:12: @InjectModel(ApiaryInspection.name) private inspections: Model<ApiaryInspection>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-intelligence\apiary-intelligence.service.ts:13: @InjectModel(HoneyHarvest.name) private harvests: Model<HoneyHarvest>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-intelligence\apiary-intelligence.service.ts:14: @InjectModel(Hive.name) private hives: Model<Hive>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-operations\apiary-operations.service.ts:12: @InjectModel(ApiaryInspection.name) private inspections: Model<ApiaryInspection>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-operations\apiary-operations.service.ts:13: @InjectModel(HoneyHarvest.name) private harvests: Model<HoneyHarvest>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-operations\apiary-operations.service.ts:14: @InjectModel(Hive.name) private hives: Model<Hive>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.service.ts:14: constructor(@InjectModel(AuditEvent.name) private readonly model: Model<AuditEvent>) {}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\backup-continuity\backup-continuity.service.ts:7: constructor(@InjectModel(BackupRecord.name)private records:Model<BackupRecordDocument>){}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets-gl.service.ts:14: @InjectModel(BiologicalAsset.name) private assets: Model<BiologicalAsset>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets-gl.service.ts:15: @InjectModel(BiologicalValuation.name) private valuations: Model<BiologicalValuation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets.service.ts:32: @InjectModel(BiologicalAsset.name) private assets: Model<BiologicalAsset>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets.service.ts:33: @InjectModel(BiologicalValuation.name) private valuations: Model<BiologicalValuation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.service.ts:11: @InjectModel(CapitalAllocationPolicy.name) private policies:Model<CapitalAllocationPolicy>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.service.ts:12: @InjectModel(CapitalAllocationProposal.name) private proposals:Model<CapitalAllocationProposal>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.service.ts:13: @InjectModel(CashPosition.name) private positions:Model<CashPosition>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.service.ts:14: @InjectModel(CashflowPlan.name) private plans:Model<CashflowPlan>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.service.ts:15: @InjectModel(CapitalDecision.name) private decisions:Model<CapitalDecision>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.service.ts:16: @InjectModel(FinancialEscalation.name) private escalations:Model<FinancialEscalation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:11: @InjectModel(CapitalSpendRecord.name) private spends:Model<CapitalSpendRecord>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:12: @InjectModel(CapitalAllocationProposal.name) private proposals:Model<CapitalAllocationProposal>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:13: @InjectModel(SpendEvidenceEvent.name) private evidenceEvents:Model<SpendEvidenceEvent>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:18: constructor(@InjectModel(CaseEvidence.name) private evidence:Model<CaseEvidence>,@InjectModel(CaseEvidenceEvent.name) private events:Model<CaseEvidenceEvent>,@InjectModel(FinancialInvestigationCase.name) private cases:Model<FinancialInvestigationCase>,@InjectModel(EvidenceRecoveryIncident.name) private incidents:Model<EvidenceRecoveryIncident>,@InjectModel(RecoveryEscalationEvent.name) private escalationEvents:Model<RecoveryEscalationEvent>,@InjectModel(RecoverySchedulerState.name) private schedulerState:Model<RecoverySchedulerState>){}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:16: @InjectModel(CashPosition.name) private readonly positions: Model<CashPosition>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:17: @InjectModel(CashflowPlan.name) private readonly plans: Model<CashflowPlan>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:18: @InjectModel(CapitalDecision.name) private readonly decisions: Model<CapitalDecision>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.service.ts:17: @InjectModel(AlertState.name) private alerts:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.service.ts:18: @InjectModel(FinanceTransaction.name) private finance:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.service.ts:19: @InjectModel(CashPosition.name) private cashPositions:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.service.ts:20: @InjectModel(CashflowPlan.name) private cashPlans:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.service.ts:21: @InjectModel(StockItem.name) private stock:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.service.ts:22: @InjectModel(LabourTask.name) private tasks:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.service.ts:23: @InjectModel(WorkflowEvent.name) private workflows:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.service.ts:24: @InjectModel(PerformanceTarget.name) private targets:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.service.ts:25: @InjectModel(PerformanceUpdate.name) private updates:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.service.ts:26: @InjectModel(FarmRisk.name) private risks:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.service.ts:27: @InjectModel(RiskAction.name) private riskActions:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.service.ts:28: @InjectModel(MaintenanceRecord.name) private maintenance:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:9: constructor(@InjectModel(CorrectiveAction.name) private readonly model:Model<CorrectiveActionDocument>, @InjectModel(FieldInspection.name) private readonly inspections:Model<FieldInspectionDocument>){}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cost-intelligence\cost-intelligence.service.ts:10: @InjectModel(CostBudgetPlan.name) private plans: Model<CostBudgetPlan>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cost-intelligence\cost-intelligence.service.ts:11: @InjectModel(CostAllocation.name) private allocations: Model<CostAllocation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:19: @InjectModel(FinanceTransaction.name) private finance: Model<FinanceTransaction>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:20: @InjectModel(SalesOrder.name) private sales: Model<SalesOrder>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:21: @InjectModel(InventoryItem.name) private inventory: Model<InventoryItem>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:22: @InjectModel(FieldTask.name) private tasks: Model<FieldTask>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:23: @InjectModel(Inspection.name) private inspections: Model<Inspection>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:24: @InjectModel(Evidence.name) private evidence: Model<Evidence>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:121: //     @InjectModel(FinanceTransaction.name) private finance: Model<FinanceTransaction>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:122: //     @InjectModel(SalesOrder.name) private sales: Model<SalesOrder>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:123: //     @InjectModel(InventoryItem.name) private inventory: Model<InventoryItem>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:124: //     @InjectModel(FieldTask.name) private tasks: Model<FieldTask>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:125: //     @InjectModel(Inspection.name) private inspections: Model<Inspection>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:126: //     @InjectModel(Evidence.name) private evidence: Model<Evidence>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.service.ts:14: @InjectModel(FinanceTransaction.name) private finance:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.service.ts:15: @InjectModel(StockItem.name) private stock:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.service.ts:16: @InjectModel(StockMovement.name) private movements:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.service.ts:17: @InjectModel(WorkflowEvent.name) private workflows:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.service.ts:18: @InjectModel(Inspection.name) private inspections:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.service.ts:19: @InjectModel(FarmRisk.name) private risks:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.service.ts:20: @InjectModel(LabourTask.name) private tasks:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\evidence\evidence.service.ts:16: constructor(@InjectModel(Evidence.name) private model: Model<Evidence>) {}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\evidence\evidence.service.ts:95: //  constructor(@InjectModel(Evidence.name) private model:Model<Evidence>){}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\farm-map\farm-map.service.ts:8: constructor(@InjectModel(FarmMapFeature.name) private readonly model: Model<FarmMapFeatureDocument>) {}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\evidence-storage.service.ts:25: constructor(@InjectModel(FieldCapture.name) private readonly captures: Model<FieldCapture>, @InjectModel(EvidenceAccessEvent.name) private readonly events: Model<EvidenceAccessEvent>) {}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.service.ts:16: @InjectModel(FieldCapture.name) private readonly captures: Model<FieldCapture>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.service.ts:17: @InjectModel(FieldTask.name) private readonly tasks: Model<FieldTask>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:9: constructor(@InjectModel(FieldInspection.name) private readonly model: Model<FieldInspectionDocument>) {}
+
+SEARCH: $gt:
+
+SEARCH: batchSize
+
+SEARCH: nextCursor
+
+SEARCH: hasMore
+
+SEARCH: \.select\(
+
+SEARCH: \.lean\(\)
+src\organizations\organization.schema.ts | SHA256=837015244F73A2F8783D8808ECECC4886EE06DE2C1E9E68C4DE2716088B39C0C
+src\organizations\organizations.module.ts | SHA256=32515DFA4ECB3C3093A03BB759B066774EA826744B0E21C23A45D553E6BB2C95
+src\organizations\organizations.service.ts | SHA256=FEBEB451EE7F3E6803E0B56B22A2A79282CD89DC0C4320A0E1E307F8FBF4C5C4
+ M ../../PHASE199_BUILD_EVIDENCE_REPORT.json
+ M src/case-evidence/case-evidence-event.schema.ts
+ M src/case-evidence/case-evidence.module.ts
+ M src/case-evidence/case-evidence.schema.ts
+ M src/case-evidence/evidence-recovery-incident.schema.ts
+ M src/case-evidence/recovery-escalation-event.schema.ts
+ M src/cashflow/cashflow.controller.ts
+ M src/cashflow/cashflow.module.ts
+ M src/cashflow/cashflow.schema.ts
+ M src/cashflow/cashflow.service.ts
+ M src/financial-exceptions/financial-exceptions.controller.ts
+ M src/financial-exceptions/financial-exceptions.module.ts
+ M src/financial-exceptions/financial-exceptions.service.ts
+ M src/financial-investigation-cases/financial-investigation-case-event.schema.ts
+ M src/financial-investigation-cases/financial-investigation-case.schema.ts
+ M src/financial-investigation-cases/financial-investigation-cases.controller.ts
+ M src/financial-investigation-cases/financial-investigation-cases.module.ts
+ M src/financial-investigation-cases/financial-investigation-cases.service.ts
+ M src/financial-investigations/dto.ts
+ M src/financial-investigations/financial-investigation.controller.ts
+ M src/financial-investigations/financial-investigation.module.ts
+ M src/financial-investigations/financial-investigation.schema.ts
+ M src/financial-investigations/financial-investigation.service.ts
+ M src/financial-reconciliation/dto.ts
+ M src/financial-reconciliation/financial-reconciliation.controller.ts
+ M src/financial-reconciliation/financial-reconciliation.module.ts
+ M src/financial-reconciliation/financial-reconciliation.schema.ts
+ M src/financial-reconciliation/financial-reconciliation.service.ts
+ M src/notification-policies/notification-policies.controller.ts
+ M src/notification-policies/notification-policies.module.ts
+ M src/notification-policies/notification-policies.service.ts
+ M src/statement-matching/statement-matching.controller.ts
+ M src/statement-matching/statement-matching.module.ts
+ M src/statement-matching/statement-matching.schema.ts
+ M src/statement-matching/statement-matching.service.ts
+?? ../../ForestOS_V54_A1_Architecture_Discovery.txt
+?? ../../STAGE32I_H_R3_SCHEDULER_ORGANIZATION_AUDIT.txt
+?? STAGE32B_CASE_EVIDENCE_SOURCE_REVIEW.txt
+?? STAGE32D_NOTIFICATION_POLICIES_REVIEW.txt
+?? STAGE32E_SHARED_ARCHITECTURE_REVIEW.txt
+?? STAGE32G_FINAL_IMPLEMENTATION_PREFLIGHT.txt
+?? STAGE32I_F_CASE_EVIDENCE_SOURCE_REVIEW.txt
+?? STAGE32I_H_R10_SCHEDULER_REGISTRY_AUDIT.txt
+?? STAGE32I_H_R11_SYSTEM_WORKER_DESIGN_PREFLIGHT.txt
+?? STAGE32I_H_R12_BASELINE_MANIFEST.txt
+?? STAGE32I_H_R13A_REGISTRY_PROVIDER_CONTRACT_AUDIT.txt
+?? STAGE32I_H_R1_DEPENDENCY_AUDIT.txt
+?? STAGE32I_H_R2_IMPLEMENTATION_PATTERN_AUDIT.txt
+?? STAGE32I_H_R4_SCHEMA_TEST_PREFLIGHT.txt
+?? STAGE32I_H_R8_FINAL_IMPLEMENTATION_SNAPSHOT.txt
+?? STAGE32I_H_R9_TENANT_INFRASTRUCTURE_TRACE.txt
+?? STAGE32I_H_SOURCE_PACKAGE.txt
+?? backups/cashflow_controller_test_fix_20261204_214242/
+?? backups/wave1_case_close_reason_fix_20261204_235536/
+?? backups/wave1_case_create_test_fix_20261205_001829/
+?? backups/wave1_case_evidence_prepatch_20261204_231615/
+?? backups/wave1_case_evidence_prepatch_20261205_004126/
+?? backups/wave1_case_evidence_r12_baseline_20261207_073623/
+?? backups/wave1_case_evidence_stage32i_implementation_prepatch_20261207_070833/
+?? backups/wave1_case_evidence_stage32i_install_20261207_064244/
+?? backups/wave1_case_evidence_stage32i_prepatch_20261207_041208/
+?? backups/wave1_case_test_inspection_20261205/
+?? backups/wave1_cashflow_baseline_20261204_211144/
+?? backups/wave1_cashflow_prepatch_20261204_211634/
+?? backups/wave1_cashflow_stage27f_20261204_212119/
+?? backups/wave1_cashflow_stage27f_20261204_213020/
+?? backups/wave1_db_baseline_20261204_182514/
+?? backups/wave1_dependent_domains_20261204_181201/
+?? backups/wave1_downstream_consumers_20261204_180537/
+?? backups/wave1_financial_exceptions_prepatch_20261204_220000/
+?? backups/wave1_financial_investigations_import_fix_20261204_232351/
+?? backups/wave1_financial_investigations_patch_20261204_232115/
+?? backups/wave1_financial_reconciliation_20261204_215117/
+?? backups/wave1_financial_reconciliation_stage28d_prepatch_20261204_220224/
+?? backups/wave1_frozen_manifest_20261204_195912/
+?? backups/wave1_investigation_cases_prepatch_20261204_234751/
+?? backups/wave1_investigation_inspection_20261204_231022/
+?? backups/wave1_investigation_test_uuid_fix_20261204_232905/
+?? backups/wave1_investigations_prepatch_20261204_231433/
+?? backups/wave1_notification_policies_partial_stage32h_20261205_005204/
+?? backups/wave1_notification_policies_partial_stage32h_20261205_005305/
+?? backups/wave1_notification_policies_prepatch_20261205_004725/
+?? backups/wave1_notification_policies_stage32h_r4_20261205_010448/
+?? backups/wave1_statement_matching_encoding_fix_20261204/
+?? backups/wave1_statement_matching_patch_20261204_184416/
+?? backups/wave1_statement_matching_test_adjustment_20261204_192553/
+?? backups/wave1_subwave1_20261204_173637/
+?? backups/wave1_upstream_dependencies_20261204_181534/
+?? src/cashflow/cashflow.controller.spec.ts
+?? src/cashflow/cashflow.service.spec.ts
+?? src/financial-exceptions/financial-exceptions.controller.spec.ts
+?? src/financial-exceptions/financial-exceptions.service.spec.ts
+?? src/financial-investigation-cases/financial-investigation-cases.controller.spec.ts
+?? src/financial-investigation-cases/financial-investigation-cases.service.spec.ts
+?? src/financial-investigations/financial-investigation.controller.spec.ts
+?? src/financial-investigations/financial-investigation.service.spec.ts
+?? src/financial-reconciliation/financial-reconciliation.controller.spec.ts
+?? src/financial-reconciliation/financial-reconciliation.service.spec.ts
+?? src/notification-policies/notification-policies.controller.spec.ts
+?? src/notification-policies/notification-policies.service.spec.ts
+?? src/statement-matching/statement-matching.controller.spec.ts
+?? src/statement-matching/statement-matching.service.spec.ts
+?? ../../scripts/phase199-harvest-all-atomic-integration-test.js
+?? ../../scripts/phase199-harvest-cost-atomic-integration-test.js
+?? ../../scripts/phase199-harvest-independent-verification-20261204-v2.js
+?? ../../scripts/phase199-harvest-independent-verification-20261204.js

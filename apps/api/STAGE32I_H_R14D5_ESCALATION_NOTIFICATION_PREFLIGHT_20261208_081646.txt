@@ -1,0 +1,1232 @@
+﻿
+==========================================================================================
+SOURCE HASHES
+==========================================================================================
+
+Path                                                                                                                                Hash                                                            
+----                                                                                                                                ----                                                            
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts         EEA7CD89679989E92886D9F57E3C5F6DA5F02245AB5F0BD18607B0EAC497A353
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.controller.ts      D6585C61B2F51331CBC75D2F50744766BD7FB9A220636CF1E7C59E6222121218
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts    76AE9D59334FB1F4F1C8796619F85D6669D9277DF3F9ABAD068BB6F935820B30
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.controller.spec.ts D82504D7751A3303CF91E519690011F93AAF7FA79B7EA775B9AB5DBA498542CB
+
+
+
+
+==========================================================================================
+SERVICE METHOD: listEscalationEvents (around line 99)
+==========================================================================================
+   92:    r.status='quarantined';await r.save();
+   93:    await this.events.create({organizationId:context.organizationId,evidenceId:String(r._id),evidenceCode:r.evidenceCode,eventType:'quarantined',actor:'system:integrity-check',reason:'Integrity verification failed during download; file withheld',sha256:actual});
+   94:    throw new InternalServerErrorException('Evidence integrity verification failed. The file was quarantined and withheld.');
+   95:   }
+   96:   const safeDownloadName=basename(r.originalFileName).replace(/["\\\\\\r\\n]/g,'_').slice(0,180)||'evidence';
+   97:   return {stream:new StreamableFile(bytes,{type:r.mimeType,disposition:'attachment; filename="'+safeDownloadName+'"'}),mimeType:r.mimeType,fileName:safeDownloadName};
+   98:  }
+   99:  async listEscalationEvents(limit=100, filters:any={}){
+  100:   const bounded=Math.max(1,Math.min(500,Math.floor(Number(limit)||100)));
+  101:   const query:any={};
+  102:   const status=String(filters.status||'').trim();
+  103:   if(['queued','suppressed','failed','sent','logged_only'].includes(status))query.deliveryStatus=status;
+  104:   const incidentCode=String(filters.incidentCode||'').trim().slice(0,80);
+  105:   if(incidentCode)query.incidentCode={$regex:incidentCode.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'$options':'i'};
+  106:   const from=filters.from?new Date(filters.from):null; const to=filters.to?new Date(filters.to):null;
+  107:   if((from&&!Number.isNaN(from.getTime()))||(to&&!Number.isNaN(to.getTime()))){query.createdAt={};if(from&&!Number.isNaN(from.getTime()))query.createdAt.$gte=from;if(to&&!Number.isNaN(to.getTime()))query.createdAt.$lte=to;}
+  108:   return this.escalationEvents.find(query).sort({createdAt:-1}).limit(bounded).lean();
+  109:  }
+  110:  async getNotificationAuditSummary(){
+  111:   const since=new Date(Date.now()-24*60*60*1000);
+  112:   const [statusGroups,providerGroups,recent,failedTotal,sentTotal,total]=await Promise.all([
+  113:    this.escalationEvents.aggregate([{$group:{_id:'$deliveryStatus',count:{$sum:1}}}]),
+  114:    this.escalationEvents.aggregate([{$group:{_id:{$ifNull:['$providerName','internal_log']},count:{$sum:1}}}]),
+  115:    this.escalationEvents.countDocuments({createdAt:{$gte:since}}),
+  116:    this.escalationEvents.countDocuments({deliveryStatus:'failed'}),
+  117:    this.escalationEvents.countDocuments({deliveryStatus:'sent'}),
+  118:    this.escalationEvents.countDocuments({})
+  119:   ]);
+  120:   const statuses:any={queued:0,failed:0,sent:0,suppressed:0,logged_only:0};for(const row of statusGroups)statuses[row._id]=row.count;
+  121:   const providerBreakdown:any={};for(const row of providerGroups)providerBreakdown[row._id]=row.count;
+  122:   return {generatedAt:new Date().toISOString(),since24Hours:recent,total,statuses,providerBreakdown,deliverySuccessRate:sentTotal+failedTotal?Number((sentTotal/(sentTotal+failedTotal)*100).toFixed(1)):null,failedUnresolved:statuses.failed,warning:statuses.failed?'Failed events require review. Success indicates provider HTTP acceptance only.':'No currently failed events. Success indicates provider HTTP acceptance only.'};
+  123:  }
+  124:  async getNotificationProviderHealth(){
+  125:   const raw=String(process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL||'').trim();
+  126:   let configured=false;let secure=false;let host:string|null=null;let configurationError:string|null=null;
+  127:   if(raw){try{const u=new URL(raw);configured=['https:','http:'].includes(u.protocol);secure=u.protocol==='https:';host=u.host;if(!configured)configurationError='Only HTTPS endpoints are permitted, except localhost HTTP for development.';if(u.protocol==='http:'&&!['localhost','127.0.0.1','::1'].includes(u.hostname)){secure=false;configurationError='HTTP is only permitted for localhost development.';}}catch{configurationError='Configured webhook URL is invalid.'}}
+  128:   const [queued,failed,sent,staleFailures,lastFailure]=await Promise.all([
+  129:    this.escalationEvents.countDocuments({deliveryStatus:'queued'}),
+  130:    this.escalationEvents.countDocuments({deliveryStatus:'failed'}),
+  131:    this.escalationEvents.countDocuments({deliveryStatus:'sent'}),
+  132:    this.escalationEvents.countDocuments({deliveryStatus:'failed',updatedAt:{$lt:new Date(Date.now()-60*60*1000)}}),
+  133:    this.escalationEvents.findOne({deliveryStatus:'failed'}).sort({updatedAt:-1}).select({updatedAt:1,lastError:1,incidentCode:1,attemptCount:1}).lean()
+  134:   ]);
+  135:   return {generatedAt:new Date().toISOString(),provider:raw?'webhook':'internal_log_only',configured:!!raw,urlValid:configured,secure:secure||!!(raw&&(()=>{try{return ['localhost','127.0.0.1','::1'].includes(new URL(raw).hostname)&&new URL(raw).protocol==='http:'}catch{return false}})()),host,configurationError,counts:{queued,failed,sent,staleFailures},maxAttempts:Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5)),lastFailure:lastFailure?{at:(lastFailure as any).updatedAt,incidentCode:lastFailure.incidentCode,attemptCount:lastFailure.attemptCount,error:lastFailure.lastError}:null,health:configurationError?'configuration_error':!raw?'not_configured':failed?'degraded':'configured',note:'Configuration checks do not send a test message. HTTP 2xx indicates provider acceptance, not recipient delivery.'};
+  136:  }
+  137:  async replayFailedNotification(id:string,actor:string,reason:string){
+  138:   const why=String(reason||'').trim();if(why.length<10)throw new BadRequestException('A replay reason of at least 10 characters is required.');if(why.length>500)throw new BadRequestException('Replay reason must be 500 characters or fewer.');
+  139:   const current:any=await this.escalationEvents.findById(id).lean();if(!current)throw new NotFoundException('Notification event not found.');if(current.deliveryStatus!=='failed')throw new ConflictException('Only failed notifications can be manually replayed.');
+  140:   const now=new Date();const updated:any=await this.escalationEvents.findOneAndUpdate({_id:id,deliveryStatus:'failed'},{$set:{deliveryStatus:'queued',nextAttemptAt:now,lastReplayReason:why,lastReplayedBy:actor,lastReplayedAt:now},$inc:{manualReplayCount:1}},{new:true}).lean();
+  141:   if(!updated)throw new ConflictException('Notification status changed during replay; refresh and review the event.');
+  142:   return {ok:true,eventId:String(updated._id),incidentCode:updated.incidentCode,status:updated.deliveryStatus,manualReplayCount:updated.manualReplayCount,replayedBy:actor,replayedAt:now,reason:why,note:'Queued for delivery; this action does not itself send the notification. Provider acceptance and recipient delivery are distinct.'};
+  143:  }
+  144:  async getNotificationDeliveryStatus(){
+  145:   const configured=!!process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL;
+  146:   const [queued,failed,sent,loggedOnly]=await Promise.all([
+  147:    this.escalationEvents.countDocuments({deliveryStatus:'queued'}),
+  148:    this.escalationEvents.countDocuments({deliveryStatus:'failed'}),
+  149:    this.escalationEvents.countDocuments({deliveryStatus:'sent'}),
+  150:    this.escalationEvents.countDocuments({deliveryStatus:'logged_only'})
+  151:   ]);
+  152:   return {provider:configured?'webhook':'internal_log_only',configured,endpointConfigured:configured,counts:{queued,failed,sent,loggedOnly},maxAttempts:Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5)),note:configured?'A webhook endpoint is configured. Events are marked sent only after the endpoint returns a 2xx response. Verify that the endpoint is an authorized email/notification service.':'No delivery endpoint configured; evaluations are recorded internally and no external messages are sent.'};
+  153:  }
+  154:  async processQueuedNotifications(actor:string,limit=25){
+  155:   const maxBatch=Math.max(1,Math.min(100,Math.floor(Number(limit)||25)));
+  156:   const endpoint=String(process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL||'').trim();
+  157:   const token=String(process.env.RECOVERY_NOTIFICATION_WEBHOOK_TOKEN||'').trim();
+  158:   if(!endpoint)return {provider:'internal_log_only',processed:0,sent:0,failed:0,skipped:true,note:'Set RECOVERY_NOTIFICATION_WEBHOOK_URL to enable delivery.'};
+  159:   let parsed:URL;try{parsed=new URL(endpoint)}catch{return {provider:'webhook',processed:0,sent:0,failed:0,skipped:true,error:'RECOVERY_NOTIFICATION_WEBHOOK_URL is not a valid URL.'}}
+  160:   if(!['https:','http:'].includes(parsed.protocol)|| (parsed.protocol==='http:'&&!['localhost','127.0.0.1','::1'].includes(parsed.hostname)))return {provider:'webhook',processed:0,sent:0,failed:0,skipped:true,error:'Webhook must use HTTPS. HTTP is allowed only for localhost testing.'};
+  161:   const maxAttempts=Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5));
+  162:   const now=new Date();
+  163:   const batch:any[]=await this.escalationEvents.find({deliveryStatus:{$in:['queued','failed']},attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:now}},{nextAttemptAt:{$exists:false}}]}).sort({createdAt:1}).limit(maxBatch).lean();
+  164:   let sent=0,failed=0,processed=0;
+  165:   for(const item of batch){
+  166:    const claim=await this.escalationEvents.findOneAndUpdate({_id:item._id,deliveryStatus:{$in:['queued','failed']},attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:new Date()}},{nextAttemptAt:{$exists:false}}]},{$set:{deliveryStatus:'queued',providerName:'webhook',lastError:undefined,nextAttemptAt:new Date(Date.now()+60000)},$inc:{attemptCount:1}},{new:true}).lean();
+  167:    if(!claim)continue;
+  168:    processed++;
+  169:    try{
+  170:     const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),10000);
+  171:     let response:Response;
+  172:     try{response=await fetch(endpoint,{method:'POST',headers:{'content-type':'application/json','accept':'application/json',...(token?{'authorization':`Bearer ${token}`}:{})},body:JSON.stringify({eventId:String(claim._id),dedupeKey:claim.dedupeKey,incidentId:claim.incidentId,incidentCode:claim.incidentCode,alertType:claim.alertType,recipient:claim.recipient,channel:'email_notification_webhook',message:claim.message,evaluatedAt:claim.evaluatedAt,dueDate:claim.dueDate||null,daysOverdue:claim.daysOverdue||0,attempt:claim.attemptCount,actor}),signal:controller.signal});}
+  173:     finally{clearTimeout(timer)}
+  174:     if(!response.ok)throw new Error(`Provider returned HTTP ${response.status}`);
+  175:     await this.escalationEvents.updateOne({_id:claim._id,deliveryStatus:'queued'},{$set:{deliveryStatus:'sent',deliveredAt:new Date(),lastError:undefined,nextAttemptAt:undefined,channel:'webhook'}});sent++;
+  176:    }catch(err:any){
+  177:     const attempts=Number(claim.attemptCount)||1;const retryDelay=Math.min(360,Math.pow(2,Math.max(0,attempts-1))*5);const message=String(err?.name==='AbortError'?'Provider request timed out':err?.message||'Unknown provider error').slice(0,500);
+  178:     await this.escalationEvents.updateOne({_id:claim._id,deliveryStatus:'queued'},{$set:{deliveryStatus:'failed',lastError:message,nextAttemptAt:attempts<maxAttempts?new Date(Date.now()+retryDelay*60000):undefined,providerName:'webhook'}});failed++;
+  179:    }
+  180:   }
+  181:   return {provider:'webhook',processed,sent,failed,skipped:false,maxAttempts,note:'Sent means the configured endpoint returned a 2xx HTTP response; it does not independently prove that an end-user read the message.'};
+  182:  }
+  183:  async retryFailedNotifications(limit=25){
+  184:   const maxAttempts=Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5));
+  185:   const now=new Date();
+  186:   const result=await this.escalationEvents.updateMany({deliveryStatus:'failed',attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:now}},{nextAttemptAt:{$exists:false}}]},{$set:{deliveryStatus:'queued',nextAttemptAt:now}});
+  187:   return {...await this.processQueuedNotifications('owner:manual-retry',limit),requeued:result.modifiedCount||0};
+  188:  }
+  189:  async runRecoveryEscalationEvaluation(actor:string,daysAhead=7){
+  190:   const now=new Date();const days=Math.max(1,Math.min(30,Math.floor(Number(daysAhead)||7)));
+  191:   const cutoff=new Date(now.getTime()+days*86400000);
+  192:   const incidents:any[]=await this.incidents.find({status:{$ne:'closed'}}).sort({dueDate:1,updatedAt:1}).limit(1000).lean();
+  193:   const proposed:any[]=[];
+  194:   const deliveryConfigured=!!process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL;
+  195:   for(const r of incidents){
+  196:    const due=r.dueDate?new Date(r.dueDate):null;
+  197:    const overdue=!!(due&&!Number.isNaN(due.getTime())&&due<now);
+  198:    const daysOverdue=overdue?Math.floor((now.getTime()-due!.getTime())/86400000):0;
+  199:    let alertType:string|undefined;
+  200:    if(overdue&&r.severity==='critical')alertType='critical_overdue';
+
+==========================================================================================
+SERVICE METHOD: getNotificationAuditSummary (around line 110)
+==========================================================================================
+  103:   if(['queued','suppressed','failed','sent','logged_only'].includes(status))query.deliveryStatus=status;
+  104:   const incidentCode=String(filters.incidentCode||'').trim().slice(0,80);
+  105:   if(incidentCode)query.incidentCode={$regex:incidentCode.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'$options':'i'};
+  106:   const from=filters.from?new Date(filters.from):null; const to=filters.to?new Date(filters.to):null;
+  107:   if((from&&!Number.isNaN(from.getTime()))||(to&&!Number.isNaN(to.getTime()))){query.createdAt={};if(from&&!Number.isNaN(from.getTime()))query.createdAt.$gte=from;if(to&&!Number.isNaN(to.getTime()))query.createdAt.$lte=to;}
+  108:   return this.escalationEvents.find(query).sort({createdAt:-1}).limit(bounded).lean();
+  109:  }
+  110:  async getNotificationAuditSummary(){
+  111:   const since=new Date(Date.now()-24*60*60*1000);
+  112:   const [statusGroups,providerGroups,recent,failedTotal,sentTotal,total]=await Promise.all([
+  113:    this.escalationEvents.aggregate([{$group:{_id:'$deliveryStatus',count:{$sum:1}}}]),
+  114:    this.escalationEvents.aggregate([{$group:{_id:{$ifNull:['$providerName','internal_log']},count:{$sum:1}}}]),
+  115:    this.escalationEvents.countDocuments({createdAt:{$gte:since}}),
+  116:    this.escalationEvents.countDocuments({deliveryStatus:'failed'}),
+  117:    this.escalationEvents.countDocuments({deliveryStatus:'sent'}),
+  118:    this.escalationEvents.countDocuments({})
+  119:   ]);
+  120:   const statuses:any={queued:0,failed:0,sent:0,suppressed:0,logged_only:0};for(const row of statusGroups)statuses[row._id]=row.count;
+  121:   const providerBreakdown:any={};for(const row of providerGroups)providerBreakdown[row._id]=row.count;
+  122:   return {generatedAt:new Date().toISOString(),since24Hours:recent,total,statuses,providerBreakdown,deliverySuccessRate:sentTotal+failedTotal?Number((sentTotal/(sentTotal+failedTotal)*100).toFixed(1)):null,failedUnresolved:statuses.failed,warning:statuses.failed?'Failed events require review. Success indicates provider HTTP acceptance only.':'No currently failed events. Success indicates provider HTTP acceptance only.'};
+  123:  }
+  124:  async getNotificationProviderHealth(){
+  125:   const raw=String(process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL||'').trim();
+  126:   let configured=false;let secure=false;let host:string|null=null;let configurationError:string|null=null;
+  127:   if(raw){try{const u=new URL(raw);configured=['https:','http:'].includes(u.protocol);secure=u.protocol==='https:';host=u.host;if(!configured)configurationError='Only HTTPS endpoints are permitted, except localhost HTTP for development.';if(u.protocol==='http:'&&!['localhost','127.0.0.1','::1'].includes(u.hostname)){secure=false;configurationError='HTTP is only permitted for localhost development.';}}catch{configurationError='Configured webhook URL is invalid.'}}
+  128:   const [queued,failed,sent,staleFailures,lastFailure]=await Promise.all([
+  129:    this.escalationEvents.countDocuments({deliveryStatus:'queued'}),
+  130:    this.escalationEvents.countDocuments({deliveryStatus:'failed'}),
+  131:    this.escalationEvents.countDocuments({deliveryStatus:'sent'}),
+  132:    this.escalationEvents.countDocuments({deliveryStatus:'failed',updatedAt:{$lt:new Date(Date.now()-60*60*1000)}}),
+  133:    this.escalationEvents.findOne({deliveryStatus:'failed'}).sort({updatedAt:-1}).select({updatedAt:1,lastError:1,incidentCode:1,attemptCount:1}).lean()
+  134:   ]);
+  135:   return {generatedAt:new Date().toISOString(),provider:raw?'webhook':'internal_log_only',configured:!!raw,urlValid:configured,secure:secure||!!(raw&&(()=>{try{return ['localhost','127.0.0.1','::1'].includes(new URL(raw).hostname)&&new URL(raw).protocol==='http:'}catch{return false}})()),host,configurationError,counts:{queued,failed,sent,staleFailures},maxAttempts:Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5)),lastFailure:lastFailure?{at:(lastFailure as any).updatedAt,incidentCode:lastFailure.incidentCode,attemptCount:lastFailure.attemptCount,error:lastFailure.lastError}:null,health:configurationError?'configuration_error':!raw?'not_configured':failed?'degraded':'configured',note:'Configuration checks do not send a test message. HTTP 2xx indicates provider acceptance, not recipient delivery.'};
+  136:  }
+  137:  async replayFailedNotification(id:string,actor:string,reason:string){
+  138:   const why=String(reason||'').trim();if(why.length<10)throw new BadRequestException('A replay reason of at least 10 characters is required.');if(why.length>500)throw new BadRequestException('Replay reason must be 500 characters or fewer.');
+  139:   const current:any=await this.escalationEvents.findById(id).lean();if(!current)throw new NotFoundException('Notification event not found.');if(current.deliveryStatus!=='failed')throw new ConflictException('Only failed notifications can be manually replayed.');
+  140:   const now=new Date();const updated:any=await this.escalationEvents.findOneAndUpdate({_id:id,deliveryStatus:'failed'},{$set:{deliveryStatus:'queued',nextAttemptAt:now,lastReplayReason:why,lastReplayedBy:actor,lastReplayedAt:now},$inc:{manualReplayCount:1}},{new:true}).lean();
+  141:   if(!updated)throw new ConflictException('Notification status changed during replay; refresh and review the event.');
+  142:   return {ok:true,eventId:String(updated._id),incidentCode:updated.incidentCode,status:updated.deliveryStatus,manualReplayCount:updated.manualReplayCount,replayedBy:actor,replayedAt:now,reason:why,note:'Queued for delivery; this action does not itself send the notification. Provider acceptance and recipient delivery are distinct.'};
+  143:  }
+  144:  async getNotificationDeliveryStatus(){
+  145:   const configured=!!process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL;
+  146:   const [queued,failed,sent,loggedOnly]=await Promise.all([
+  147:    this.escalationEvents.countDocuments({deliveryStatus:'queued'}),
+  148:    this.escalationEvents.countDocuments({deliveryStatus:'failed'}),
+  149:    this.escalationEvents.countDocuments({deliveryStatus:'sent'}),
+  150:    this.escalationEvents.countDocuments({deliveryStatus:'logged_only'})
+  151:   ]);
+  152:   return {provider:configured?'webhook':'internal_log_only',configured,endpointConfigured:configured,counts:{queued,failed,sent,loggedOnly},maxAttempts:Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5)),note:configured?'A webhook endpoint is configured. Events are marked sent only after the endpoint returns a 2xx response. Verify that the endpoint is an authorized email/notification service.':'No delivery endpoint configured; evaluations are recorded internally and no external messages are sent.'};
+  153:  }
+  154:  async processQueuedNotifications(actor:string,limit=25){
+  155:   const maxBatch=Math.max(1,Math.min(100,Math.floor(Number(limit)||25)));
+  156:   const endpoint=String(process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL||'').trim();
+  157:   const token=String(process.env.RECOVERY_NOTIFICATION_WEBHOOK_TOKEN||'').trim();
+  158:   if(!endpoint)return {provider:'internal_log_only',processed:0,sent:0,failed:0,skipped:true,note:'Set RECOVERY_NOTIFICATION_WEBHOOK_URL to enable delivery.'};
+  159:   let parsed:URL;try{parsed=new URL(endpoint)}catch{return {provider:'webhook',processed:0,sent:0,failed:0,skipped:true,error:'RECOVERY_NOTIFICATION_WEBHOOK_URL is not a valid URL.'}}
+  160:   if(!['https:','http:'].includes(parsed.protocol)|| (parsed.protocol==='http:'&&!['localhost','127.0.0.1','::1'].includes(parsed.hostname)))return {provider:'webhook',processed:0,sent:0,failed:0,skipped:true,error:'Webhook must use HTTPS. HTTP is allowed only for localhost testing.'};
+  161:   const maxAttempts=Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5));
+  162:   const now=new Date();
+  163:   const batch:any[]=await this.escalationEvents.find({deliveryStatus:{$in:['queued','failed']},attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:now}},{nextAttemptAt:{$exists:false}}]}).sort({createdAt:1}).limit(maxBatch).lean();
+  164:   let sent=0,failed=0,processed=0;
+  165:   for(const item of batch){
+  166:    const claim=await this.escalationEvents.findOneAndUpdate({_id:item._id,deliveryStatus:{$in:['queued','failed']},attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:new Date()}},{nextAttemptAt:{$exists:false}}]},{$set:{deliveryStatus:'queued',providerName:'webhook',lastError:undefined,nextAttemptAt:new Date(Date.now()+60000)},$inc:{attemptCount:1}},{new:true}).lean();
+  167:    if(!claim)continue;
+  168:    processed++;
+  169:    try{
+  170:     const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),10000);
+  171:     let response:Response;
+  172:     try{response=await fetch(endpoint,{method:'POST',headers:{'content-type':'application/json','accept':'application/json',...(token?{'authorization':`Bearer ${token}`}:{})},body:JSON.stringify({eventId:String(claim._id),dedupeKey:claim.dedupeKey,incidentId:claim.incidentId,incidentCode:claim.incidentCode,alertType:claim.alertType,recipient:claim.recipient,channel:'email_notification_webhook',message:claim.message,evaluatedAt:claim.evaluatedAt,dueDate:claim.dueDate||null,daysOverdue:claim.daysOverdue||0,attempt:claim.attemptCount,actor}),signal:controller.signal});}
+  173:     finally{clearTimeout(timer)}
+  174:     if(!response.ok)throw new Error(`Provider returned HTTP ${response.status}`);
+  175:     await this.escalationEvents.updateOne({_id:claim._id,deliveryStatus:'queued'},{$set:{deliveryStatus:'sent',deliveredAt:new Date(),lastError:undefined,nextAttemptAt:undefined,channel:'webhook'}});sent++;
+  176:    }catch(err:any){
+  177:     const attempts=Number(claim.attemptCount)||1;const retryDelay=Math.min(360,Math.pow(2,Math.max(0,attempts-1))*5);const message=String(err?.name==='AbortError'?'Provider request timed out':err?.message||'Unknown provider error').slice(0,500);
+  178:     await this.escalationEvents.updateOne({_id:claim._id,deliveryStatus:'queued'},{$set:{deliveryStatus:'failed',lastError:message,nextAttemptAt:attempts<maxAttempts?new Date(Date.now()+retryDelay*60000):undefined,providerName:'webhook'}});failed++;
+  179:    }
+  180:   }
+  181:   return {provider:'webhook',processed,sent,failed,skipped:false,maxAttempts,note:'Sent means the configured endpoint returned a 2xx HTTP response; it does not independently prove that an end-user read the message.'};
+  182:  }
+  183:  async retryFailedNotifications(limit=25){
+  184:   const maxAttempts=Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5));
+  185:   const now=new Date();
+  186:   const result=await this.escalationEvents.updateMany({deliveryStatus:'failed',attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:now}},{nextAttemptAt:{$exists:false}}]},{$set:{deliveryStatus:'queued',nextAttemptAt:now}});
+  187:   return {...await this.processQueuedNotifications('owner:manual-retry',limit),requeued:result.modifiedCount||0};
+  188:  }
+  189:  async runRecoveryEscalationEvaluation(actor:string,daysAhead=7){
+  190:   const now=new Date();const days=Math.max(1,Math.min(30,Math.floor(Number(daysAhead)||7)));
+  191:   const cutoff=new Date(now.getTime()+days*86400000);
+  192:   const incidents:any[]=await this.incidents.find({status:{$ne:'closed'}}).sort({dueDate:1,updatedAt:1}).limit(1000).lean();
+  193:   const proposed:any[]=[];
+  194:   const deliveryConfigured=!!process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL;
+  195:   for(const r of incidents){
+  196:    const due=r.dueDate?new Date(r.dueDate):null;
+  197:    const overdue=!!(due&&!Number.isNaN(due.getTime())&&due<now);
+  198:    const daysOverdue=overdue?Math.floor((now.getTime()-due!.getTime())/86400000):0;
+  199:    let alertType:string|undefined;
+  200:    if(overdue&&r.severity==='critical')alertType='critical_overdue';
+  201:    else if(overdue)alertType='overdue';
+  202:    else if(due&&due>=now&&due<=cutoff)alertType='due_soon';
+  203:    else if(!r.assignedTo?.trim())alertType='unassigned';
+  204:    else if(r.status==='awaiting_approval')alertType='approval_waiting';
+  205:    if(!alertType)continue;
+  206:    const recipient=String(r.assignedTo||'unassigned').trim();
+  207:    const bucket=alertType==='due_soon'?due!.toISOString().slice(0,10):alertType==='overdue'||alertType==='critical_overdue'?`${Math.max(1,daysOverdue)}d`:now.toISOString().slice(0,10);
+  208:    const dedupeKey=`${String(r._id)}:${alertType}:${recipient}:${bucket}`;
+  209:    const message=alertType==='critical_overdue'?`CRITICAL recovery incident ${r.incidentCode} is overdue by ${daysOverdue} day(s). Escalate to management.`:
+  210:     alertType==='overdue'?`Recovery incident ${r.incidentCode} is overdue by ${daysOverdue} day(s). Review and update its recovery plan.`:
+  211:     alertType==='due_soon'?`Recovery incident ${r.incidentCode} is due on ${due!.toISOString().slice(0,10)}. Confirm progress.`:
+
+==========================================================================================
+SERVICE METHOD: getNotificationProviderHealth (around line 124)
+==========================================================================================
+  117:    this.escalationEvents.countDocuments({deliveryStatus:'sent'}),
+  118:    this.escalationEvents.countDocuments({})
+  119:   ]);
+  120:   const statuses:any={queued:0,failed:0,sent:0,suppressed:0,logged_only:0};for(const row of statusGroups)statuses[row._id]=row.count;
+  121:   const providerBreakdown:any={};for(const row of providerGroups)providerBreakdown[row._id]=row.count;
+  122:   return {generatedAt:new Date().toISOString(),since24Hours:recent,total,statuses,providerBreakdown,deliverySuccessRate:sentTotal+failedTotal?Number((sentTotal/(sentTotal+failedTotal)*100).toFixed(1)):null,failedUnresolved:statuses.failed,warning:statuses.failed?'Failed events require review. Success indicates provider HTTP acceptance only.':'No currently failed events. Success indicates provider HTTP acceptance only.'};
+  123:  }
+  124:  async getNotificationProviderHealth(){
+  125:   const raw=String(process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL||'').trim();
+  126:   let configured=false;let secure=false;let host:string|null=null;let configurationError:string|null=null;
+  127:   if(raw){try{const u=new URL(raw);configured=['https:','http:'].includes(u.protocol);secure=u.protocol==='https:';host=u.host;if(!configured)configurationError='Only HTTPS endpoints are permitted, except localhost HTTP for development.';if(u.protocol==='http:'&&!['localhost','127.0.0.1','::1'].includes(u.hostname)){secure=false;configurationError='HTTP is only permitted for localhost development.';}}catch{configurationError='Configured webhook URL is invalid.'}}
+  128:   const [queued,failed,sent,staleFailures,lastFailure]=await Promise.all([
+  129:    this.escalationEvents.countDocuments({deliveryStatus:'queued'}),
+  130:    this.escalationEvents.countDocuments({deliveryStatus:'failed'}),
+  131:    this.escalationEvents.countDocuments({deliveryStatus:'sent'}),
+  132:    this.escalationEvents.countDocuments({deliveryStatus:'failed',updatedAt:{$lt:new Date(Date.now()-60*60*1000)}}),
+  133:    this.escalationEvents.findOne({deliveryStatus:'failed'}).sort({updatedAt:-1}).select({updatedAt:1,lastError:1,incidentCode:1,attemptCount:1}).lean()
+  134:   ]);
+  135:   return {generatedAt:new Date().toISOString(),provider:raw?'webhook':'internal_log_only',configured:!!raw,urlValid:configured,secure:secure||!!(raw&&(()=>{try{return ['localhost','127.0.0.1','::1'].includes(new URL(raw).hostname)&&new URL(raw).protocol==='http:'}catch{return false}})()),host,configurationError,counts:{queued,failed,sent,staleFailures},maxAttempts:Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5)),lastFailure:lastFailure?{at:(lastFailure as any).updatedAt,incidentCode:lastFailure.incidentCode,attemptCount:lastFailure.attemptCount,error:lastFailure.lastError}:null,health:configurationError?'configuration_error':!raw?'not_configured':failed?'degraded':'configured',note:'Configuration checks do not send a test message. HTTP 2xx indicates provider acceptance, not recipient delivery.'};
+  136:  }
+  137:  async replayFailedNotification(id:string,actor:string,reason:string){
+  138:   const why=String(reason||'').trim();if(why.length<10)throw new BadRequestException('A replay reason of at least 10 characters is required.');if(why.length>500)throw new BadRequestException('Replay reason must be 500 characters or fewer.');
+  139:   const current:any=await this.escalationEvents.findById(id).lean();if(!current)throw new NotFoundException('Notification event not found.');if(current.deliveryStatus!=='failed')throw new ConflictException('Only failed notifications can be manually replayed.');
+  140:   const now=new Date();const updated:any=await this.escalationEvents.findOneAndUpdate({_id:id,deliveryStatus:'failed'},{$set:{deliveryStatus:'queued',nextAttemptAt:now,lastReplayReason:why,lastReplayedBy:actor,lastReplayedAt:now},$inc:{manualReplayCount:1}},{new:true}).lean();
+  141:   if(!updated)throw new ConflictException('Notification status changed during replay; refresh and review the event.');
+  142:   return {ok:true,eventId:String(updated._id),incidentCode:updated.incidentCode,status:updated.deliveryStatus,manualReplayCount:updated.manualReplayCount,replayedBy:actor,replayedAt:now,reason:why,note:'Queued for delivery; this action does not itself send the notification. Provider acceptance and recipient delivery are distinct.'};
+  143:  }
+  144:  async getNotificationDeliveryStatus(){
+  145:   const configured=!!process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL;
+  146:   const [queued,failed,sent,loggedOnly]=await Promise.all([
+  147:    this.escalationEvents.countDocuments({deliveryStatus:'queued'}),
+  148:    this.escalationEvents.countDocuments({deliveryStatus:'failed'}),
+  149:    this.escalationEvents.countDocuments({deliveryStatus:'sent'}),
+  150:    this.escalationEvents.countDocuments({deliveryStatus:'logged_only'})
+  151:   ]);
+  152:   return {provider:configured?'webhook':'internal_log_only',configured,endpointConfigured:configured,counts:{queued,failed,sent,loggedOnly},maxAttempts:Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5)),note:configured?'A webhook endpoint is configured. Events are marked sent only after the endpoint returns a 2xx response. Verify that the endpoint is an authorized email/notification service.':'No delivery endpoint configured; evaluations are recorded internally and no external messages are sent.'};
+  153:  }
+  154:  async processQueuedNotifications(actor:string,limit=25){
+  155:   const maxBatch=Math.max(1,Math.min(100,Math.floor(Number(limit)||25)));
+  156:   const endpoint=String(process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL||'').trim();
+  157:   const token=String(process.env.RECOVERY_NOTIFICATION_WEBHOOK_TOKEN||'').trim();
+  158:   if(!endpoint)return {provider:'internal_log_only',processed:0,sent:0,failed:0,skipped:true,note:'Set RECOVERY_NOTIFICATION_WEBHOOK_URL to enable delivery.'};
+  159:   let parsed:URL;try{parsed=new URL(endpoint)}catch{return {provider:'webhook',processed:0,sent:0,failed:0,skipped:true,error:'RECOVERY_NOTIFICATION_WEBHOOK_URL is not a valid URL.'}}
+  160:   if(!['https:','http:'].includes(parsed.protocol)|| (parsed.protocol==='http:'&&!['localhost','127.0.0.1','::1'].includes(parsed.hostname)))return {provider:'webhook',processed:0,sent:0,failed:0,skipped:true,error:'Webhook must use HTTPS. HTTP is allowed only for localhost testing.'};
+  161:   const maxAttempts=Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5));
+  162:   const now=new Date();
+  163:   const batch:any[]=await this.escalationEvents.find({deliveryStatus:{$in:['queued','failed']},attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:now}},{nextAttemptAt:{$exists:false}}]}).sort({createdAt:1}).limit(maxBatch).lean();
+  164:   let sent=0,failed=0,processed=0;
+  165:   for(const item of batch){
+  166:    const claim=await this.escalationEvents.findOneAndUpdate({_id:item._id,deliveryStatus:{$in:['queued','failed']},attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:new Date()}},{nextAttemptAt:{$exists:false}}]},{$set:{deliveryStatus:'queued',providerName:'webhook',lastError:undefined,nextAttemptAt:new Date(Date.now()+60000)},$inc:{attemptCount:1}},{new:true}).lean();
+  167:    if(!claim)continue;
+  168:    processed++;
+  169:    try{
+  170:     const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),10000);
+  171:     let response:Response;
+  172:     try{response=await fetch(endpoint,{method:'POST',headers:{'content-type':'application/json','accept':'application/json',...(token?{'authorization':`Bearer ${token}`}:{})},body:JSON.stringify({eventId:String(claim._id),dedupeKey:claim.dedupeKey,incidentId:claim.incidentId,incidentCode:claim.incidentCode,alertType:claim.alertType,recipient:claim.recipient,channel:'email_notification_webhook',message:claim.message,evaluatedAt:claim.evaluatedAt,dueDate:claim.dueDate||null,daysOverdue:claim.daysOverdue||0,attempt:claim.attemptCount,actor}),signal:controller.signal});}
+  173:     finally{clearTimeout(timer)}
+  174:     if(!response.ok)throw new Error(`Provider returned HTTP ${response.status}`);
+  175:     await this.escalationEvents.updateOne({_id:claim._id,deliveryStatus:'queued'},{$set:{deliveryStatus:'sent',deliveredAt:new Date(),lastError:undefined,nextAttemptAt:undefined,channel:'webhook'}});sent++;
+  176:    }catch(err:any){
+  177:     const attempts=Number(claim.attemptCount)||1;const retryDelay=Math.min(360,Math.pow(2,Math.max(0,attempts-1))*5);const message=String(err?.name==='AbortError'?'Provider request timed out':err?.message||'Unknown provider error').slice(0,500);
+  178:     await this.escalationEvents.updateOne({_id:claim._id,deliveryStatus:'queued'},{$set:{deliveryStatus:'failed',lastError:message,nextAttemptAt:attempts<maxAttempts?new Date(Date.now()+retryDelay*60000):undefined,providerName:'webhook'}});failed++;
+  179:    }
+  180:   }
+  181:   return {provider:'webhook',processed,sent,failed,skipped:false,maxAttempts,note:'Sent means the configured endpoint returned a 2xx HTTP response; it does not independently prove that an end-user read the message.'};
+  182:  }
+  183:  async retryFailedNotifications(limit=25){
+  184:   const maxAttempts=Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5));
+  185:   const now=new Date();
+  186:   const result=await this.escalationEvents.updateMany({deliveryStatus:'failed',attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:now}},{nextAttemptAt:{$exists:false}}]},{$set:{deliveryStatus:'queued',nextAttemptAt:now}});
+  187:   return {...await this.processQueuedNotifications('owner:manual-retry',limit),requeued:result.modifiedCount||0};
+  188:  }
+  189:  async runRecoveryEscalationEvaluation(actor:string,daysAhead=7){
+  190:   const now=new Date();const days=Math.max(1,Math.min(30,Math.floor(Number(daysAhead)||7)));
+  191:   const cutoff=new Date(now.getTime()+days*86400000);
+  192:   const incidents:any[]=await this.incidents.find({status:{$ne:'closed'}}).sort({dueDate:1,updatedAt:1}).limit(1000).lean();
+  193:   const proposed:any[]=[];
+  194:   const deliveryConfigured=!!process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL;
+  195:   for(const r of incidents){
+  196:    const due=r.dueDate?new Date(r.dueDate):null;
+  197:    const overdue=!!(due&&!Number.isNaN(due.getTime())&&due<now);
+  198:    const daysOverdue=overdue?Math.floor((now.getTime()-due!.getTime())/86400000):0;
+  199:    let alertType:string|undefined;
+  200:    if(overdue&&r.severity==='critical')alertType='critical_overdue';
+  201:    else if(overdue)alertType='overdue';
+  202:    else if(due&&due>=now&&due<=cutoff)alertType='due_soon';
+  203:    else if(!r.assignedTo?.trim())alertType='unassigned';
+  204:    else if(r.status==='awaiting_approval')alertType='approval_waiting';
+  205:    if(!alertType)continue;
+  206:    const recipient=String(r.assignedTo||'unassigned').trim();
+  207:    const bucket=alertType==='due_soon'?due!.toISOString().slice(0,10):alertType==='overdue'||alertType==='critical_overdue'?`${Math.max(1,daysOverdue)}d`:now.toISOString().slice(0,10);
+  208:    const dedupeKey=`${String(r._id)}:${alertType}:${recipient}:${bucket}`;
+  209:    const message=alertType==='critical_overdue'?`CRITICAL recovery incident ${r.incidentCode} is overdue by ${daysOverdue} day(s). Escalate to management.`:
+  210:     alertType==='overdue'?`Recovery incident ${r.incidentCode} is overdue by ${daysOverdue} day(s). Review and update its recovery plan.`:
+  211:     alertType==='due_soon'?`Recovery incident ${r.incidentCode} is due on ${due!.toISOString().slice(0,10)}. Confirm progress.`:
+  212:     alertType==='unassigned'?`Recovery incident ${r.incidentCode} has no assigned owner. Assign an accountable person.`:
+  213:     `Recovery incident ${r.incidentCode} is awaiting approval. Arrange independent review.`;
+  214:    proposed.push({incidentId:String(r._id),incidentCode:r.incidentCode,alertType,recipient,channel:deliveryConfigured?'webhook':'internal_log',deliveryStatus:deliveryConfigured?'queued':'logged_only',message,dedupeKey,evaluatedAt:now,dueDate:due||undefined,daysOverdue:overdue?daysOverdue:undefined,attemptCount:0,providerName:deliveryConfigured?'webhook':undefined});
+  215:   }
+  216:   const created:any[]=[];let duplicates=0;
+  217:   for(const event of proposed){
+  218:    try{const saved=await this.escalationEvents.create(event);created.push(saved.toObject())}
+  219:    catch(err:any){if(err?.code===11000){duplicates++;continue}throw err}
+  220:   }
+  221:   return {evaluatedAt:now.toISOString(),evaluatedBy:actor,recordsScanned:incidents.length,scanTruncated:incidents.length===1000,proposedCount:proposed.length,newLogEntries:created.length,duplicatesSuppressed:duplicates,delivery:{channel:deliveryConfigured?'webhook':'internal_log',queued:created.filter((e:any)=>e.deliveryStatus==='queued').length,actualNotificationsSent:false},entries:created,note:deliveryConfigured?'New events are queued for the configured webhook; run the delivery worker or wait for the scheduler.':'This run records deduplicated internal events only. Configure RECOVERY_NOTIFICATION_WEBHOOK_URL to enable external delivery.'};
+  222:  }
+  223:  async getRecoveryAlerts(daysAhead=7){
+  224:   const boundedDays=Math.max(1,Math.min(30,Number.isFinite(Number(daysAhead))?Math.floor(Number(daysAhead)):7));
+  225:   const now=new Date();const cutoff=new Date(now.getTime()+boundedDays*24*60*60*1000);
+
+==========================================================================================
+SERVICE METHOD: replayFailedNotification (around line 137)
+==========================================================================================
+  130:    this.escalationEvents.countDocuments({deliveryStatus:'failed'}),
+  131:    this.escalationEvents.countDocuments({deliveryStatus:'sent'}),
+  132:    this.escalationEvents.countDocuments({deliveryStatus:'failed',updatedAt:{$lt:new Date(Date.now()-60*60*1000)}}),
+  133:    this.escalationEvents.findOne({deliveryStatus:'failed'}).sort({updatedAt:-1}).select({updatedAt:1,lastError:1,incidentCode:1,attemptCount:1}).lean()
+  134:   ]);
+  135:   return {generatedAt:new Date().toISOString(),provider:raw?'webhook':'internal_log_only',configured:!!raw,urlValid:configured,secure:secure||!!(raw&&(()=>{try{return ['localhost','127.0.0.1','::1'].includes(new URL(raw).hostname)&&new URL(raw).protocol==='http:'}catch{return false}})()),host,configurationError,counts:{queued,failed,sent,staleFailures},maxAttempts:Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5)),lastFailure:lastFailure?{at:(lastFailure as any).updatedAt,incidentCode:lastFailure.incidentCode,attemptCount:lastFailure.attemptCount,error:lastFailure.lastError}:null,health:configurationError?'configuration_error':!raw?'not_configured':failed?'degraded':'configured',note:'Configuration checks do not send a test message. HTTP 2xx indicates provider acceptance, not recipient delivery.'};
+  136:  }
+  137:  async replayFailedNotification(id:string,actor:string,reason:string){
+  138:   const why=String(reason||'').trim();if(why.length<10)throw new BadRequestException('A replay reason of at least 10 characters is required.');if(why.length>500)throw new BadRequestException('Replay reason must be 500 characters or fewer.');
+  139:   const current:any=await this.escalationEvents.findById(id).lean();if(!current)throw new NotFoundException('Notification event not found.');if(current.deliveryStatus!=='failed')throw new ConflictException('Only failed notifications can be manually replayed.');
+  140:   const now=new Date();const updated:any=await this.escalationEvents.findOneAndUpdate({_id:id,deliveryStatus:'failed'},{$set:{deliveryStatus:'queued',nextAttemptAt:now,lastReplayReason:why,lastReplayedBy:actor,lastReplayedAt:now},$inc:{manualReplayCount:1}},{new:true}).lean();
+  141:   if(!updated)throw new ConflictException('Notification status changed during replay; refresh and review the event.');
+  142:   return {ok:true,eventId:String(updated._id),incidentCode:updated.incidentCode,status:updated.deliveryStatus,manualReplayCount:updated.manualReplayCount,replayedBy:actor,replayedAt:now,reason:why,note:'Queued for delivery; this action does not itself send the notification. Provider acceptance and recipient delivery are distinct.'};
+  143:  }
+  144:  async getNotificationDeliveryStatus(){
+  145:   const configured=!!process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL;
+  146:   const [queued,failed,sent,loggedOnly]=await Promise.all([
+  147:    this.escalationEvents.countDocuments({deliveryStatus:'queued'}),
+  148:    this.escalationEvents.countDocuments({deliveryStatus:'failed'}),
+  149:    this.escalationEvents.countDocuments({deliveryStatus:'sent'}),
+  150:    this.escalationEvents.countDocuments({deliveryStatus:'logged_only'})
+  151:   ]);
+  152:   return {provider:configured?'webhook':'internal_log_only',configured,endpointConfigured:configured,counts:{queued,failed,sent,loggedOnly},maxAttempts:Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5)),note:configured?'A webhook endpoint is configured. Events are marked sent only after the endpoint returns a 2xx response. Verify that the endpoint is an authorized email/notification service.':'No delivery endpoint configured; evaluations are recorded internally and no external messages are sent.'};
+  153:  }
+  154:  async processQueuedNotifications(actor:string,limit=25){
+  155:   const maxBatch=Math.max(1,Math.min(100,Math.floor(Number(limit)||25)));
+  156:   const endpoint=String(process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL||'').trim();
+  157:   const token=String(process.env.RECOVERY_NOTIFICATION_WEBHOOK_TOKEN||'').trim();
+  158:   if(!endpoint)return {provider:'internal_log_only',processed:0,sent:0,failed:0,skipped:true,note:'Set RECOVERY_NOTIFICATION_WEBHOOK_URL to enable delivery.'};
+  159:   let parsed:URL;try{parsed=new URL(endpoint)}catch{return {provider:'webhook',processed:0,sent:0,failed:0,skipped:true,error:'RECOVERY_NOTIFICATION_WEBHOOK_URL is not a valid URL.'}}
+  160:   if(!['https:','http:'].includes(parsed.protocol)|| (parsed.protocol==='http:'&&!['localhost','127.0.0.1','::1'].includes(parsed.hostname)))return {provider:'webhook',processed:0,sent:0,failed:0,skipped:true,error:'Webhook must use HTTPS. HTTP is allowed only for localhost testing.'};
+  161:   const maxAttempts=Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5));
+  162:   const now=new Date();
+  163:   const batch:any[]=await this.escalationEvents.find({deliveryStatus:{$in:['queued','failed']},attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:now}},{nextAttemptAt:{$exists:false}}]}).sort({createdAt:1}).limit(maxBatch).lean();
+  164:   let sent=0,failed=0,processed=0;
+  165:   for(const item of batch){
+  166:    const claim=await this.escalationEvents.findOneAndUpdate({_id:item._id,deliveryStatus:{$in:['queued','failed']},attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:new Date()}},{nextAttemptAt:{$exists:false}}]},{$set:{deliveryStatus:'queued',providerName:'webhook',lastError:undefined,nextAttemptAt:new Date(Date.now()+60000)},$inc:{attemptCount:1}},{new:true}).lean();
+  167:    if(!claim)continue;
+  168:    processed++;
+  169:    try{
+  170:     const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),10000);
+  171:     let response:Response;
+  172:     try{response=await fetch(endpoint,{method:'POST',headers:{'content-type':'application/json','accept':'application/json',...(token?{'authorization':`Bearer ${token}`}:{})},body:JSON.stringify({eventId:String(claim._id),dedupeKey:claim.dedupeKey,incidentId:claim.incidentId,incidentCode:claim.incidentCode,alertType:claim.alertType,recipient:claim.recipient,channel:'email_notification_webhook',message:claim.message,evaluatedAt:claim.evaluatedAt,dueDate:claim.dueDate||null,daysOverdue:claim.daysOverdue||0,attempt:claim.attemptCount,actor}),signal:controller.signal});}
+  173:     finally{clearTimeout(timer)}
+  174:     if(!response.ok)throw new Error(`Provider returned HTTP ${response.status}`);
+  175:     await this.escalationEvents.updateOne({_id:claim._id,deliveryStatus:'queued'},{$set:{deliveryStatus:'sent',deliveredAt:new Date(),lastError:undefined,nextAttemptAt:undefined,channel:'webhook'}});sent++;
+  176:    }catch(err:any){
+  177:     const attempts=Number(claim.attemptCount)||1;const retryDelay=Math.min(360,Math.pow(2,Math.max(0,attempts-1))*5);const message=String(err?.name==='AbortError'?'Provider request timed out':err?.message||'Unknown provider error').slice(0,500);
+  178:     await this.escalationEvents.updateOne({_id:claim._id,deliveryStatus:'queued'},{$set:{deliveryStatus:'failed',lastError:message,nextAttemptAt:attempts<maxAttempts?new Date(Date.now()+retryDelay*60000):undefined,providerName:'webhook'}});failed++;
+  179:    }
+  180:   }
+  181:   return {provider:'webhook',processed,sent,failed,skipped:false,maxAttempts,note:'Sent means the configured endpoint returned a 2xx HTTP response; it does not independently prove that an end-user read the message.'};
+  182:  }
+  183:  async retryFailedNotifications(limit=25){
+  184:   const maxAttempts=Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5));
+  185:   const now=new Date();
+  186:   const result=await this.escalationEvents.updateMany({deliveryStatus:'failed',attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:now}},{nextAttemptAt:{$exists:false}}]},{$set:{deliveryStatus:'queued',nextAttemptAt:now}});
+  187:   return {...await this.processQueuedNotifications('owner:manual-retry',limit),requeued:result.modifiedCount||0};
+  188:  }
+  189:  async runRecoveryEscalationEvaluation(actor:string,daysAhead=7){
+  190:   const now=new Date();const days=Math.max(1,Math.min(30,Math.floor(Number(daysAhead)||7)));
+  191:   const cutoff=new Date(now.getTime()+days*86400000);
+  192:   const incidents:any[]=await this.incidents.find({status:{$ne:'closed'}}).sort({dueDate:1,updatedAt:1}).limit(1000).lean();
+  193:   const proposed:any[]=[];
+  194:   const deliveryConfigured=!!process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL;
+  195:   for(const r of incidents){
+  196:    const due=r.dueDate?new Date(r.dueDate):null;
+  197:    const overdue=!!(due&&!Number.isNaN(due.getTime())&&due<now);
+  198:    const daysOverdue=overdue?Math.floor((now.getTime()-due!.getTime())/86400000):0;
+  199:    let alertType:string|undefined;
+  200:    if(overdue&&r.severity==='critical')alertType='critical_overdue';
+  201:    else if(overdue)alertType='overdue';
+  202:    else if(due&&due>=now&&due<=cutoff)alertType='due_soon';
+  203:    else if(!r.assignedTo?.trim())alertType='unassigned';
+  204:    else if(r.status==='awaiting_approval')alertType='approval_waiting';
+  205:    if(!alertType)continue;
+  206:    const recipient=String(r.assignedTo||'unassigned').trim();
+  207:    const bucket=alertType==='due_soon'?due!.toISOString().slice(0,10):alertType==='overdue'||alertType==='critical_overdue'?`${Math.max(1,daysOverdue)}d`:now.toISOString().slice(0,10);
+  208:    const dedupeKey=`${String(r._id)}:${alertType}:${recipient}:${bucket}`;
+  209:    const message=alertType==='critical_overdue'?`CRITICAL recovery incident ${r.incidentCode} is overdue by ${daysOverdue} day(s). Escalate to management.`:
+  210:     alertType==='overdue'?`Recovery incident ${r.incidentCode} is overdue by ${daysOverdue} day(s). Review and update its recovery plan.`:
+  211:     alertType==='due_soon'?`Recovery incident ${r.incidentCode} is due on ${due!.toISOString().slice(0,10)}. Confirm progress.`:
+  212:     alertType==='unassigned'?`Recovery incident ${r.incidentCode} has no assigned owner. Assign an accountable person.`:
+  213:     `Recovery incident ${r.incidentCode} is awaiting approval. Arrange independent review.`;
+  214:    proposed.push({incidentId:String(r._id),incidentCode:r.incidentCode,alertType,recipient,channel:deliveryConfigured?'webhook':'internal_log',deliveryStatus:deliveryConfigured?'queued':'logged_only',message,dedupeKey,evaluatedAt:now,dueDate:due||undefined,daysOverdue:overdue?daysOverdue:undefined,attemptCount:0,providerName:deliveryConfigured?'webhook':undefined});
+  215:   }
+  216:   const created:any[]=[];let duplicates=0;
+  217:   for(const event of proposed){
+  218:    try{const saved=await this.escalationEvents.create(event);created.push(saved.toObject())}
+  219:    catch(err:any){if(err?.code===11000){duplicates++;continue}throw err}
+  220:   }
+  221:   return {evaluatedAt:now.toISOString(),evaluatedBy:actor,recordsScanned:incidents.length,scanTruncated:incidents.length===1000,proposedCount:proposed.length,newLogEntries:created.length,duplicatesSuppressed:duplicates,delivery:{channel:deliveryConfigured?'webhook':'internal_log',queued:created.filter((e:any)=>e.deliveryStatus==='queued').length,actualNotificationsSent:false},entries:created,note:deliveryConfigured?'New events are queued for the configured webhook; run the delivery worker or wait for the scheduler.':'This run records deduplicated internal events only. Configure RECOVERY_NOTIFICATION_WEBHOOK_URL to enable external delivery.'};
+  222:  }
+  223:  async getRecoveryAlerts(daysAhead=7){
+  224:   const boundedDays=Math.max(1,Math.min(30,Number.isFinite(Number(daysAhead))?Math.floor(Number(daysAhead)):7));
+  225:   const now=new Date();const cutoff=new Date(now.getTime()+boundedDays*24*60*60*1000);
+  226:   const incidents:any[]=await this.incidents.find({status:{$ne:'closed'}}).sort({dueDate:1,updatedAt:1}).limit(1000).lean();
+  227:   const overdue:any[]=[];const dueSoon:any[]=[];const criticalOpen:any[]=[];const awaitingApproval:any[]=[];const unassigned:any[]=[];
+  228:   for(const r of incidents){
+  229:    const due=r.dueDate?new Date(r.dueDate):null;
+  230:    const item={_id:String(r._id),incidentCode:r.incidentCode,title:r.title,severity:r.severity,status:r.status,assignedTo:r.assignedTo||'',dueDate:r.dueDate||null,caseId:r.caseId||'',evidenceId:r.evidenceId||'',createdAt:r.createdAt||null,recordVersion:r.recordVersion};
+  231:    if(due&&!Number.isNaN(due.getTime())&&due<now)overdue.push({...item,daysOverdue:Math.floor((now.getTime()-due.getTime())/(24*60*60*1000))});
+  232:    else if(due&&due>=now&&due<=cutoff)dueSoon.push({...item,daysUntilDue:Math.ceil((due.getTime()-now.getTime())/(24*60*60*1000))});
+  233:    if(['critical','high'].includes(r.severity))criticalOpen.push(item);
+  234:    if(r.status==='awaiting_approval')awaitingApproval.push(item);
+  235:    if(!r.assignedTo?.trim())unassigned.push(item);
+  236:   }
+  237:   const severityRank: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+  238: const priority = (a: any, b: any) =>
+
+==========================================================================================
+SERVICE METHOD: getNotificationDeliveryStatus (around line 144)
+==========================================================================================
+  137:  async replayFailedNotification(id:string,actor:string,reason:string){
+  138:   const why=String(reason||'').trim();if(why.length<10)throw new BadRequestException('A replay reason of at least 10 characters is required.');if(why.length>500)throw new BadRequestException('Replay reason must be 500 characters or fewer.');
+  139:   const current:any=await this.escalationEvents.findById(id).lean();if(!current)throw new NotFoundException('Notification event not found.');if(current.deliveryStatus!=='failed')throw new ConflictException('Only failed notifications can be manually replayed.');
+  140:   const now=new Date();const updated:any=await this.escalationEvents.findOneAndUpdate({_id:id,deliveryStatus:'failed'},{$set:{deliveryStatus:'queued',nextAttemptAt:now,lastReplayReason:why,lastReplayedBy:actor,lastReplayedAt:now},$inc:{manualReplayCount:1}},{new:true}).lean();
+  141:   if(!updated)throw new ConflictException('Notification status changed during replay; refresh and review the event.');
+  142:   return {ok:true,eventId:String(updated._id),incidentCode:updated.incidentCode,status:updated.deliveryStatus,manualReplayCount:updated.manualReplayCount,replayedBy:actor,replayedAt:now,reason:why,note:'Queued for delivery; this action does not itself send the notification. Provider acceptance and recipient delivery are distinct.'};
+  143:  }
+  144:  async getNotificationDeliveryStatus(){
+  145:   const configured=!!process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL;
+  146:   const [queued,failed,sent,loggedOnly]=await Promise.all([
+  147:    this.escalationEvents.countDocuments({deliveryStatus:'queued'}),
+  148:    this.escalationEvents.countDocuments({deliveryStatus:'failed'}),
+  149:    this.escalationEvents.countDocuments({deliveryStatus:'sent'}),
+  150:    this.escalationEvents.countDocuments({deliveryStatus:'logged_only'})
+  151:   ]);
+  152:   return {provider:configured?'webhook':'internal_log_only',configured,endpointConfigured:configured,counts:{queued,failed,sent,loggedOnly},maxAttempts:Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5)),note:configured?'A webhook endpoint is configured. Events are marked sent only after the endpoint returns a 2xx response. Verify that the endpoint is an authorized email/notification service.':'No delivery endpoint configured; evaluations are recorded internally and no external messages are sent.'};
+  153:  }
+  154:  async processQueuedNotifications(actor:string,limit=25){
+  155:   const maxBatch=Math.max(1,Math.min(100,Math.floor(Number(limit)||25)));
+  156:   const endpoint=String(process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL||'').trim();
+  157:   const token=String(process.env.RECOVERY_NOTIFICATION_WEBHOOK_TOKEN||'').trim();
+  158:   if(!endpoint)return {provider:'internal_log_only',processed:0,sent:0,failed:0,skipped:true,note:'Set RECOVERY_NOTIFICATION_WEBHOOK_URL to enable delivery.'};
+  159:   let parsed:URL;try{parsed=new URL(endpoint)}catch{return {provider:'webhook',processed:0,sent:0,failed:0,skipped:true,error:'RECOVERY_NOTIFICATION_WEBHOOK_URL is not a valid URL.'}}
+  160:   if(!['https:','http:'].includes(parsed.protocol)|| (parsed.protocol==='http:'&&!['localhost','127.0.0.1','::1'].includes(parsed.hostname)))return {provider:'webhook',processed:0,sent:0,failed:0,skipped:true,error:'Webhook must use HTTPS. HTTP is allowed only for localhost testing.'};
+  161:   const maxAttempts=Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5));
+  162:   const now=new Date();
+  163:   const batch:any[]=await this.escalationEvents.find({deliveryStatus:{$in:['queued','failed']},attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:now}},{nextAttemptAt:{$exists:false}}]}).sort({createdAt:1}).limit(maxBatch).lean();
+  164:   let sent=0,failed=0,processed=0;
+  165:   for(const item of batch){
+  166:    const claim=await this.escalationEvents.findOneAndUpdate({_id:item._id,deliveryStatus:{$in:['queued','failed']},attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:new Date()}},{nextAttemptAt:{$exists:false}}]},{$set:{deliveryStatus:'queued',providerName:'webhook',lastError:undefined,nextAttemptAt:new Date(Date.now()+60000)},$inc:{attemptCount:1}},{new:true}).lean();
+  167:    if(!claim)continue;
+  168:    processed++;
+  169:    try{
+  170:     const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),10000);
+  171:     let response:Response;
+  172:     try{response=await fetch(endpoint,{method:'POST',headers:{'content-type':'application/json','accept':'application/json',...(token?{'authorization':`Bearer ${token}`}:{})},body:JSON.stringify({eventId:String(claim._id),dedupeKey:claim.dedupeKey,incidentId:claim.incidentId,incidentCode:claim.incidentCode,alertType:claim.alertType,recipient:claim.recipient,channel:'email_notification_webhook',message:claim.message,evaluatedAt:claim.evaluatedAt,dueDate:claim.dueDate||null,daysOverdue:claim.daysOverdue||0,attempt:claim.attemptCount,actor}),signal:controller.signal});}
+  173:     finally{clearTimeout(timer)}
+  174:     if(!response.ok)throw new Error(`Provider returned HTTP ${response.status}`);
+  175:     await this.escalationEvents.updateOne({_id:claim._id,deliveryStatus:'queued'},{$set:{deliveryStatus:'sent',deliveredAt:new Date(),lastError:undefined,nextAttemptAt:undefined,channel:'webhook'}});sent++;
+  176:    }catch(err:any){
+  177:     const attempts=Number(claim.attemptCount)||1;const retryDelay=Math.min(360,Math.pow(2,Math.max(0,attempts-1))*5);const message=String(err?.name==='AbortError'?'Provider request timed out':err?.message||'Unknown provider error').slice(0,500);
+  178:     await this.escalationEvents.updateOne({_id:claim._id,deliveryStatus:'queued'},{$set:{deliveryStatus:'failed',lastError:message,nextAttemptAt:attempts<maxAttempts?new Date(Date.now()+retryDelay*60000):undefined,providerName:'webhook'}});failed++;
+  179:    }
+  180:   }
+  181:   return {provider:'webhook',processed,sent,failed,skipped:false,maxAttempts,note:'Sent means the configured endpoint returned a 2xx HTTP response; it does not independently prove that an end-user read the message.'};
+  182:  }
+  183:  async retryFailedNotifications(limit=25){
+  184:   const maxAttempts=Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5));
+  185:   const now=new Date();
+  186:   const result=await this.escalationEvents.updateMany({deliveryStatus:'failed',attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:now}},{nextAttemptAt:{$exists:false}}]},{$set:{deliveryStatus:'queued',nextAttemptAt:now}});
+  187:   return {...await this.processQueuedNotifications('owner:manual-retry',limit),requeued:result.modifiedCount||0};
+  188:  }
+  189:  async runRecoveryEscalationEvaluation(actor:string,daysAhead=7){
+  190:   const now=new Date();const days=Math.max(1,Math.min(30,Math.floor(Number(daysAhead)||7)));
+  191:   const cutoff=new Date(now.getTime()+days*86400000);
+  192:   const incidents:any[]=await this.incidents.find({status:{$ne:'closed'}}).sort({dueDate:1,updatedAt:1}).limit(1000).lean();
+  193:   const proposed:any[]=[];
+  194:   const deliveryConfigured=!!process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL;
+  195:   for(const r of incidents){
+  196:    const due=r.dueDate?new Date(r.dueDate):null;
+  197:    const overdue=!!(due&&!Number.isNaN(due.getTime())&&due<now);
+  198:    const daysOverdue=overdue?Math.floor((now.getTime()-due!.getTime())/86400000):0;
+  199:    let alertType:string|undefined;
+  200:    if(overdue&&r.severity==='critical')alertType='critical_overdue';
+  201:    else if(overdue)alertType='overdue';
+  202:    else if(due&&due>=now&&due<=cutoff)alertType='due_soon';
+  203:    else if(!r.assignedTo?.trim())alertType='unassigned';
+  204:    else if(r.status==='awaiting_approval')alertType='approval_waiting';
+  205:    if(!alertType)continue;
+  206:    const recipient=String(r.assignedTo||'unassigned').trim();
+  207:    const bucket=alertType==='due_soon'?due!.toISOString().slice(0,10):alertType==='overdue'||alertType==='critical_overdue'?`${Math.max(1,daysOverdue)}d`:now.toISOString().slice(0,10);
+  208:    const dedupeKey=`${String(r._id)}:${alertType}:${recipient}:${bucket}`;
+  209:    const message=alertType==='critical_overdue'?`CRITICAL recovery incident ${r.incidentCode} is overdue by ${daysOverdue} day(s). Escalate to management.`:
+  210:     alertType==='overdue'?`Recovery incident ${r.incidentCode} is overdue by ${daysOverdue} day(s). Review and update its recovery plan.`:
+  211:     alertType==='due_soon'?`Recovery incident ${r.incidentCode} is due on ${due!.toISOString().slice(0,10)}. Confirm progress.`:
+  212:     alertType==='unassigned'?`Recovery incident ${r.incidentCode} has no assigned owner. Assign an accountable person.`:
+  213:     `Recovery incident ${r.incidentCode} is awaiting approval. Arrange independent review.`;
+  214:    proposed.push({incidentId:String(r._id),incidentCode:r.incidentCode,alertType,recipient,channel:deliveryConfigured?'webhook':'internal_log',deliveryStatus:deliveryConfigured?'queued':'logged_only',message,dedupeKey,evaluatedAt:now,dueDate:due||undefined,daysOverdue:overdue?daysOverdue:undefined,attemptCount:0,providerName:deliveryConfigured?'webhook':undefined});
+  215:   }
+  216:   const created:any[]=[];let duplicates=0;
+  217:   for(const event of proposed){
+  218:    try{const saved=await this.escalationEvents.create(event);created.push(saved.toObject())}
+  219:    catch(err:any){if(err?.code===11000){duplicates++;continue}throw err}
+  220:   }
+  221:   return {evaluatedAt:now.toISOString(),evaluatedBy:actor,recordsScanned:incidents.length,scanTruncated:incidents.length===1000,proposedCount:proposed.length,newLogEntries:created.length,duplicatesSuppressed:duplicates,delivery:{channel:deliveryConfigured?'webhook':'internal_log',queued:created.filter((e:any)=>e.deliveryStatus==='queued').length,actualNotificationsSent:false},entries:created,note:deliveryConfigured?'New events are queued for the configured webhook; run the delivery worker or wait for the scheduler.':'This run records deduplicated internal events only. Configure RECOVERY_NOTIFICATION_WEBHOOK_URL to enable external delivery.'};
+  222:  }
+  223:  async getRecoveryAlerts(daysAhead=7){
+  224:   const boundedDays=Math.max(1,Math.min(30,Number.isFinite(Number(daysAhead))?Math.floor(Number(daysAhead)):7));
+  225:   const now=new Date();const cutoff=new Date(now.getTime()+boundedDays*24*60*60*1000);
+  226:   const incidents:any[]=await this.incidents.find({status:{$ne:'closed'}}).sort({dueDate:1,updatedAt:1}).limit(1000).lean();
+  227:   const overdue:any[]=[];const dueSoon:any[]=[];const criticalOpen:any[]=[];const awaitingApproval:any[]=[];const unassigned:any[]=[];
+  228:   for(const r of incidents){
+  229:    const due=r.dueDate?new Date(r.dueDate):null;
+  230:    const item={_id:String(r._id),incidentCode:r.incidentCode,title:r.title,severity:r.severity,status:r.status,assignedTo:r.assignedTo||'',dueDate:r.dueDate||null,caseId:r.caseId||'',evidenceId:r.evidenceId||'',createdAt:r.createdAt||null,recordVersion:r.recordVersion};
+  231:    if(due&&!Number.isNaN(due.getTime())&&due<now)overdue.push({...item,daysOverdue:Math.floor((now.getTime()-due.getTime())/(24*60*60*1000))});
+  232:    else if(due&&due>=now&&due<=cutoff)dueSoon.push({...item,daysUntilDue:Math.ceil((due.getTime()-now.getTime())/(24*60*60*1000))});
+  233:    if(['critical','high'].includes(r.severity))criticalOpen.push(item);
+  234:    if(r.status==='awaiting_approval')awaitingApproval.push(item);
+  235:    if(!r.assignedTo?.trim())unassigned.push(item);
+  236:   }
+  237:   const severityRank: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+  238: const priority = (a: any, b: any) =>
+  239:   (severityRank[a.severity] ?? 4) - (severityRank[b.severity] ?? 4);
+  240:   for(const list of [overdue,dueSoon,criticalOpen,awaitingApproval,unassigned])list.sort(priority);
+  241:   return {generatedAt:now.toISOString(),dueSoonWindowDays:boundedDays,recordsScanned:incidents.length,scanTruncated:incidents.length===1000,counts:{open:incidents.length,overdue:overdue.length,dueSoon:dueSoon.length,criticalOrHigh:criticalOpen.length,awaitingApproval:awaitingApproval.length,unassigned:unassigned.length},overdue,dueSoon,criticalOpen,awaitingApproval,unassigned,delivery:{mode:'on_demand_dashboard',emailSent:false,smsSent:false},note:'Alerts are computed when this endpoint is requested. No background scheduler or email/SMS delivery is configured.'};
+  242:  }
+  243:   private incidentActor(rawActor:string){
+  244:    const actor=typeof rawActor==='string'?rawActor.trim().toLowerCase():'';
+  245:    if(!actor)throw new BadRequestException('Authenticated incident actor email is required');
+
+==========================================================================================
+SERVICE METHOD: processQueuedNotifications (around line 154)
+==========================================================================================
+  147:    this.escalationEvents.countDocuments({deliveryStatus:'queued'}),
+  148:    this.escalationEvents.countDocuments({deliveryStatus:'failed'}),
+  149:    this.escalationEvents.countDocuments({deliveryStatus:'sent'}),
+  150:    this.escalationEvents.countDocuments({deliveryStatus:'logged_only'})
+  151:   ]);
+  152:   return {provider:configured?'webhook':'internal_log_only',configured,endpointConfigured:configured,counts:{queued,failed,sent,loggedOnly},maxAttempts:Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5)),note:configured?'A webhook endpoint is configured. Events are marked sent only after the endpoint returns a 2xx response. Verify that the endpoint is an authorized email/notification service.':'No delivery endpoint configured; evaluations are recorded internally and no external messages are sent.'};
+  153:  }
+  154:  async processQueuedNotifications(actor:string,limit=25){
+  155:   const maxBatch=Math.max(1,Math.min(100,Math.floor(Number(limit)||25)));
+  156:   const endpoint=String(process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL||'').trim();
+  157:   const token=String(process.env.RECOVERY_NOTIFICATION_WEBHOOK_TOKEN||'').trim();
+  158:   if(!endpoint)return {provider:'internal_log_only',processed:0,sent:0,failed:0,skipped:true,note:'Set RECOVERY_NOTIFICATION_WEBHOOK_URL to enable delivery.'};
+  159:   let parsed:URL;try{parsed=new URL(endpoint)}catch{return {provider:'webhook',processed:0,sent:0,failed:0,skipped:true,error:'RECOVERY_NOTIFICATION_WEBHOOK_URL is not a valid URL.'}}
+  160:   if(!['https:','http:'].includes(parsed.protocol)|| (parsed.protocol==='http:'&&!['localhost','127.0.0.1','::1'].includes(parsed.hostname)))return {provider:'webhook',processed:0,sent:0,failed:0,skipped:true,error:'Webhook must use HTTPS. HTTP is allowed only for localhost testing.'};
+  161:   const maxAttempts=Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5));
+  162:   const now=new Date();
+  163:   const batch:any[]=await this.escalationEvents.find({deliveryStatus:{$in:['queued','failed']},attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:now}},{nextAttemptAt:{$exists:false}}]}).sort({createdAt:1}).limit(maxBatch).lean();
+  164:   let sent=0,failed=0,processed=0;
+  165:   for(const item of batch){
+  166:    const claim=await this.escalationEvents.findOneAndUpdate({_id:item._id,deliveryStatus:{$in:['queued','failed']},attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:new Date()}},{nextAttemptAt:{$exists:false}}]},{$set:{deliveryStatus:'queued',providerName:'webhook',lastError:undefined,nextAttemptAt:new Date(Date.now()+60000)},$inc:{attemptCount:1}},{new:true}).lean();
+  167:    if(!claim)continue;
+  168:    processed++;
+  169:    try{
+  170:     const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),10000);
+  171:     let response:Response;
+  172:     try{response=await fetch(endpoint,{method:'POST',headers:{'content-type':'application/json','accept':'application/json',...(token?{'authorization':`Bearer ${token}`}:{})},body:JSON.stringify({eventId:String(claim._id),dedupeKey:claim.dedupeKey,incidentId:claim.incidentId,incidentCode:claim.incidentCode,alertType:claim.alertType,recipient:claim.recipient,channel:'email_notification_webhook',message:claim.message,evaluatedAt:claim.evaluatedAt,dueDate:claim.dueDate||null,daysOverdue:claim.daysOverdue||0,attempt:claim.attemptCount,actor}),signal:controller.signal});}
+  173:     finally{clearTimeout(timer)}
+  174:     if(!response.ok)throw new Error(`Provider returned HTTP ${response.status}`);
+  175:     await this.escalationEvents.updateOne({_id:claim._id,deliveryStatus:'queued'},{$set:{deliveryStatus:'sent',deliveredAt:new Date(),lastError:undefined,nextAttemptAt:undefined,channel:'webhook'}});sent++;
+  176:    }catch(err:any){
+  177:     const attempts=Number(claim.attemptCount)||1;const retryDelay=Math.min(360,Math.pow(2,Math.max(0,attempts-1))*5);const message=String(err?.name==='AbortError'?'Provider request timed out':err?.message||'Unknown provider error').slice(0,500);
+  178:     await this.escalationEvents.updateOne({_id:claim._id,deliveryStatus:'queued'},{$set:{deliveryStatus:'failed',lastError:message,nextAttemptAt:attempts<maxAttempts?new Date(Date.now()+retryDelay*60000):undefined,providerName:'webhook'}});failed++;
+  179:    }
+  180:   }
+  181:   return {provider:'webhook',processed,sent,failed,skipped:false,maxAttempts,note:'Sent means the configured endpoint returned a 2xx HTTP response; it does not independently prove that an end-user read the message.'};
+  182:  }
+  183:  async retryFailedNotifications(limit=25){
+  184:   const maxAttempts=Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5));
+  185:   const now=new Date();
+  186:   const result=await this.escalationEvents.updateMany({deliveryStatus:'failed',attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:now}},{nextAttemptAt:{$exists:false}}]},{$set:{deliveryStatus:'queued',nextAttemptAt:now}});
+  187:   return {...await this.processQueuedNotifications('owner:manual-retry',limit),requeued:result.modifiedCount||0};
+  188:  }
+  189:  async runRecoveryEscalationEvaluation(actor:string,daysAhead=7){
+  190:   const now=new Date();const days=Math.max(1,Math.min(30,Math.floor(Number(daysAhead)||7)));
+  191:   const cutoff=new Date(now.getTime()+days*86400000);
+  192:   const incidents:any[]=await this.incidents.find({status:{$ne:'closed'}}).sort({dueDate:1,updatedAt:1}).limit(1000).lean();
+  193:   const proposed:any[]=[];
+  194:   const deliveryConfigured=!!process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL;
+  195:   for(const r of incidents){
+  196:    const due=r.dueDate?new Date(r.dueDate):null;
+  197:    const overdue=!!(due&&!Number.isNaN(due.getTime())&&due<now);
+  198:    const daysOverdue=overdue?Math.floor((now.getTime()-due!.getTime())/86400000):0;
+  199:    let alertType:string|undefined;
+  200:    if(overdue&&r.severity==='critical')alertType='critical_overdue';
+  201:    else if(overdue)alertType='overdue';
+  202:    else if(due&&due>=now&&due<=cutoff)alertType='due_soon';
+  203:    else if(!r.assignedTo?.trim())alertType='unassigned';
+  204:    else if(r.status==='awaiting_approval')alertType='approval_waiting';
+  205:    if(!alertType)continue;
+  206:    const recipient=String(r.assignedTo||'unassigned').trim();
+  207:    const bucket=alertType==='due_soon'?due!.toISOString().slice(0,10):alertType==='overdue'||alertType==='critical_overdue'?`${Math.max(1,daysOverdue)}d`:now.toISOString().slice(0,10);
+  208:    const dedupeKey=`${String(r._id)}:${alertType}:${recipient}:${bucket}`;
+  209:    const message=alertType==='critical_overdue'?`CRITICAL recovery incident ${r.incidentCode} is overdue by ${daysOverdue} day(s). Escalate to management.`:
+  210:     alertType==='overdue'?`Recovery incident ${r.incidentCode} is overdue by ${daysOverdue} day(s). Review and update its recovery plan.`:
+  211:     alertType==='due_soon'?`Recovery incident ${r.incidentCode} is due on ${due!.toISOString().slice(0,10)}. Confirm progress.`:
+  212:     alertType==='unassigned'?`Recovery incident ${r.incidentCode} has no assigned owner. Assign an accountable person.`:
+  213:     `Recovery incident ${r.incidentCode} is awaiting approval. Arrange independent review.`;
+  214:    proposed.push({incidentId:String(r._id),incidentCode:r.incidentCode,alertType,recipient,channel:deliveryConfigured?'webhook':'internal_log',deliveryStatus:deliveryConfigured?'queued':'logged_only',message,dedupeKey,evaluatedAt:now,dueDate:due||undefined,daysOverdue:overdue?daysOverdue:undefined,attemptCount:0,providerName:deliveryConfigured?'webhook':undefined});
+  215:   }
+  216:   const created:any[]=[];let duplicates=0;
+  217:   for(const event of proposed){
+  218:    try{const saved=await this.escalationEvents.create(event);created.push(saved.toObject())}
+  219:    catch(err:any){if(err?.code===11000){duplicates++;continue}throw err}
+  220:   }
+  221:   return {evaluatedAt:now.toISOString(),evaluatedBy:actor,recordsScanned:incidents.length,scanTruncated:incidents.length===1000,proposedCount:proposed.length,newLogEntries:created.length,duplicatesSuppressed:duplicates,delivery:{channel:deliveryConfigured?'webhook':'internal_log',queued:created.filter((e:any)=>e.deliveryStatus==='queued').length,actualNotificationsSent:false},entries:created,note:deliveryConfigured?'New events are queued for the configured webhook; run the delivery worker or wait for the scheduler.':'This run records deduplicated internal events only. Configure RECOVERY_NOTIFICATION_WEBHOOK_URL to enable external delivery.'};
+  222:  }
+  223:  async getRecoveryAlerts(daysAhead=7){
+  224:   const boundedDays=Math.max(1,Math.min(30,Number.isFinite(Number(daysAhead))?Math.floor(Number(daysAhead)):7));
+  225:   const now=new Date();const cutoff=new Date(now.getTime()+boundedDays*24*60*60*1000);
+  226:   const incidents:any[]=await this.incidents.find({status:{$ne:'closed'}}).sort({dueDate:1,updatedAt:1}).limit(1000).lean();
+  227:   const overdue:any[]=[];const dueSoon:any[]=[];const criticalOpen:any[]=[];const awaitingApproval:any[]=[];const unassigned:any[]=[];
+  228:   for(const r of incidents){
+  229:    const due=r.dueDate?new Date(r.dueDate):null;
+  230:    const item={_id:String(r._id),incidentCode:r.incidentCode,title:r.title,severity:r.severity,status:r.status,assignedTo:r.assignedTo||'',dueDate:r.dueDate||null,caseId:r.caseId||'',evidenceId:r.evidenceId||'',createdAt:r.createdAt||null,recordVersion:r.recordVersion};
+  231:    if(due&&!Number.isNaN(due.getTime())&&due<now)overdue.push({...item,daysOverdue:Math.floor((now.getTime()-due.getTime())/(24*60*60*1000))});
+  232:    else if(due&&due>=now&&due<=cutoff)dueSoon.push({...item,daysUntilDue:Math.ceil((due.getTime()-now.getTime())/(24*60*60*1000))});
+  233:    if(['critical','high'].includes(r.severity))criticalOpen.push(item);
+  234:    if(r.status==='awaiting_approval')awaitingApproval.push(item);
+  235:    if(!r.assignedTo?.trim())unassigned.push(item);
+  236:   }
+  237:   const severityRank: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+  238: const priority = (a: any, b: any) =>
+  239:   (severityRank[a.severity] ?? 4) - (severityRank[b.severity] ?? 4);
+  240:   for(const list of [overdue,dueSoon,criticalOpen,awaitingApproval,unassigned])list.sort(priority);
+  241:   return {generatedAt:now.toISOString(),dueSoonWindowDays:boundedDays,recordsScanned:incidents.length,scanTruncated:incidents.length===1000,counts:{open:incidents.length,overdue:overdue.length,dueSoon:dueSoon.length,criticalOrHigh:criticalOpen.length,awaitingApproval:awaitingApproval.length,unassigned:unassigned.length},overdue,dueSoon,criticalOpen,awaitingApproval,unassigned,delivery:{mode:'on_demand_dashboard',emailSent:false,smsSent:false},note:'Alerts are computed when this endpoint is requested. No background scheduler or email/SMS delivery is configured.'};
+  242:  }
+  243:   private incidentActor(rawActor:string){
+  244:    const actor=typeof rawActor==='string'?rawActor.trim().toLowerCase():'';
+  245:    if(!actor)throw new BadRequestException('Authenticated incident actor email is required');
+  246:    return actor;
+  247:   }
+  248:   async listRecoveryIncidents(status:string|undefined,rawContext:OrganizationContext){
+  249:    const context=requireOrganizationContext(rawContext);
+  250:    const allowed=['open','assigned','in_progress','awaiting_recovery','awaiting_approval','closed'];
+  251:    if(status&&!allowed.includes(status))throw new BadRequestException('Invalid incident status');
+  252:    return this.incidents.find(organizationFilter(context,status?{status}:{})).sort({severity:1,dueDate:1,updatedAt:-1}).limit(500).lean();
+  253:   }
+  254:   async createRecoveryIncident(dto:any,rawActor:string,rawContext:OrganizationContext){
+  255:    const context=requireOrganizationContext(rawContext);
+
+==========================================================================================
+SERVICE METHOD: retryFailedNotifications (around line 183)
+==========================================================================================
+  176:    }catch(err:any){
+  177:     const attempts=Number(claim.attemptCount)||1;const retryDelay=Math.min(360,Math.pow(2,Math.max(0,attempts-1))*5);const message=String(err?.name==='AbortError'?'Provider request timed out':err?.message||'Unknown provider error').slice(0,500);
+  178:     await this.escalationEvents.updateOne({_id:claim._id,deliveryStatus:'queued'},{$set:{deliveryStatus:'failed',lastError:message,nextAttemptAt:attempts<maxAttempts?new Date(Date.now()+retryDelay*60000):undefined,providerName:'webhook'}});failed++;
+  179:    }
+  180:   }
+  181:   return {provider:'webhook',processed,sent,failed,skipped:false,maxAttempts,note:'Sent means the configured endpoint returned a 2xx HTTP response; it does not independently prove that an end-user read the message.'};
+  182:  }
+  183:  async retryFailedNotifications(limit=25){
+  184:   const maxAttempts=Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5));
+  185:   const now=new Date();
+  186:   const result=await this.escalationEvents.updateMany({deliveryStatus:'failed',attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:now}},{nextAttemptAt:{$exists:false}}]},{$set:{deliveryStatus:'queued',nextAttemptAt:now}});
+  187:   return {...await this.processQueuedNotifications('owner:manual-retry',limit),requeued:result.modifiedCount||0};
+  188:  }
+  189:  async runRecoveryEscalationEvaluation(actor:string,daysAhead=7){
+  190:   const now=new Date();const days=Math.max(1,Math.min(30,Math.floor(Number(daysAhead)||7)));
+  191:   const cutoff=new Date(now.getTime()+days*86400000);
+  192:   const incidents:any[]=await this.incidents.find({status:{$ne:'closed'}}).sort({dueDate:1,updatedAt:1}).limit(1000).lean();
+  193:   const proposed:any[]=[];
+  194:   const deliveryConfigured=!!process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL;
+  195:   for(const r of incidents){
+  196:    const due=r.dueDate?new Date(r.dueDate):null;
+  197:    const overdue=!!(due&&!Number.isNaN(due.getTime())&&due<now);
+  198:    const daysOverdue=overdue?Math.floor((now.getTime()-due!.getTime())/86400000):0;
+  199:    let alertType:string|undefined;
+  200:    if(overdue&&r.severity==='critical')alertType='critical_overdue';
+  201:    else if(overdue)alertType='overdue';
+  202:    else if(due&&due>=now&&due<=cutoff)alertType='due_soon';
+  203:    else if(!r.assignedTo?.trim())alertType='unassigned';
+  204:    else if(r.status==='awaiting_approval')alertType='approval_waiting';
+  205:    if(!alertType)continue;
+  206:    const recipient=String(r.assignedTo||'unassigned').trim();
+  207:    const bucket=alertType==='due_soon'?due!.toISOString().slice(0,10):alertType==='overdue'||alertType==='critical_overdue'?`${Math.max(1,daysOverdue)}d`:now.toISOString().slice(0,10);
+  208:    const dedupeKey=`${String(r._id)}:${alertType}:${recipient}:${bucket}`;
+  209:    const message=alertType==='critical_overdue'?`CRITICAL recovery incident ${r.incidentCode} is overdue by ${daysOverdue} day(s). Escalate to management.`:
+  210:     alertType==='overdue'?`Recovery incident ${r.incidentCode} is overdue by ${daysOverdue} day(s). Review and update its recovery plan.`:
+  211:     alertType==='due_soon'?`Recovery incident ${r.incidentCode} is due on ${due!.toISOString().slice(0,10)}. Confirm progress.`:
+  212:     alertType==='unassigned'?`Recovery incident ${r.incidentCode} has no assigned owner. Assign an accountable person.`:
+  213:     `Recovery incident ${r.incidentCode} is awaiting approval. Arrange independent review.`;
+  214:    proposed.push({incidentId:String(r._id),incidentCode:r.incidentCode,alertType,recipient,channel:deliveryConfigured?'webhook':'internal_log',deliveryStatus:deliveryConfigured?'queued':'logged_only',message,dedupeKey,evaluatedAt:now,dueDate:due||undefined,daysOverdue:overdue?daysOverdue:undefined,attemptCount:0,providerName:deliveryConfigured?'webhook':undefined});
+  215:   }
+  216:   const created:any[]=[];let duplicates=0;
+  217:   for(const event of proposed){
+  218:    try{const saved=await this.escalationEvents.create(event);created.push(saved.toObject())}
+  219:    catch(err:any){if(err?.code===11000){duplicates++;continue}throw err}
+  220:   }
+  221:   return {evaluatedAt:now.toISOString(),evaluatedBy:actor,recordsScanned:incidents.length,scanTruncated:incidents.length===1000,proposedCount:proposed.length,newLogEntries:created.length,duplicatesSuppressed:duplicates,delivery:{channel:deliveryConfigured?'webhook':'internal_log',queued:created.filter((e:any)=>e.deliveryStatus==='queued').length,actualNotificationsSent:false},entries:created,note:deliveryConfigured?'New events are queued for the configured webhook; run the delivery worker or wait for the scheduler.':'This run records deduplicated internal events only. Configure RECOVERY_NOTIFICATION_WEBHOOK_URL to enable external delivery.'};
+  222:  }
+  223:  async getRecoveryAlerts(daysAhead=7){
+  224:   const boundedDays=Math.max(1,Math.min(30,Number.isFinite(Number(daysAhead))?Math.floor(Number(daysAhead)):7));
+  225:   const now=new Date();const cutoff=new Date(now.getTime()+boundedDays*24*60*60*1000);
+  226:   const incidents:any[]=await this.incidents.find({status:{$ne:'closed'}}).sort({dueDate:1,updatedAt:1}).limit(1000).lean();
+  227:   const overdue:any[]=[];const dueSoon:any[]=[];const criticalOpen:any[]=[];const awaitingApproval:any[]=[];const unassigned:any[]=[];
+  228:   for(const r of incidents){
+  229:    const due=r.dueDate?new Date(r.dueDate):null;
+  230:    const item={_id:String(r._id),incidentCode:r.incidentCode,title:r.title,severity:r.severity,status:r.status,assignedTo:r.assignedTo||'',dueDate:r.dueDate||null,caseId:r.caseId||'',evidenceId:r.evidenceId||'',createdAt:r.createdAt||null,recordVersion:r.recordVersion};
+  231:    if(due&&!Number.isNaN(due.getTime())&&due<now)overdue.push({...item,daysOverdue:Math.floor((now.getTime()-due.getTime())/(24*60*60*1000))});
+  232:    else if(due&&due>=now&&due<=cutoff)dueSoon.push({...item,daysUntilDue:Math.ceil((due.getTime()-now.getTime())/(24*60*60*1000))});
+  233:    if(['critical','high'].includes(r.severity))criticalOpen.push(item);
+  234:    if(r.status==='awaiting_approval')awaitingApproval.push(item);
+  235:    if(!r.assignedTo?.trim())unassigned.push(item);
+  236:   }
+  237:   const severityRank: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+  238: const priority = (a: any, b: any) =>
+  239:   (severityRank[a.severity] ?? 4) - (severityRank[b.severity] ?? 4);
+  240:   for(const list of [overdue,dueSoon,criticalOpen,awaitingApproval,unassigned])list.sort(priority);
+  241:   return {generatedAt:now.toISOString(),dueSoonWindowDays:boundedDays,recordsScanned:incidents.length,scanTruncated:incidents.length===1000,counts:{open:incidents.length,overdue:overdue.length,dueSoon:dueSoon.length,criticalOrHigh:criticalOpen.length,awaitingApproval:awaitingApproval.length,unassigned:unassigned.length},overdue,dueSoon,criticalOpen,awaitingApproval,unassigned,delivery:{mode:'on_demand_dashboard',emailSent:false,smsSent:false},note:'Alerts are computed when this endpoint is requested. No background scheduler or email/SMS delivery is configured.'};
+  242:  }
+  243:   private incidentActor(rawActor:string){
+  244:    const actor=typeof rawActor==='string'?rawActor.trim().toLowerCase():'';
+  245:    if(!actor)throw new BadRequestException('Authenticated incident actor email is required');
+  246:    return actor;
+  247:   }
+  248:   async listRecoveryIncidents(status:string|undefined,rawContext:OrganizationContext){
+  249:    const context=requireOrganizationContext(rawContext);
+  250:    const allowed=['open','assigned','in_progress','awaiting_recovery','awaiting_approval','closed'];
+  251:    if(status&&!allowed.includes(status))throw new BadRequestException('Invalid incident status');
+  252:    return this.incidents.find(organizationFilter(context,status?{status}:{})).sort({severity:1,dueDate:1,updatedAt:-1}).limit(500).lean();
+  253:   }
+  254:   async createRecoveryIncident(dto:any,rawActor:string,rawContext:OrganizationContext){
+  255:    const context=requireOrganizationContext(rawContext);
+  256:    const actor=this.incidentActor(rawActor);
+  257:    if(!dto?.incidentCode?.trim()||!dto?.title?.trim()||!dto?.description?.trim())throw new BadRequestException('Incident code, title and description are required');
+  258:    const severity=['critical','high','medium','low'].includes(dto.severity)?dto.severity:'medium';
+  259:    return this.uow.run(async session=>{
+  260:     if(dto.caseId){
+  261:      const linkedCase=await this.cases.findOne(organizationFilter(context,{_id:dto.caseId})).session(session).lean();
+  262:      if(!linkedCase)throw new NotFoundException('Linked investigation case not found');
+  263:     }
+  264:     if(dto.evidenceId){
+  265:      const linkedEvidence=await this.evidence.findOne(organizationFilter(context,{_id:dto.evidenceId})).session(session).lean();
+  266:      if(!linkedEvidence)throw new NotFoundException('Linked evidence record not found');
+  267:     }
+  268:     const history=[{at:new Date(),actor,action:'created',reason:'Recovery incident created',fromStatus:'',toStatus:'open',version:1}];
+  269:     const [created]=await this.incidents.create([{
+  270:      organizationId:context.organizationId,
+  271:      incidentCode:dto.incidentCode.trim(),
+  272:      title:dto.title.trim(),
+  273:      description:dto.description.trim(),
+  274:      severity,
+  275:      status:'open',
+  276:      caseId:dto.caseId||undefined,
+  277:      evidenceId:dto.evidenceId||undefined,
+  278:      createdBy:actor,
+  279:      assignedTo:dto.assignedTo?.trim()||undefined,
+  280:      dueDate:dto.dueDate?new Date(dto.dueDate):undefined,
+  281:      recordVersion:1,
+  282:      history
+  283:     }],{session});
+  284:     await this.audit.recordForTenant(
+
+==========================================================================================
+SERVICE METHOD: runRecoveryEscalationEvaluation (around line 189)
+==========================================================================================
+  182:  }
+  183:  async retryFailedNotifications(limit=25){
+  184:   const maxAttempts=Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5));
+  185:   const now=new Date();
+  186:   const result=await this.escalationEvents.updateMany({deliveryStatus:'failed',attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:now}},{nextAttemptAt:{$exists:false}}]},{$set:{deliveryStatus:'queued',nextAttemptAt:now}});
+  187:   return {...await this.processQueuedNotifications('owner:manual-retry',limit),requeued:result.modifiedCount||0};
+  188:  }
+  189:  async runRecoveryEscalationEvaluation(actor:string,daysAhead=7){
+  190:   const now=new Date();const days=Math.max(1,Math.min(30,Math.floor(Number(daysAhead)||7)));
+  191:   const cutoff=new Date(now.getTime()+days*86400000);
+  192:   const incidents:any[]=await this.incidents.find({status:{$ne:'closed'}}).sort({dueDate:1,updatedAt:1}).limit(1000).lean();
+  193:   const proposed:any[]=[];
+  194:   const deliveryConfigured=!!process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL;
+  195:   for(const r of incidents){
+  196:    const due=r.dueDate?new Date(r.dueDate):null;
+  197:    const overdue=!!(due&&!Number.isNaN(due.getTime())&&due<now);
+  198:    const daysOverdue=overdue?Math.floor((now.getTime()-due!.getTime())/86400000):0;
+  199:    let alertType:string|undefined;
+  200:    if(overdue&&r.severity==='critical')alertType='critical_overdue';
+  201:    else if(overdue)alertType='overdue';
+  202:    else if(due&&due>=now&&due<=cutoff)alertType='due_soon';
+  203:    else if(!r.assignedTo?.trim())alertType='unassigned';
+  204:    else if(r.status==='awaiting_approval')alertType='approval_waiting';
+  205:    if(!alertType)continue;
+  206:    const recipient=String(r.assignedTo||'unassigned').trim();
+  207:    const bucket=alertType==='due_soon'?due!.toISOString().slice(0,10):alertType==='overdue'||alertType==='critical_overdue'?`${Math.max(1,daysOverdue)}d`:now.toISOString().slice(0,10);
+  208:    const dedupeKey=`${String(r._id)}:${alertType}:${recipient}:${bucket}`;
+  209:    const message=alertType==='critical_overdue'?`CRITICAL recovery incident ${r.incidentCode} is overdue by ${daysOverdue} day(s). Escalate to management.`:
+  210:     alertType==='overdue'?`Recovery incident ${r.incidentCode} is overdue by ${daysOverdue} day(s). Review and update its recovery plan.`:
+  211:     alertType==='due_soon'?`Recovery incident ${r.incidentCode} is due on ${due!.toISOString().slice(0,10)}. Confirm progress.`:
+  212:     alertType==='unassigned'?`Recovery incident ${r.incidentCode} has no assigned owner. Assign an accountable person.`:
+  213:     `Recovery incident ${r.incidentCode} is awaiting approval. Arrange independent review.`;
+  214:    proposed.push({incidentId:String(r._id),incidentCode:r.incidentCode,alertType,recipient,channel:deliveryConfigured?'webhook':'internal_log',deliveryStatus:deliveryConfigured?'queued':'logged_only',message,dedupeKey,evaluatedAt:now,dueDate:due||undefined,daysOverdue:overdue?daysOverdue:undefined,attemptCount:0,providerName:deliveryConfigured?'webhook':undefined});
+  215:   }
+  216:   const created:any[]=[];let duplicates=0;
+  217:   for(const event of proposed){
+  218:    try{const saved=await this.escalationEvents.create(event);created.push(saved.toObject())}
+  219:    catch(err:any){if(err?.code===11000){duplicates++;continue}throw err}
+  220:   }
+  221:   return {evaluatedAt:now.toISOString(),evaluatedBy:actor,recordsScanned:incidents.length,scanTruncated:incidents.length===1000,proposedCount:proposed.length,newLogEntries:created.length,duplicatesSuppressed:duplicates,delivery:{channel:deliveryConfigured?'webhook':'internal_log',queued:created.filter((e:any)=>e.deliveryStatus==='queued').length,actualNotificationsSent:false},entries:created,note:deliveryConfigured?'New events are queued for the configured webhook; run the delivery worker or wait for the scheduler.':'This run records deduplicated internal events only. Configure RECOVERY_NOTIFICATION_WEBHOOK_URL to enable external delivery.'};
+  222:  }
+  223:  async getRecoveryAlerts(daysAhead=7){
+  224:   const boundedDays=Math.max(1,Math.min(30,Number.isFinite(Number(daysAhead))?Math.floor(Number(daysAhead)):7));
+  225:   const now=new Date();const cutoff=new Date(now.getTime()+boundedDays*24*60*60*1000);
+  226:   const incidents:any[]=await this.incidents.find({status:{$ne:'closed'}}).sort({dueDate:1,updatedAt:1}).limit(1000).lean();
+  227:   const overdue:any[]=[];const dueSoon:any[]=[];const criticalOpen:any[]=[];const awaitingApproval:any[]=[];const unassigned:any[]=[];
+  228:   for(const r of incidents){
+  229:    const due=r.dueDate?new Date(r.dueDate):null;
+  230:    const item={_id:String(r._id),incidentCode:r.incidentCode,title:r.title,severity:r.severity,status:r.status,assignedTo:r.assignedTo||'',dueDate:r.dueDate||null,caseId:r.caseId||'',evidenceId:r.evidenceId||'',createdAt:r.createdAt||null,recordVersion:r.recordVersion};
+  231:    if(due&&!Number.isNaN(due.getTime())&&due<now)overdue.push({...item,daysOverdue:Math.floor((now.getTime()-due.getTime())/(24*60*60*1000))});
+  232:    else if(due&&due>=now&&due<=cutoff)dueSoon.push({...item,daysUntilDue:Math.ceil((due.getTime()-now.getTime())/(24*60*60*1000))});
+  233:    if(['critical','high'].includes(r.severity))criticalOpen.push(item);
+  234:    if(r.status==='awaiting_approval')awaitingApproval.push(item);
+  235:    if(!r.assignedTo?.trim())unassigned.push(item);
+  236:   }
+  237:   const severityRank: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+  238: const priority = (a: any, b: any) =>
+  239:   (severityRank[a.severity] ?? 4) - (severityRank[b.severity] ?? 4);
+  240:   for(const list of [overdue,dueSoon,criticalOpen,awaitingApproval,unassigned])list.sort(priority);
+  241:   return {generatedAt:now.toISOString(),dueSoonWindowDays:boundedDays,recordsScanned:incidents.length,scanTruncated:incidents.length===1000,counts:{open:incidents.length,overdue:overdue.length,dueSoon:dueSoon.length,criticalOrHigh:criticalOpen.length,awaitingApproval:awaitingApproval.length,unassigned:unassigned.length},overdue,dueSoon,criticalOpen,awaitingApproval,unassigned,delivery:{mode:'on_demand_dashboard',emailSent:false,smsSent:false},note:'Alerts are computed when this endpoint is requested. No background scheduler or email/SMS delivery is configured.'};
+  242:  }
+  243:   private incidentActor(rawActor:string){
+  244:    const actor=typeof rawActor==='string'?rawActor.trim().toLowerCase():'';
+  245:    if(!actor)throw new BadRequestException('Authenticated incident actor email is required');
+  246:    return actor;
+  247:   }
+  248:   async listRecoveryIncidents(status:string|undefined,rawContext:OrganizationContext){
+  249:    const context=requireOrganizationContext(rawContext);
+  250:    const allowed=['open','assigned','in_progress','awaiting_recovery','awaiting_approval','closed'];
+  251:    if(status&&!allowed.includes(status))throw new BadRequestException('Invalid incident status');
+  252:    return this.incidents.find(organizationFilter(context,status?{status}:{})).sort({severity:1,dueDate:1,updatedAt:-1}).limit(500).lean();
+  253:   }
+  254:   async createRecoveryIncident(dto:any,rawActor:string,rawContext:OrganizationContext){
+  255:    const context=requireOrganizationContext(rawContext);
+  256:    const actor=this.incidentActor(rawActor);
+  257:    if(!dto?.incidentCode?.trim()||!dto?.title?.trim()||!dto?.description?.trim())throw new BadRequestException('Incident code, title and description are required');
+  258:    const severity=['critical','high','medium','low'].includes(dto.severity)?dto.severity:'medium';
+  259:    return this.uow.run(async session=>{
+  260:     if(dto.caseId){
+  261:      const linkedCase=await this.cases.findOne(organizationFilter(context,{_id:dto.caseId})).session(session).lean();
+  262:      if(!linkedCase)throw new NotFoundException('Linked investigation case not found');
+  263:     }
+  264:     if(dto.evidenceId){
+  265:      const linkedEvidence=await this.evidence.findOne(organizationFilter(context,{_id:dto.evidenceId})).session(session).lean();
+  266:      if(!linkedEvidence)throw new NotFoundException('Linked evidence record not found');
+  267:     }
+  268:     const history=[{at:new Date(),actor,action:'created',reason:'Recovery incident created',fromStatus:'',toStatus:'open',version:1}];
+  269:     const [created]=await this.incidents.create([{
+  270:      organizationId:context.organizationId,
+  271:      incidentCode:dto.incidentCode.trim(),
+  272:      title:dto.title.trim(),
+  273:      description:dto.description.trim(),
+  274:      severity,
+  275:      status:'open',
+  276:      caseId:dto.caseId||undefined,
+  277:      evidenceId:dto.evidenceId||undefined,
+  278:      createdBy:actor,
+  279:      assignedTo:dto.assignedTo?.trim()||undefined,
+  280:      dueDate:dto.dueDate?new Date(dto.dueDate):undefined,
+  281:      recordVersion:1,
+  282:      history
+  283:     }],{session});
+  284:     await this.audit.recordForTenant(
+  285:      {tenantId:context.organizationId,actorEmail:actor},
+  286:      'created',
+  287:      'evidence_recovery_incident',
+  288:      String(created._id),
+  289:      'Created recovery incident '+created.incidentCode,
+  290:      {severity:created.severity,status:created.status,recordVersion:created.recordVersion},
+
+==========================================================================================
+SERVICE METHOD: getRecoveryAlerts (around line 223)
+==========================================================================================
+  216:   const created:any[]=[];let duplicates=0;
+  217:   for(const event of proposed){
+  218:    try{const saved=await this.escalationEvents.create(event);created.push(saved.toObject())}
+  219:    catch(err:any){if(err?.code===11000){duplicates++;continue}throw err}
+  220:   }
+  221:   return {evaluatedAt:now.toISOString(),evaluatedBy:actor,recordsScanned:incidents.length,scanTruncated:incidents.length===1000,proposedCount:proposed.length,newLogEntries:created.length,duplicatesSuppressed:duplicates,delivery:{channel:deliveryConfigured?'webhook':'internal_log',queued:created.filter((e:any)=>e.deliveryStatus==='queued').length,actualNotificationsSent:false},entries:created,note:deliveryConfigured?'New events are queued for the configured webhook; run the delivery worker or wait for the scheduler.':'This run records deduplicated internal events only. Configure RECOVERY_NOTIFICATION_WEBHOOK_URL to enable external delivery.'};
+  222:  }
+  223:  async getRecoveryAlerts(daysAhead=7){
+  224:   const boundedDays=Math.max(1,Math.min(30,Number.isFinite(Number(daysAhead))?Math.floor(Number(daysAhead)):7));
+  225:   const now=new Date();const cutoff=new Date(now.getTime()+boundedDays*24*60*60*1000);
+  226:   const incidents:any[]=await this.incidents.find({status:{$ne:'closed'}}).sort({dueDate:1,updatedAt:1}).limit(1000).lean();
+  227:   const overdue:any[]=[];const dueSoon:any[]=[];const criticalOpen:any[]=[];const awaitingApproval:any[]=[];const unassigned:any[]=[];
+  228:   for(const r of incidents){
+  229:    const due=r.dueDate?new Date(r.dueDate):null;
+  230:    const item={_id:String(r._id),incidentCode:r.incidentCode,title:r.title,severity:r.severity,status:r.status,assignedTo:r.assignedTo||'',dueDate:r.dueDate||null,caseId:r.caseId||'',evidenceId:r.evidenceId||'',createdAt:r.createdAt||null,recordVersion:r.recordVersion};
+  231:    if(due&&!Number.isNaN(due.getTime())&&due<now)overdue.push({...item,daysOverdue:Math.floor((now.getTime()-due.getTime())/(24*60*60*1000))});
+  232:    else if(due&&due>=now&&due<=cutoff)dueSoon.push({...item,daysUntilDue:Math.ceil((due.getTime()-now.getTime())/(24*60*60*1000))});
+  233:    if(['critical','high'].includes(r.severity))criticalOpen.push(item);
+  234:    if(r.status==='awaiting_approval')awaitingApproval.push(item);
+  235:    if(!r.assignedTo?.trim())unassigned.push(item);
+  236:   }
+  237:   const severityRank: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+  238: const priority = (a: any, b: any) =>
+  239:   (severityRank[a.severity] ?? 4) - (severityRank[b.severity] ?? 4);
+  240:   for(const list of [overdue,dueSoon,criticalOpen,awaitingApproval,unassigned])list.sort(priority);
+  241:   return {generatedAt:now.toISOString(),dueSoonWindowDays:boundedDays,recordsScanned:incidents.length,scanTruncated:incidents.length===1000,counts:{open:incidents.length,overdue:overdue.length,dueSoon:dueSoon.length,criticalOrHigh:criticalOpen.length,awaitingApproval:awaitingApproval.length,unassigned:unassigned.length},overdue,dueSoon,criticalOpen,awaitingApproval,unassigned,delivery:{mode:'on_demand_dashboard',emailSent:false,smsSent:false},note:'Alerts are computed when this endpoint is requested. No background scheduler or email/SMS delivery is configured.'};
+  242:  }
+  243:   private incidentActor(rawActor:string){
+  244:    const actor=typeof rawActor==='string'?rawActor.trim().toLowerCase():'';
+  245:    if(!actor)throw new BadRequestException('Authenticated incident actor email is required');
+  246:    return actor;
+  247:   }
+  248:   async listRecoveryIncidents(status:string|undefined,rawContext:OrganizationContext){
+  249:    const context=requireOrganizationContext(rawContext);
+  250:    const allowed=['open','assigned','in_progress','awaiting_recovery','awaiting_approval','closed'];
+  251:    if(status&&!allowed.includes(status))throw new BadRequestException('Invalid incident status');
+  252:    return this.incidents.find(organizationFilter(context,status?{status}:{})).sort({severity:1,dueDate:1,updatedAt:-1}).limit(500).lean();
+  253:   }
+  254:   async createRecoveryIncident(dto:any,rawActor:string,rawContext:OrganizationContext){
+  255:    const context=requireOrganizationContext(rawContext);
+  256:    const actor=this.incidentActor(rawActor);
+  257:    if(!dto?.incidentCode?.trim()||!dto?.title?.trim()||!dto?.description?.trim())throw new BadRequestException('Incident code, title and description are required');
+  258:    const severity=['critical','high','medium','low'].includes(dto.severity)?dto.severity:'medium';
+  259:    return this.uow.run(async session=>{
+  260:     if(dto.caseId){
+  261:      const linkedCase=await this.cases.findOne(organizationFilter(context,{_id:dto.caseId})).session(session).lean();
+  262:      if(!linkedCase)throw new NotFoundException('Linked investigation case not found');
+  263:     }
+  264:     if(dto.evidenceId){
+  265:      const linkedEvidence=await this.evidence.findOne(organizationFilter(context,{_id:dto.evidenceId})).session(session).lean();
+  266:      if(!linkedEvidence)throw new NotFoundException('Linked evidence record not found');
+  267:     }
+  268:     const history=[{at:new Date(),actor,action:'created',reason:'Recovery incident created',fromStatus:'',toStatus:'open',version:1}];
+  269:     const [created]=await this.incidents.create([{
+  270:      organizationId:context.organizationId,
+  271:      incidentCode:dto.incidentCode.trim(),
+  272:      title:dto.title.trim(),
+  273:      description:dto.description.trim(),
+  274:      severity,
+  275:      status:'open',
+  276:      caseId:dto.caseId||undefined,
+  277:      evidenceId:dto.evidenceId||undefined,
+  278:      createdBy:actor,
+  279:      assignedTo:dto.assignedTo?.trim()||undefined,
+  280:      dueDate:dto.dueDate?new Date(dto.dueDate):undefined,
+  281:      recordVersion:1,
+  282:      history
+  283:     }],{session});
+  284:     await this.audit.recordForTenant(
+  285:      {tenantId:context.organizationId,actorEmail:actor},
+  286:      'created',
+  287:      'evidence_recovery_incident',
+  288:      String(created._id),
+  289:      'Created recovery incident '+created.incidentCode,
+  290:      {severity:created.severity,status:created.status,recordVersion:created.recordVersion},
+  291:      session
+  292:     );
+  293:     return created.toObject();
+  294:    });
+  295:   }
+  296:   async updateRecoveryIncident(id:string,dto:any,rawActor:string,rawContext:OrganizationContext){
+  297:    const context=requireOrganizationContext(rawContext);
+  298:    const actor=this.incidentActor(rawActor);
+  299:    return this.uow.run(async session=>{
+  300:     const r:any=await this.incidents.findOne(organizationFilter(context,{_id:id})).session(session);
+  301:     if(!r)throw new NotFoundException('Recovery incident not found');
+  302:     if(dto.expectedVersion!==undefined&&Number(dto.expectedVersion)!==r.recordVersion)throw new ConflictException('Incident changed. Refresh and retry.');
+  303:     if(r.status==='closed')throw new ConflictException('Closed incidents cannot be changed; create a follow-up incident if needed.');
+  304:     const previous=r.status;
+  305:     const changes:string[]=[];
+  306:     if(dto.assignedTo!==undefined&&dto.assignedTo!==r.assignedTo){r.assignedTo=String(dto.assignedTo).trim()||undefined;changes.push('assignment updated')}
+  307:     if(dto.dueDate!==undefined){r.dueDate=dto.dueDate?new Date(dto.dueDate):undefined;changes.push('deadline updated')}
+  308:     if(dto.resolutionSummary!==undefined&&String(dto.resolutionSummary).trim()){r.resolutionSummary=String(dto.resolutionSummary).trim();changes.push('resolution summary updated')}
+  309:     if(dto.status!==undefined){
+  310:      const allowed=['open','assigned','in_progress','awaiting_recovery','awaiting_approval','closed'];
+  311:      if(!allowed.includes(dto.status))throw new BadRequestException('Invalid incident status');
+  312:      if(dto.status==='closed')throw new BadRequestException('Use the close action with a documented reason and required independent approval.');
+  313:      if(dto.status!==r.status){r.status=dto.status;changes.push('status changed')}
+  314:     }
+  315:     if(!changes.length)throw new BadRequestException('No changes supplied');
+  316:     r.recordVersion+=1;
+  317:     r.history.push({at:new Date(),actor,action:'updated',reason:String(dto.reason||changes.join('; ')).trim(),fromStatus:previous,toStatus:r.status,version:r.recordVersion});
+  318:     await r.save({session});
+  319:     await this.audit.recordForTenant(
+  320:      {tenantId:context.organizationId,actorEmail:actor},
+  321:      'updated',
+  322:      'evidence_recovery_incident',
+  323:      String(r._id),
+  324:      'Updated recovery incident '+r.incidentCode,
+
+==========================================================================================
+SERVICE METHOD: getRecoverySchedulerStatus (around line 30)
+==========================================================================================
+   23:  onModuleInit(){
+   24:   if(process.env.RECOVERY_ESCALATION_SCHEDULER_ENABLED!=='true')return;
+   25:   const minutes=Math.max(5,Math.min(1440,Number(process.env.RECOVERY_ESCALATION_INTERVAL_MINUTES)||15));
+   26:   this.schedulerTimer=setInterval(()=>{void this.runScheduledRecoveryEvaluation().catch(()=>undefined)},minutes*60*1000);
+   27:   (this.schedulerTimer as any).unref?.();
+   28:  }
+   29:  onModuleDestroy(){if(this.schedulerTimer)clearInterval(this.schedulerTimer)}
+   30:  async getRecoverySchedulerStatus(){
+   31:   const enabled=process.env.RECOVERY_ESCALATION_SCHEDULER_ENABLED==='true';
+   32:   const minutes=Math.max(5,Math.min(1440,Number(process.env.RECOVERY_ESCALATION_INTERVAL_MINUTES)||15));
+   33:   const state=await this.schedulerState.findById('recovery-escalation-evaluator').lean();
+   34:   return {enabled,intervalMinutes:minutes,leaseDurationSeconds:120,worker:'recovery-escalation-evaluator',lastRunAt:state?.lastRunAt||null,lastStatus:state?.lastStatus||null,lastError:state?.lastError||null,runCount:state?.runCount||0,note:enabled?'Scheduled evaluation is enabled. Events are internal logs only; no external notifications are sent.':'Scheduler is disabled. Set RECOVERY_ESCALATION_SCHEDULER_ENABLED=true to enable.'};
+   35:  }
+   36:  private async runScheduledRecoveryEvaluation(){
+   37:   const now=new Date();const leaseUntil=new Date(now.getTime()+120000);
+   38:   let claimed:any;
+   39:   try{claimed=await this.schedulerState.findOneAndUpdate({_id:'recovery-escalation-evaluator',$or:[{leaseUntil:{$lte:now}},{leaseUntil:{$exists:false}}]},{$set:{ownerToken:this.schedulerInstance,leaseUntil},$setOnInsert:{runCount:0}},{upsert:true,new:true,setDefaultsOnInsert:true}).lean()}
+   40:   catch(err:any){if(err?.code===11000)return;throw err}
+   41:   if(!claimed||claimed.ownerToken!==this.schedulerInstance)return;
+   42:   try{
+   43:    await this.runRecoveryEscalationEvaluation('system:scheduled-worker',7);
+   44:    await this.processQueuedNotifications('system:scheduled-worker',25);
+   45:    await this.schedulerState.updateOne({_id:'recovery-escalation-evaluator',ownerToken:this.schedulerInstance},{$set:{lastRunAt:new Date(),lastStatus:'success',lastError:null,leaseUntil:new Date(0)},$inc:{runCount:1}});
+   46:   }catch(err:any){
+   47:    const message=String(err?.message||'Unknown scheduler error').slice(0,500);
+   48:    await this.schedulerState.updateOne({_id:'recovery-escalation-evaluator',ownerToken:this.schedulerInstance},{$set:{lastRunAt:new Date(),lastStatus:'failed',lastError:message,leaseUntil:new Date(0)},$inc:{runCount:1}});
+   49:   }
+   50:  }
+   51:  private storageDir(){return resolve(process.env.EVIDENCE_STORAGE_DIR||join(process.cwd(),'private-evidence'))}
+   52:  private identifyContent(buffer:Buffer):string{
+   53:   if(buffer.length>=5&&buffer.subarray(0,5).toString('ascii')==='%PDF-')return 'application/pdf';
+   54:   if(buffer.length>=8&&buffer.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))return 'image/png';
+   55:   if(buffer.length>=3&&buffer[0]===0xff&&buffer[1]===0xd8&&buffer[2]===0xff)return 'image/jpeg';
+   56:   throw new BadRequestException('Unsupported file content. Only PDF, PNG, and JPEG files are accepted.');
+   57:  }
+   58:  async uploadFile(caseId:string,evidenceCode:string,description:string|undefined,actor:string,file:any,rawContext:OrganizationContext){
+   59:   const context=requireOrganizationContext(rawContext);
+   60:   if(!caseId?.trim()||!evidenceCode?.trim())throw new BadRequestException('caseId and evidenceCode are required');
+   61:   if(!file?.buffer?.length)throw new BadRequestException('A file is required');
+   62:   if(file.buffer.length>10*1024*1024)throw new BadRequestException('Maximum file size is 10 MB');
+   63:   const c=await this.cases.findOne(organizationFilter(context,{_id:caseId})).lean();if(!c)throw new NotFoundException('Investigation case not found');
+   64:   const mimeType=this.identifyContent(file.buffer);
+   65:   const safeName=basename(String(file.originalname||'evidence')).replace(/[\\\\/\\x00-\\x1f\\x7f]/g,'_').slice(0,180)||'evidence';
+   66:   const storedFileName=randomUUID()+'.bin';
+   67:   const sha256=createHash('sha256').update(file.buffer).digest('hex');
+   68:   const dir=this.storageDir();await mkdir(dir,{recursive:true,mode:0o700});
+   69:   const filePath=join(dir,storedFileName);
+   70:   await writeFile(filePath,file.buffer,{flag:'wx',mode:0o600});
+   71:   let record:any;
+   72:   try{
+   73:    record=await this.evidence.create({organizationId:context.organizationId,caseId:String(c._id),caseCode:c.caseCode,evidenceCode:evidenceCode.trim(),originalFileName:safeName,storedFileName,mimeType,sizeBytes:file.buffer.length,sha256,uploadedBy:actor,status:'active',description:description?.trim()||undefined});
+   74:    await this.events.create({organizationId:context.organizationId,evidenceId:String(record._id),evidenceCode:record.evidenceCode,eventType:'uploaded',actor,reason:'Private file stored; SHA-256 calculated from uploaded bytes',sha256});
+   75:    return record.toObject();
+   76:   }catch(err){
+   77:    if(record){try{await this.evidence.deleteOne(organizationFilter(context,{_id:record._id}))}catch{}}
+   78:    try{await unlink(filePath)}catch{}
+   79:    throw err;
+   80:   }
+   81:  }
+   82:  async downloadFile(id:string,rawContext:OrganizationContext){
+   83:   const context=requireOrganizationContext(rawContext);
+   84:   const r=await this.evidence.findOne(organizationFilter(context,{_id:id}));
+   85:   if(!r)throw new NotFoundException('Evidence not found');
+   86:   if(r.status!=='active')throw new BadRequestException('Only active evidence can be downloaded');
+   87:   const filePath=join(this.storageDir(),basename(r.storedFileName));
+   88:   let bytes:Buffer;
+   89:   try{bytes=await readFile(filePath)}catch{throw new NotFoundException('Private evidence file is missing from storage')}
+   90:   const actual=createHash('sha256').update(bytes).digest('hex');
+   91:   if(actual!==r.sha256||bytes.length!==r.sizeBytes){
+   92:    r.status='quarantined';await r.save();
+   93:    await this.events.create({organizationId:context.organizationId,evidenceId:String(r._id),evidenceCode:r.evidenceCode,eventType:'quarantined',actor:'system:integrity-check',reason:'Integrity verification failed during download; file withheld',sha256:actual});
+   94:    throw new InternalServerErrorException('Evidence integrity verification failed. The file was quarantined and withheld.');
+   95:   }
+   96:   const safeDownloadName=basename(r.originalFileName).replace(/["\\\\\\r\\n]/g,'_').slice(0,180)||'evidence';
+   97:   return {stream:new StreamableFile(bytes,{type:r.mimeType,disposition:'attachment; filename="'+safeDownloadName+'"'}),mimeType:r.mimeType,fileName:safeDownloadName};
+   98:  }
+   99:  async listEscalationEvents(limit=100, filters:any={}){
+  100:   const bounded=Math.max(1,Math.min(500,Math.floor(Number(limit)||100)));
+  101:   const query:any={};
+  102:   const status=String(filters.status||'').trim();
+  103:   if(['queued','suppressed','failed','sent','logged_only'].includes(status))query.deliveryStatus=status;
+  104:   const incidentCode=String(filters.incidentCode||'').trim().slice(0,80);
+  105:   if(incidentCode)query.incidentCode={$regex:incidentCode.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'$options':'i'};
+  106:   const from=filters.from?new Date(filters.from):null; const to=filters.to?new Date(filters.to):null;
+  107:   if((from&&!Number.isNaN(from.getTime()))||(to&&!Number.isNaN(to.getTime()))){query.createdAt={};if(from&&!Number.isNaN(from.getTime()))query.createdAt.$gte=from;if(to&&!Number.isNaN(to.getTime()))query.createdAt.$lte=to;}
+  108:   return this.escalationEvents.find(query).sort({createdAt:-1}).limit(bounded).lean();
+  109:  }
+  110:  async getNotificationAuditSummary(){
+  111:   const since=new Date(Date.now()-24*60*60*1000);
+  112:   const [statusGroups,providerGroups,recent,failedTotal,sentTotal,total]=await Promise.all([
+  113:    this.escalationEvents.aggregate([{$group:{_id:'$deliveryStatus',count:{$sum:1}}}]),
+  114:    this.escalationEvents.aggregate([{$group:{_id:{$ifNull:['$providerName','internal_log']},count:{$sum:1}}}]),
+  115:    this.escalationEvents.countDocuments({createdAt:{$gte:since}}),
+  116:    this.escalationEvents.countDocuments({deliveryStatus:'failed'}),
+  117:    this.escalationEvents.countDocuments({deliveryStatus:'sent'}),
+  118:    this.escalationEvents.countDocuments({})
+  119:   ]);
+  120:   const statuses:any={queued:0,failed:0,sent:0,suppressed:0,logged_only:0};for(const row of statusGroups)statuses[row._id]=row.count;
+  121:   const providerBreakdown:any={};for(const row of providerGroups)providerBreakdown[row._id]=row.count;
+  122:   return {generatedAt:new Date().toISOString(),since24Hours:recent,total,statuses,providerBreakdown,deliverySuccessRate:sentTotal+failedTotal?Number((sentTotal/(sentTotal+failedTotal)*100).toFixed(1)):null,failedUnresolved:statuses.failed,warning:statuses.failed?'Failed events require review. Success indicates provider HTTP acceptance only.':'No currently failed events. Success indicates provider HTTP acceptance only.'};
+  123:  }
+  124:  async getNotificationProviderHealth(){
+  125:   const raw=String(process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL||'').trim();
+  126:   let configured=false;let secure=false;let host:string|null=null;let configurationError:string|null=null;
+  127:   if(raw){try{const u=new URL(raw);configured=['https:','http:'].includes(u.protocol);secure=u.protocol==='https:';host=u.host;if(!configured)configurationError='Only HTTPS endpoints are permitted, except localhost HTTP for development.';if(u.protocol==='http:'&&!['localhost','127.0.0.1','::1'].includes(u.hostname)){secure=false;configurationError='HTTP is only permitted for localhost development.';}}catch{configurationError='Configured webhook URL is invalid.'}}
+  128:   const [queued,failed,sent,staleFailures,lastFailure]=await Promise.all([
+  129:    this.escalationEvents.countDocuments({deliveryStatus:'queued'}),
+  130:    this.escalationEvents.countDocuments({deliveryStatus:'failed'}),
+  131:    this.escalationEvents.countDocuments({deliveryStatus:'sent'}),
+
+==========================================================================================
+SERVICE METHOD: runScheduledRecoveryEvaluation
+==========================================================================================
+METHOD NOT FOUND
+
+==========================================================================================
+CONTROLLER ROUTES AND RELATED REFERENCES
+==========================================================================================
+    3: import {memoryStorage} from 'multer';
+   14: @UseInterceptors(FileInterceptor('file',{storage:memoryStorage(),limits:{fileSize:10*1024*1024,files:1}}))
+   30: @Get('recovery-escalations/provider-health')
+   31: recoveryProviderHealth(){return this.service.getNotificationProviderHealth()}
+   32: @Post('recovery-escalations/events/:id/replay')
+   33: replayRecoveryNotification(@Param('id') id:string,@Body() body:any,@Req() req:any){return this.service.replayFailedNotification(id,this.actor(req),body?.reason)}
+   34: @Get('recovery-escalations/scheduler-status')
+   35: recoverySchedulerStatus(){return this.service.getRecoverySchedulerStatus()}
+   36: @Post('recovery-escalations/run')
+   37: runRecoveryEscalations(@Body() body:any,@Req() req:any){return this.service.runRecoveryEscalationEvaluation(this.actor(req),body?.daysAhead===undefined?7:Number(body.daysAhead))}
+   38: @Get('recovery-escalations/events')
+   39: recoveryEscalationEvents(@Query('limit') limit?:string,@Query('status') status?:string,@Query('incidentCode') incidentCode?:string,@Query('from') from?:string,@Query('to') to?:string){return this.service.listEscalationEvents(limit===undefined?100:Number(limit),{status,incidentCode,from,to})}
+   40: @Get('recovery-escalations/audit-summary')
+   41: recoveryNotificationAuditSummary(){return this.service.getNotificationAuditSummary()}
+   42: @Get('recovery-escalations/delivery-status')
+   43: recoveryDeliveryStatus(){return this.service.getNotificationDeliveryStatus()}
+   44: @Post('recovery-escalations/deliver')
+   45: deliverRecoveryNotifications(@Body() body:any,@Req() req:any){return this.service.processQueuedNotifications(this.actor(req),body?.limit===undefined?25:Number(body.limit))}
+   46: @Post('recovery-escalations/retry-failed')
+   47: retryFailedRecoveryNotifications(@Body() body:any){return this.service.retryFailedNotifications(body?.limit===undefined?25:Number(body.limit))}
+   48: @Get('recovery-alerts')
+   61: storageHealth(){return this.service.storageHealth()}
+   65: return this.service.reconcileStorage(apply,this.actor(req));
+
+==========================================================================================
+SERVICE TEST REFERENCES
+==========================================================================================
+   28: let escalationEvents: any;
+   29: let schedulerState: any;
+   30: let audit: any;
+   31: let uow: any;
+   67: escalationEvents = {};
+   68: schedulerState = {};
+   69: audit = {
+   72: uow = {
+   81: escalationEvents,
+   82: schedulerState,
+   83: audit,
+   84: uow,
+
+==========================================================================================
+CONTROLLER TEST REFERENCES
+==========================================================================================
+   10: organizationId: canonicalOrgId,
+   47: it('resolves organization membership and forwards canonical context for all six evidence routes', async () => {
+   56: organizationId: 'forged-body-organization',
+  151: it('rejects a missing organization header before service access', async () => {
+  154: ).rejects.toThrow('Set X-Organization-Id');
+  161: 'rejects selected-organization role %s',
+  178: new ForbiddenException('Organization membership is inactive'),
+  205: it('does not trust an organization ID supplied in the upload body', async () => {
+  216: organizationId: 'forged-body-organization',
+  231: expect(service.uploadFile.mock.calls[0][5].organizationId).toBe(canonicalOrgId);
+
+==========================================================================================
+MODULE PROVIDER WIRING
+==========================================================================================
+import {Module} from '@nestjs/common';
+import {AuditModule} from '../audit/audit.module';
+import {CommonModule} from '../common/common.module';
+import {OrganizationsModule} from '../organizations/organizations.module';
+import {MongooseModule} from '@nestjs/mongoose';
+import {CaseEvidence,CaseEvidenceSchema} from './case-evidence.schema';
+import {CaseEvidenceEvent,CaseEvidenceEventSchema} from './case-evidence-event.schema';
+import {EvidenceRecoveryIncident,EvidenceRecoveryIncidentSchema} from './evidence-recovery-incident.schema';
+import {RecoveryEscalationEvent,RecoveryEscalationEventSchema} from './recovery-escalation-event.schema';
+import {RecoverySchedulerState,RecoverySchedulerStateSchema} from './recovery-scheduler-state.schema';
+import {FinancialInvestigationCase,FinancialInvestigationCaseSchema} from '../financial-investigation-cases/financial-investigation-case.schema';
+import {CaseEvidenceController} from './case-evidence.controller';
+import {CaseEvidenceService} from './case-evidence.service';
+@Module({imports:[CommonModule,AuditModule,OrganizationsModule,MongooseModule.forFeature([
+ {name:CaseEvidence.name,schema:CaseEvidenceSchema},
+ {name:CaseEvidenceEvent.name,schema:CaseEvidenceEventSchema},
+ {name:EvidenceRecoveryIncident.name,schema:EvidenceRecoveryIncidentSchema},
+ {name:RecoveryEscalationEvent.name,schema:RecoveryEscalationEventSchema},
+ {name:RecoverySchedulerState.name,schema:RecoverySchedulerStateSchema},
+ {name:FinancialInvestigationCase.name,schema:FinancialInvestigationCaseSchema}
+])],controllers:[CaseEvidenceController],providers:[CaseEvidenceService]})
+export class CaseEvidenceModule{}

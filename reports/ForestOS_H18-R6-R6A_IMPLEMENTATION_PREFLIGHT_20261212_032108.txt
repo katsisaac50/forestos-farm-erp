@@ -1,0 +1,1399 @@
+FORESTOS — H18-R6-R6A
+INVESTMENT MODULE IMPLEMENTATION PREFLIGHT
+Generated: 2026-12-12T03:21:08.4485121+01:00
+Repository: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity
+READ-ONLY: no source, database, index, migration or Git changes.
+
+==========================================================================================
+1. GIT BASELINE
+==========================================================================================
+BRANCH:
+main
+HEAD:
+4357f2e84a7d23c64a1adc8520c17846e05dd3b7
+WORKING TREE:
+ M PHASE199_BUILD_EVIDENCE_REPORT.json
+ M apps/api/src/accounting/accounting.controller.ts
+ M apps/api/src/case-evidence/case-evidence-event.schema.ts
+ M apps/api/src/case-evidence/case-evidence.controller.ts
+ M apps/api/src/case-evidence/case-evidence.module.ts
+ M apps/api/src/case-evidence/case-evidence.schema.ts
+ M apps/api/src/case-evidence/case-evidence.service.ts
+ M apps/api/src/case-evidence/evidence-recovery-incident.schema.ts
+ M apps/api/src/case-evidence/recovery-escalation-event.schema.ts
+ M apps/api/src/case-evidence/recovery-scheduler-state.schema.ts
+ M apps/api/src/cashflow/cashflow.controller.ts
+ M apps/api/src/cashflow/cashflow.module.ts
+ M apps/api/src/cashflow/cashflow.schema.ts
+ M apps/api/src/cashflow/cashflow.service.ts
+ M apps/api/src/dashboard/dashboard.module.ts
+ M apps/api/src/dashboard/dashboard.service.ts
+ M apps/api/src/finance/finance.controller.ts
+ M apps/api/src/financial-exceptions/financial-exceptions.controller.ts
+ M apps/api/src/financial-exceptions/financial-exceptions.module.ts
+ M apps/api/src/financial-exceptions/financial-exceptions.service.ts
+ M apps/api/src/financial-investigation-cases/financial-investigation-case-event.schema.ts
+ M apps/api/src/financial-investigation-cases/financial-investigation-case.schema.ts
+ M apps/api/src/financial-investigation-cases/financial-investigation-cases.controller.ts
+ M apps/api/src/financial-investigation-cases/financial-investigation-cases.module.ts
+ M apps/api/src/financial-investigation-cases/financial-investigation-cases.service.ts
+ M apps/api/src/financial-investigations/dto.ts
+ M apps/api/src/financial-investigations/financial-investigation.controller.ts
+ M apps/api/src/financial-investigations/financial-investigation.module.ts
+ M apps/api/src/financial-investigations/financial-investigation.schema.ts
+ M apps/api/src/financial-investigations/financial-investigation.service.ts
+ M apps/api/src/financial-reconciliation/dto.ts
+ M apps/api/src/financial-reconciliation/financial-reconciliation.controller.ts
+ M apps/api/src/financial-reconciliation/financial-reconciliation.module.ts
+ M apps/api/src/financial-reconciliation/financial-reconciliation.schema.ts
+ M apps/api/src/financial-reconciliation/financial-reconciliation.service.ts
+ M apps/api/src/notification-policies/notification-policies.controller.ts
+ M apps/api/src/notification-policies/notification-policies.module.ts
+ M apps/api/src/notification-policies/notification-policies.service.ts
+ M apps/api/src/organizations/organizations.module.ts
+ M apps/api/src/statement-matching/statement-matching.controller.ts
+ M apps/api/src/statement-matching/statement-matching.module.ts
+ M apps/api/src/statement-matching/statement-matching.schema.ts
+ M apps/api/src/statement-matching/statement-matching.service.ts
+ M apps/web/src/app/globals.css
+ M apps/web/src/components/NavSidebar.tsx
+ M apps/web/src/lib/api.ts
+ M apps/web/src/lib/session-context.tsx
+?? ForestOS_V54_A1_Architecture_Discovery.txt
+?? Run-Stage4YB1J.ps1
+?? STAGE32I_H_R3_SCHEDULER_ORGANIZATION_AUDIT.txt
+?? Stage4BE-11F-Preflight.ps1
+?? Stage4BE-11F2-Source-Contract-Audit.ps1
+?? Stage4BE-11F3-Frontend-Compatibility-Audit.ps1
+?? Stage4BE-11F4-Backend-Implementation-Preflight.ps1
+?? Stage4BE-11F5-A-Integrated-Tenant-Isolation.ps1
+?? Stage4BE-11F5-D-Focused-Tenant-Tests.ps1
+?? Stage4BE-11F5-D1-Correct-Test-Mocks.ps1
+?? Stage4BE-11F5-E-Write-Transaction-Tests.ps1
+?? Stage4BE-11F5-F-API-Regression.ps1
+?? Stage4BE-11F5-G-Final-Compatibility-Audit.ps1
+?? Stage4BE-11F5-H1-Email-Assignment-Contract.ps1
+?? Stage4BE-11F5-H1-R1-Email-Assignment-Contract.ps1
+?? Stage4BE-11F5-H1-R2-Email-Assignment-Contract.ps1
+?? Stage4BE-11F5-H1-R3-Email-Assignment-Contract.ps1
+?? Stage4BE-11F5-H2-Legacy-Reconciliation-Preflight.ps1
+?? Stage4BE-11F5-H3-Migration-Framework-Reuse-Audit.ps1
+?? Stage4BE-11F5-H4-Offline-Reconciliation-Framework.ps1
+?? Stage4BE-11F5-H4-R1-Fix-UTF8-BOM.ps1
+?? Stage4BE-11F5-H5-A-ReadOnly-Runtime-Preflight.ps1
+?? Stage4BE-11F5-H5-A1-ReadOnly-Runtime-Preflight.ps1
+?? Stage4BE-11F5-H5-A2-Tenant-Membership-Aggregate-Audit.ps1
+?? Stage4BE-11F5-H5-A3-Membership-Topology-Audit.ps1
+?? Stage4BE-11F5-H5-A4-Normalized-Reference-Integrity-Audit.ps1
+?? Stage4BE-11F5-H5-A5-Orphan-Membership-Attribution-Audit.ps1
+?? Stage4BE-11F5-H5-A6-Membership-Provenance-Audit.ps1
+?? Stage4BE-11F5-H5-A7-Organization-Audit-Correlation.ps1
+?? Stage4BE-11F5-H5-A8-Audit-Record-Structure-Inspection.ps1
+?? Stage4BE-11F5-H5-A8-R1-Fix-Audit-Structure-Inspection.ps1
+?? Stage4BE-11F5-H5-A9-Membership-Audit-Correlation.ps1
+?? Stage4YB1K3_20261211_050702.txt
+?? Stage4YB1N-Archive-Restore.ps1
+?? Stage4YB1N-F1-Fix-Email-Validation.ps1
+?? Stage4YB1O-F1-Empty-State-Anchor-Fix.ps1
+?? Stage4YB1O-F2-Structural-Action-Anchor-Fix.ps1
+?? Stage4YB1O-Tasks-Archive-Restore-UI.ps1
+?? Stage4YB1P-F1-Fix-Action-Cell.ps1
+?? Stage4YB1P-Task-Editor-Consolidation.ps1
+?? Stage4YB1Q-Task-Management-QA.ps1
+?? Stage4YB1R-PreCommit-Audit.ps1
+?? Stage4YB1R-Stage-TaskOnly.ps1
+?? Stage4YB1R-TaskCommit-Review.ps1
+?? apps/api/R14D5D4A_NOTIFICATION_MUTATION_AUDIT_20261208_092250.txt
+?? apps/api/STAGE32B_CASE_EVIDENCE_SOURCE_REVIEW.txt
+?? apps/api/STAGE32D_NOTIFICATION_POLICIES_REVIEW.txt
+?? apps/api/STAGE32E_SHARED_ARCHITECTURE_REVIEW.txt
+?? apps/api/STAGE32G_FINAL_IMPLEMENTATION_PREFLIGHT.txt
+?? apps/api/STAGE32I_F_CASE_EVIDENCE_SOURCE_REVIEW.txt
+?? apps/api/STAGE32I_H_R10_SCHEDULER_REGISTRY_AUDIT.txt
+?? apps/api/STAGE32I_H_R11_SYSTEM_WORKER_DESIGN_PREFLIGHT.txt
+?? apps/api/STAGE32I_H_R12_BASELINE_MANIFEST.txt
+?? apps/api/STAGE32I_H_R13A_REGISTRY_PROVIDER_CONTRACT_AUDIT.txt
+?? apps/api/STAGE32I_H_R13B_PROVIDER_IMPLEMENTATION_PREFLIGHT.txt
+?? apps/api/STAGE32I_H_R13E_BUILD_INTEGRATION_VERIFICATION.txt
+?? apps/api/STAGE32I_H_R13F_BUILD_OUTPUT.txt
+?? apps/api/STAGE32I_H_R13F_STDERR.txt
+?? apps/api/STAGE32I_H_R13F_STDOUT.txt
+?? apps/api/STAGE32I_H_R14A_SYSTEM_WORKER_IDENTITY_AUDIT.txt
+?? apps/api/STAGE32I_H_R14B_RECOVERY_SERVICE_REFACTOR_CONTRACT_AUDIT.txt
+?? apps/api/STAGE32I_H_R14C2A_CONTROLLER_AUTH_PREFLIGHT.txt
+?? apps/api/STAGE32I_H_R14C2B_EVIDENCE_IMPLEMENTATION_PREFLIGHT_20261208_031427.txt
+?? apps/api/STAGE32I_H_R14C2D_R6_R1_VERIFICATION_20261208_065228.txt
+?? apps/api/STAGE32I_H_R14C2D_R9_TEST_PREFLIGHT_20261208_065600.txt
+?? apps/api/STAGE32I_H_R14D1_RECOVERY_PREFLIGHT_20261208_072830.txt
+?? apps/api/STAGE32I_H_R14D3_AUDIT_INTEGRATION_20261208_073251.txt
+?? apps/api/STAGE32I_H_R14D4A_INCIDENT_CONTRACT_20261208_073408.txt
+?? apps/api/STAGE32I_H_R14D4C_INCIDENT_PATCH_PREFLIGHT_20261208_073601.txt
+?? apps/api/STAGE32I_H_R14D4D_TEST_COMPATIBILITY_20261208_073706.txt
+?? apps/api/STAGE32I_H_R14D5A_NOTIFICATION_PATCH_SAFETY_20261208_082911.txt
+?? apps/api/STAGE32I_H_R14D5A_NOTIFICATION_PATCH_SAFETY_20261208_083021.txt
+?? apps/api/STAGE32I_H_R14D5C_PATCH_ANCHOR_AUDIT_20261208_083525.txt
+?? apps/api/STAGE32I_H_R14D5D2_SERVICE_COMPATIBILITY_20261208_085910.txt
+?? apps/api/STAGE32I_H_R14D5_ESCALATION_NOTIFICATION_PREFLIGHT_20261208_081646.txt
+?? apps/api/STAGE32I_H_R14D5_ESCALATION_NOTIFICATION_PREFLIGHT_20261208_081842.txt
+?? apps/api/STAGE32I_H_R1_DEPENDENCY_AUDIT.txt
+?? apps/api/STAGE32I_H_R2_IMPLEMENTATION_PATTERN_AUDIT.txt
+?? apps/api/STAGE32I_H_R4_SCHEMA_TEST_PREFLIGHT.txt
+?? apps/api/STAGE32I_H_R8_FINAL_IMPLEMENTATION_SNAPSHOT.txt
+?? apps/api/STAGE32I_H_R9_TENANT_INFRASTRUCTURE_TRACE.txt
+?? apps/api/STAGE32I_H_SOURCE_PACKAGE.txt
+?? apps/api/audit-backups/stage4be-11a-r1-20261210-125058/BACKUP_MANIFEST.csv
+?? apps/api/audit-backups/stage4be-11a-r1-20261210-125058/src/corrective-actions/corrective-action.schema.ts
+?? apps/api/audit-backups/stage4be-11a-r1-20261210-125058/src/corrective-actions/corrective-actions.controller.ts
+?? apps/api/audit-backups/stage4be-11a-r1-20261210-125058/src/corrective-actions/corrective-actions.module.ts
+?? apps/api/audit-backups/stage4be-11a-r1-20261210-125058/src/corrective-actions/corrective-actions.service.ts
+?? apps/api/audit-backups/stage4be-11a-r1-20261210-125058/src/corrective-actions/dto.ts
+?? apps/api/audit-backups/stage4be-11a-r1-20261210-125058/src/field-inspections/dto.ts
+?? apps/api/audit-backups/stage4be-11a-r1-20261210-125058/src/field-inspections/field-inspection.schema.ts
+?? apps/api/audit-backups/stage4be-11a-r1-20261210-125058/src/field-inspections/field-inspections.controller.ts
+?? apps/api/audit-backups/stage4be-11a-r1-20261210-125058/src/field-inspections/field-inspections.module.ts
+?? apps/api/audit-backups/stage4be-11a-r1-20261210-125058/src/field-inspections/field-inspections.service.ts
+?? apps/api/audit-logs/stage4be-10g-readiness-20261210-123753.txt
+?? apps/api/audit-logs/stage4be-10h-migration-safeguards-20261210-124125.txt
+?? apps/api/audit-logs/stage4be-10i-design-verification-20261210-124257.txt
+?? apps/api/audit-logs/stage4be-10j-frontend-compatibility-20261210-124839.txt
+?? apps/api/audit-logs/stage4be-11a-baseline-backup-20261210-124947.txt
+?? apps/api/audit-logs/stage4be-11a-baseline-backup-20261210-125001.txt
+?? apps/api/audit-logs/stage4be-11a-r1-20261210-125058.txt
+?? apps/api/audit-logs/stage4be-11b-compatibility-review-20261210-125157.txt
+?? apps/api/audit-logs/stage4be-11c-wiring-20261210-125648.txt
+?? apps/api/audit-logs/stage4be-11d-source-snapshot-20261210-125752.txt
+?? apps/api/audit-logs/stage4be-11e-reference-patterns-20261210-130008.txt
+?? apps/api/audit-logs/stage4be-11f-implementation-preflight-20261212-005900.txt
+?? apps/api/audit-logs/stage4be-11f2-verification-20261212-010158.txt
+?? apps/api/audit-logs/stage4be-11f3-jest-discovery-20261212-010429.txt
+?? apps/api/audit-logs/stage4be-11f4-focused-tests-20261212-010616.txt
+?? apps/api/audit-logs/stage4be-11f5-e-preflight-20261212-010809.txt
+?? apps/api/backups/cashflow_controller_test_fix_20261204_214242/cashflow.controller.spec.ts
+?? apps/api/backups/r14e9m_f_heartbeat_20261210_071629/case-evidence.service.spec.ts
+?? apps/api/backups/r14e9m_f_heartbeat_20261210_071629/case-evidence.service.ts
+?? apps/api/backups/r14e9m_g_r11_notification_guard_20261210_074743/case-evidence.service.spec.ts
+?? apps/api/backups/r14e9m_g_r11_notification_guard_20261210_074743/case-evidence.service.ts
+?? apps/api/backups/r14e9m_g_r11c_notification_guard_20261210_075034/case-evidence.service.spec.ts
+?? apps/api/backups/r14e9m_g_r11c_notification_guard_20261210_075034/case-evidence.service.ts
+?? apps/api/backups/r14e9m_g_r17b_inflight_test_20261210_081743/case-evidence.service.spec.ts
+?? apps/api/backups/r14e9m_g_r17m_e_storage_patch_20261210_092612/case-evidence.controller.ts
+?? apps/api/backups/r14e9m_g_r17m_e_storage_patch_20261210_092612/case-evidence.service.ts
+?? apps/api/backups/r14e9m_g_r17m_storage_tenant_patch_20261210_085748/case-evidence.controller.ts
+?? apps/api/backups/r14e9m_g_r17m_storage_tenant_patch_20261210_085748/case-evidence.service.ts
+?? apps/api/backups/r14e9m_g_r17n_c_storage_tests_20261210_093018/case-evidence.controller.spec.ts
+?? apps/api/backups/r14e9m_g_r17n_c_storage_tests_20261210_093018/case-evidence.service.spec.ts
+?? apps/api/backups/r14e9m_g_r2_heartbeat_20261210_072048/case-evidence.service.ts
+?? apps/api/backups/r14e9m_g_r4_safety_20261210_073844/case-evidence.service.ts
+?? apps/api/backups/r14e9m_g_r6_r2_heartbeat_tests_20261210_074110/case-evidence.service.spec.ts
+?? apps/api/backups/stage32i_h_r13c_registry_provider_20261207_074127/MANIFEST.txt
+?? apps/api/backups/stage32i_h_r13c_registry_provider_20261207_074127/organizations.module.ts
+?? apps/api/backups/stage32i_h_r13f_encoding_20261207_074323/organization-registry-worker.service.spec.ts
+?? apps/api/backups/stage32i_h_r13f_encoding_20261207_074323/organization-registry-worker.service.ts
+?? apps/api/backups/stage32i_h_r13f_encoding_20261207_074323/organizations.module.ts
+?? apps/api/backups/stage32i_h_r13f_encoding_20261207_074430/organization-registry-worker.service.spec.ts
+?? apps/api/backups/stage32i_h_r13f_encoding_20261207_074430/organization-registry-worker.service.ts
+?? apps/api/backups/stage32i_h_r13f_encoding_20261207_074430/organizations.module.ts
+?? apps/api/backups/stage32i_h_r13f_encoding_20261207_074504/organization-registry-worker.service.spec.ts
+?? apps/api/backups/stage32i_h_r13f_encoding_20261207_074504/organization-registry-worker.service.ts
+?? apps/api/backups/stage32i_h_r13f_encoding_20261207_074504/organizations.module.ts
+?? apps/api/backups/stage32i_h_r14c2c_20261208_031545/MANIFEST.txt
+?? apps/api/backups/stage32i_h_r14c2c_20261208_031545/src/case-evidence/case-evidence-event.schema.ts
+?? apps/api/backups/stage32i_h_r14c2c_20261208_031545/src/case-evidence/case-evidence.controller.ts
+?? apps/api/backups/stage32i_h_r14c2c_20261208_031545/src/case-evidence/case-evidence.module.ts
+?? apps/api/backups/stage32i_h_r14c2c_20261208_031545/src/case-evidence/case-evidence.schema.ts
+?? apps/api/backups/stage32i_h_r14c2c_20261208_031545/src/case-evidence/case-evidence.service.ts
+?? apps/api/backups/stage32i_h_r14c2c_20261208_031545/src/case-evidence/recovery-worker-context.spec.ts
+?? apps/api/backups/stage32i_h_r14c2c_20261208_031545/src/case-evidence/recovery-worker-context.ts
+?? apps/api/backups/stage32i_h_r14c2c_20261208_031545/src/organizations/organization-access.service.ts
+?? apps/api/backups/stage32i_h_r14c2c_20261208_031545/src/organizations/organization-context.ts
+?? apps/api/backups/stage32i_h_r14c2c_20261208_031545/src/organizations/organization-scope.ts
+?? apps/api/backups/stage32i_h_r14c2d_20261208_032101/src/case-evidence/case-evidence.controller.ts
+?? apps/api/backups/stage32i_h_r14c2d_20261208_032101/src/case-evidence/case-evidence.service.ts
+?? apps/api/backups/stage32i_h_r14c2d_r10a_20261208_065732/R14C2D_R10A_MANIFEST.txt
+?? apps/api/backups/stage32i_h_r14c2d_r10a_20261208_065732/src/case-evidence/case-evidence.controller.ts
+?? apps/api/backups/stage32i_h_r14c2d_r10a_20261208_065732/src/case-evidence/case-evidence.module.ts
+?? apps/api/backups/stage32i_h_r14c2d_r10a_20261208_065732/src/case-evidence/case-evidence.service.ts
+?? apps/api/backups/stage32i_h_r14c2d_r10a_20261208_065732/src/case-evidence/recovery-worker-context.spec.ts
+?? apps/api/backups/stage32i_h_r14c2d_r3_20261208_032453/src/case-evidence/case-evidence.controller.ts
+?? apps/api/backups/stage32i_h_r14c2d_r3_20261208_032453/src/case-evidence/case-evidence.service.ts
+?? apps/api/backups/stage32i_h_r14c2d_r5_20261208_065041/src/case-evidence/case-evidence.service.ts
+?? apps/api/backups/stage32i_h_r14c2d_r8_20261208_065435/BUILD_RESULT.txt
+?? apps/api/backups/stage32i_h_r14c2d_r8_20261208_065435/build_stderr.txt
+?? apps/api/backups/stage32i_h_r14c2d_r8_20261208_065435/build_stdout.txt
+?? apps/api/backups/stage32i_h_r14d2_20261208_073008/R14D2_MANIFEST.txt
+?? apps/api/backups/stage32i_h_r14d2_20261208_073008/src/case-evidence/case-evidence.controller.spec.ts
+?? apps/api/backups/stage32i_h_r14d2_20261208_073008/src/case-evidence/case-evidence.controller.ts
+?? apps/api/backups/stage32i_h_r14d2_20261208_073008/src/case-evidence/case-evidence.module.ts
+?? apps/api/backups/stage32i_h_r14d2_20261208_073008/src/case-evidence/case-evidence.service.spec.ts
+?? apps/api/backups/stage32i_h_r14d2_20261208_073008/src/case-evidence/case-evidence.service.ts
+?? apps/api/backups/stage32i_h_r14d2_20261208_073008/src/case-evidence/recovery-worker-context.ts
+?? apps/api/backups/stage32i_h_r14d2_20261208_073008/src/organizations/organization-registry-worker.service.ts
+?? apps/api/backups/stage32i_h_r14d4b_20261208_073525/R14D4B_MANIFEST.txt
+?? apps/api/backups/stage32i_h_r14d4b_20261208_073525/src/audit/audit.service.ts
+?? apps/api/backups/stage32i_h_r14d4b_20261208_073525/src/case-evidence/case-evidence.controller.spec.ts
+?? apps/api/backups/stage32i_h_r14d4b_20261208_073525/src/case-evidence/case-evidence.controller.ts
+?? apps/api/backups/stage32i_h_r14d4b_20261208_073525/src/case-evidence/case-evidence.module.ts
+?? apps/api/backups/stage32i_h_r14d4b_20261208_073525/src/case-evidence/case-evidence.service.spec.ts
+?? apps/api/backups/stage32i_h_r14d4b_20261208_073525/src/case-evidence/case-evidence.service.ts
+?? apps/api/backups/stage32i_h_r14d4b_20261208_073525/src/case-evidence/dto.ts
+?? apps/api/backups/stage32i_h_r14d4b_20261208_073525/src/case-evidence/evidence-recovery-incident.schema.ts
+?? apps/api/backups/stage32i_h_r14d4b_20261208_073525/src/case-evidence/recovery-worker-context.ts
+?? apps/api/backups/stage32i_h_r14d4b_20261208_073525/src/common/unit-of-work.ts
+?? apps/api/backups/stage32i_h_r14d4b_20261208_073525/src/organizations/organization-scope.ts
+?? apps/api/backups/stage32i_h_r14d4e_20261208_073953/src/case-evidence/case-evidence.controller.ts
+?? apps/api/backups/stage32i_h_r14d4e_20261208_073953/src/case-evidence/case-evidence.service.spec.ts
+?? apps/api/backups/stage32i_h_r14d4e_20261208_073953/src/case-evidence/case-evidence.service.ts
+?? apps/api/backups/stage32i_h_r14d4e_20261208_074001/src/case-evidence/case-evidence.controller.ts
+?? apps/api/backups/stage32i_h_r14d4e_20261208_074001/src/case-evidence/case-evidence.service.spec.ts
+?? apps/api/backups/stage32i_h_r14d4e_20261208_074001/src/case-evidence/case-evidence.service.ts
+?? apps/api/backups/stage32i_h_r14d4e_r3_20261208_074747/src/case-evidence/case-evidence.controller.ts
+?? apps/api/backups/stage32i_h_r14d4e_r3_20261208_074747/src/case-evidence/case-evidence.service.spec.ts
+?? apps/api/backups/stage32i_h_r14d4e_r3_20261208_074747/src/case-evidence/case-evidence.service.ts
+?? apps/api/backups/stage32i_h_r14d4e_r5_20261208_081233/case-evidence.controller.ts
+?? apps/api/backups/stage32i_h_r14d4e_retry_20261208_074505/src/case-evidence/case-evidence.controller.ts
+?? apps/api/backups/stage32i_h_r14d4e_retry_20261208_074505/src/case-evidence/case-evidence.service.spec.ts
+?? apps/api/backups/stage32i_h_r14d4e_retry_20261208_074505/src/case-evidence/case-evidence.service.ts
+?? apps/api/backups/stage32i_h_r14d5b_20261208_083436/R14D5B_MANIFEST.txt
+?? apps/api/backups/stage32i_h_r14d5b_20261208_083436/src/case-evidence/case-evidence.controller.spec.ts
+?? apps/api/backups/stage32i_h_r14d5b_20261208_083436/src/case-evidence/case-evidence.controller.ts
+?? apps/api/backups/stage32i_h_r14d5b_20261208_083436/src/case-evidence/case-evidence.service.spec.ts
+?? apps/api/backups/stage32i_h_r14d5b_20261208_083436/src/case-evidence/case-evidence.service.ts
+?? apps/api/backups/stage32i_h_r14d5b_20261208_083436/src/case-evidence/recovery-escalation-event.schema.ts
+?? apps/api/backups/stage32i_h_r14d5b_20261208_083436/src/case-evidence/recovery-worker-context.ts
+?? apps/api/backups/stage32i_h_r14d5b_20261208_083436/src/organizations/organization-registry-worker.service.ts
+?? apps/api/backups/stage32i_h_r14d5d1_20261208_085436/recovery-escalation-event.schema.ts
+?? apps/api/backups/stage32i_h_r14d5d3a_20261208_091806/case-evidence.service.ts
+?? apps/api/backups/stage32i_h_r14d5d3b_20261208_092156/case-evidence.controller.ts
+?? apps/api/backups/stage32i_h_r14d5d4b_20261208_122130/case-evidence.service.ts
+?? apps/api/backups/stage32i_h_r14d5d4b_position_20261208_130317/case-evidence.service.ts
+?? apps/api/backups/stage32i_h_r14d5d5b_20261209_020551/case-evidence.controller.ts
+?? apps/api/backups/stage32i_h_r14d5e_20261209_021048/case-evidence.service.ts
+?? apps/api/backups/stage32i_h_r14d5g1_20261209_060231/case-evidence.controller.ts
+?? apps/api/backups/stage32i_h_r14d5g2_20261209_060339/case-evidence.controller.spec.ts
+?? apps/api/backups/stage32i_h_r14d5i_20261209_060703/case-evidence.service.spec.ts
+?? apps/api/backups/stage32i_h_r14d5j_20261209_060819/case-evidence.service.spec.ts
+?? apps/api/backups/stage32i_h_r14e5_preimplementation_20261209_062312/backup-manifest.csv
+?? apps/api/backups/stage32i_h_r14e5_preimplementation_20261209_062312/src/case-evidence/case-evidence.controller.spec.ts
+?? apps/api/backups/stage32i_h_r14e5_preimplementation_20261209_062312/src/case-evidence/case-evidence.controller.ts
+?? apps/api/backups/stage32i_h_r14e5_preimplementation_20261209_062312/src/case-evidence/case-evidence.module.ts
+?? apps/api/backups/stage32i_h_r14e5_preimplementation_20261209_062312/src/case-evidence/case-evidence.service.spec.ts
+?? apps/api/backups/stage32i_h_r14e5_preimplementation_20261209_062312/src/case-evidence/case-evidence.service.ts
+?? apps/api/backups/stage32i_h_r14e5_preimplementation_20261209_062312/src/case-evidence/recovery-scheduler-state.schema.ts
+?? apps/api/backups/stage32i_h_r14e8_20261209_062646/src/case-evidence/case-evidence.controller.ts
+?? apps/api/backups/stage32i_h_r14e8_20261209_062646/src/case-evidence/case-evidence.service.spec.ts
+?? apps/api/backups/stage32i_h_r14e8_20261209_062646/src/case-evidence/case-evidence.service.ts
+?? apps/api/backups/stage32i_h_r14e8_20261209_062646/src/case-evidence/recovery-scheduler-state.schema.ts
+?? apps/api/backups/stage32i_h_r14e8e_20261209_063133/case-evidence.controller.ts
+?? apps/api/backups/stage32i_h_r14e8e_20261209_063133/case-evidence.service.spec.ts
+?? apps/api/backups/stage32i_h_r14e8g_20261209_063317/case-evidence.service.spec.ts
+?? apps/api/backups/stage32i_h_r14e9c_20261210_023814/case-evidence.service.ts
+?? apps/api/backups/stage32i_h_r14e9f_20261210_025357/case-evidence.service.spec.ts
+?? apps/api/backups/stage32i_h_r14e9j_b_corrected_20261210_030540/case-evidence.service.ts
+?? apps/api/backups/stage32i_h_r14e9j_b_r2_20261210_030613/case-evidence.service.ts
+?? apps/api/backups/stage32i_h_r14e9k_c_r1_20261210_031451/case-evidence.service.spec.ts
+?? apps/api/backups/stage32i_h_r14e9l_d_20261210_065634/case-evidence.service.spec.ts
+?? apps/api/backups/stage32i_h_r14e9l_d_20261210_065634/case-evidence.service.ts
+?? apps/api/backups/wave1_case_close_reason_fix_20261204_235536/financial-investigation-cases.service.ts
+?? apps/api/backups/wave1_case_create_test_fix_20261205_001829/financial-investigation-cases.service.spec.ts
+?? apps/api/backups/wave1_case_evidence_prepatch_20261204_231615/BACKUP_VERIFICATION.csv
+?? apps/api/backups/wave1_case_evidence_prepatch_20261204_231615/STAGE30G_FULL_SOURCE_INSPECTION.txt
+?? apps/api/backups/wave1_case_evidence_prepatch_20261204_231615/src/case-evidence/case-evidence-event.schema.ts
+?? apps/api/backups/wave1_case_evidence_prepatch_20261204_231615/src/case-evidence/case-evidence.controller.ts
+?? apps/api/backups/wave1_case_evidence_prepatch_20261204_231615/src/case-evidence/case-evidence.module.ts
+?? apps/api/backups/wave1_case_evidence_prepatch_20261204_231615/src/case-evidence/case-evidence.schema.ts
+?? apps/api/backups/wave1_case_evidence_prepatch_20261204_231615/src/case-evidence/case-evidence.service.ts
+?? apps/api/backups/wave1_case_evidence_prepatch_20261204_231615/src/case-evidence/dto.ts
+?? apps/api/backups/wave1_case_evidence_prepatch_20261204_231615/src/case-evidence/evidence-recovery-incident.schema.ts
+?? apps/api/backups/wave1_case_evidence_prepatch_20261204_231615/src/case-evidence/recovery-escalation-event.schema.ts
+?? apps/api/backups/wave1_case_evidence_prepatch_20261204_231615/src/case-evidence/recovery-scheduler-state.schema.ts
+?? apps/api/backups/wave1_case_evidence_prepatch_20261205_004126/BACKUP_MANIFEST.csv
+?? apps/api/backups/wave1_case_evidence_prepatch_20261205_004126/src/case-evidence/case-evidence-event.schema.ts
+?? apps/api/backups/wave1_case_evidence_prepatch_20261205_004126/src/case-evidence/case-evidence.controller.ts
+?? apps/api/backups/wave1_case_evidence_prepatch_20261205_004126/src/case-evidence/case-evidence.module.ts
+?? apps/api/backups/wave1_case_evidence_prepatch_20261205_004126/src/case-evidence/case-evidence.schema.ts
+?? apps/api/backups/wave1_case_evidence_prepatch_20261205_004126/src/case-evidence/case-evidence.service.ts
+?? apps/api/backups/wave1_case_evidence_prepatch_20261205_004126/src/case-evidence/dto.ts
+?? apps/api/backups/wave1_case_evidence_prepatch_20261205_004126/src/case-evidence/evidence-recovery-incident.schema.ts
+?? apps/api/backups/wave1_case_evidence_prepatch_20261205_004126/src/case-evidence/recovery-escalation-event.schema.ts
+?? apps/api/backups/wave1_case_evidence_prepatch_20261205_004126/src/case-evidence/recovery-scheduler-state.schema.ts
+?? apps/api/backups/wave1_case_evidence_prepatch_20261205_004126/src/notification-policies/notification-policies.controller.ts
+?? apps/api/backups/wave1_case_evidence_prepatch_20261205_004126/src/notification-policies/notification-policies.module.ts
+?? apps/api/backups/wave1_case_evidence_prepatch_20261205_004126/src/notification-policies/notification-policies.service.ts
+?? apps/api/backups/wave1_case_evidence_prepatch_20261205_004126/src/notification-policies/notification-policy-event.schema.ts
+?? apps/api/backups/wave1_case_evidence_prepatch_20261205_004126/src/notification-policies/notification-policy.schema.ts
+?? apps/api/backups/wave1_case_evidence_r12_baseline_20261207_073623/src/audit/audit.service.ts
+?? apps/api/backups/wave1_case_evidence_r12_baseline_20261207_073623/src/case-evidence/case-evidence-event.schema.ts
+?? apps/api/backups/wave1_case_evidence_r12_baseline_20261207_073623/src/case-evidence/case-evidence.controller.ts
+?? apps/api/backups/wave1_case_evidence_r12_baseline_20261207_073623/src/case-evidence/case-evidence.module.ts
+?? apps/api/backups/wave1_case_evidence_r12_baseline_20261207_073623/src/case-evidence/case-evidence.schema.ts
+?? apps/api/backups/wave1_case_evidence_r12_baseline_20261207_073623/src/case-evidence/case-evidence.service.ts
+?? apps/api/backups/wave1_case_evidence_r12_baseline_20261207_073623/src/case-evidence/evidence-recovery-incident.schema.ts
+?? apps/api/backups/wave1_case_evidence_r12_baseline_20261207_073623/src/case-evidence/recovery-escalation-event.schema.ts
+?? apps/api/backups/wave1_case_evidence_r12_baseline_20261207_073623/src/case-evidence/recovery-scheduler-state.schema.ts
+?? apps/api/backups/wave1_case_evidence_r12_baseline_20261207_073623/src/common/unit-of-work.ts
+?? apps/api/backups/wave1_case_evidence_r12_baseline_20261207_073623/src/organizations/organization-access.service.ts
+?? apps/api/backups/wave1_case_evidence_r12_baseline_20261207_073623/src/organizations/organization-context.ts
+?? apps/api/backups/wave1_case_evidence_r12_baseline_20261207_073623/src/organizations/organization-scope.ts
+?? apps/api/backups/wave1_case_evidence_r12_baseline_20261207_073623/src/organizations/organization.schema.ts
+?? apps/api/backups/wave1_case_evidence_r12_baseline_20261207_073623/src/organizations/organizations.module.ts
+?? apps/api/backups/wave1_case_evidence_stage32i_implementation_prepatch_20261207_070833/case-evidence.controller.ts
+?? apps/api/backups/wave1_case_evidence_stage32i_implementation_prepatch_20261207_070833/case-evidence.module.ts
+?? apps/api/backups/wave1_case_evidence_stage32i_implementation_prepatch_20261207_070833/case-evidence.service.ts
+?? apps/api/backups/wave1_case_evidence_stage32i_install_20261207_064244/case-evidence-event.schema.ts
+?? apps/api/backups/wave1_case_evidence_stage32i_install_20261207_064244/case-evidence.module.ts
+?? apps/api/backups/wave1_case_evidence_stage32i_install_20261207_064244/case-evidence.schema.ts
+?? apps/api/backups/wave1_case_evidence_stage32i_install_20261207_064244/evidence-recovery-incident.schema.ts
+?? apps/api/backups/wave1_case_evidence_stage32i_install_20261207_064244/recovery-escalation-event.schema.ts
+?? apps/api/backups/wave1_case_evidence_stage32i_prepatch_20261207_041208/BACKUP_MANIFEST.csv
+?? apps/api/backups/wave1_case_evidence_stage32i_prepatch_20261207_041208/case-evidence-event.schema.ts
+?? apps/api/backups/wave1_case_evidence_stage32i_prepatch_20261207_041208/case-evidence.controller.ts
+?? apps/api/backups/wave1_case_evidence_stage32i_prepatch_20261207_041208/case-evidence.module.ts
+?? apps/api/backups/wave1_case_evidence_stage32i_prepatch_20261207_041208/case-evidence.schema.ts
+?? apps/api/backups/wave1_case_evidence_stage32i_prepatch_20261207_041208/case-evidence.service.ts
+?? apps/api/backups/wave1_case_evidence_stage32i_prepatch_20261207_041208/dto.ts
+?? apps/api/backups/wave1_case_evidence_stage32i_prepatch_20261207_041208/evidence-recovery-incident.schema.ts
+?? apps/api/backups/wave1_case_evidence_stage32i_prepatch_20261207_041208/recovery-escalation-event.schema.ts
+?? apps/api/backups/wave1_case_evidence_stage32i_prepatch_20261207_041208/recovery-scheduler-state.schema.ts
+?? apps/api/backups/wave1_case_test_inspection_20261205/STAGE31G_CASE_TEST_PATTERN_REPORT.txt
+?? apps/api/backups/wave1_cashflow_baseline_20261204_211144/BACKUP_MANIFEST.csv
+?? apps/api/backups/wave1_cashflow_baseline_20261204_211144/GIT_STATUS_BEFORE.txt
+?? apps/api/backups/wave1_cashflow_baseline_20261204_211144/src/cashflow/cashflow.controller.ts
+?? apps/api/backups/wave1_cashflow_baseline_20261204_211144/src/cashflow/cashflow.module.ts
+?? apps/api/backups/wave1_cashflow_baseline_20261204_211144/src/cashflow/cashflow.schema.ts
+?? apps/api/backups/wave1_cashflow_baseline_20261204_211144/src/cashflow/cashflow.service.ts
+?? apps/api/backups/wave1_cashflow_prepatch_20261204_211634/src/cashflow/cashflow.controller.ts
+?? apps/api/backups/wave1_cashflow_prepatch_20261204_211634/src/cashflow/cashflow.module.ts
+?? apps/api/backups/wave1_cashflow_prepatch_20261204_211634/src/cashflow/cashflow.schema.ts
+?? apps/api/backups/wave1_cashflow_prepatch_20261204_211634/src/cashflow/cashflow.service.ts
+?? apps/api/backups/wave1_cashflow_stage27f_20261204_212119/cashflow.service.ts
+?? apps/api/backups/wave1_cashflow_stage27f_20261204_213020/cashflow.service.ts
+?? apps/api/backups/wave1_db_baseline_20261204_182514/stage18_database_baseline.json
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/git_status_after.txt
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/git_status_before.txt
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/manifest.csv
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/capital-allocation/capital-allocation.controller.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/capital-allocation/capital-allocation.module.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/capital-allocation/capital-allocation.schema.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/capital-allocation/capital-allocation.service.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/capital-spend-verification/capital-spend-verification.controller.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/capital-spend-verification/capital-spend-verification.module.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/capital-spend-verification/capital-spend-verification.schema.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/capital-spend-verification/capital-spend-verification.service.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/capital-spend-verification/spend-evidence-event.schema.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/case-evidence/case-evidence-event.schema.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/case-evidence/case-evidence.controller.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/case-evidence/case-evidence.module.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/case-evidence/case-evidence.schema.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/case-evidence/case-evidence.service.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/case-evidence/dto.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/case-evidence/evidence-recovery-incident.schema.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/case-evidence/recovery-escalation-event.schema.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/case-evidence/recovery-scheduler-state.schema.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-action-centre/financial-action-centre.controller.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-action-centre/financial-action-centre.module.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-action-centre/financial-action-centre.service.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-action-centre/financial-action.schema.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-action-centre/update-action.dto.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-audit-trail/financial-audit-trail.controller.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-audit-trail/financial-audit-trail.module.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-audit-trail/financial-audit-trail.schema.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-audit-trail/financial-audit-trail.service.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-control-performance/financial-control-performance.controller.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-control-performance/financial-control-performance.module.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-control-performance/financial-control-performance.schema.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-control-performance/financial-control-performance.service.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-control-report/financial-control-report.controller.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-control-report/financial-control-report.module.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-control-report/financial-control-report.service.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-escalations/financial-escalations.controller.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-escalations/financial-escalations.module.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-escalations/financial-escalations.schema.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-escalations/financial-escalations.service.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-escalations/update-escalation.dto.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-investigation-cases/dto.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-investigation-cases/financial-investigation-case-event.schema.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-investigation-cases/financial-investigation-case.schema.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-investigation-cases/financial-investigation-cases.controller.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-investigation-cases/financial-investigation-cases.module.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-investigation-cases/financial-investigation-cases.service.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-investigations/dto.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-investigations/financial-investigation.controller.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-investigations/financial-investigation.module.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-investigations/financial-investigation.schema.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/financial-investigations/financial-investigation.service.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/reinvestment-decision-engine/reinvestment-decision-engine.controller.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/reinvestment-decision-engine/reinvestment-decision-engine.module.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/src/reinvestment-decision-engine/reinvestment-decision-engine.service.ts
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/stage16_source_dependency_review.txt
+?? apps/api/backups/wave1_downstream_consumers_20261204_180537/git_status_after.txt
+?? apps/api/backups/wave1_downstream_consumers_20261204_180537/git_status_before.txt
+?? apps/api/backups/wave1_downstream_consumers_20261204_180537/manifest.csv
+?? apps/api/backups/wave1_downstream_consumers_20261204_180537/src/financial-exceptions/financial-exceptions.controller.ts
+?? apps/api/backups/wave1_downstream_consumers_20261204_180537/src/financial-exceptions/financial-exceptions.module.ts
+?? apps/api/backups/wave1_downstream_consumers_20261204_180537/src/financial-exceptions/financial-exceptions.service.ts
+?? apps/api/backups/wave1_downstream_consumers_20261204_180537/src/financial-governance/financial-governance.controller.ts
+?? apps/api/backups/wave1_downstream_consumers_20261204_180537/src/financial-governance/financial-governance.module.ts
+?? apps/api/backups/wave1_downstream_consumers_20261204_180537/src/financial-governance/financial-governance.service.ts
+?? apps/api/backups/wave1_downstream_consumers_20261204_180537/src/monthly-financial-close/dto/reopen-monthly-close.dto.ts
+?? apps/api/backups/wave1_downstream_consumers_20261204_180537/src/monthly-financial-close/dto/review-monthly-close.dto.ts
+?? apps/api/backups/wave1_downstream_consumers_20261204_180537/src/monthly-financial-close/dto/save-monthly-close.dto.ts
+?? apps/api/backups/wave1_downstream_consumers_20261204_180537/src/monthly-financial-close/monthly-close-version.schema.ts
+?? apps/api/backups/wave1_downstream_consumers_20261204_180537/src/monthly-financial-close/monthly-financial-close.controller.ts
+?? apps/api/backups/wave1_downstream_consumers_20261204_180537/src/monthly-financial-close/monthly-financial-close.module.ts
+?? apps/api/backups/wave1_downstream_consumers_20261204_180537/src/monthly-financial-close/monthly-financial-close.schema.ts
+?? apps/api/backups/wave1_downstream_consumers_20261204_180537/src/monthly-financial-close/monthly-financial-close.service.ts
+?? apps/api/backups/wave1_financial_exceptions_prepatch_20261204_220000/BACKUP_VERIFICATION.csv
+?? apps/api/backups/wave1_financial_exceptions_prepatch_20261204_220000/financial-exceptions.controller.ts
+?? apps/api/backups/wave1_financial_exceptions_prepatch_20261204_220000/financial-exceptions.module.ts
+?? apps/api/backups/wave1_financial_exceptions_prepatch_20261204_220000/financial-exceptions.service.ts
+?? apps/api/backups/wave1_financial_investigations_import_fix_20261204_232351/financial-investigation.service.ts
+?? apps/api/backups/wave1_financial_investigations_patch_20261204_232115/BACKUP_VERIFICATION.csv
+?? apps/api/backups/wave1_financial_investigations_patch_20261204_232115/src/financial-investigations/dto.ts
+?? apps/api/backups/wave1_financial_investigations_patch_20261204_232115/src/financial-investigations/financial-investigation.controller.ts
+?? apps/api/backups/wave1_financial_investigations_patch_20261204_232115/src/financial-investigations/financial-investigation.module.ts
+?? apps/api/backups/wave1_financial_investigations_patch_20261204_232115/src/financial-investigations/financial-investigation.schema.ts
+?? apps/api/backups/wave1_financial_investigations_patch_20261204_232115/src/financial-investigations/financial-investigation.service.ts
+?? apps/api/backups/wave1_financial_reconciliation_20261204_215117/STAGE28A_SOURCE_INSPECTION.txt
+?? apps/api/backups/wave1_financial_reconciliation_20261204_215117/STAGE28C_CONTRACT_REVIEW.txt
+?? apps/api/backups/wave1_financial_reconciliation_20261204_215117/financial-reconciliation.controller.ts
+?? apps/api/backups/wave1_financial_reconciliation_20261204_215117/financial-reconciliation.module.ts
+?? apps/api/backups/wave1_financial_reconciliation_20261204_215117/financial-reconciliation.schema.ts
+?? apps/api/backups/wave1_financial_reconciliation_20261204_215117/financial-reconciliation.service.ts
+?? apps/api/backups/wave1_financial_reconciliation_stage28d_prepatch_20261204_220224/STAGE28D_PREFLIGHT_MANIFEST.csv
+?? apps/api/backups/wave1_financial_reconciliation_stage28d_prepatch_20261204_220224/STAGE28D_PREFLIGHT_REPORT.txt
+?? apps/api/backups/wave1_financial_reconciliation_stage28d_prepatch_20261204_220224/dto.ts
+?? apps/api/backups/wave1_financial_reconciliation_stage28d_prepatch_20261204_220224/financial-reconciliation.controller.ts
+?? apps/api/backups/wave1_financial_reconciliation_stage28d_prepatch_20261204_220224/financial-reconciliation.module.ts
+?? apps/api/backups/wave1_financial_reconciliation_stage28d_prepatch_20261204_220224/financial-reconciliation.schema.ts
+?? apps/api/backups/wave1_financial_reconciliation_stage28d_prepatch_20261204_220224/financial-reconciliation.service.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/WAVE1_BACKUP_VERIFICATION.csv
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/WAVE1_FROZEN_MANIFEST.csv
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/capital-allocation/capital-allocation.controller.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/capital-allocation/capital-allocation.module.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/capital-allocation/capital-allocation.schema.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/capital-allocation/capital-allocation.service.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/capital-spend-verification/capital-spend-verification.controller.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/capital-spend-verification/capital-spend-verification.module.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/capital-spend-verification/capital-spend-verification.schema.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/capital-spend-verification/capital-spend-verification.service.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/capital-spend-verification/spend-evidence-event.schema.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/case-evidence/case-evidence-event.schema.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/case-evidence/case-evidence.controller.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/case-evidence/case-evidence.module.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/case-evidence/case-evidence.schema.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/case-evidence/case-evidence.service.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/case-evidence/dto.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/case-evidence/evidence-recovery-incident.schema.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/case-evidence/recovery-escalation-event.schema.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/case-evidence/recovery-scheduler-state.schema.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/cashflow/cashflow.controller.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/cashflow/cashflow.module.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/cashflow/cashflow.schema.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/cashflow/cashflow.service.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-action-centre/financial-action-centre.controller.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-action-centre/financial-action-centre.module.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-action-centre/financial-action-centre.service.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-action-centre/financial-action.schema.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-action-centre/update-action.dto.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-audit-trail/financial-audit-trail.controller.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-audit-trail/financial-audit-trail.module.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-audit-trail/financial-audit-trail.schema.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-audit-trail/financial-audit-trail.service.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-control-performance/financial-control-performance.controller.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-control-performance/financial-control-performance.module.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-control-performance/financial-control-performance.schema.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-control-performance/financial-control-performance.service.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-control-report/financial-control-report.controller.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-control-report/financial-control-report.module.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-control-report/financial-control-report.service.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-escalations/financial-escalations.controller.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-escalations/financial-escalations.module.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-escalations/financial-escalations.schema.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-escalations/financial-escalations.service.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-escalations/update-escalation.dto.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-evidence/create-evidence.dto.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-evidence/financial-evidence.controller.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-evidence/financial-evidence.module.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-evidence/financial-evidence.schema.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-evidence/financial-evidence.service.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-evidence/review-evidence.dto.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-exceptions/financial-exceptions.controller.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-exceptions/financial-exceptions.module.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-exceptions/financial-exceptions.service.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-governance/financial-governance.controller.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-governance/financial-governance.module.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-governance/financial-governance.service.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-investigation-cases/dto.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-investigation-cases/financial-investigation-case-event.schema.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-investigation-cases/financial-investigation-case.schema.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-investigation-cases/financial-investigation-cases.controller.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-investigation-cases/financial-investigation-cases.module.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-investigation-cases/financial-investigation-cases.service.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-investigations/dto.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-investigations/financial-investigation.controller.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-investigations/financial-investigation.module.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-investigations/financial-investigation.schema.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-investigations/financial-investigation.service.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-reconciliation/dto.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-reconciliation/financial-reconciliation.controller.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-reconciliation/financial-reconciliation.module.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-reconciliation/financial-reconciliation.schema.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/financial-reconciliation/financial-reconciliation.service.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/monthly-financial-close/dto/reopen-monthly-close.dto.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/monthly-financial-close/dto/review-monthly-close.dto.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/monthly-financial-close/dto/save-monthly-close.dto.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/monthly-financial-close/monthly-close-version.schema.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/monthly-financial-close/monthly-financial-close.controller.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/monthly-financial-close/monthly-financial-close.module.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/monthly-financial-close/monthly-financial-close.schema.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/monthly-financial-close/monthly-financial-close.service.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/reinvestment-decision-engine/reinvestment-decision-engine.controller.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/reinvestment-decision-engine/reinvestment-decision-engine.module.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/reinvestment-decision-engine/reinvestment-decision-engine.service.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/statement-matching/dto.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/statement-matching/statement-matching.controller.spec.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/statement-matching/statement-matching.controller.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/statement-matching/statement-matching.module.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/statement-matching/statement-matching.schema.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/statement-matching/statement-matching.service.spec.ts
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/files/src/statement-matching/statement-matching.service.ts
+?? apps/api/backups/wave1_investigation_cases_prepatch_20261204_234751/dto.ts
+?? apps/api/backups/wave1_investigation_cases_prepatch_20261204_234751/financial-investigation-case-event.schema.ts
+?? apps/api/backups/wave1_investigation_cases_prepatch_20261204_234751/financial-investigation-case.schema.ts
+?? apps/api/backups/wave1_investigation_cases_prepatch_20261204_234751/financial-investigation-cases.controller.ts
+?? apps/api/backups/wave1_investigation_cases_prepatch_20261204_234751/financial-investigation-cases.module.ts
+?? apps/api/backups/wave1_investigation_cases_prepatch_20261204_234751/financial-investigation-cases.service.ts
+?? apps/api/backups/wave1_investigation_inspection_20261204_231022/STAGE30B_SOURCE_AND_DEPENDENCY_INSPECTION.txt
+?? apps/api/backups/wave1_investigation_test_uuid_fix_20261204_232905/financial-investigation.service.spec.ts
+?? apps/api/backups/wave1_investigations_prepatch_20261204_231433/BACKUP_VERIFICATION.csv
+?? apps/api/backups/wave1_investigations_prepatch_20261204_231433/src/financial-investigation-cases/dto.ts
+?? apps/api/backups/wave1_investigations_prepatch_20261204_231433/src/financial-investigation-cases/financial-investigation-case-event.schema.ts
+?? apps/api/backups/wave1_investigations_prepatch_20261204_231433/src/financial-investigation-cases/financial-investigation-case.schema.ts
+?? apps/api/backups/wave1_investigations_prepatch_20261204_231433/src/financial-investigation-cases/financial-investigation-cases.controller.ts
+?? apps/api/backups/wave1_investigations_prepatch_20261204_231433/src/financial-investigation-cases/financial-investigation-cases.module.ts
+?? apps/api/backups/wave1_investigations_prepatch_20261204_231433/src/financial-investigation-cases/financial-investigation-cases.service.ts
+?? apps/api/backups/wave1_investigations_prepatch_20261204_231433/src/financial-investigations/dto.ts
+?? apps/api/backups/wave1_investigations_prepatch_20261204_231433/src/financial-investigations/financial-investigation.controller.ts
+?? apps/api/backups/wave1_investigations_prepatch_20261204_231433/src/financial-investigations/financial-investigation.module.ts
+?? apps/api/backups/wave1_investigations_prepatch_20261204_231433/src/financial-investigations/financial-investigation.schema.ts
+?? apps/api/backups/wave1_investigations_prepatch_20261204_231433/src/financial-investigations/financial-investigation.service.ts
+?? apps/api/backups/wave1_notification_policies_partial_stage32h_20261205_005204/RECOVERY_MANIFEST.csv
+?? apps/api/backups/wave1_notification_policies_partial_stage32h_20261205_005204/src/notification-policies/notification-policies.controller.ts
+?? apps/api/backups/wave1_notification_policies_partial_stage32h_20261205_005204/src/notification-policies/notification-policies.module.ts
+?? apps/api/backups/wave1_notification_policies_partial_stage32h_20261205_005204/src/notification-policies/notification-policies.service.ts
+?? apps/api/backups/wave1_notification_policies_partial_stage32h_20261205_005305/RECOVERY_MANIFEST.csv
+?? apps/api/backups/wave1_notification_policies_partial_stage32h_20261205_005305/src/notification-policies/notification-policies.controller.ts
+?? apps/api/backups/wave1_notification_policies_partial_stage32h_20261205_005305/src/notification-policies/notification-policies.module.ts
+?? apps/api/backups/wave1_notification_policies_partial_stage32h_20261205_005305/src/notification-policies/notification-policies.service.ts
+?? apps/api/backups/wave1_notification_policies_prepatch_20261205_004725/src/notification-policies/notification-policies.controller.ts
+?? apps/api/backups/wave1_notification_policies_prepatch_20261205_004725/src/notification-policies/notification-policies.module.ts
+?? apps/api/backups/wave1_notification_policies_prepatch_20261205_004725/src/notification-policies/notification-policies.service.ts
+?? apps/api/backups/wave1_notification_policies_stage32h_r4_20261205_010448/notification-policies.module.ts
+?? apps/api/backups/wave1_notification_policies_stage32h_r4_20261205_010448/notification-policies.service.ts
+?? apps/api/backups/wave1_statement_matching_encoding_fix_20261204/statement-matching.service.ts
+?? apps/api/backups/wave1_statement_matching_patch_20261204_184416/src/statement-matching/statement-matching.controller.ts
+?? apps/api/backups/wave1_statement_matching_patch_20261204_184416/src/statement-matching/statement-matching.module.ts
+?? apps/api/backups/wave1_statement_matching_patch_20261204_184416/src/statement-matching/statement-matching.schema.ts
+?? apps/api/backups/wave1_statement_matching_patch_20261204_184416/src/statement-matching/statement-matching.service.ts
+?? apps/api/backups/wave1_statement_matching_test_adjustment_20261204_192553/statement-matching.service.spec.ts
+?? apps/api/backups/wave1_subwave1_20261204_173637/backup-manifest.csv
+?? apps/api/backups/wave1_subwave1_20261204_173637/git-status-before.txt
+?? apps/api/backups/wave1_subwave1_20261204_173637/src/audit/audit.schema.ts
+?? apps/api/backups/wave1_subwave1_20261204_173637/src/audit/audit.service.ts
+?? apps/api/backups/wave1_subwave1_20261204_173637/src/auth/roles.decorator.ts
+?? apps/api/backups/wave1_subwave1_20261204_173637/src/auth/roles.guard.ts
+?? apps/api/backups/wave1_subwave1_20261204_173637/src/common/unit-of-work.ts
+?? apps/api/backups/wave1_subwave1_20261204_173637/src/financial-reconciliation/dto.ts
+?? apps/api/backups/wave1_subwave1_20261204_173637/src/financial-reconciliation/financial-reconciliation.controller.ts
+?? apps/api/backups/wave1_subwave1_20261204_173637/src/financial-reconciliation/financial-reconciliation.module.ts
+?? apps/api/backups/wave1_subwave1_20261204_173637/src/financial-reconciliation/financial-reconciliation.schema.ts
+?? apps/api/backups/wave1_subwave1_20261204_173637/src/financial-reconciliation/financial-reconciliation.service.ts
+?? apps/api/backups/wave1_subwave1_20261204_173637/src/organizations/organization-access.service.ts
+?? apps/api/backups/wave1_subwave1_20261204_173637/src/organizations/organization-membership.schema.ts
+?? apps/api/backups/wave1_subwave1_20261204_173637/src/organizations/organizations.module.ts
+?? apps/api/backups/wave1_subwave1_20261204_173637/src/statement-matching/dto.ts
+?? apps/api/backups/wave1_subwave1_20261204_173637/src/statement-matching/statement-matching.controller.ts
+?? apps/api/backups/wave1_subwave1_20261204_173637/src/statement-matching/statement-matching.module.ts
+?? apps/api/backups/wave1_subwave1_20261204_173637/src/statement-matching/statement-matching.schema.ts
+?? apps/api/backups/wave1_subwave1_20261204_173637/src/statement-matching/statement-matching.service.ts
+?? apps/api/backups/wave1_upstream_dependencies_20261204_181534/git_status_after.txt
+?? apps/api/backups/wave1_upstream_dependencies_20261204_181534/git_status_before.txt
+?? apps/api/backups/wave1_upstream_dependencies_20261204_181534/manifest.csv
+?? apps/api/backups/wave1_upstream_dependencies_20261204_181534/src/cashflow/cashflow.controller.ts
+?? apps/api/backups/wave1_upstream_dependencies_20261204_181534/src/cashflow/cashflow.module.ts
+?? apps/api/backups/wave1_upstream_dependencies_20261204_181534/src/cashflow/cashflow.schema.ts
+?? apps/api/backups/wave1_upstream_dependencies_20261204_181534/src/cashflow/cashflow.service.ts
+?? apps/api/backups/wave1_upstream_dependencies_20261204_181534/src/financial-evidence/create-evidence.dto.ts
+?? apps/api/backups/wave1_upstream_dependencies_20261204_181534/src/financial-evidence/financial-evidence.controller.ts
+?? apps/api/backups/wave1_upstream_dependencies_20261204_181534/src/financial-evidence/financial-evidence.module.ts
+?? apps/api/backups/wave1_upstream_dependencies_20261204_181534/src/financial-evidence/financial-evidence.schema.ts
+?? apps/api/backups/wave1_upstream_dependencies_20261204_181534/src/financial-evidence/financial-evidence.service.ts
+?? apps/api/backups/wave1_upstream_dependencies_20261204_181534/src/financial-evidence/review-evidence.dto.ts
+?? apps/api/backups/wave1_upstream_dependencies_20261204_181534/stage17_upstream_source_review.txt
+?? apps/api/src/accounting/accounting.controller.spec.ts
+?? apps/api/src/case-evidence/case-evidence.controller.spec.ts
+?? apps/api/src/case-evidence/case-evidence.service.spec.ts
+?? apps/api/src/case-evidence/recovery-worker-context.spec.ts
+?? apps/api/src/case-evidence/recovery-worker-context.ts
+?? apps/api/src/cashflow/cashflow.controller.spec.ts
+?? apps/api/src/cashflow/cashflow.service.spec.ts
+?? apps/api/src/finance/finance.controller.spec.ts
+?? apps/api/src/financial-exceptions/financial-exceptions.controller.spec.ts
+?? apps/api/src/financial-exceptions/financial-exceptions.service.spec.ts
+?? apps/api/src/financial-investigation-cases/financial-investigation-cases.controller.spec.ts
+?? apps/api/src/financial-investigation-cases/financial-investigation-cases.service.spec.ts
+?? apps/api/src/financial-investigations/financial-investigation.controller.spec.ts
+?? apps/api/src/financial-investigations/financial-investigation.service.spec.ts
+?? apps/api/src/financial-reconciliation/financial-reconciliation.controller.spec.ts
+?? apps/api/src/financial-reconciliation/financial-reconciliation.service.spec.ts
+?? apps/api/src/notification-policies/notification-policies.controller.spec.ts
+?? apps/api/src/notification-policies/notification-policies.service.spec.ts
+?? apps/api/src/organizations/organization-authorization.spec.ts
+?? apps/api/src/organizations/organization-authorization.ts
+?? apps/api/src/organizations/organization-registry-worker.service.spec.ts
+?? apps/api/src/organizations/organization-registry-worker.service.ts
+?? apps/api/src/statement-matching/statement-matching.controller.spec.ts
+?? apps/api/src/statement-matching/statement-matching.service.spec.ts
+?? apps/web/src/lib/session-context.tsx.stage4be9-20261210-122321.bak
+?? backups/Stage4BE-11F5-A_20261211_153451/apps/api/src/corrective-actions/corrective-action.schema.ts
+?? backups/Stage4BE-11F5-A_20261211_153451/apps/api/src/corrective-actions/corrective-actions.controller.ts
+?? backups/Stage4BE-11F5-A_20261211_153451/apps/api/src/corrective-actions/corrective-actions.module.ts
+?? backups/Stage4BE-11F5-A_20261211_153451/apps/api/src/corrective-actions/corrective-actions.service.ts
+?? backups/Stage4BE-11F5-A_20261211_153451/apps/api/src/field-inspections/field-inspection.schema.ts
+?? backups/Stage4BE-11F5-A_20261211_153451/apps/api/src/field-inspections/field-inspections.controller.ts
+?? backups/Stage4BE-11F5-A_20261211_153451/apps/api/src/field-inspections/field-inspections.module.ts
+?? backups/Stage4BE-11F5-A_20261211_153451/apps/api/src/field-inspections/field-inspections.service.ts
+?? backups/Stage4BE-11F5-D1_20261211_154207/apps/api/src/corrective-actions/corrective-actions.service.spec.ts
+?? backups/Stage4BE-11F5-D1_20261211_154207/apps/api/src/field-inspections/field-inspections.service.spec.ts
+?? backups/Stage4BE-11F5-D_20261211_154027/apps/api/src/corrective-actions/corrective-actions.controller.spec.ts.absent-before
+?? backups/Stage4BE-11F5-D_20261211_154027/apps/api/src/corrective-actions/corrective-actions.service.spec.ts.absent-before
+?? backups/Stage4BE-11F5-D_20261211_154027/apps/api/src/field-inspections/field-inspections.controller.spec.ts.absent-before
+?? backups/Stage4BE-11F5-D_20261211_154027/apps/api/src/field-inspections/field-inspections.service.spec.ts.absent-before
+?? backups/Stage4BE-11F5-E_20261211_154605/apps/api/src/corrective-actions/corrective-actions.service.spec.ts
+?? backups/Stage4BE-11F5-E_20261211_154605/apps/api/src/field-inspections/field-inspections.service.spec.ts
+?? backups/Stage4BE-11F5-H1-R1_20261211_155533/apps/web/src/app/(app)/corrective-actions/page.tsx
+?? backups/Stage4BE-11F5-H1-R1_20261211_155533/apps/web/src/app/(app)/field-inspections/page.tsx
+?? backups/Stage4BE-11F5-H1-R3_20261211_155848/apps/web/src/app/(app)/corrective-actions/page.tsx
+?? backups/Stage4BE-11F5-H1-R3_20261211_155848/apps/web/src/app/(app)/field-inspections/page.tsx
+?? backups/Stage4BE-11F5-H1-R3_20261212_011639/apps/api/src/corrective-actions/corrective-actions.controller.ts
+?? backups/Stage4BE-11F5-H1-R3_20261212_011639/apps/api/src/corrective-actions/corrective-actions.service.ts
+?? backups/Stage4BE-11F5-H1-R3_20261212_011639/apps/api/src/field-inspections/field-inspections.controller.ts
+?? backups/Stage4BE-11F5-H1-R3_20261212_011639/apps/api/src/field-inspections/field-inspections.service.ts
+?? backups/Stage4BE-11F5-H2-R2-R1_20261212_012254/field-inspections.controller.spec.ts
+?? backups/Stage4BE-11F5-H2-R2_20261212_012221/field-inspections.controller.spec.ts
+?? backups/Stage4BE-11F5-H3_20261212_013257/corrective-actions.controller.spec.ts
+?? backups/Stage4BE-11F5-H3_20261212_013257/corrective-actions.service.spec.ts
+?? backups/Stage4BE-11F5-H3_20261212_013257/field-inspections.controller.spec.ts
+?? backups/Stage4BE-11F5-H4-R1_20261211_161130/phase133-field-inspections-corrective-actions-tenant-audit-contract-tests.js
+?? backups/Stage4BE-11F5-H4-R1_20261211_161130/phase133-field-inspections-corrective-actions-tenant-audit.js
+?? backups/Stage4BE-11F5-H7_20261212_015347/corrective-actions.service.spec.ts
+?? backups/Stage4BE-11F5-H7_20261212_015347/field-inspections.service.spec.ts
+?? backups/Stage4BE-11F5-H8-R1_20261212_015627/corrective-actions.service.spec.ts
+?? backups/Stage4BE-11F5-H8-R1_20261212_015627/field-inspections.service.spec.ts
+?? backups/Stage4VB_20261211_034950/apps/api/src/dashboard/dashboard.module.ts
+?? backups/Stage4VB_20261211_034950/apps/api/src/dashboard/dashboard.service.ts
+?? backups/Stage4VB_20261211_034950/apps/api/src/tasks/tasks.module.ts
+?? backups/Stage4VB_20261211_034950/apps/api/src/tasks/tasks.schema.ts
+?? backups/Stage4VB_20261211_034950/apps/api/src/tasks/tasks.service.ts
+?? backups/Stage4VD_20261211_035203/apps/api/src/dashboard/dashboard.module.ts
+?? backups/Stage4VD_20261211_035203/apps/api/src/dashboard/dashboard.service.ts
+?? backups/Stage4VD_20261211_035203/apps/api/src/tasks/tasks.module.ts
+?? backups/Stage4VD_20261211_035203/apps/api/src/tasks/tasks.schema.ts
+?? backups/Stage4VD_20261211_035203/apps/api/src/tasks/tasks.service.ts
+?? backups/Stage4V_20261211_034753/apps/api/src/dashboard/dashboard.module.ts
+?? backups/Stage4V_20261211_034753/apps/api/src/dashboard/dashboard.service.ts
+?? backups/Stage4V_20261211_034753/apps/api/src/tasks/tasks.module.ts
+?? backups/Stage4V_20261211_034753/apps/api/src/tasks/tasks.schema.ts
+?? backups/Stage4V_20261211_034753/apps/api/src/tasks/tasks.service.ts
+?? backups/Stage4X_20261211_035438/apps/api/src/tasks/dto.ts
+?? backups/Stage4X_20261211_035438/apps/api/src/tasks/tasks.controller.ts
+?? backups/Stage4X_20261211_035438/apps/api/src/tasks/tasks.module.ts
+?? backups/Stage4X_20261211_035438/apps/api/src/tasks/tasks.schema.ts
+?? backups/Stage4X_20261211_035438/apps/api/src/tasks/tasks.service.ts
+?? backups/Stage4X_20261211_035438/apps/api/src/workforce/workforce.controller.ts
+?? backups/Stage4X_20261211_035438/apps/api/src/workforce/workforce.schema.ts
+?? backups/Stage4X_20261211_035438/apps/api/src/workforce/workforce.service.ts
+?? backups/Stage4YB1B_20261211_040857/apps/api/src/tasks/dto.ts
+?? backups/Stage4YB1B_20261211_040857/apps/api/src/tasks/tasks.controller.ts
+?? backups/Stage4YB1B_20261211_040857/apps/api/src/tasks/tasks.service.ts
+?? backups/Stage4YB1G_20261211_041632/apps/api/src/tasks/tasks.controller.ts
+?? backups/Stage4YB1G_20261211_041632/apps/api/src/tasks/tasks.service.ts
+?? backups/Stage4YB1G_20261211_041632/apps/web/src/app/(app)/tasks/page.tsx
+?? backups/Stage4YB1I1_20261211_044355/tasks-page.tsx
+?? backups/Stage4YB1I1_20261211_045458/tasks-page.tsx
+?? backups/Stage4YB1I_20261211_044225/tasks-page.tsx
+?? backups/Stage4YB1N_20261211_052126/apps/api/src/tasks/dto.ts
+?? backups/Stage4YB1N_20261211_052126/apps/api/src/tasks/tasks.controller.ts
+?? backups/Stage4YB1N_20261211_052126/apps/api/src/tasks/tasks.module.ts
+?? backups/Stage4YB1N_20261211_052126/apps/api/src/tasks/tasks.schema.ts
+?? backups/Stage4YB1N_20261211_052126/apps/api/src/tasks/tasks.service.spec.ts
+?? backups/Stage4YB1N_20261211_052126/apps/api/src/tasks/tasks.service.ts
+?? backups/Stage4YB1N_F1_20261211_052406/apps/api/src/tasks/tasks.service.ts
+?? backups/Stage4YB1O_202612110434092/apps/web/src/app/(app)/tasks/page.tsx
+?? backups/Stage4YB1P_20261211_061336/apps/web/src/app/(app)/tasks/page.tsx
+?? backups/Stage4YB1P_F1_20261211_061715/apps/web/src/app/(app)/tasks/page.tsx
+?? backups/Stage4YB_20261211_040228/apps/api/src/tasks/dto.ts
+?? backups/Stage4YB_20261211_040228/apps/api/src/tasks/tasks.module.ts
+?? backups/Stage4YB_20261211_040228/apps/api/src/tasks/tasks.schema.ts
+?? backups/Stage4YB_20261211_040228/apps/api/src/tasks/tasks.service.ts
+?? backups/Stage4Y_20261211_035551/apps/api/src/tasks/dto.ts
+?? backups/Stage4Y_20261211_035551/apps/api/src/tasks/tasks.module.ts
+?? backups/Stage4Y_20261211_035551/apps/api/src/tasks/tasks.schema.ts
+?? backups/Stage4Y_20261211_035551/apps/api/src/tasks/tasks.service.ts
+?? backups/finance_org_authorization_20261210_095618/apps/api/src/accounting/accounting.controller.ts
+?? backups/finance_org_authorization_20261210_095618/apps/api/src/cashflow/cashflow.controller.spec.ts
+?? backups/finance_org_authorization_20261210_095618/apps/api/src/cashflow/cashflow.controller.ts
+?? backups/finance_org_authorization_20261210_095618/apps/api/src/finance/finance.controller.ts
+?? backups/finance_org_authorization_20261210_095618/apps/api/src/financial-exceptions/financial-exceptions.controller.spec.ts
+?? backups/finance_org_authorization_20261210_095618/apps/api/src/financial-exceptions/financial-exceptions.controller.ts
+?? backups/finance_org_authorization_20261210_095618/apps/api/src/financial-investigation-cases/financial-investigation-cases.controller.spec.ts
+?? backups/finance_org_authorization_20261210_095618/apps/api/src/financial-investigation-cases/financial-investigation-cases.controller.ts
+?? backups/finance_org_authorization_20261210_095618/apps/api/src/financial-investigations/financial-investigation.controller.spec.ts
+?? backups/finance_org_authorization_20261210_095618/apps/api/src/financial-investigations/financial-investigation.controller.ts
+?? backups/finance_org_authorization_20261210_095618/apps/api/src/financial-reconciliation/financial-reconciliation.controller.spec.ts
+?? backups/finance_org_authorization_20261210_095618/apps/api/src/financial-reconciliation/financial-reconciliation.controller.ts
+?? backups/finance_org_authorization_20261210_095618/apps/api/src/organizations/organization-context.ts
+?? backups/finance_org_authorization_20261210_095618/apps/api/src/statement-matching/statement-matching.controller.spec.ts
+?? backups/finance_org_authorization_20261210_095618/apps/api/src/statement-matching/statement-matching.controller.ts
+?? backups/stage4ad_finance_controller_coverage_20261210_105316/apps/api/src/accounting/accounting.controller.ts
+?? backups/stage4ad_finance_controller_coverage_20261210_105316/apps/api/src/cashflow/cashflow.controller.spec.ts
+?? backups/stage4ad_finance_controller_coverage_20261210_105316/apps/api/src/finance/finance.controller.ts
+?? backups/stage4ad_finance_controller_coverage_20261210_105316/apps/api/src/financial-exceptions/financial-exceptions.controller.spec.ts
+?? backups/stage4ad_finance_controller_coverage_20261210_105316/apps/api/src/financial-investigation-cases/financial-investigation-cases.controller.spec.ts
+?? backups/stage4ad_finance_controller_coverage_20261210_105316/apps/api/src/financial-investigations/financial-investigation.controller.spec.ts
+?? backups/stage4ad_finance_controller_coverage_20261210_105316/apps/api/src/financial-reconciliation/financial-reconciliation.controller.spec.ts
+?? backups/stage4ad_finance_controller_coverage_20261210_105316/apps/api/src/statement-matching/statement-matching.controller.spec.ts
+?? backups/stage4aw_organization_switcher_20261210_112225/apps/web/src/app/globals.css
+?? backups/stage4aw_organization_switcher_20261210_112225/apps/web/src/components/NavSidebar.tsx
+?? backups/stage4aw_organization_switcher_20261210_112225/apps/web/src/lib/api.ts
+?? backups/stage4aw_organization_switcher_20261210_112225/apps/web/src/lib/session-context.tsx
+?? backups/stage4k_line_endings_20261210_101057/apps__api__src__accounting__accounting.controller.ts
+?? backups/stage4k_line_endings_20261210_101057/apps__api__src__cashflow__cashflow.controller.ts
+?? backups/stage4k_line_endings_20261210_101057/apps__api__src__finance__finance.controller.ts
+?? backups/stage4k_line_endings_20261210_101057/apps__api__src__financial-exceptions__financial-exceptions.controller.ts
+?? backups/stage4k_line_endings_20261210_101057/apps__api__src__financial-investigation-cases__financial-investigation-cases.controller.ts
+?? backups/stage4k_line_endings_20261210_101057/apps__api__src__financial-investigations__financial-investigation.controller.ts
+?? backups/stage4k_line_endings_20261210_101057/apps__api__src__financial-reconciliation__financial-reconciliation.controller.ts
+?? backups/stage4k_line_endings_20261210_101057/apps__api__src__statement-matching__statement-matching.controller.ts
+?? backups/stage4v_actor_identity_20261210_103342/apps/api/src/financial-investigation-cases/financial-investigation-cases.controller.spec.ts
+?? backups/stage4v_actor_identity_20261210_103342/apps/api/src/financial-investigation-cases/financial-investigation-cases.controller.ts
+?? backups/stage4v_actor_identity_20261210_103342/apps/api/src/financial-investigations/financial-investigation.controller.spec.ts
+?? backups/stage4v_actor_identity_20261210_103342/apps/api/src/financial-investigations/financial-investigation.controller.ts
+?? backups/stage4x_actor_test_fixtures_20261210_103615/apps/api/src/financial-investigation-cases/financial-investigation-cases.controller.spec.ts
+?? backups/stage4x_actor_test_fixtures_20261210_103615/apps/api/src/financial-investigations/financial-investigation.controller.spec.ts
+?? backups/stage4y_missing_user_id_tests_20261210_103820/apps/api/src/financial-investigation-cases/financial-investigation-cases.controller.spec.ts
+?? backups/stage4y_missing_user_id_tests_20261210_103820/apps/api/src/financial-investigations/financial-investigation.controller.spec.ts
+?? diagnostic-reports/ForestOS_Stage4I_20261211_032009.txt
+?? diagnostic-reports/ForestOS_Stage4J_20261211_032114.txt
+?? diagnostic-reports/ForestOS_Stage4K_20261211_032842.txt
+?? diagnostic-reports/ForestOS_Stage4L_20261211_033004.txt
+?? diagnostic-reports/ForestOS_Stage4M_20261211_033054.txt
+?? diagnostic-reports/ForestOS_Stage4N_20261211_033141.txt
+?? diagnostic-reports/ForestOS_Stage4O_20261211_033220.txt
+?? diagnostic-reports/ForestOS_Stage4P_20261211_033302.txt
+?? diagnostic-reports/ForestOS_Stage4Q_20261211_033428.txt
+?? diagnostic-reports/ForestOS_Stage4R_20261211_033603.txt
+?? diagnostic-reports/ForestOS_Stage4R_FINAL_20261211_034013.txt
+?? diagnostic-reports/ForestOS_Stage4R_FIX_20261211_033644.txt
+?? diagnostic-reports/ForestOS_Stage4S_Readiness_20261211_034214.txt
+?? diagnostic-reports/ForestOS_Stage4T_Contract_20261211_034348.txt
+?? diagnostic-reports/ForestOS_Stage4U_PreImplementation_20261211_034526.txt
+?? diagnostic-reports/ForestOS_Stage4VA_SourcePatterns_20261211_034847.txt
+?? diagnostic-reports/ForestOS_Stage4VB_20261211_034950.txt
+?? diagnostic-reports/ForestOS_Stage4VC_RecoveryAudit_20261211_035045.txt
+?? diagnostic-reports/ForestOS_Stage4VD_DashboardScope_20261211_035203.txt
+?? diagnostic-reports/ForestOS_Stage4V_20261211_034753.txt
+?? diagnostic-reports/ForestOS_Stage4W_SequenceAndTaskContracts_20261211_035313.txt
+?? diagnostic-reports/ForestOS_Stage4X_PreImplementation_20261211_035438.txt
+?? diagnostic-reports/ForestOS_Stage4YA_RecoveryCheck_20261211_035700.txt
+?? diagnostic-reports/ForestOS_Stage4YB1A_BackendHardeningAudit_20261211_040742.txt
+?? diagnostic-reports/ForestOS_Stage4YB1B_BackendHardening_20261211_040857.txt
+?? diagnostic-reports/ForestOS_Stage4YB1C_TestPreparation_20261211_041008.txt
+?? diagnostic-reports/ForestOS_Stage4YB1D_TaskTests_20261211_041134.txt
+?? diagnostic-reports/ForestOS_Stage4YB1E_FrontendAudit_20261211_041318.txt
+?? diagnostic-reports/ForestOS_Stage4YB1E_FrontendAudit_20261211_041500.txt
+?? diagnostic-reports/ForestOS_Stage4YB1F_FinalPreflight_20261211_041512.txt
+?? diagnostic-reports/ForestOS_Stage4YB1G_TaskWorkerUI_20261211_041632.txt
+?? diagnostic-reports/ForestOS_Stage4YB1H1_TaskAudit_20261211_043957.txt
+?? diagnostic-reports/ForestOS_Stage4YB1H_TaskManagementAudit_20261211_043905.txt
+?? diagnostic-reports/ForestOS_Stage4YB1I1A_EvidenceReferenceAudit_20261211_045611.txt
+?? diagnostic-reports/ForestOS_Stage4YB1I1_EvidenceReferenceFix_20261211_045458.txt
+?? diagnostic-reports/ForestOS_Stage4YB1I1_TypeFix_20261211_044355.txt
+?? diagnostic-reports/ForestOS_Stage4YB1I_FullTaskEditor_20261211_044225.txt
+?? diagnostic-reports/ForestOS_Stage4YB1J_20261211_050216.txt
+?? diagnostic-reports/ForestOS_Stage4YB1J_20261211_050347.txt
+?? diagnostic-reports/ForestOS_Stage4YB1J_IntegrationVerification_20261211_044642.txt
+?? diagnostic-reports/ForestOS_Stage4YB1K2_ArchiveAuditPatterns_20261211_050538.txt
+?? diagnostic-reports/ForestOS_Stage4YB1K_LifecycleReferenceAudit_20261211_044909.txt
+?? diagnostic-reports/ForestOS_Stage4YB1L_ArchivePreflight_20261211_045011.txt
+?? diagnostic-reports/ForestOS_Stage4YB1M_RoleResolution_20261211_045140.txt
+?? diagnostic-reports/ForestOS_Stage4YB_ManagementTaskBackend_20261211_040228.txt
+?? diagnostic-reports/ForestOS_Stage4Y_ManagementTaskBackend_20261211_035551.txt
+?? exports/tenant-reconciliation/corrective_actions.json
+?? exports/tenant-reconciliation/field_inspections.json
+?? reports/ForestOS_H18-R6-R6A_IMPLEMENTATION_PREFLIGHT_20261212_032108.txt
+?? reports/ForestOS_STAGE4YB1Q_20261211_070004.txt
+?? reports/ForestOS_Stage4BE-11F2_Source_Contract_Audit_20261211_151740.txt
+?? reports/ForestOS_Stage4BE-11F2_Source_Contract_Audit_20261211_152154.txt
+?? reports/ForestOS_Stage4BE-11F3_Frontend_Compatibility_Audit_20261211_152451.txt
+?? reports/ForestOS_Stage4BE-11F4_Backend_Implementation_Preflight_20261211_153103.txt
+?? reports/ForestOS_Stage4BE-11F5-A_20261211_153451.txt
+?? reports/ForestOS_Stage4BE-11F5-B_API_Build_20261211_153546.txt
+?? reports/ForestOS_Stage4BE-11F5-C_API_Tests_20261211_153754.txt
+?? reports/ForestOS_Stage4BE-11F5-D1_20261211_154207.txt
+?? reports/ForestOS_Stage4BE-11F5-D_20261211_154027.txt
+?? reports/ForestOS_Stage4BE-11F5-E_20261211_154605.txt
+?? reports/ForestOS_Stage4BE-11F5-F_20261211_154725.txt
+?? reports/ForestOS_Stage4BE-11F5-G_20261211_155020.txt
+?? reports/ForestOS_Stage4BE-11F5-G_20261212_010943.txt
+?? reports/ForestOS_Stage4BE-11F5-H1-R1_20261211_155533.txt
+?? reports/ForestOS_Stage4BE-11F5-H1-R1_20261212_011435.txt
+?? reports/ForestOS_Stage4BE-11F5-H1-R2_20261211_155658.txt
+?? reports/ForestOS_Stage4BE-11F5-H1-R2_20261212_011516.txt
+?? reports/ForestOS_Stage4BE-11F5-H1-R3_20261211_155848.txt
+?? reports/ForestOS_Stage4BE-11F5-H1-R3_20261212_011639.txt
+?? reports/ForestOS_Stage4BE-11F5-H10_20261212_020434.txt
+?? reports/ForestOS_Stage4BE-11F5-H11_TENANT_PERIMETER_AUDIT_20261212_021541.txt
+?? reports/ForestOS_Stage4BE-11F5-H12_MONTHLY_CLOSE_SOURCE_AUDIT_20261212_021752.txt
+?? reports/ForestOS_Stage4BE-11F5-H13_FINANCIAL_DEPENDENCY_AUDIT_20261212_022247.txt
+?? reports/ForestOS_Stage4BE-11F5-H14_FINANCIAL_SOURCE_COLLECTION_AUDIT_20261212_022449.txt
+?? reports/ForestOS_Stage4BE-11F5-H15_FINANCIAL_CONSUMER_AUDIT_20261212_022724.txt
+?? reports/ForestOS_Stage4BE-11F5-H15_TRANSCRIPT_20261212_022724.txt
+?? reports/ForestOS_Stage4BE-11F5-H16_FINANCIAL_SOURCE_CONTRACTS_20261212_022828.txt
+?? reports/ForestOS_Stage4BE-11F5-H16_TRANSCRIPT_20261212_022828.txt
+?? reports/ForestOS_Stage4BE-11F5-H17-R2_FINANCIAL_CHANGE_IMPACT_20261212_023759.txt
+?? reports/ForestOS_Stage4BE-11F5-H17-R2_TRANSCRIPT_20261212_023520.txt
+?? reports/ForestOS_Stage4BE-11F5-H17-R2_TRANSCRIPT_20261212_023759.txt
+?? reports/ForestOS_Stage4BE-11F5-H17_TRANSCRIPT_20261212_023043.txt
+?? reports/ForestOS_Stage4BE-11F5-H18-R1_SOURCE_CONTRACT_AUDIT_20261212_024117.txt
+?? reports/ForestOS_Stage4BE-11F5-H18-R1_TRANSCRIPT_20261212_024117.txt
+?? reports/ForestOS_Stage4BE-11F5-H18-R2_INDEX_AND_WORKER_AUDIT_20261212_024249.txt
+?? reports/ForestOS_Stage4BE-11F5-H18-R2_TRANSCRIPT_20261212_024249.txt
+?? reports/ForestOS_Stage4BE-11F5-H18-R3_MIGRATION_AND_INDEX_READINESS_20261212_024428.txt
+?? reports/ForestOS_Stage4BE-11F5-H18-R3_TRANSCRIPT_20261212_024428.txt
+?? reports/ForestOS_Stage4BE-11F5-H18-R4_FINANCIAL_IDENTIFIER_LIFECYCLE_20261212_025114.txt
+?? reports/ForestOS_Stage4BE-11F5-H18-R4_TRANSCRIPT_20261212_025114.txt
+?? reports/ForestOS_Stage4BE-11F5-H18-R5-R1_TRANSCRIPT_20261212_025618.txt
+?? reports/ForestOS_Stage4BE-11F5-H18-R5-R1_TRANSCRIPT_20261212_025741.txt
+?? reports/ForestOS_Stage4BE-11F5-H18-R5-R1_TRANSCRIPT_20261212_025916.txt
+?? reports/ForestOS_Stage4BE-11F5-H18-R5_DATABASE_READINESS_20261212_025916.txt
+?? reports/ForestOS_Stage4BE-11F5-H18-R5_TRANSCRIPT_20261212_025446.txt
+?? reports/ForestOS_Stage4BE-11F5-H18-R6-R1_TRANSACTION_INDEX_AUDIT_20261212_030952.txt
+?? reports/ForestOS_Stage4BE-11F5-H18-R6-R1_TRANSCRIPT_20261212_030952.txt
+?? reports/ForestOS_Stage4BE-11F5-H18-R6-R2_SOURCE_INDEX_AUDIT_20261212_031143.txt
+?? reports/ForestOS_Stage4BE-11F5-H18-R6-R2_TRANSCRIPT_20261212_031143.txt
+?? reports/ForestOS_Stage4BE-11F5-H18-R6-R3_INVESTMENT_INDEX_READINESS_20261212_031338.txt
+?? reports/ForestOS_Stage4BE-11F5-H18-R6-R3_TRANSCRIPT_20261212_031338.txt
+?? reports/ForestOS_Stage4BE-11F5-H18-R6-R4_INVESTMENT_SECURITY_AUDIT_20261212_031452.txt
+?? reports/ForestOS_Stage4BE-11F5-H18-R6-R4_TRANSCRIPT_20261212_031452.txt
+?? reports/ForestOS_Stage4BE-11F5-H18-R6-R5_AUTHORIZATION_PREFLIGHT_20261212_031634.txt
+?? reports/ForestOS_Stage4BE-11F5-H18-R6-R5_TRANSCRIPT_20261212_031634.txt
+?? reports/ForestOS_Stage4BE-11F5-H1_20261211_155410.txt
+?? reports/ForestOS_Stage4BE-11F5-H1_20261212_011258.txt
+?? reports/ForestOS_Stage4BE-11F5-H2-R1_20261212_011938.txt
+?? reports/ForestOS_Stage4BE-11F5-H2-R2-R1_20261212_012254.txt
+?? reports/ForestOS_Stage4BE-11F5-H2-R2_20261212_012221.txt
+?? reports/ForestOS_Stage4BE-11F5-H2_20261211_160247.txt
+?? reports/ForestOS_Stage4BE-11F5-H2_20261212_011803.txt
+?? reports/ForestOS_Stage4BE-11F5-H3_20261211_160432.txt
+?? reports/ForestOS_Stage4BE-11F5-H3_20261212_013257.txt
+?? reports/ForestOS_Stage4BE-11F5-H4-R1_20261212_013804.txt
+?? reports/ForestOS_Stage4BE-11F5-H4-R1_20261212_014417.txt
+?? reports/ForestOS_Stage4BE-11F5-H4_20261212_013629.txt
+?? reports/ForestOS_Stage4BE-11F5-H5-R1_20261212_014837.txt
+?? reports/ForestOS_Stage4BE-11F5-H5_20261212_014541.txt
+?? reports/ForestOS_Stage4BE-11F5-H6_20261212_015226.txt
+?? reports/ForestOS_Stage4BE-11F5-H7_20261212_015347.txt
+?? reports/ForestOS_Stage4BE-11F5-H8-R1_20261212_015627.txt
+?? reports/ForestOS_Stage4BE-11F5-H8_20261212_015447.txt
+?? reports/ForestOS_Stage4BE-11F5-H9-R1_20261212_020320.txt
+?? reports/ForestOS_Stage4BE-11F5-H9-R1_DIFF_20261212_020320.txt
+?? reports/ForestOS_Stage4BE-11F5-H9-R1_GITERR_20261212_020320.txt
+?? reports/ForestOS_Stage4BE-11F5-H9_20261212_015756.txt
+?? reports/ForestOS_Stage4BE-11F_Preflight_20261211_151332.txt
+?? reports/ForestOS_Stage4YB1N_20261211_052126.txt
+?? reports/ForestOS_Stage4YB1N_F1_20261211_052406.txt
+?? reports/ForestOS_Stage4YB1O_20261211_053037.txt
+?? reports/ForestOS_Stage4YB1O_20261211_053243.txt
+?? reports/ForestOS_Stage4YB1O_20261211_053409.txt
+?? reports/ForestOS_Stage4YB1P_20261211_061336.txt
+?? reports/ForestOS_Stage4YB1P_F1_20261211_061715.txt
+?? reports/ForestOS_Stage4YB1R_PreCommit_Audit_20261211_071257.txt
+?? reports/ForestOS_Stage4YB1R_TaskCommit_Review_20261211_071502.txt
+?? reports/ForestOS_Stage4YB1R_TaskOnly_Staging_20261211_072003.transcript.txt
+?? reports/ForestOS_Stage4YB1R_TaskOnly_Staging_20261211_072003.txt
+?? reports/H18-R6-R3_READ_ONLY_RUNNER_20261212_031338.js
+?? reports/Stage4BE-11F5-H18-R5_ReadOnlyAudit_20261212_025446.js
+?? reports/Stage4BE-11F5-H18-R6-R1_20261212_030952.js
+?? reports/Stage4BE-11F5-H4-R1_20261211_161130.txt
+?? reports/Stage4BE-11F5-H4_20261211_160926.txt
+?? reports/Stage4BE-11F5-H5-A1_20261211_164527/runtime-preflight.txt
+?? reports/Stage4BE-11F5-H5-A2_20261211_164835/tenant-membership-aggregate-audit.txt
+?? reports/Stage4BE-11F5-H5-A3_20261211_165109/membership-topology-audit.txt
+?? reports/Stage4BE-11F5-H5-A3_20261211_165232/membership-topology-audit.txt
+?? reports/Stage4BE-11F5-H5-A4_20261211_165410/normalized-reference-integrity-audit.txt
+?? reports/Stage4BE-11F5-H5-A5_20261211_165613/orphan-membership-attribution-audit.txt
+?? reports/Stage4BE-11F5-H5-A6_20261211_170103/membership-provenance-audit.txt
+?? reports/Stage4BE-11F5-H5-A7_20261211_170225/organization-audit-correlation.txt
+?? reports/Stage4BE-11F5-H5-A8-R1_20261211_170816/audit-record-structure.txt
+?? reports/Stage4BE-11F5-H5-A9_20261211_170955/h5-a9-readonly.js
+?? reports/Stage4BE-11F5-H5-A9_20261211_170955/membership-audit-correlation.txt
+?? reports/Stage4BE-11F5-H5-A9_20261211_170955/mongosh-errors.txt
+?? reports/Stage4BE-11F5-H5-A9_20261211_170955/mongosh-output.txt
+?? scripts/phase133-field-inspections-corrective-actions-tenant-audit-contract-tests.js
+?? scripts/phase133-field-inspections-corrective-actions-tenant-audit.js
+?? scripts/phase199-harvest-all-atomic-integration-test.js
+?? scripts/phase199-harvest-cost-atomic-integration-test.js
+?? scripts/phase199-harvest-independent-verification-20261204-v2.js
+?? scripts/phase199-harvest-independent-verification-20261204.js
+
+==========================================================================================
+2. INVESTMENT SOURCE FILES
+==========================================================================================
+
+FILE: apps\api\src\investment\investment.schema.ts
+STATUS: PRESENT
+BYTES: 2263
+SHA256: 62B1E0C57980D1F326AF1AE8D4F1B559007A218BE687A14275ED510495DF26DE
+CONTENT BEGIN
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    2: import { HydratedDocument } from 'mongoose';
+    3: 
+    4: @Schema({ timestamps: true })
+    5: export class InvestmentScenario {
+    6:   @Prop({ required: true, trim: true }) scenarioCode!: string;
+    7:   @Prop({ required: true, trim: true }) name!: string;
+    8:   @Prop({ required: true, enum: ['eucalyptus','beekeeping','infrastructure','working_capital','other'] }) businessLine!: string;
+    9:   @Prop({ required: true }) startDate!: string;
+   10:   @Prop({ required: true, min: 1, max: 40 }) horizonYears!: number;
+   11:   @Prop({ required: true, min: 0 }) initialInvestmentUgx!: number;
+   12:   @Prop({ required: true, min: 0 }) annualOperatingCostUgx!: number;
+   13:   @Prop({ required: true, min: 0 }) annualRevenueUgx!: number;
+   14:   @Prop({ required: true, min: 0, max: 100 }) annualRevenueGrowthPct!: number;
+   15:   @Prop({ required: true, min: 0, max: 100 }) annualCostGrowthPct!: number;
+   16:   @Prop({ required: true, min: 0, max: 100 }) discountRatePct!: number;
+   17:   @Prop({ required: true, min: 0, max: 100 }) contingencyPct!: number;
+   18:   @Prop() residualValueUgx?: number;
+   19:   @Prop() assumptions?: string;
+   20:   @Prop({ enum: ['draft','reviewed','approved','rejected'], default: 'draft' }) status!: string;
+   21:   @Prop({ required: true }) createdBy!: string;
+   22: }
+   23: export type InvestmentScenarioDocument = HydratedDocument<InvestmentScenario>;
+   24: export const InvestmentScenarioSchema = SchemaFactory.createForClass(InvestmentScenario);
+   25: InvestmentScenarioSchema.index({ scenarioCode: 1 }, { unique: true });
+   26: InvestmentScenarioSchema.index({ businessLine: 1, status: 1 });
+   27: 
+   28: @Schema({ timestamps: true })
+   29: export class InvestmentDecision {
+   30:   @Prop({ required: true, trim: true }) decisionCode!: string;
+   31:   @Prop({ required: true }) scenarioId!: string;
+   32:   @Prop({ required: true }) decisionDate!: string;
+   33:   @Prop({ required: true, enum: ['approved','rejected','deferred','needs_more_evidence'] }) decision!: string;
+   34:   @Prop({ required: true }) rationale!: string;
+   35:   @Prop() conditions?: string;
+   36:   @Prop({ required: true }) recordedBy!: string;
+   37: }
+   38: export type InvestmentDecisionDocument = HydratedDocument<InvestmentDecision>;
+   39: export const InvestmentDecisionSchema = SchemaFactory.createForClass(InvestmentDecision);
+   40: InvestmentDecisionSchema.index({ decisionCode: 1 }, { unique: true });
+CONTENT END
+
+FILE: apps\api\src\investment\investment.service.ts
+STATUS: PRESENT
+BYTES: 7224
+SHA256: 7550E23637D8BB7B2AF6A4C915FBB8BC76C74995E2223380C7B34E0C18424501
+CONTENT BEGIN
+    1: import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+    2: import { InjectModel } from '@nestjs/mongoose';
+    3: import { Model } from 'mongoose';
+    4: import { AuditService } from '../audit/audit.service';
+    5: import { InvestmentScenario, InvestmentDecision } from './investment.schema';
+    6: 
+    7: @Injectable()
+    8: export class InvestmentService {
+    9:   constructor(
+   10:     @InjectModel(InvestmentScenario.name) private scenarios: Model<InvestmentScenario>,
+   11:     @InjectModel(InvestmentDecision.name) private decisions: Model<InvestmentDecision>,
+   12:     private audit: AuditService,
+   13:   ) {}
+   14: 
+   15:   private calculate(s: any) {
+   16:     const years = Math.max(1, Math.min(40, Math.floor(Number(s.horizonYears))));
+   17:     const initial = Number(s.initialInvestmentUgx || 0);
+   18:     const contingency = Number(s.contingencyPct || 0) / 100;
+   19:     const initialWithContingency = initial * (1 + contingency);
+   20:     const rg = Number(s.annualRevenueGrowthPct || 0) / 100;
+   21:     const cg = Number(s.annualCostGrowthPct || 0) / 100;
+   22:     const dr = Number(s.discountRatePct || 0) / 100;
+   23:     let cumulative = -initialWithContingency, npv = -initialWithContingency, discountedInflow = 0, discountedOutflow = initialWithContingency;
+   24:     let paybackYear: number | null = null;
+   25:     const yearly: any[] = [];
+   26:     for (let year=1; year<=years; year++) {
+   27:       const revenue = Number(s.annualRevenueUgx || 0) * Math.pow(1+rg,year-1);
+   28:       const cost = Number(s.annualOperatingCostUgx || 0) * Math.pow(1+cg,year-1);
+   29:       const residual = year===years ? Number(s.residualValueUgx || 0) : 0;
+   30:       const netCashflow = revenue + residual - cost;
+   31:       const discounted = netCashflow / Math.pow(1+dr,year);
+   32:       cumulative += netCashflow;
+   33:       npv += discounted;
+   34:       discountedInflow += (revenue + residual) / Math.pow(1+dr,year);
+   35:       discountedOutflow += cost / Math.pow(1+dr,year);
+   36:       if (paybackYear===null && cumulative>=0) paybackYear=year;
+   37:       yearly.push({year,revenueUgx:Math.round(revenue),operatingCostUgx:Math.round(cost),residualValueUgx:Math.round(residual),netCashflowUgx:Math.round(netCashflow),discountedNetCashflowUgx:Math.round(discounted),cumulativeCashflowUgx:Math.round(cumulative)});
+   38:     }
+   39:     const totalRevenue = yearly.reduce((a,r)=>a+r.revenueUgx+r.residualValueUgx,0);
+   40:     const totalCosts = initialWithContingency + yearly.reduce((a,r)=>a+r.operatingCostUgx,0);
+   41:     return {
+   42:       years, initialInvestmentUgx:Math.round(initial), contingencyUgx:Math.round(initial*contingency),
+   43:       initialInvestmentWithContingencyUgx:Math.round(initialWithContingency),
+   44:       totalRevenueIncludingResidualUgx:Math.round(totalRevenue), totalOperatingCostsUgx:Math.round(yearly.reduce((a,r)=>a+r.operatingCostUgx,0)),
+   45:       totalCostsIncludingInitialUgx:Math.round(totalCosts), cumulativeNetCashflowUgx:Math.round(cumulative),
+   46:       npvUgx:Math.round(npv), paybackYear, discountedBenefitCostRatio:discountedOutflow>0?Number((discountedInflow/discountedOutflow).toFixed(3)):null,
+   47:       yearly,
+   48:     };
+   49:   }
+   50: 
+   51:   async dashboard() {
+   52:     const rows: any[] = await this.scenarios.find().sort({ createdAt: -1 }).lean();
+   53:     const decisions: any[] = await this.decisions.find().sort({ decisionDate: -1 }).lean();
+   54:     const scenarios = rows.map(s=>({...s, analysis:this.calculate(s)}));
+   55:     return { scenarios, decisions, summary: {
+   56:       scenarioCount: scenarios.length,
+   57:       approvedScenarioCount: scenarios.filter(s=>s.status==='approved').length,
+   58:       positiveNpvCount: scenarios.filter(s=>s.analysis.npvUgx>0).length,
+   59:       negativeNpvCount: scenarios.filter(s=>s.analysis.npvUgx<0).length,
+   60:     }, note:'All metrics are model outputs based on user-entered assumptions, not predictions or guaranteed returns.' };
+   61:   }
+   62:   async listScenarios() {
+   63:     const rows: any[] = await this.scenarios.find().sort({ createdAt: -1 }).lean();
+   64:     return rows.map(s=>({...s,analysis:this.calculate(s)}));
+   65:   }
+   66:   async createScenario(dto: any, user: any) {
+   67:     if (!dto.scenarioCode?.trim() || !dto.name?.trim() || !dto.businessLine || !dto.startDate) throw new BadRequestException('Scenario code, name, business line and start date are required.');
+   68:     const numberFields=['horizonYears','initialInvestmentUgx','annualOperatingCostUgx','annualRevenueUgx','annualRevenueGrowthPct','annualCostGrowthPct','discountRatePct','contingencyPct'];
+   69:     const numeric: any={};
+   70:     for (const f of numberFields) {
+   71:       const n=Number(dto[f]);
+   72:       if (!Number.isFinite(n) || n<0) throw new BadRequestException(`${f} must be a valid non-negative number.`);
+   73:       numeric[f]=n;
+   74:     }
+   75:     if (!Number.isInteger(numeric.horizonYears) || numeric.horizonYears<1 || numeric.horizonYears>40) throw new BadRequestException('Horizon must be a whole number between 1 and 40 years.');
+   76:     for (const f of ['annualRevenueGrowthPct','annualCostGrowthPct','discountRatePct','contingencyPct']) if (numeric[f]>100) throw new BadRequestException(`${f} cannot exceed 100%.`);
+   77:     if (dto.residualValueUgx!==undefined && dto.residualValueUgx!=='' && (!Number.isFinite(Number(dto.residualValueUgx)) || Number(dto.residualValueUgx)<0)) throw new BadRequestException('Residual value must be non-negative.');
+   78:     if (await this.scenarios.findOne({scenarioCode:dto.scenarioCode.trim()}).lean()) throw new BadRequestException('Scenario code already exists.');
+   79:     const row: any=await this.scenarios.create({...dto,...numeric,scenarioCode:dto.scenarioCode.trim(),residualValueUgx:dto.residualValueUgx===''||dto.residualValueUgx==null?undefined:Number(dto.residualValueUgx),createdBy:user.email});
+   80:     await this.audit.record(user.email,'created','investment_scenario',String(row._id),`Created investment scenario ${row.scenarioCode}`,{businessLine:row.businessLine});
+   81:     return {...row.toObject(),analysis:this.calculate(row)};
+   82:   }
+   83:   async updateStatus(id: string, dto: any, user: any) {
+   84:     if (!['draft','reviewed','approved','rejected'].includes(dto.status)) throw new BadRequestException('Status must be draft, reviewed, approved or rejected.');
+   85:     const row: any=await this.scenarios.findByIdAndUpdate(id,{status:dto.status},{new:true,runValidators:true}).lean();
+   86:     if (!row) throw new NotFoundException('Investment scenario not found.');
+   87:     await this.audit.record(user.email,'updated','investment_scenario',String(row._id),`Changed scenario ${row.scenarioCode} status to ${row.status}`);
+   88:     return {...row,analysis:this.calculate(row)};
+   89:   }
+   90:   async createDecision(dto: any, user: any) {
+   91:     if (!dto.decisionCode?.trim() || !dto.scenarioId || !dto.decisionDate || !dto.decision || !dto.rationale?.trim()) throw new BadRequestException('Decision code, scenario, date, decision and rationale are required.');
+   92:     if (!await this.scenarios.findById(dto.scenarioId).lean()) throw new BadRequestException('Scenario not found.');
+   93:     if (await this.decisions.findOne({decisionCode:dto.decisionCode.trim()}).lean()) throw new BadRequestException('Decision code already exists.');
+   94:     const row: any=await this.decisions.create({...dto,decisionCode:dto.decisionCode.trim(),recordedBy:user.email});
+   95:     await this.audit.record(user.email,'created','investment_decision',String(row._id),`Recorded investment decision ${row.decisionCode}`,{scenarioId:row.scenarioId,decision:row.decision});
+   96:     return row;
+   97:   }
+   98: }
+CONTENT END
+
+FILE: apps\api\src\investment\investment.controller.ts
+STATUS: PRESENT
+BYTES: 885
+SHA256: 22D95AEDE4D159429017BA145CE044F6227D1EC39EFA55AE4B2F1666E84D63D8
+CONTENT BEGIN
+    1: import { Body, Controller, Get, Param, Patch, Post, Req } from '@nestjs/common';
+    2: import { Roles } from '../auth/roles.decorator';
+    3: import { InvestmentService } from './investment.service';
+    4: 
+    5: @Roles('owner')
+    6: @Controller('investment')
+    7: export class InvestmentController {
+    8:   constructor(private service: InvestmentService) {}
+    9:   @Get('dashboard') dashboard() { return this.service.dashboard(); }
+   10:   @Get('scenarios') scenarios() { return this.service.listScenarios(); }
+   11:   @Post('scenarios') createScenario(@Body() body: any, @Req() req: any) { return this.service.createScenario(body, req.user); }
+   12:   @Patch('scenarios/:id/status') updateStatus(@Param('id') id: string, @Body() body: any, @Req() req: any) { return this.service.updateStatus(id, body, req.user); }
+   13:   @Post('decisions') createDecision(@Body() body: any, @Req() req: any) { return this.service.createDecision(body, req.user); }
+   14: }
+CONTENT END
+
+FILE: apps\api\src\investment\investment.module.ts
+STATUS: PRESENT
+BYTES: 723
+SHA256: 456BFA370F0BF55A5683A263EF94903226370749EBF5D493F5BA67AAAF09BDA7
+CONTENT BEGIN
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { AuditModule } from '../audit/audit.module';
+    4: import { InvestmentController } from './investment.controller';
+    5: import { InvestmentService } from './investment.service';
+    6: import { InvestmentScenario, InvestmentScenarioSchema, InvestmentDecision, InvestmentDecisionSchema } from './investment.schema';
+    7: 
+    8: @Module({
+    9:   imports: [MongooseModule.forFeature([
+   10:     { name: InvestmentScenario.name, schema: InvestmentScenarioSchema },
+   11:     { name: InvestmentDecision.name, schema: InvestmentDecisionSchema },
+   12:   ]), AuditModule],
+   13:   controllers: [InvestmentController],
+   14:   providers: [InvestmentService],
+   15: })
+   16: export class InvestmentModule {}
+CONTENT END
+
+FILE: apps\api\src\organizations\organization-access.service.ts
+STATUS: PRESENT
+BYTES: 3296
+SHA256: C9A6EF04370D74BC5F9E07367354D793CEBAC57FDCD895E9250718314E35488C
+CONTENT BEGIN
+    1: import {
+    2:   ForbiddenException,
+    3:   Injectable,
+    4:   NotFoundException,
+    5: } from '@nestjs/common';
+    6: import { InjectModel } from '@nestjs/mongoose';
+    7: import { Model, Types } from 'mongoose';
+    8: import { Organization, OrganizationDocument } from './organization.schema';
+    9: import {
+   10:   OrganizationMembership,
+   11:   OrganizationMembershipDocument,
+   12: } from './organization-membership.schema';
+   13: import { OrganizationContext } from './organization-context';
+   14: 
+   15: @Injectable()
+   16: export class OrganizationAccessService {
+   17:   constructor(
+   18:     @InjectModel(Organization.name)
+   19:     private readonly organizations: Model<OrganizationDocument>,
+   20:     @InjectModel(OrganizationMembership.name)
+   21:     private readonly memberships: Model<OrganizationMembershipDocument>,
+   22:   ) {}
+   23: 
+   24:   /**
+   25:    * Resolve a verified active organization context for a user.
+   26:    * The organization ID is only a selector: membership and organization status
+   27:    * are checked against the database on every call.
+   28:    */
+   29:   async resolveContext(userId: string, requestedOrganizationId: string): Promise<OrganizationContext> {
+   30:     if (!Types.ObjectId.isValid(userId) || !Types.ObjectId.isValid(requestedOrganizationId)) {
+   31:       throw new NotFoundException('Organization or membership not found');
+   32:     }
+   33: 
+   34:     const organization = await this.organizations.findOne({
+   35:       _id: new Types.ObjectId(requestedOrganizationId),
+   36:       status: 'active',
+   37:     }).lean();
+   38: 
+   39:     if (!organization) {
+   40:       throw new NotFoundException('Organization or membership not found');
+   41:     }
+   42: 
+   43:     // Membership schema stores both references as strings, so query with the
+   44:     // canonical string IDs rather than BSON ObjectId values.
+   45:     const membership = await this.memberships.findOne({
+   46:       userId: String(userId),
+   47:       organizationId: String(requestedOrganizationId),
+   48:       status: 'active',
+   49:     }).lean();
+   50: 
+   51:     if (!membership) {
+   52:       throw new ForbiddenException('No active membership for the selected organization');
+   53:     }
+   54: 
+   55:     return {
+   56:       organizationId: String(organization._id),
+   57:       userId: String(userId),
+   58:       roles: Array.isArray((membership as any).roles)
+   59:         ? (membership as any).roles
+   60:         : (typeof (membership as any).role === 'string' && (membership as any).role
+   61:             ? [(membership as any).role]
+   62:             : []),
+   63:     };
+   64:   }
+   65: 
+   66:   async listMyOrganizations(userId: string) {
+   67:     if (!Types.ObjectId.isValid(userId)) return [];
+   68:     const memberships = await this.memberships.find({
+   69:       userId: String(userId),
+   70:       status: 'active',
+   71:     }).lean();
+   72: 
+   73:     const organizationIds = memberships
+   74:       .map((m: any) => String(m.organizationId))
+   75:       .filter((id: string) => Types.ObjectId.isValid(id));
+   76:     if (!organizationIds.length) return [];
+   77: 
+   78:     const organizations = await this.organizations.find({
+   79:       _id: { $in: organizationIds.map((id: string) => new Types.ObjectId(id)) },
+   80:       status: 'active',
+   81:     }).lean();
+   82: 
+   83:     const byId = new Map(organizations.map((o: any) => [String(o._id), o]));
+   84:     return memberships.flatMap((m: any) => {
+   85:       const org = byId.get(String(m.organizationId));
+   86:       return org ? [{
+   87:         organizationId: String(org._id),
+   88:         slug: org.slug,
+   89:         name: org.name,
+   90:         roles: Array.isArray(m.roles)
+   91:           ? m.roles
+   92:           : (typeof m.role === 'string' && m.role ? [m.role] : []),
+   93:       }] : [];
+   94:     });
+   95:   }
+   96: }
+CONTENT END
+
+FILE: apps\api\src\organizations\organization-context.ts
+STATUS: PRESENT
+BYTES: 1214
+SHA256: 61A7C8909445270D130112594C8128B583E9542BB2474F84F870D76B7BF82EA0
+CONTENT BEGIN
+    1: /**
+    2:  * Phase 86 â€” request-scoped organization context primitives.
+    3:  *
+    4:  * Security note:
+    5:  * These primitives do not themselves establish tenant isolation. They provide
+    6:  * a typed, fail-closed boundary for modules to adopt. Never trust an
+    7:  * organization ID supplied by a query string/body/header without resolving
+    8:  * the authenticated user's active membership server-side.
+    9:  */
+   10: export interface OrganizationContext {
+   11:   organizationId: string;
+   12:   userId: string;
+   13:   roles: string[];
+   14: }
+   15: 
+   16: export const ORGANIZATION_CONTEXT_KEY = 'forestOS.organizationContext';
+   17: 
+   18: export class OrganizationContextError extends Error {
+   19:   constructor(message = 'An active organization context is required') {
+   20:     super(message);
+   21:     this.name = 'OrganizationContextError';
+   22:   }
+   23: }
+   24: 
+   25: export function requireOrganizationContext(
+   26:   context: OrganizationContext | undefined | null,
+   27: ): OrganizationContext {
+   28:   if (!context || !context.organizationId || !context.userId || !Array.isArray(context.roles)) {
+   29:     throw new OrganizationContextError();
+   30:   }
+   31:   return context;
+   32: }
+   33: 
+   34: export function hasOrganizationRole(
+   35:   context: OrganizationContext,
+   36:   allowedRoles: string[],
+   37: ): boolean {
+   38:   return context.roles.some((role) => allowedRoles.includes(role));
+   39: }
+CONTENT END
+
+FILE: apps\api\src\organizations\organization-scope.ts
+STATUS: PRESENT
+BYTES: 1507
+SHA256: 593D37B2148907BA19BE5CFA9179BA0E648B0F1F8AA57014AC3DD8CF24E2B694
+CONTENT BEGIN
+    1: /**
+    2:  * Helpers for consistently applying organization scoping to Mongo queries.
+    3:  *
+    4:  * Adoption guidance:
+    5:  * - Use organizationFilter(context, filters) for reads and updates.
+    6:  * - Use organizationDocument(context, payload) for creates.
+    7:  * - Do not spread user-provided objects after organizationId; that could
+    8:  *   override the trusted tenant ID.
+    9:  * - These helpers are not a substitute for membership resolution or tests.
+   10:  */
+   11: import {
+   12:   OrganizationContext,
+   13:   requireOrganizationContext,
+   14: } from './organization-context';
+   15: 
+   16: export type OrganizationFilter = Record<string, unknown> & { organizationId: string };
+   17: 
+   18: export function organizationFilter(
+   19:   rawContext: OrganizationContext | undefined | null,
+   20:   filters: Record<string, unknown> = {},
+   21: ): OrganizationFilter {
+   22:   const context = requireOrganizationContext(rawContext);
+   23:   const { organizationId: _untrustedOrganizationId, ...safeFilters } = filters;
+   24:   return { ...safeFilters, organizationId: context.organizationId };
+   25: }
+   26: 
+   27: export function organizationDocument<T extends Record<string, unknown>>(
+   28:   rawContext: OrganizationContext | undefined | null,
+   29:   payload: T,
+   30: ): T & { organizationId: string; createdBy: string } {
+   31:   const context = requireOrganizationContext(rawContext);
+   32:   const { organizationId: _untrustedOrganizationId, createdBy: _untrustedCreatedBy, ...safePayload } = payload;
+   33:   return {
+   34:     ...safePayload,
+   35:     organizationId: context.organizationId,
+   36:     createdBy: context.userId,
+   37:   } as T & { organizationId: string; createdBy: string };
+   38: }
+CONTENT END
+
+FILE: apps\api\src\organizations\organization-authorization.ts
+STATUS: PRESENT
+BYTES: 828
+SHA256: D6B2B62EA9520E9D92834D46AD192865B72E46FAFD106C3D49AEAB7E54B9C3B3
+CONTENT BEGIN
+    1: import { ForbiddenException } from '@nestjs/common';
+    2: import {
+    3:   hasOrganizationRole,
+    4:   OrganizationContext,
+    5:   requireOrganizationContext,
+    6: } from './organization-context';
+    7: 
+    8: export const FINANCE_ORGANIZATION_ROLES = [
+    9:   'owner',
+   10:   'admin',
+   11:   'finance',
+   12: ] as const;
+   13: 
+   14: /**
+   15:  * Enforces finance access using the resolved active organization membership.
+   16:  * Global account roles must not be used as a substitute for tenant membership.
+   17:  */
+   18: export function requireFinanceOrganizationAccess(
+   19:   context: OrganizationContext,
+   20: ): OrganizationContext {
+   21:   const validContext = requireOrganizationContext(context);
+   22: 
+   23:   if (!hasOrganizationRole(validContext, [...FINANCE_ORGANIZATION_ROLES])) {
+   24:     throw new ForbiddenException(
+   25:       'Your organization membership does not permit access to finance operations',
+   26:     );
+   27:   }
+   28: 
+   29:   return validContext;
+   30: }
+CONTENT END
+
+FILE: apps\api\src\audit\audit.service.ts
+STATUS: PRESENT
+BYTES: 2398
+SHA256: 298C882FEE7D9ADCBFA24ED9F0F0D21517E906C9F68388E98BAF0863801CB4E6
+CONTENT BEGIN
+    1: import { ForbiddenException, Injectable } from '@nestjs/common';
+    2: import { InjectModel } from '@nestjs/mongoose';
+    3: import { ClientSession, Model } from 'mongoose';
+    4: import { AuditEvent } from './audit.schema';
+    5: 
+    6: /** Trusted identity must come from the authenticated server-side request context. */
+    7: export interface AuditTenantContext {
+    8:   tenantId: string;
+    9:   actorEmail: string;
+   10: }
+   11: 
+   12: @Injectable()
+   13: export class AuditService {
+   14:   constructor(@InjectModel(AuditEvent.name) private readonly model: Model<AuditEvent>) {}

@@ -1,0 +1,273 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261211050347
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Run-Stage4YB1J.ps1
+Process ID: 10740
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+
+========== STAGE4YB1J START ==========
+
+--- FRONTEND CONTRACT ---
+Worker assignment: True
+Evidence reference: True
+Worker edit payload: True
+Budget edit payload: True
+Actual cost edit payload: True
+Due date edit payload: True
+
+--- BACKEND SOURCE REVIEW ---
+
+apps\api\src\tasks\tasks.controller.ts:32:  @Get('assignable-workers')
+apps\api\src\tasks\tasks.controller.ts:42:  @Get()
+apps\api\src\tasks\tasks.controller.ts:47:  @Post()
+apps\api\src\tasks\tasks.controller.ts:56:  @Patch(':id')
+apps\api\src\tasks\tasks.controller.ts:68:// @Controller('tasks') export class TasksController {constructor(private service:TasksService){} @Get() all(){return this.service.findAll();}@Post()
+create(@Body() dto:CreateTaskDto){return this.service.create(dto);}@Patch(':id') update(@Param('id') id:string,@Body() dto:Partial<CreateTaskDto>){return this.service.update(id,dto);}}
+apps\api\src\tasks\tasks.service.ts:5:import { TaskSequence } from './task-sequence.schema';
+apps\api\src\tasks\tasks.service.ts:22:    @InjectModel(TaskSequence.name)
+apps\api\src\tasks\tasks.service.ts:23:    private readonly sequences: Model<TaskSequence>,
+apps\api\src\tasks\tasks.service.ts:42:        organizationId: context.organizationId,
+apps\api\src\tasks\tasks.service.ts:61:        organizationId: context.organizationId,
+apps\api\src\tasks\tasks.service.ts:81:      .find(organizationFilter(context, { taskId: /^TK-[0-9]+$/ }))
+apps\api\src\tasks\tasks.service.ts:86:      const match = /^TK-([0-9]+)$/.exec(task.taskId);
+apps\api\src\tasks\tasks.service.ts:103:            organizationId: context.organizationId,
+apps\api\src\tasks\tasks.service.ts:141:    return `TK-${String(sequence.value).padStart(6, '0')}`;
+apps\api\src\tasks\tasks.service.ts:146:    const worker = await this.resolveWorker(dto.responsibleWorkerId, context);
+apps\api\src\tasks\tasks.service.ts:161:      responsibleWorkerId: String(worker._id),
+apps\api\src\tasks\tasks.service.ts:201:    if (dto.responsibleWorkerId !== undefined) {
+apps\api\src\tasks\tasks.service.ts:202:      const worker = await this.resolveWorker(dto.responsibleWorkerId, context);
+apps\api\src\tasks\tasks.service.ts:203:      safeUpdate.responsibleWorkerId = String(worker._id);
+apps\api\src\tasks\tasks.service.ts:209:      dto.responsibleWorkerId !== undefined;
+
+--- CREATE DTO ---
+import {
+  IsDateString,
+  IsIn,
+  IsMongoId,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Min,
+} from 'class-validator';
+
+export class CreateTaskDto {
+  @IsString()
+  title!: string;
+
+  @IsIn(['Forestry', 'Beekeeping', 'Finance', 'Sales', 'Admin', 'Compliance'])
+  workstream!: string;
+
+  @IsMongoId()
+  responsibleWorkerId!: string;
+
+  @IsDateString()
+  dueDate!: string;
+
+  @IsOptional()
+  @IsIn(['High', 'Medium', 'Low'])
+  priority?: string;
+
+  @IsOptional()
+  @IsIn(['Not started', 'In progress', 'Blocked', 'Completed', 'Cancelled'])
+  status?: string;
+
+  @IsOptional()
+  @IsDateString()
+  completedDate?: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  budgetUgx?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  actualCostUgx?: number;
+
+  @IsOptional()
+  @IsString()
+  evidenceReference?: string;
+
+  @IsOptional()
+  @IsString()
+  notes?: string;
+}
+
+export class UpdateTaskDto {
+  @IsOptional()
+  @IsString()
+  title?: string;
+
+  @IsOptional()
+  @IsIn(['Forestry', 'Beekeeping', 'Finance', 'Sales', 'Admin', 'Compliance'])
+  workstream?: string;
+
+  @IsOptional()
+  @IsMongoId()
+  responsibleWorkerId?: string;
+
+  @IsOptional()
+  @IsDateString()
+  dueDate?: string;
+
+  @IsOptional()
+  @IsIn(['High', 'Medium', 'Low'])
+  priority?: string;
+
+  @IsOptional()
+  @IsIn(['Not started', 'In progress', 'Blocked', 'Completed', 'Cancelled'])
+  status?: string;
+
+  @IsOptional()
+  @IsDateString()
+  completedDate?: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  budgetUgx?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  actualCostUgx?: number;
+
+  @IsOptional()
+  @IsString()
+  evidenceReference?: string;
+
+  @IsOptional()
+  @IsString()
+  notes?: string;
+}
+
+--- UPDATE DTO ---
+import {
+  IsDateString,
+  IsIn,
+  IsMongoId,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Min,
+} from 'class-validator';
+
+export class CreateTaskDto {
+  @IsString()
+  title!: string;
+
+  @IsIn(['Forestry', 'Beekeeping', 'Finance', 'Sales', 'Admin', 'Compliance'])
+  workstream!: string;
+
+  @IsMongoId()
+  responsibleWorkerId!: string;
+
+  @IsDateString()
+  dueDate!: string;
+
+  @IsOptional()
+  @IsIn(['High', 'Medium', 'Low'])
+  priority?: string;
+
+  @IsOptional()
+  @IsIn(['Not started', 'In progress', 'Blocked', 'Completed', 'Cancelled'])
+  status?: string;
+
+  @IsOptional()
+  @IsDateString()
+  completedDate?: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  budgetUgx?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  actualCostUgx?: number;
+
+  @IsOptional()
+  @IsString()
+  evidenceReference?: string;
+
+  @IsOptional()
+  @IsString()
+  notes?: string;
+}
+
+export class UpdateTaskDto {
+  @IsOptional()
+  @IsString()
+  title?: string;
+
+  @IsOptional()
+  @IsIn(['Forestry', 'Beekeeping', 'Finance', 'Sales', 'Admin', 'Compliance'])
+  workstream?: string;
+
+  @IsOptional()
+  @IsMongoId()
+  responsibleWorkerId?: string;
+
+  @IsOptional()
+  @IsDateString()
+  dueDate?: string;
+
+  @IsOptional()
+  @IsIn(['High', 'Medium', 'Low'])
+  priority?: string;
+
+  @IsOptional()
+  @IsIn(['Not started', 'In progress', 'Blocked', 'Completed', 'Cancelled'])
+  status?: string;
+
+  @IsOptional()
+  @IsDateString()
+  completedDate?: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  budgetUgx?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  actualCostUgx?: number;
+
+  @IsOptional()
+  @IsString()
+  evidenceReference?: string;
+
+  @IsOptional()
+  @IsString()
+  notes?: string;
+}
+
+--- TASK SERVICE TESTS ---
+
+
+--- API PRODUCTION BUILD ---
+
+
+--- GIT DIFF CHECK ---
+
+
+========== STAGE4YB1J PASSED ==========
+**********************
+Windows PowerShell transcript end
+End time: 20261211050425
+**********************

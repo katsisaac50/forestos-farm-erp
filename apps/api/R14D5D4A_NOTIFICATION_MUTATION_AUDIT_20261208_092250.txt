@@ -1,0 +1,1177 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261208092251
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\katon\AppData\Local\Programs\Microsoft VS Code\fd90a6deb0\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 6200
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+
+--- 1. SOURCE HASHES ---
+
+
+Path : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts
+Hash : A70DE685922C1B69148807403824F7F29B900AC7BD98E8F0370BD9C6755489BA
+
+
+
+
+
+Path : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.controller.ts
+Hash : 8DB7706B65FD861E16EBB4131C71AB2BD0B748FB25A82AB9DE150ECBD6FE9C59
+
+
+
+
+--- 2. SERVICE IMPORTS AND CONSTRUCTOR ---
+import {BadRequestException,Injectable,NotFoundException,InternalServerErrorException,StreamableFile} from '@nestjs/common';
+import {createHash,randomUUID} from 'crypto';
+import {mkdir,writeFile,readFile,unlink,readdir,stat} from 'fs/promises';
+import {basename,join,resolve} from 'path';
+import {InjectModel} from '@nestjs/mongoose';
+import {Model} from 'mongoose';
+import {CaseEvidence} from './case-evidence.schema';
+import {CaseEvidenceEvent} from './case-evidence-event.schema';
+import {FinancialInvestigationCase} from '../financial-investigation-cases/financial-investigation-case.schema';
+import {EvidenceRecoveryIncident} from './evidence-recovery-incident.schema';
+import {RecoveryEscalationEvent} from './recovery-escalation-event.schema';
+import {ConflictException,OnModuleInit,OnModuleDestroy} from '@nestjs/common';
+import {RecoverySchedulerState} from './recovery-scheduler-state.schema';
+import {OrganizationContext,requireOrganizationContext} from '../organizations/organization-context';
+import {organizationFilter} from '../organizations/organization-scope';
+import {AuditService} from '../audit/audit.service';
+import {UnitOfWork} from '../common/unit-of-work';
+@Injectable()
+export class CaseEvidenceService implements OnModuleInit,OnModuleDestroy {
+ private schedulerTimer?:ReturnType<typeof setInterval>;
+ private readonly schedulerInstance=randomUUID();
+ constructor(@InjectModel(CaseEvidence.name) private evidence:Model<CaseEvidence>,@InjectModel(CaseEvidenceEvent.name) private events:Model<CaseEvidenceEvent>,@InjectModel(FinancialInvestigationCase.name) private cases:Model<FinancialInvestigationCase>,@InjectModel(EvidenceRecoveryIncident.name) private incidents:Model<EvidenceRecoveryIncident>,@InjectModel(RecoveryEscalationEvent.name) private escalationEvents:Model<RecoveryEscalationEvent>,@InjectModel(RecoverySchedulerState.name) private schedulerState:Model<RecoverySchedulerState>,private audit:AuditService,private uow:UnitOfWork){}
+ onModuleInit(){
+  if(process.env.RECOVERY_ESCALATION_SCHEDULER_ENABLED!=='true')return;
+  const minutes=Math.max(5,Math.min(1440,Number(process.env.RECOVERY_ESCALATION_INTERVAL_MINUTES)||15));
+  this.schedulerTimer=setInterval(()=>{void this.runScheduledRecoveryEvaluation().catch(()=>undefined)},minutes*60*1000);
+  (this.schedulerTimer as any).unref?.();
+ }
+ onModuleDestroy(){if(this.schedulerTimer)clearInterval(this.schedulerTimer)}
+ async getRecoverySchedulerStatus(){
+  const enabled=process.env.RECOVERY_ESCALATION_SCHEDULER_ENABLED==='true';
+  const minutes=Math.max(5,Math.min(1440,Number(process.env.RECOVERY_ESCALATION_INTERVAL_MINUTES)||15));
+  const state=await this.schedulerState.findById('recovery-escalation-evaluator').lean();
+  return {enabled,intervalMinutes:minutes,leaseDurationSeconds:120,worker:'recovery-escalation-evaluator',lastRunAt:state?.lastRunAt||null,lastStatus:state?.lastStatus||null,lastError:state?.lastError||null,runCount:state?.runCount||0,note:enabled?'Scheduled evaluation is enabled. Events are internal logs only; no external notifications are sent.':'Scheduler is disabled. Set RECOVERY_ESCALATION_SCHEDULER_ENABLED=true to enable.'};
+ }
+ private async runScheduledRecoveryEvaluation(){
+  const now=new Date();const leaseUntil=new Date(now.getTime()+120000);
+  let claimed:any;
+  try{claimed=await this.schedulerState.findOneAndUpdate({_id:'recovery-escalation-evaluator',$or:[{leaseUntil:{$lte:now}},{leaseUntil:{$exists:false}}]},{$set:{ownerToken:this.schedulerInstance,leaseUntil},$setOnInsert:{runCount:0}},{upsert:true,new:true,setDefaultsOnInsert:true}).lean()}
+  catch(err:any){if(err?.code===11000)return;throw err}
+  if(!claimed||claimed.ownerToken!==this.schedulerInstance)return;
+  try{
+   await this.runRecoveryEscalationEvaluation('system:scheduled-worker',7);
+   await this.processQueuedNotifications('system:scheduled-worker',25);
+   await this.schedulerState.updateOne({_id:'recovery-escalation-evaluator',ownerToken:this.schedulerInstance},{$set:{lastRunAt:new Date(),lastStatus:'success',lastError:null,leaseUntil:new Date(0)},$inc:{runCount:1}});
+  }catch(err:any){
+   const message=String(err?.message||'Unknown scheduler error').slice(0,500);
+   await this.schedulerState.updateOne({_id:'recovery-escalation-evaluator',ownerToken:this.schedulerInstance},{$set:{lastRunAt:new Date(),lastStatus:'failed',lastError:message,leaseUntil:new Date(0)},$inc:{runCount:1}});
+  }
+ }
+ private storageDir(){return resolve(process.env.EVIDENCE_STORAGE_DIR||join(process.cwd(),'private-evidence'))}
+ private identifyContent(buffer:Buffer):string{
+  if(buffer.length>=5&&buffer.subarray(0,5).toString('ascii')==='%PDF-')return 'application/pdf';
+  if(buffer.length>=8&&buffer.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))return 'image/png';
+  if(buffer.length>=3&&buffer[0]===0xff&&buffer[1]===0xd8&&buffer[2]===0xff)return 'image/jpeg';
+  throw new BadRequestException('Unsupported file content. Only PDF, PNG, and JPEG files are accepted.');
+ }
+ async uploadFile(caseId:string,evidenceCode:string,description:string|undefined,actor:string,file:any,rawContext:OrganizationContext){
+  const context=requireOrganizationContext(rawContext);
+  if(!caseId?.trim()||!evidenceCode?.trim())throw new BadRequestException('caseId and evidenceCode are required');
+  if(!file?.buffer?.length)throw new BadRequestException('A file is required');
+  if(file.buffer.length>10*1024*1024)throw new BadRequestException('Maximum file size is 10 MB');
+  const c=await this.cases.findOne(organizationFilter(context,{_id:caseId})).lean();if(!c)throw new NotFoundException('Investigation case not found');
+  const mimeType=this.identifyContent(file.buffer);
+  const safeName=basename(String(file.originalname||'evidence')).replace(/[\\\\/\\x00-\\x1f\\x7f]/g,'_').slice(0,180)||'evidence';
+
+--- 3. REPLAY METHOD ---
+
+  src\case-evidence\case-evidence.service.ts:137:  ]);
+  src\case-evidence\case-evidence.service.ts:138:  return {generatedAt:new
+Date().toISOString(),provider:raw?'webhook':'internal_log_only',configured:!!raw,urlValid:configured,secure:secure||!!(raw&&(()=>{try{return ['localhost','127.0.0.1','::1'].includes(new
+URL(raw).hostname)&&new URL(raw).protocol==='http:'}catch{return false}})()),host,configurationError,counts:{queued,failed,sent,staleFailures},maxAttempts:Math.max(1,Math.min(10,Number(process.env.RECOVE
+RY_NOTIFICATION_MAX_ATTEMPTS)||5)),lastFailure:lastFailure?{at:(lastFailure as any).updatedAt,incidentCode:lastFailure.incidentCode,attemptCount:lastFailure.attemptCount,error:lastFailure.lastError}:null
+,health:configurationError?'configuration_error':!raw?'not_configured':failed?'degraded':'configured',note:'Configuration checks do not send a test message. HTTP 2xx indicates provider acceptance, not
+recipient delivery.'};
+  src\case-evidence\case-evidence.service.ts:139: }
+> src\case-evidence\case-evidence.service.ts:140: async replayFailedNotification(id:string,actor:string,reason:string){
+  src\case-evidence\case-evidence.service.ts:141:  const why=String(reason||'').trim();if(why.length<10)throw new BadRequestException('A replay reason of at least 10 characters is
+required.');if(why.length>500)throw new BadRequestException('Replay reason must be 500 characters or fewer.');
+  src\case-evidence\case-evidence.service.ts:142:  const current:any=await this.escalationEvents.findById(id).lean();if(!current)throw new NotFoundException('Notification event not
+found.');if(current.deliveryStatus!=='failed')throw new ConflictException('Only failed notifications can be manually replayed.');
+  src\case-evidence\case-evidence.service.ts:143:  const now=new Date();const updated:any=await this.escalationEvents.findOneAndUpdate({_id:id,deliveryStatus:'failed'},{$set:{deliveryStatus:'queued',next
+AttemptAt:now,lastReplayReason:why,lastReplayedBy:actor,lastReplayedAt:now},$inc:{manualReplayCount:1}},{new:true}).lean();
+  src\case-evidence\case-evidence.service.ts:144:  if(!updated)throw new ConflictException('Notification status changed during replay; refresh and review the event.');
+  src\case-evidence\case-evidence.service.ts:145:  return
+{ok:true,eventId:String(updated._id),incidentCode:updated.incidentCode,status:updated.deliveryStatus,manualReplayCount:updated.manualReplayCount,replayedBy:actor,replayedAt:now,reason:why,note:'Queued
+for delivery; this action does not itself send the notification. Provider acceptance and recipient delivery are distinct.'};
+  src\case-evidence\case-evidence.service.ts:146: }
+  src\case-evidence\case-evidence.service.ts:147: async getNotificationDeliveryStatus(rawContext:OrganizationContext){
+  src\case-evidence\case-evidence.service.ts:148:  const context=requireOrganizationContext(rawContext);
+  src\case-evidence\case-evidence.service.ts:149:  const configured=!!process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL;
+  src\case-evidence\case-evidence.service.ts:150:  const [queued,failed,sent,loggedOnly]=await Promise.all([
+  src\case-evidence\case-evidence.service.ts:151:   this.escalationEvents.countDocuments(organizationFilter(context,{deliveryStatus:'queued'})),
+  src\case-evidence\case-evidence.service.ts:152:   this.escalationEvents.countDocuments(organizationFilter(context,{deliveryStatus:'failed'})),
+  src\case-evidence\case-evidence.service.ts:153:   this.escalationEvents.countDocuments(organizationFilter(context,{deliveryStatus:'sent'})),
+  src\case-evidence\case-evidence.service.ts:154:   this.escalationEvents.countDocuments(organizationFilter(context,{deliveryStatus:'logged_only'}))
+  src\case-evidence\case-evidence.service.ts:155:  ]);
+  src\case-evidence\case-evidence.service.ts:156:  return {provider:configured?'webhook':'internal_log_only',configured,endpointConfigured:configured,counts:{queued,failed,sent,loggedOnly},maxAttempts:Ma
+th.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5)),note:configured?'A webhook endpoint is configured. Events are marked sent only after the endpoint returns a 2xx response.
+Verify that the endpoint is an authorized email/notification service.':'No delivery endpoint configured; evaluations are recorded internally and no external messages are sent.'};
+  src\case-evidence\case-evidence.service.ts:157: }
+  src\case-evidence\case-evidence.service.ts:158: async processQueuedNotifications(actor:string,limit=25){
+  src\case-evidence\case-evidence.service.ts:159:  const maxBatch=Math.max(1,Math.min(100,Math.floor(Number(limit)||25)));
+  src\case-evidence\case-evidence.service.ts:160:  const endpoint=String(process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL||'').trim();
+  src\case-evidence\case-evidence.service.ts:161:  const token=String(process.env.RECOVERY_NOTIFICATION_WEBHOOK_TOKEN||'').trim();
+  src\case-evidence\case-evidence.service.ts:162:  if(!endpoint)return {provider:'internal_log_only',processed:0,sent:0,failed:0,skipped:true,note:'Set RECOVERY_NOTIFICATION_WEBHOOK_URL to enable
+delivery.'};
+  src\case-evidence\case-evidence.service.ts:163:  let parsed:URL;try{parsed=new URL(endpoint)}catch{return
+{provider:'webhook',processed:0,sent:0,failed:0,skipped:true,error:'RECOVERY_NOTIFICATION_WEBHOOK_URL is not a valid URL.'}}
+  src\case-evidence\case-evidence.service.ts:164:  if(!['https:','http:'].includes(parsed.protocol)|| (parsed.protocol==='http:'&&!['localhost','127.0.0.1','::1'].includes(parsed.hostname)))return
+{provider:'webhook',processed:0,sent:0,failed:0,skipped:true,error:'Webhook must use HTTPS. HTTP is allowed only for localhost testing.'};
+  src\case-evidence\case-evidence.service.ts:165:  const maxAttempts=Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5));
+  src\case-evidence\case-evidence.service.ts:166:  const now=new Date();
+  src\case-evidence\case-evidence.service.ts:167:  const batch:any[]=await this.escalationEvents.find({deliveryStatus:{$in:['queued','failed']},attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:no
+w}},{nextAttemptAt:{$exists:false}}]}).sort({createdAt:1}).limit(maxBatch).lean();
+  src\case-evidence\case-evidence.service.ts:168:  let sent=0,failed=0,processed=0;
+  src\case-evidence\case-evidence.service.ts:169:  for(const item of batch){
+  src\case-evidence\case-evidence.service.ts:170:   const claim=await
+this.escalationEvents.findOneAndUpdate({_id:item._id,deliveryStatus:{$in:['queued','failed']},attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:new
+Date()}},{nextAttemptAt:{$exists:false}}]},{$set:{deliveryStatus:'queued',providerName:'webhook',lastError:undefined,nextAttemptAt:new Date(Date.now()+60000)},$inc:{attemptCount:1}},{new:true}).lean();
+  src\case-evidence\case-evidence.service.ts:171:   if(!claim)continue;
+  src\case-evidence\case-evidence.service.ts:172:   processed++;
+  src\case-evidence\case-evidence.service.ts:173:   try{
+  src\case-evidence\case-evidence.service.ts:174:    const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),10000);
+  src\case-evidence\case-evidence.service.ts:175:    let response:Response;
+
+--- 4. EVALUATION METHOD ---
+  src\case-evidence\case-evidence.service.ts:40:  catch(err:any){if(err?.code===11000)return;throw err}
+  src\case-evidence\case-evidence.service.ts:41:  if(!claimed||claimed.ownerToken!==this.schedulerInstance)return;
+  src\case-evidence\case-evidence.service.ts:42:  try{
+> src\case-evidence\case-evidence.service.ts:43:   await this.runRecoveryEscalationEvaluation('system:scheduled-worker',7);
+  src\case-evidence\case-evidence.service.ts:44:   await this.processQueuedNotifications('system:scheduled-worker',25);
+  src\case-evidence\case-evidence.service.ts:45:   await this.schedulerState.updateOne({_id:'recovery-escalation-evaluator',ownerToken:this.schedulerInstance},{$set:{lastRunAt:new
+Date(),lastStatus:'success',lastError:null,leaseUntil:new Date(0)},$inc:{runCount:1}});
+  src\case-evidence\case-evidence.service.ts:46:  }catch(err:any){
+  src\case-evidence\case-evidence.service.ts:47:   const message=String(err?.message||'Unknown scheduler error').slice(0,500);
+  src\case-evidence\case-evidence.service.ts:48:   await this.schedulerState.updateOne({_id:'recovery-escalation-evaluator',ownerToken:this.schedulerInstance},{$set:{lastRunAt:new
+Date(),lastStatus:'failed',lastError:message,leaseUntil:new Date(0)},$inc:{runCount:1}});
+  src\case-evidence\case-evidence.service.ts:49:  }
+  src\case-evidence\case-evidence.service.ts:50: }
+  src\case-evidence\case-evidence.service.ts:51: private storageDir(){return resolve(process.env.EVIDENCE_STORAGE_DIR||join(process.cwd(),'private-evidence'))}
+  src\case-evidence\case-evidence.service.ts:52: private identifyContent(buffer:Buffer):string{
+  src\case-evidence\case-evidence.service.ts:53:  if(buffer.length>=5&&buffer.subarray(0,5).toString('ascii')==='%PDF-')return 'application/pdf';
+  src\case-evidence\case-evidence.service.ts:54:  if(buffer.length>=8&&buffer.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))return 'image/png';
+  src\case-evidence\case-evidence.service.ts:55:  if(buffer.length>=3&&buffer[0]===0xff&&buffer[1]===0xd8&&buffer[2]===0xff)return 'image/jpeg';
+  src\case-evidence\case-evidence.service.ts:56:  throw new BadRequestException('Unsupported file content. Only PDF, PNG, and JPEG files are accepted.');
+  src\case-evidence\case-evidence.service.ts:57: }
+  src\case-evidence\case-evidence.service.ts:58: async uploadFile(caseId:string,evidenceCode:string,description:string|undefined,actor:string,file:any,rawContext:OrganizationContext){
+  src\case-evidence\case-evidence.service.ts:59:  const context=requireOrganizationContext(rawContext);
+  src\case-evidence\case-evidence.service.ts:60:  if(!caseId?.trim()||!evidenceCode?.trim())throw new BadRequestException('caseId and evidenceCode are required');
+  src\case-evidence\case-evidence.service.ts:61:  if(!file?.buffer?.length)throw new BadRequestException('A file is required');
+  src\case-evidence\case-evidence.service.ts:62:  if(file.buffer.length>10*1024*1024)throw new BadRequestException('Maximum file size is 10 MB');
+  src\case-evidence\case-evidence.service.ts:63:  const c=await this.cases.findOne(organizationFilter(context,{_id:caseId})).lean();if(!c)throw new NotFoundException('Investigation case not found');
+  src\case-evidence\case-evidence.service.ts:64:  const mimeType=this.identifyContent(file.buffer);
+  src\case-evidence\case-evidence.service.ts:65:  const safeName=basename(String(file.originalname||'evidence')).replace(/[\\\\/\\x00-\\x1f\\x7f]/g,'_').slice(0,180)||'evidence';
+  src\case-evidence\case-evidence.service.ts:66:  const storedFileName=randomUUID()+'.bin';
+  src\case-evidence\case-evidence.service.ts:67:  const sha256=createHash('sha256').update(file.buffer).digest('hex');
+  src\case-evidence\case-evidence.service.ts:68:  const dir=this.storageDir();await mkdir(dir,{recursive:true,mode:0o700});
+  src\case-evidence\case-evidence.service.ts:69:  const filePath=join(dir,storedFileName);
+  src\case-evidence\case-evidence.service.ts:70:  await writeFile(filePath,file.buffer,{flag:'wx',mode:0o600});
+  src\case-evidence\case-evidence.service.ts:71:  let record:any;
+  src\case-evidence\case-evidence.service.ts:72:  try{
+  src\case-evidence\case-evidence.service.ts:73:   record=await this.evidence.create({organizationId:context.organizationId,caseId:String(c._id),caseCode:c.caseCode,evidenceCode:evidenceCode.trim(),origi
+nalFileName:safeName,storedFileName,mimeType,sizeBytes:file.buffer.length,sha256,uploadedBy:actor,status:'active',description:description?.trim()||undefined});
+  src\case-evidence\case-evidence.service.ts:74:   await
+this.events.create({organizationId:context.organizationId,evidenceId:String(record._id),evidenceCode:record.evidenceCode,eventType:'uploaded',actor,reason:'Private file stored; SHA-256 calculated from
+uploaded bytes',sha256});
+  src\case-evidence\case-evidence.service.ts:75:   return record.toObject();
+  src\case-evidence\case-evidence.service.ts:76:  }catch(err){
+  src\case-evidence\case-evidence.service.ts:77:   if(record){try{await this.evidence.deleteOne(organizationFilter(context,{_id:record._id}))}catch{}}
+  src\case-evidence\case-evidence.service.ts:78:   try{await unlink(filePath)}catch{}
+  src\case-evidence\case-evidence.service.ts:79:   throw err;
+  src\case-evidence\case-evidence.service.ts:80:  }
+  src\case-evidence\case-evidence.service.ts:81: }
+  src\case-evidence\case-evidence.service.ts:82: async downloadFile(id:string,rawContext:OrganizationContext){
+  src\case-evidence\case-evidence.service.ts:83:  const context=requireOrganizationContext(rawContext);
+  src\case-evidence\case-evidence.service.ts:84:  const r=await this.evidence.findOne(organizationFilter(context,{_id:id}));
+  src\case-evidence\case-evidence.service.ts:85:  if(!r)throw new NotFoundException('Evidence not found');
+  src\case-evidence\case-evidence.service.ts:86:  if(r.status!=='active')throw new BadRequestException('Only active evidence can be downloaded');
+  src\case-evidence\case-evidence.service.ts:87:  const filePath=join(this.storageDir(),basename(r.storedFileName));
+  src\case-evidence\case-evidence.service.ts:88:  let bytes:Buffer;
+  src\case-evidence\case-evidence.service.ts:89:  try{bytes=await readFile(filePath)}catch{throw new NotFoundException('Private evidence file is missing from storage')}
+  src\case-evidence\case-evidence.service.ts:90:  const actual=createHash('sha256').update(bytes).digest('hex');
+  src\case-evidence\case-evidence.service.ts:91:  if(actual!==r.sha256||bytes.length!==r.sizeBytes){
+  src\case-evidence\case-evidence.service.ts:92:   r.status='quarantined';await r.save();
+  src\case-evidence\case-evidence.service.ts:93:   await
+this.events.create({organizationId:context.organizationId,evidenceId:String(r._id),evidenceCode:r.evidenceCode,eventType:'quarantined',actor:'system:integrity-check',reason:'Integrity verification
+failed during download; file withheld',sha256:actual});
+  src\case-evidence\case-evidence.service.ts:94:   throw new InternalServerErrorException('Evidence integrity verification failed. The file was quarantined and withheld.');
+  src\case-evidence\case-evidence.service.ts:95:  }
+  src\case-evidence\case-evidence.service.ts:96:  const safeDownloadName=basename(r.originalFileName).replace(/["\\\\\\r\\n]/g,'_').slice(0,180)||'evidence';
+  src\case-evidence\case-evidence.service.ts:97:  return {stream:new StreamableFile(bytes,{type:r.mimeType,disposition:'attachment;
+filename="'+safeDownloadName+'"'}),mimeType:r.mimeType,fileName:safeDownloadName};
+  src\case-evidence\case-evidence.service.ts:98: }
+  src\case-evidence\case-evidence.service.ts:99: async listEscalationEvents(rawContext:OrganizationContext,limit=100, filters:any={}){
+  src\case-evidence\case-evidence.service.ts:100:  const context=requireOrganizationContext(rawContext);
+  src\case-evidence\case-evidence.service.ts:101:  const bounded=Math.max(1,Math.min(500,Math.floor(Number(limit)||100)));
+  src\case-evidence\case-evidence.service.ts:102:  const query:any=organizationFilter(context,{});
+  src\case-evidence\case-evidence.service.ts:103:  const status=String(filters.status||'').trim();
+  src\case-evidence\case-evidence.service.ts:104:  if(['queued','suppressed','failed','sent','logged_only'].includes(status))query.deliveryStatus=status;
+  src\case-evidence\case-evidence.service.ts:105:  const incidentCode=String(filters.incidentCode||'').trim().slice(0,80);
+  src\case-evidence\case-evidence.service.ts:106:  if(incidentCode)query.incidentCode={$regex:incidentCode.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'$options':'i'};
+  src\case-evidence\case-evidence.service.ts:107:  const from=filters.from?new Date(filters.from):null; const to=filters.to?new Date(filters.to):null;
+  src\case-evidence\case-evidence.service.ts:108:  if((from&&!Number.isNaN(from.getTime()))||(to&&!Number.isNaN(to.getTime()))){query.createdAt={};if(from&&!Number.isNaN(from.getTime()))query.createdAt.$
+gte=from;if(to&&!Number.isNaN(to.getTime()))query.createdAt.$lte=to;}
+  src\case-evidence\case-evidence.service.ts:109:  return this.escalationEvents.find(query).sort({createdAt:-1}).limit(bounded).lean();
+  src\case-evidence\case-evidence.service.ts:110: }
+  src\case-evidence\case-evidence.service.ts:111: async getNotificationAuditSummary(rawContext:OrganizationContext){
+  src\case-evidence\case-evidence.service.ts:112:  const context=requireOrganizationContext(rawContext);
+  src\case-evidence\case-evidence.service.ts:113:  const since=new Date(Date.now()-24*60*60*1000);
+  src\case-evidence\case-evidence.service.ts:114:  const [statusGroups,providerGroups,recent,failedTotal,sentTotal,total]=await Promise.all([
+  src\case-evidence\case-evidence.service.ts:115:   this.escalationEvents.aggregate([{$match:{organizationId:context.organizationId}},{$group:{_id:'$deliveryStatus',count:{$sum:1}}}]),
+  src\case-evidence\case-evidence.service.ts:116:
+this.escalationEvents.aggregate([{$match:{organizationId:context.organizationId}},{$group:{_id:{$ifNull:['$providerName','internal_log']},count:{$sum:1}}}]),
+  src\case-evidence\case-evidence.service.ts:117:   this.escalationEvents.countDocuments(organizationFilter(context,{createdAt:{$gte:since}})),
+  src\case-evidence\case-evidence.service.ts:118:   this.escalationEvents.countDocuments(organizationFilter(context,{deliveryStatus:'failed'})),
+  src\case-evidence\case-evidence.service.ts:119:   this.escalationEvents.countDocuments(organizationFilter(context,{deliveryStatus:'sent'})),
+  src\case-evidence\case-evidence.service.ts:120:   this.escalationEvents.countDocuments(organizationFilter(context,{}))
+  src\case-evidence\case-evidence.service.ts:121:  ]);
+  src\case-evidence\case-evidence.service.ts:122:  const statuses:any={queued:0,failed:0,sent:0,suppressed:0,logged_only:0};for(const row of statusGroups)statuses[row._id]=row.count;
+  src\case-evidence\case-evidence.service.ts:123:  const providerBreakdown:any={};for(const row of providerGroups)providerBreakdown[row._id]=row.count;
+  src\case-evidence\case-evidence.service.ts:124:  return {generatedAt:new Date().toISOString(),since24Hours:recent,total,statuses,providerBreakdown,deliverySuccessRate:sentTotal+failedTotal?Number((sent
+Total/(sentTotal+failedTotal)*100).toFixed(1)):null,failedUnresolved:statuses.failed,warning:statuses.failed?'Failed events require review. Success indicates provider HTTP acceptance only.':'No
+currently failed events. Success indicates provider HTTP acceptance only.'};
+  src\case-evidence\case-evidence.service.ts:125: }
+  src\case-evidence\case-evidence.service.ts:126: async getNotificationProviderHealth(rawContext:OrganizationContext){
+  src\case-evidence\case-evidence.service.ts:127:  const context=requireOrganizationContext(rawContext);
+  src\case-evidence\case-evidence.service.ts:128:  const raw=String(process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL||'').trim();
+  src\case-evidence\case-evidence.service.ts:129:  let configured=false;let secure=false;let host:string|null=null;let configurationError:string|null=null;
+  src\case-evidence\case-evidence.service.ts:130:  if(raw){try{const u=new
+URL(raw);configured=['https:','http:'].includes(u.protocol);secure=u.protocol==='https:';host=u.host;if(!configured)configurationError='Only HTTPS endpoints are permitted, except localhost HTTP for
+development.';if(u.protocol==='http:'&&!['localhost','127.0.0.1','::1'].includes(u.hostname)){secure=false;configurationError='HTTP is only permitted for localhost
+development.';}}catch{configurationError='Configured webhook URL is invalid.'}}
+  src\case-evidence\case-evidence.service.ts:131:  const [queued,failed,sent,staleFailures,lastFailure]=await Promise.all([
+  src\case-evidence\case-evidence.service.ts:132:   this.escalationEvents.countDocuments(organizationFilter(context,{deliveryStatus:'queued'})),
+  src\case-evidence\case-evidence.service.ts:133:   this.escalationEvents.countDocuments(organizationFilter(context,{deliveryStatus:'failed'})),
+  src\case-evidence\case-evidence.service.ts:134:   this.escalationEvents.countDocuments(organizationFilter(context,{deliveryStatus:'sent'})),
+  src\case-evidence\case-evidence.service.ts:135:   this.escalationEvents.countDocuments(organizationFilter(context,{deliveryStatus:'failed',updatedAt:{$lt:new Date(Date.now()-60*60*1000)}})),
+  src\case-evidence\case-evidence.service.ts:136:
+this.escalationEvents.findOne(organizationFilter(context,{deliveryStatus:'failed'})).sort({updatedAt:-1}).select({updatedAt:1,lastError:1,incidentCode:1,attemptCount:1}).lean()
+  src\case-evidence\case-evidence.service.ts:137:  ]);
+  src\case-evidence\case-evidence.service.ts:138:  return {generatedAt:new
+Date().toISOString(),provider:raw?'webhook':'internal_log_only',configured:!!raw,urlValid:configured,secure:secure||!!(raw&&(()=>{try{return ['localhost','127.0.0.1','::1'].includes(new
+URL(raw).hostname)&&new URL(raw).protocol==='http:'}catch{return false}})()),host,configurationError,counts:{queued,failed,sent,staleFailures},maxAttempts:Math.max(1,Math.min(10,Number(process.env.RECOVE
+RY_NOTIFICATION_MAX_ATTEMPTS)||5)),lastFailure:lastFailure?{at:(lastFailure as any).updatedAt,incidentCode:lastFailure.incidentCode,attemptCount:lastFailure.attemptCount,error:lastFailure.lastError}:null
+,health:configurationError?'configuration_error':!raw?'not_configured':failed?'degraded':'configured',note:'Configuration checks do not send a test message. HTTP 2xx indicates provider acceptance, not
+recipient delivery.'};
+  src\case-evidence\case-evidence.service.ts:139: }
+  src\case-evidence\case-evidence.service.ts:140: async replayFailedNotification(id:string,actor:string,reason:string){
+  src\case-evidence\case-evidence.service.ts:141:  const why=String(reason||'').trim();if(why.length<10)throw new BadRequestException('A replay reason of at least 10 characters is
+required.');if(why.length>500)throw new BadRequestException('Replay reason must be 500 characters or fewer.');
+  src\case-evidence\case-evidence.service.ts:142:  const current:any=await this.escalationEvents.findById(id).lean();if(!current)throw new NotFoundException('Notification event not
+found.');if(current.deliveryStatus!=='failed')throw new ConflictException('Only failed notifications can be manually replayed.');
+  src\case-evidence\case-evidence.service.ts:143:  const now=new Date();const updated:any=await this.escalationEvents.findOneAndUpdate({_id:id,deliveryStatus:'failed'},{$set:{deliveryStatus:'queued',next
+AttemptAt:now,lastReplayReason:why,lastReplayedBy:actor,lastReplayedAt:now},$inc:{manualReplayCount:1}},{new:true}).lean();
+  src\case-evidence\case-evidence.service.ts:190:  const result=await this.escalationEvents.updateMany({deliveryStatus:'failed',attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:now}},{nextAttempt
+At:{$exists:false}}]},{$set:{deliveryStatus:'queued',nextAttemptAt:now}});
+  src\case-evidence\case-evidence.service.ts:191:  return {...await this.processQueuedNotifications('owner:manual-retry',limit),requeued:result.modifiedCount||0};
+  src\case-evidence\case-evidence.service.ts:192: }
+> src\case-evidence\case-evidence.service.ts:193: async runRecoveryEscalationEvaluation(actor:string,daysAhead=7){
+  src\case-evidence\case-evidence.service.ts:194:  const now=new Date();const days=Math.max(1,Math.min(30,Math.floor(Number(daysAhead)||7)));
+  src\case-evidence\case-evidence.service.ts:195:  const cutoff=new Date(now.getTime()+days*86400000);
+  src\case-evidence\case-evidence.service.ts:196:  const incidents:any[]=await this.incidents.find({status:{$ne:'closed'}}).sort({dueDate:1,updatedAt:1}).limit(1000).lean();
+  src\case-evidence\case-evidence.service.ts:197:  const proposed:any[]=[];
+  src\case-evidence\case-evidence.service.ts:198:  const deliveryConfigured=!!process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL;
+  src\case-evidence\case-evidence.service.ts:199:  for(const r of incidents){
+  src\case-evidence\case-evidence.service.ts:200:   const due=r.dueDate?new Date(r.dueDate):null;
+  src\case-evidence\case-evidence.service.ts:201:   const overdue=!!(due&&!Number.isNaN(due.getTime())&&due<now);
+  src\case-evidence\case-evidence.service.ts:202:   const daysOverdue=overdue?Math.floor((now.getTime()-due!.getTime())/86400000):0;
+  src\case-evidence\case-evidence.service.ts:203:   let alertType:string|undefined;
+  src\case-evidence\case-evidence.service.ts:204:   if(overdue&&r.severity==='critical')alertType='critical_overdue';
+  src\case-evidence\case-evidence.service.ts:205:   else if(overdue)alertType='overdue';
+  src\case-evidence\case-evidence.service.ts:206:   else if(due&&due>=now&&due<=cutoff)alertType='due_soon';
+  src\case-evidence\case-evidence.service.ts:207:   else if(!r.assignedTo?.trim())alertType='unassigned';
+  src\case-evidence\case-evidence.service.ts:208:   else if(r.status==='awaiting_approval')alertType='approval_waiting';
+  src\case-evidence\case-evidence.service.ts:209:   if(!alertType)continue;
+  src\case-evidence\case-evidence.service.ts:210:   const recipient=String(r.assignedTo||'unassigned').trim();
+  src\case-evidence\case-evidence.service.ts:211:   const
+bucket=alertType==='due_soon'?due!.toISOString().slice(0,10):alertType==='overdue'||alertType==='critical_overdue'?`${Math.max(1,daysOverdue)}d`:now.toISOString().slice(0,10);
+  src\case-evidence\case-evidence.service.ts:212:   const dedupeKey=`${String(r._id)}:${alertType}:${recipient}:${bucket}`;
+  src\case-evidence\case-evidence.service.ts:213:   const message=alertType==='critical_overdue'?`CRITICAL recovery incident ${r.incidentCode} is overdue by ${daysOverdue} day(s). Escalate to
+management.`:
+  src\case-evidence\case-evidence.service.ts:214:    alertType==='overdue'?`Recovery incident ${r.incidentCode} is overdue by ${daysOverdue} day(s). Review and update its recovery plan.`:
+  src\case-evidence\case-evidence.service.ts:215:    alertType==='due_soon'?`Recovery incident ${r.incidentCode} is due on ${due!.toISOString().slice(0,10)}. Confirm progress.`:
+  src\case-evidence\case-evidence.service.ts:216:    alertType==='unassigned'?`Recovery incident ${r.incidentCode} has no assigned owner. Assign an accountable person.`:
+  src\case-evidence\case-evidence.service.ts:217:    `Recovery incident ${r.incidentCode} is awaiting approval. Arrange independent review.`;
+  src\case-evidence\case-evidence.service.ts:218:   proposed.push({incidentId:String(r._id),incidentCode:r.incidentCode,alertType,recipient,channel:deliveryConfigured?'webhook':'internal_log',deliverySta
+tus:deliveryConfigured?'queued':'logged_only',message,dedupeKey,evaluatedAt:now,dueDate:due||undefined,daysOverdue:overdue?daysOverdue:undefined,attemptCount:0,providerName:deliveryConfigured?'webhook':u
+ndefined});
+  src\case-evidence\case-evidence.service.ts:219:  }
+  src\case-evidence\case-evidence.service.ts:220:  const created:any[]=[];let duplicates=0;
+  src\case-evidence\case-evidence.service.ts:221:  for(const event of proposed){
+  src\case-evidence\case-evidence.service.ts:222:   try{const saved=await this.escalationEvents.create(event);created.push(saved.toObject())}
+  src\case-evidence\case-evidence.service.ts:223:   catch(err:any){if(err?.code===11000){duplicates++;continue}throw err}
+  src\case-evidence\case-evidence.service.ts:224:  }
+  src\case-evidence\case-evidence.service.ts:225:  return {evaluatedAt:now.toISOString(),evaluatedBy:actor,recordsScanned:incidents.length,scanTruncated:incidents.length===1000,proposedCount:proposed.len
+gth,newLogEntries:created.length,duplicatesSuppressed:duplicates,delivery:{channel:deliveryConfigured?'webhook':'internal_log',queued:created.filter((e:any)=>e.deliveryStatus==='queued').length,actualNot
+ificationsSent:false},entries:created,note:deliveryConfigured?'New events are queued for the configured webhook; run the delivery worker or wait for the scheduler.':'This run records deduplicated
+internal events only. Configure RECOVERY_NOTIFICATION_WEBHOOK_URL to enable external delivery.'};
+  src\case-evidence\case-evidence.service.ts:226: }
+  src\case-evidence\case-evidence.service.ts:227: async getRecoveryAlerts(rawContext:OrganizationContext,daysAhead=7){
+  src\case-evidence\case-evidence.service.ts:228:  const context=requireOrganizationContext(rawContext);
+  src\case-evidence\case-evidence.service.ts:229:  const boundedDays=Math.max(1,Math.min(30,Number.isFinite(Number(daysAhead))?Math.floor(Number(daysAhead)):7));
+  src\case-evidence\case-evidence.service.ts:230:  const now=new Date();const cutoff=new Date(now.getTime()+boundedDays*24*60*60*1000);
+  src\case-evidence\case-evidence.service.ts:231:  const incidents:any[]=await this.incidents.find(organizationFilter(context,{status:{$ne:'closed'}})).sort({dueDate:1,updatedAt:1}).limit(1000).lean();
+  src\case-evidence\case-evidence.service.ts:232:  const overdue:any[]=[];const dueSoon:any[]=[];const criticalOpen:any[]=[];const awaitingApproval:any[]=[];const unassigned:any[]=[];
+  src\case-evidence\case-evidence.service.ts:233:  for(const r of incidents){
+  src\case-evidence\case-evidence.service.ts:234:   const due=r.dueDate?new Date(r.dueDate):null;
+  src\case-evidence\case-evidence.service.ts:235:   const item={_id:String(r._id),incidentCode:r.incidentCode,title:r.title,severity:r.severity,status:r.status,assignedTo:r.assignedTo||'',dueDate:r.dueDa
+te||null,caseId:r.caseId||'',evidenceId:r.evidenceId||'',createdAt:r.createdAt||null,recordVersion:r.recordVersion};
+  src\case-evidence\case-evidence.service.ts:236:   if(due&&!Number.isNaN(due.getTime())&&due<now)overdue.push({...item,daysOverdue:Math.floor((now.getTime()-due.getTime())/(24*60*60*1000))});
+  src\case-evidence\case-evidence.service.ts:237:   else if(due&&due>=now&&due<=cutoff)dueSoon.push({...item,daysUntilDue:Math.ceil((due.getTime()-now.getTime())/(24*60*60*1000))});
+  src\case-evidence\case-evidence.service.ts:238:   if(['critical','high'].includes(r.severity))criticalOpen.push(item);
+  src\case-evidence\case-evidence.service.ts:239:   if(r.status==='awaiting_approval')awaitingApproval.push(item);
+  src\case-evidence\case-evidence.service.ts:240:   if(!r.assignedTo?.trim())unassigned.push(item);
+  src\case-evidence\case-evidence.service.ts:241:  }
+  src\case-evidence\case-evidence.service.ts:242:  const severityRank: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+  src\case-evidence\case-evidence.service.ts:243:const priority = (a: any, b: any) =>
+  src\case-evidence\case-evidence.service.ts:244:  (severityRank[a.severity] ?? 4) - (severityRank[b.severity] ?? 4);
+  src\case-evidence\case-evidence.service.ts:245:  for(const list of [overdue,dueSoon,criticalOpen,awaitingApproval,unassigned])list.sort(priority);
+  src\case-evidence\case-evidence.service.ts:246:  return {generatedAt:now.toISOString(),dueSoonWindowDays:boundedDays,recordsScanned:incidents.length,scanTruncated:incidents.length===1000,counts:{open:i
+ncidents.length,overdue:overdue.length,dueSoon:dueSoon.length,criticalOrHigh:criticalOpen.length,awaitingApproval:awaitingApproval.length,unassigned:unassigned.length},overdue,dueSoon,criticalOpen,awaiti
+ngApproval,unassigned,delivery:{mode:'on_demand_dashboard',emailSent:false,smsSent:false},note:'Alerts are computed when this endpoint is requested. No background scheduler or email/SMS delivery is
+configured.'};
+  src\case-evidence\case-evidence.service.ts:247: }
+  src\case-evidence\case-evidence.service.ts:248:  private incidentActor(rawActor:string){
+  src\case-evidence\case-evidence.service.ts:249:   const actor=typeof rawActor==='string'?rawActor.trim().toLowerCase():'';
+  src\case-evidence\case-evidence.service.ts:250:   if(!actor)throw new BadRequestException('Authenticated incident actor email is required');
+  src\case-evidence\case-evidence.service.ts:251:   return actor;
+  src\case-evidence\case-evidence.service.ts:252:  }
+  src\case-evidence\case-evidence.service.ts:253:  async listRecoveryIncidents(status:string|undefined,rawContext:OrganizationContext){
+  src\case-evidence\case-evidence.service.ts:254:   const context=requireOrganizationContext(rawContext);
+  src\case-evidence\case-evidence.service.ts:255:   const allowed=['open','assigned','in_progress','awaiting_recovery','awaiting_approval','closed'];
+  src\case-evidence\case-evidence.service.ts:256:   if(status&&!allowed.includes(status))throw new BadRequestException('Invalid incident status');
+  src\case-evidence\case-evidence.service.ts:257:   return this.incidents.find(organizationFilter(context,status?{status}:{})).sort({severity:1,dueDate:1,updatedAt:-1}).limit(500).lean();
+  src\case-evidence\case-evidence.service.ts:258:  }
+  src\case-evidence\case-evidence.service.ts:259:  async createRecoveryIncident(dto:any,rawActor:string,rawContext:OrganizationContext){
+  src\case-evidence\case-evidence.service.ts:260:   const context=requireOrganizationContext(rawContext);
+  src\case-evidence\case-evidence.service.ts:261:   const actor=this.incidentActor(rawActor);
+  src\case-evidence\case-evidence.service.ts:262:   if(!dto?.incidentCode?.trim()||!dto?.title?.trim()||!dto?.description?.trim())throw new BadRequestException('Incident code, title and description are
+required');
+  src\case-evidence\case-evidence.service.ts:263:   const severity=['critical','high','medium','low'].includes(dto.severity)?dto.severity:'medium';
+  src\case-evidence\case-evidence.service.ts:264:   return this.uow.run(async session=>{
+  src\case-evidence\case-evidence.service.ts:265:    if(dto.caseId){
+  src\case-evidence\case-evidence.service.ts:266:     const linkedCase=await this.cases.findOne(organizationFilter(context,{_id:dto.caseId})).session(session).lean();
+  src\case-evidence\case-evidence.service.ts:267:     if(!linkedCase)throw new NotFoundException('Linked investigation case not found');
+  src\case-evidence\case-evidence.service.ts:268:    }
+  src\case-evidence\case-evidence.service.ts:269:    if(dto.evidenceId){
+  src\case-evidence\case-evidence.service.ts:270:     const linkedEvidence=await this.evidence.findOne(organizationFilter(context,{_id:dto.evidenceId})).session(session).lean();
+  src\case-evidence\case-evidence.service.ts:271:     if(!linkedEvidence)throw new NotFoundException('Linked evidence record not found');
+  src\case-evidence\case-evidence.service.ts:272:    }
+  src\case-evidence\case-evidence.service.ts:273:    const history=[{at:new Date(),actor,action:'created',reason:'Recovery incident created',fromStatus:'',toStatus:'open',version:1}];
+  src\case-evidence\case-evidence.service.ts:274:    const [created]=await this.incidents.create([{
+  src\case-evidence\case-evidence.service.ts:275:     organizationId:context.organizationId,
+  src\case-evidence\case-evidence.service.ts:276:     incidentCode:dto.incidentCode.trim(),
+  src\case-evidence\case-evidence.service.ts:277:     title:dto.title.trim(),
+  src\case-evidence\case-evidence.service.ts:278:     description:dto.description.trim(),
+  src\case-evidence\case-evidence.service.ts:279:     severity,
+  src\case-evidence\case-evidence.service.ts:280:     status:'open',
+  src\case-evidence\case-evidence.service.ts:281:     caseId:dto.caseId||undefined,
+  src\case-evidence\case-evidence.service.ts:282:     evidenceId:dto.evidenceId||undefined,
+  src\case-evidence\case-evidence.service.ts:283:     createdBy:actor,
+  src\case-evidence\case-evidence.service.ts:284:     assignedTo:dto.assignedTo?.trim()||undefined,
+  src\case-evidence\case-evidence.service.ts:285:     dueDate:dto.dueDate?new Date(dto.dueDate):undefined,
+  src\case-evidence\case-evidence.service.ts:286:     recordVersion:1,
+  src\case-evidence\case-evidence.service.ts:287:     history
+  src\case-evidence\case-evidence.service.ts:288:    }],{session});
+  src\case-evidence\case-evidence.service.ts:289:    await this.audit.recordForTenant(
+  src\case-evidence\case-evidence.service.ts:290:     {tenantId:context.organizationId,actorEmail:actor},
+  src\case-evidence\case-evidence.service.ts:291:     'created',
+  src\case-evidence\case-evidence.service.ts:292:     'evidence_recovery_incident',
+  src\case-evidence\case-evidence.service.ts:293:     String(created._id),
+
+--- 5. DELIVERY METHOD ---
+  src\case-evidence\case-evidence.service.ts:41:  if(!claimed||claimed.ownerToken!==this.schedulerInstance)return;
+  src\case-evidence\case-evidence.service.ts:42:  try{
+  src\case-evidence\case-evidence.service.ts:43:   await this.runRecoveryEscalationEvaluation('system:scheduled-worker',7);
+> src\case-evidence\case-evidence.service.ts:44:   await this.processQueuedNotifications('system:scheduled-worker',25);
+  src\case-evidence\case-evidence.service.ts:45:   await this.schedulerState.updateOne({_id:'recovery-escalation-evaluator',ownerToken:this.schedulerInstance},{$set:{lastRunAt:new
+Date(),lastStatus:'success',lastError:null,leaseUntil:new Date(0)},$inc:{runCount:1}});
+  src\case-evidence\case-evidence.service.ts:46:  }catch(err:any){
+  src\case-evidence\case-evidence.service.ts:47:   const message=String(err?.message||'Unknown scheduler error').slice(0,500);
+  src\case-evidence\case-evidence.service.ts:48:   await this.schedulerState.updateOne({_id:'recovery-escalation-evaluator',ownerToken:this.schedulerInstance},{$set:{lastRunAt:new
+Date(),lastStatus:'failed',lastError:message,leaseUntil:new Date(0)},$inc:{runCount:1}});
+  src\case-evidence\case-evidence.service.ts:49:  }
+  src\case-evidence\case-evidence.service.ts:50: }
+  src\case-evidence\case-evidence.service.ts:51: private storageDir(){return resolve(process.env.EVIDENCE_STORAGE_DIR||join(process.cwd(),'private-evidence'))}
+  src\case-evidence\case-evidence.service.ts:52: private identifyContent(buffer:Buffer):string{
+  src\case-evidence\case-evidence.service.ts:53:  if(buffer.length>=5&&buffer.subarray(0,5).toString('ascii')==='%PDF-')return 'application/pdf';
+  src\case-evidence\case-evidence.service.ts:54:  if(buffer.length>=8&&buffer.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))return 'image/png';
+  src\case-evidence\case-evidence.service.ts:55:  if(buffer.length>=3&&buffer[0]===0xff&&buffer[1]===0xd8&&buffer[2]===0xff)return 'image/jpeg';
+  src\case-evidence\case-evidence.service.ts:56:  throw new BadRequestException('Unsupported file content. Only PDF, PNG, and JPEG files are accepted.');
+  src\case-evidence\case-evidence.service.ts:57: }
+  src\case-evidence\case-evidence.service.ts:58: async uploadFile(caseId:string,evidenceCode:string,description:string|undefined,actor:string,file:any,rawContext:OrganizationContext){
+  src\case-evidence\case-evidence.service.ts:59:  const context=requireOrganizationContext(rawContext);
+  src\case-evidence\case-evidence.service.ts:60:  if(!caseId?.trim()||!evidenceCode?.trim())throw new BadRequestException('caseId and evidenceCode are required');
+  src\case-evidence\case-evidence.service.ts:61:  if(!file?.buffer?.length)throw new BadRequestException('A file is required');
+  src\case-evidence\case-evidence.service.ts:62:  if(file.buffer.length>10*1024*1024)throw new BadRequestException('Maximum file size is 10 MB');
+  src\case-evidence\case-evidence.service.ts:63:  const c=await this.cases.findOne(organizationFilter(context,{_id:caseId})).lean();if(!c)throw new NotFoundException('Investigation case not found');
+  src\case-evidence\case-evidence.service.ts:64:  const mimeType=this.identifyContent(file.buffer);
+  src\case-evidence\case-evidence.service.ts:65:  const safeName=basename(String(file.originalname||'evidence')).replace(/[\\\\/\\x00-\\x1f\\x7f]/g,'_').slice(0,180)||'evidence';
+  src\case-evidence\case-evidence.service.ts:66:  const storedFileName=randomUUID()+'.bin';
+  src\case-evidence\case-evidence.service.ts:67:  const sha256=createHash('sha256').update(file.buffer).digest('hex');
+  src\case-evidence\case-evidence.service.ts:68:  const dir=this.storageDir();await mkdir(dir,{recursive:true,mode:0o700});
+  src\case-evidence\case-evidence.service.ts:69:  const filePath=join(dir,storedFileName);
+  src\case-evidence\case-evidence.service.ts:70:  await writeFile(filePath,file.buffer,{flag:'wx',mode:0o600});
+  src\case-evidence\case-evidence.service.ts:71:  let record:any;
+  src\case-evidence\case-evidence.service.ts:72:  try{
+  src\case-evidence\case-evidence.service.ts:73:   record=await this.evidence.create({organizationId:context.organizationId,caseId:String(c._id),caseCode:c.caseCode,evidenceCode:evidenceCode.trim(),origi
+nalFileName:safeName,storedFileName,mimeType,sizeBytes:file.buffer.length,sha256,uploadedBy:actor,status:'active',description:description?.trim()||undefined});
+  src\case-evidence\case-evidence.service.ts:74:   await
+this.events.create({organizationId:context.organizationId,evidenceId:String(record._id),evidenceCode:record.evidenceCode,eventType:'uploaded',actor,reason:'Private file stored; SHA-256 calculated from
+uploaded bytes',sha256});
+  src\case-evidence\case-evidence.service.ts:75:   return record.toObject();
+  src\case-evidence\case-evidence.service.ts:76:  }catch(err){
+  src\case-evidence\case-evidence.service.ts:77:   if(record){try{await this.evidence.deleteOne(organizationFilter(context,{_id:record._id}))}catch{}}
+  src\case-evidence\case-evidence.service.ts:78:   try{await unlink(filePath)}catch{}
+  src\case-evidence\case-evidence.service.ts:79:   throw err;
+  src\case-evidence\case-evidence.service.ts:80:  }
+  src\case-evidence\case-evidence.service.ts:81: }
+  src\case-evidence\case-evidence.service.ts:82: async downloadFile(id:string,rawContext:OrganizationContext){
+  src\case-evidence\case-evidence.service.ts:83:  const context=requireOrganizationContext(rawContext);
+  src\case-evidence\case-evidence.service.ts:84:  const r=await this.evidence.findOne(organizationFilter(context,{_id:id}));
+  src\case-evidence\case-evidence.service.ts:85:  if(!r)throw new NotFoundException('Evidence not found');
+  src\case-evidence\case-evidence.service.ts:86:  if(r.status!=='active')throw new BadRequestException('Only active evidence can be downloaded');
+  src\case-evidence\case-evidence.service.ts:87:  const filePath=join(this.storageDir(),basename(r.storedFileName));
+  src\case-evidence\case-evidence.service.ts:88:  let bytes:Buffer;
+  src\case-evidence\case-evidence.service.ts:89:  try{bytes=await readFile(filePath)}catch{throw new NotFoundException('Private evidence file is missing from storage')}
+  src\case-evidence\case-evidence.service.ts:90:  const actual=createHash('sha256').update(bytes).digest('hex');
+  src\case-evidence\case-evidence.service.ts:91:  if(actual!==r.sha256||bytes.length!==r.sizeBytes){
+  src\case-evidence\case-evidence.service.ts:92:   r.status='quarantined';await r.save();
+  src\case-evidence\case-evidence.service.ts:93:   await
+this.events.create({organizationId:context.organizationId,evidenceId:String(r._id),evidenceCode:r.evidenceCode,eventType:'quarantined',actor:'system:integrity-check',reason:'Integrity verification
+failed during download; file withheld',sha256:actual});
+  src\case-evidence\case-evidence.service.ts:94:   throw new InternalServerErrorException('Evidence integrity verification failed. The file was quarantined and withheld.');
+  src\case-evidence\case-evidence.service.ts:95:  }
+  src\case-evidence\case-evidence.service.ts:96:  const safeDownloadName=basename(r.originalFileName).replace(/["\\\\\\r\\n]/g,'_').slice(0,180)||'evidence';
+  src\case-evidence\case-evidence.service.ts:97:  return {stream:new StreamableFile(bytes,{type:r.mimeType,disposition:'attachment;
+filename="'+safeDownloadName+'"'}),mimeType:r.mimeType,fileName:safeDownloadName};
+  src\case-evidence\case-evidence.service.ts:98: }
+  src\case-evidence\case-evidence.service.ts:99: async listEscalationEvents(rawContext:OrganizationContext,limit=100, filters:any={}){
+  src\case-evidence\case-evidence.service.ts:100:  const context=requireOrganizationContext(rawContext);
+  src\case-evidence\case-evidence.service.ts:101:  const bounded=Math.max(1,Math.min(500,Math.floor(Number(limit)||100)));
+  src\case-evidence\case-evidence.service.ts:102:  const query:any=organizationFilter(context,{});
+  src\case-evidence\case-evidence.service.ts:103:  const status=String(filters.status||'').trim();
+  src\case-evidence\case-evidence.service.ts:104:  if(['queued','suppressed','failed','sent','logged_only'].includes(status))query.deliveryStatus=status;
+  src\case-evidence\case-evidence.service.ts:105:  const incidentCode=String(filters.incidentCode||'').trim().slice(0,80);
+  src\case-evidence\case-evidence.service.ts:106:  if(incidentCode)query.incidentCode={$regex:incidentCode.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'$options':'i'};
+  src\case-evidence\case-evidence.service.ts:107:  const from=filters.from?new Date(filters.from):null; const to=filters.to?new Date(filters.to):null;
+  src\case-evidence\case-evidence.service.ts:108:  if((from&&!Number.isNaN(from.getTime()))||(to&&!Number.isNaN(to.getTime()))){query.createdAt={};if(from&&!Number.isNaN(from.getTime()))query.createdAt.$
+gte=from;if(to&&!Number.isNaN(to.getTime()))query.createdAt.$lte=to;}
+  src\case-evidence\case-evidence.service.ts:109:  return this.escalationEvents.find(query).sort({createdAt:-1}).limit(bounded).lean();
+  src\case-evidence\case-evidence.service.ts:110: }
+  src\case-evidence\case-evidence.service.ts:111: async getNotificationAuditSummary(rawContext:OrganizationContext){
+  src\case-evidence\case-evidence.service.ts:112:  const context=requireOrganizationContext(rawContext);
+  src\case-evidence\case-evidence.service.ts:113:  const since=new Date(Date.now()-24*60*60*1000);
+  src\case-evidence\case-evidence.service.ts:114:  const [statusGroups,providerGroups,recent,failedTotal,sentTotal,total]=await Promise.all([
+  src\case-evidence\case-evidence.service.ts:115:   this.escalationEvents.aggregate([{$match:{organizationId:context.organizationId}},{$group:{_id:'$deliveryStatus',count:{$sum:1}}}]),
+  src\case-evidence\case-evidence.service.ts:116:
+this.escalationEvents.aggregate([{$match:{organizationId:context.organizationId}},{$group:{_id:{$ifNull:['$providerName','internal_log']},count:{$sum:1}}}]),
+  src\case-evidence\case-evidence.service.ts:117:   this.escalationEvents.countDocuments(organizationFilter(context,{createdAt:{$gte:since}})),
+  src\case-evidence\case-evidence.service.ts:118:   this.escalationEvents.countDocuments(organizationFilter(context,{deliveryStatus:'failed'})),
+  src\case-evidence\case-evidence.service.ts:119:   this.escalationEvents.countDocuments(organizationFilter(context,{deliveryStatus:'sent'})),
+  src\case-evidence\case-evidence.service.ts:120:   this.escalationEvents.countDocuments(organizationFilter(context,{}))
+  src\case-evidence\case-evidence.service.ts:121:  ]);
+  src\case-evidence\case-evidence.service.ts:122:  const statuses:any={queued:0,failed:0,sent:0,suppressed:0,logged_only:0};for(const row of statusGroups)statuses[row._id]=row.count;
+  src\case-evidence\case-evidence.service.ts:123:  const providerBreakdown:any={};for(const row of providerGroups)providerBreakdown[row._id]=row.count;
+  src\case-evidence\case-evidence.service.ts:124:  return {generatedAt:new Date().toISOString(),since24Hours:recent,total,statuses,providerBreakdown,deliverySuccessRate:sentTotal+failedTotal?Number((sent
+Total/(sentTotal+failedTotal)*100).toFixed(1)):null,failedUnresolved:statuses.failed,warning:statuses.failed?'Failed events require review. Success indicates provider HTTP acceptance only.':'No
+currently failed events. Success indicates provider HTTP acceptance only.'};
+  src\case-evidence\case-evidence.service.ts:125: }
+  src\case-evidence\case-evidence.service.ts:126: async getNotificationProviderHealth(rawContext:OrganizationContext){
+  src\case-evidence\case-evidence.service.ts:127:  const context=requireOrganizationContext(rawContext);
+  src\case-evidence\case-evidence.service.ts:128:  const raw=String(process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL||'').trim();
+  src\case-evidence\case-evidence.service.ts:129:  let configured=false;let secure=false;let host:string|null=null;let configurationError:string|null=null;
+  src\case-evidence\case-evidence.service.ts:130:  if(raw){try{const u=new
+URL(raw);configured=['https:','http:'].includes(u.protocol);secure=u.protocol==='https:';host=u.host;if(!configured)configurationError='Only HTTPS endpoints are permitted, except localhost HTTP for
+development.';if(u.protocol==='http:'&&!['localhost','127.0.0.1','::1'].includes(u.hostname)){secure=false;configurationError='HTTP is only permitted for localhost
+development.';}}catch{configurationError='Configured webhook URL is invalid.'}}
+  src\case-evidence\case-evidence.service.ts:131:  const [queued,failed,sent,staleFailures,lastFailure]=await Promise.all([
+  src\case-evidence\case-evidence.service.ts:132:   this.escalationEvents.countDocuments(organizationFilter(context,{deliveryStatus:'queued'})),
+  src\case-evidence\case-evidence.service.ts:133:   this.escalationEvents.countDocuments(organizationFilter(context,{deliveryStatus:'failed'})),
+  src\case-evidence\case-evidence.service.ts:134:   this.escalationEvents.countDocuments(organizationFilter(context,{deliveryStatus:'sent'})),
+  src\case-evidence\case-evidence.service.ts:135:   this.escalationEvents.countDocuments(organizationFilter(context,{deliveryStatus:'failed',updatedAt:{$lt:new Date(Date.now()-60*60*1000)}})),
+  src\case-evidence\case-evidence.service.ts:136:
+this.escalationEvents.findOne(organizationFilter(context,{deliveryStatus:'failed'})).sort({updatedAt:-1}).select({updatedAt:1,lastError:1,incidentCode:1,attemptCount:1}).lean()
+  src\case-evidence\case-evidence.service.ts:137:  ]);
+  src\case-evidence\case-evidence.service.ts:138:  return {generatedAt:new
+Date().toISOString(),provider:raw?'webhook':'internal_log_only',configured:!!raw,urlValid:configured,secure:secure||!!(raw&&(()=>{try{return ['localhost','127.0.0.1','::1'].includes(new
+URL(raw).hostname)&&new URL(raw).protocol==='http:'}catch{return false}})()),host,configurationError,counts:{queued,failed,sent,staleFailures},maxAttempts:Math.max(1,Math.min(10,Number(process.env.RECOVE
+RY_NOTIFICATION_MAX_ATTEMPTS)||5)),lastFailure:lastFailure?{at:(lastFailure as any).updatedAt,incidentCode:lastFailure.incidentCode,attemptCount:lastFailure.attemptCount,error:lastFailure.lastError}:null
+,health:configurationError?'configuration_error':!raw?'not_configured':failed?'degraded':'configured',note:'Configuration checks do not send a test message. HTTP 2xx indicates provider acceptance, not
+recipient delivery.'};
+  src\case-evidence\case-evidence.service.ts:139: }
+  src\case-evidence\case-evidence.service.ts:140: async replayFailedNotification(id:string,actor:string,reason:string){
+  src\case-evidence\case-evidence.service.ts:141:  const why=String(reason||'').trim();if(why.length<10)throw new BadRequestException('A replay reason of at least 10 characters is
+required.');if(why.length>500)throw new BadRequestException('Replay reason must be 500 characters or fewer.');
+  src\case-evidence\case-evidence.service.ts:142:  const current:any=await this.escalationEvents.findById(id).lean();if(!current)throw new NotFoundException('Notification event not
+found.');if(current.deliveryStatus!=='failed')throw new ConflictException('Only failed notifications can be manually replayed.');
+  src\case-evidence\case-evidence.service.ts:143:  const now=new Date();const updated:any=await this.escalationEvents.findOneAndUpdate({_id:id,deliveryStatus:'failed'},{$set:{deliveryStatus:'queued',next
+AttemptAt:now,lastReplayReason:why,lastReplayedBy:actor,lastReplayedAt:now},$inc:{manualReplayCount:1}},{new:true}).lean();
+  src\case-evidence\case-evidence.service.ts:144:  if(!updated)throw new ConflictException('Notification status changed during replay; refresh and review the event.');
+  src\case-evidence\case-evidence.service.ts:145:  return
+{ok:true,eventId:String(updated._id),incidentCode:updated.incidentCode,status:updated.deliveryStatus,manualReplayCount:updated.manualReplayCount,replayedBy:actor,replayedAt:now,reason:why,note:'Queued
+for delivery; this action does not itself send the notification. Provider acceptance and recipient delivery are distinct.'};
+  src\case-evidence\case-evidence.service.ts:146: }
+  src\case-evidence\case-evidence.service.ts:147: async getNotificationDeliveryStatus(rawContext:OrganizationContext){
+  src\case-evidence\case-evidence.service.ts:148:  const context=requireOrganizationContext(rawContext);
+  src\case-evidence\case-evidence.service.ts:149:  const configured=!!process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL;
+  src\case-evidence\case-evidence.service.ts:150:  const [queued,failed,sent,loggedOnly]=await Promise.all([
+  src\case-evidence\case-evidence.service.ts:151:   this.escalationEvents.countDocuments(organizationFilter(context,{deliveryStatus:'queued'})),
+  src\case-evidence\case-evidence.service.ts:152:   this.escalationEvents.countDocuments(organizationFilter(context,{deliveryStatus:'failed'})),
+  src\case-evidence\case-evidence.service.ts:153:   this.escalationEvents.countDocuments(organizationFilter(context,{deliveryStatus:'sent'})),
+  src\case-evidence\case-evidence.service.ts:154:   this.escalationEvents.countDocuments(organizationFilter(context,{deliveryStatus:'logged_only'}))
+  src\case-evidence\case-evidence.service.ts:155:  ]);
+  src\case-evidence\case-evidence.service.ts:156:  return {provider:configured?'webhook':'internal_log_only',configured,endpointConfigured:configured,counts:{queued,failed,sent,loggedOnly},maxAttempts:Ma
+th.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5)),note:configured?'A webhook endpoint is configured. Events are marked sent only after the endpoint returns a 2xx response.
+Verify that the endpoint is an authorized email/notification service.':'No delivery endpoint configured; evaluations are recorded internally and no external messages are sent.'};
+  src\case-evidence\case-evidence.service.ts:157: }
+> src\case-evidence\case-evidence.service.ts:158: async processQueuedNotifications(actor:string,limit=25){
+  src\case-evidence\case-evidence.service.ts:159:  const maxBatch=Math.max(1,Math.min(100,Math.floor(Number(limit)||25)));
+  src\case-evidence\case-evidence.service.ts:160:  const endpoint=String(process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL||'').trim();
+  src\case-evidence\case-evidence.service.ts:161:  const token=String(process.env.RECOVERY_NOTIFICATION_WEBHOOK_TOKEN||'').trim();
+  src\case-evidence\case-evidence.service.ts:162:  if(!endpoint)return {provider:'internal_log_only',processed:0,sent:0,failed:0,skipped:true,note:'Set RECOVERY_NOTIFICATION_WEBHOOK_URL to enable
+delivery.'};
+  src\case-evidence\case-evidence.service.ts:163:  let parsed:URL;try{parsed=new URL(endpoint)}catch{return
+{provider:'webhook',processed:0,sent:0,failed:0,skipped:true,error:'RECOVERY_NOTIFICATION_WEBHOOK_URL is not a valid URL.'}}
+  src\case-evidence\case-evidence.service.ts:164:  if(!['https:','http:'].includes(parsed.protocol)|| (parsed.protocol==='http:'&&!['localhost','127.0.0.1','::1'].includes(parsed.hostname)))return
+{provider:'webhook',processed:0,sent:0,failed:0,skipped:true,error:'Webhook must use HTTPS. HTTP is allowed only for localhost testing.'};
+  src\case-evidence\case-evidence.service.ts:165:  const maxAttempts=Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5));
+  src\case-evidence\case-evidence.service.ts:166:  const now=new Date();
+  src\case-evidence\case-evidence.service.ts:167:  const batch:any[]=await this.escalationEvents.find({deliveryStatus:{$in:['queued','failed']},attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:no
+w}},{nextAttemptAt:{$exists:false}}]}).sort({createdAt:1}).limit(maxBatch).lean();
+  src\case-evidence\case-evidence.service.ts:168:  let sent=0,failed=0,processed=0;
+  src\case-evidence\case-evidence.service.ts:169:  for(const item of batch){
+  src\case-evidence\case-evidence.service.ts:170:   const claim=await
+this.escalationEvents.findOneAndUpdate({_id:item._id,deliveryStatus:{$in:['queued','failed']},attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:new
+Date()}},{nextAttemptAt:{$exists:false}}]},{$set:{deliveryStatus:'queued',providerName:'webhook',lastError:undefined,nextAttemptAt:new Date(Date.now()+60000)},$inc:{attemptCount:1}},{new:true}).lean();
+  src\case-evidence\case-evidence.service.ts:171:   if(!claim)continue;
+  src\case-evidence\case-evidence.service.ts:172:   processed++;
+  src\case-evidence\case-evidence.service.ts:173:   try{
+  src\case-evidence\case-evidence.service.ts:174:    const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),10000);
+  src\case-evidence\case-evidence.service.ts:175:    let response:Response;
+  src\case-evidence\case-evidence.service.ts:176:    try{response=await
+fetch(endpoint,{method:'POST',headers:{'content-type':'application/json','accept':'application/json',...(token?{'authorization':`Bearer ${token}`}:{})},body:JSON.stringify({eventId:String(claim._id),dedu
+peKey:claim.dedupeKey,incidentId:claim.incidentId,incidentCode:claim.incidentCode,alertType:claim.alertType,recipient:claim.recipient,channel:'email_notification_webhook',message:claim.message,evaluatedA
+t:claim.evaluatedAt,dueDate:claim.dueDate||null,daysOverdue:claim.daysOverdue||0,attempt:claim.attemptCount,actor}),signal:controller.signal});}
+  src\case-evidence\case-evidence.service.ts:177:    finally{clearTimeout(timer)}
+  src\case-evidence\case-evidence.service.ts:178:    if(!response.ok)throw new Error(`Provider returned HTTP ${response.status}`);
+  src\case-evidence\case-evidence.service.ts:179:    await this.escalationEvents.updateOne({_id:claim._id,deliveryStatus:'queued'},{$set:{deliveryStatus:'sent',deliveredAt:new
+Date(),lastError:undefined,nextAttemptAt:undefined,channel:'webhook'}});sent++;
+  src\case-evidence\case-evidence.service.ts:180:   }catch(err:any){
+  src\case-evidence\case-evidence.service.ts:181:    const attempts=Number(claim.attemptCount)||1;const retryDelay=Math.min(360,Math.pow(2,Math.max(0,attempts-1))*5);const
+message=String(err?.name==='AbortError'?'Provider request timed out':err?.message||'Unknown provider error').slice(0,500);
+  src\case-evidence\case-evidence.service.ts:182:    await
+this.escalationEvents.updateOne({_id:claim._id,deliveryStatus:'queued'},{$set:{deliveryStatus:'failed',lastError:message,nextAttemptAt:attempts<maxAttempts?new
+Date(Date.now()+retryDelay*60000):undefined,providerName:'webhook'}});failed++;
+  src\case-evidence\case-evidence.service.ts:183:   }
+  src\case-evidence\case-evidence.service.ts:184:  }
+  src\case-evidence\case-evidence.service.ts:185:  return {provider:'webhook',processed,sent,failed,skipped:false,maxAttempts,note:'Sent means the configured endpoint returned a 2xx HTTP response; it
+does not independently prove that an end-user read the message.'};
+  src\case-evidence\case-evidence.service.ts:186: }
+  src\case-evidence\case-evidence.service.ts:187: async retryFailedNotifications(limit=25){
+  src\case-evidence\case-evidence.service.ts:188:  const maxAttempts=Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5));
+  src\case-evidence\case-evidence.service.ts:189:  const now=new Date();
+  src\case-evidence\case-evidence.service.ts:190:  const result=await this.escalationEvents.updateMany({deliveryStatus:'failed',attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:now}},{nextAttempt
+At:{$exists:false}}]},{$set:{deliveryStatus:'queued',nextAttemptAt:now}});
+> src\case-evidence\case-evidence.service.ts:191:  return {...await this.processQueuedNotifications('owner:manual-retry',limit),requeued:result.modifiedCount||0};
+  src\case-evidence\case-evidence.service.ts:192: }
+  src\case-evidence\case-evidence.service.ts:193: async runRecoveryEscalationEvaluation(actor:string,daysAhead=7){
+  src\case-evidence\case-evidence.service.ts:194:  const now=new Date();const days=Math.max(1,Math.min(30,Math.floor(Number(daysAhead)||7)));
+  src\case-evidence\case-evidence.service.ts:195:  const cutoff=new Date(now.getTime()+days*86400000);
+  src\case-evidence\case-evidence.service.ts:196:  const incidents:any[]=await this.incidents.find({status:{$ne:'closed'}}).sort({dueDate:1,updatedAt:1}).limit(1000).lean();
+  src\case-evidence\case-evidence.service.ts:197:  const proposed:any[]=[];
+  src\case-evidence\case-evidence.service.ts:198:  const deliveryConfigured=!!process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL;
+  src\case-evidence\case-evidence.service.ts:199:  for(const r of incidents){
+  src\case-evidence\case-evidence.service.ts:200:   const due=r.dueDate?new Date(r.dueDate):null;
+  src\case-evidence\case-evidence.service.ts:201:   const overdue=!!(due&&!Number.isNaN(due.getTime())&&due<now);
+  src\case-evidence\case-evidence.service.ts:202:   const daysOverdue=overdue?Math.floor((now.getTime()-due!.getTime())/86400000):0;
+  src\case-evidence\case-evidence.service.ts:203:   let alertType:string|undefined;
+  src\case-evidence\case-evidence.service.ts:204:   if(overdue&&r.severity==='critical')alertType='critical_overdue';
+  src\case-evidence\case-evidence.service.ts:205:   else if(overdue)alertType='overdue';
+  src\case-evidence\case-evidence.service.ts:206:   else if(due&&due>=now&&due<=cutoff)alertType='due_soon';
+  src\case-evidence\case-evidence.service.ts:207:   else if(!r.assignedTo?.trim())alertType='unassigned';
+  src\case-evidence\case-evidence.service.ts:208:   else if(r.status==='awaiting_approval')alertType='approval_waiting';
+  src\case-evidence\case-evidence.service.ts:209:   if(!alertType)continue;
+  src\case-evidence\case-evidence.service.ts:210:   const recipient=String(r.assignedTo||'unassigned').trim();
+  src\case-evidence\case-evidence.service.ts:211:   const
+bucket=alertType==='due_soon'?due!.toISOString().slice(0,10):alertType==='overdue'||alertType==='critical_overdue'?`${Math.max(1,daysOverdue)}d`:now.toISOString().slice(0,10);
+  src\case-evidence\case-evidence.service.ts:212:   const dedupeKey=`${String(r._id)}:${alertType}:${recipient}:${bucket}`;
+  src\case-evidence\case-evidence.service.ts:213:   const message=alertType==='critical_overdue'?`CRITICAL recovery incident ${r.incidentCode} is overdue by ${daysOverdue} day(s). Escalate to
+management.`:
+  src\case-evidence\case-evidence.service.ts:214:    alertType==='overdue'?`Recovery incident ${r.incidentCode} is overdue by ${daysOverdue} day(s). Review and update its recovery plan.`:
+  src\case-evidence\case-evidence.service.ts:215:    alertType==='due_soon'?`Recovery incident ${r.incidentCode} is due on ${due!.toISOString().slice(0,10)}. Confirm progress.`:
+  src\case-evidence\case-evidence.service.ts:216:    alertType==='unassigned'?`Recovery incident ${r.incidentCode} has no assigned owner. Assign an accountable person.`:
+  src\case-evidence\case-evidence.service.ts:217:    `Recovery incident ${r.incidentCode} is awaiting approval. Arrange independent review.`;
+  src\case-evidence\case-evidence.service.ts:218:   proposed.push({incidentId:String(r._id),incidentCode:r.incidentCode,alertType,recipient,channel:deliveryConfigured?'webhook':'internal_log',deliverySta
+tus:deliveryConfigured?'queued':'logged_only',message,dedupeKey,evaluatedAt:now,dueDate:due||undefined,daysOverdue:overdue?daysOverdue:undefined,attemptCount:0,providerName:deliveryConfigured?'webhook':u
+ndefined});
+  src\case-evidence\case-evidence.service.ts:219:  }
+  src\case-evidence\case-evidence.service.ts:220:  const created:any[]=[];let duplicates=0;
+  src\case-evidence\case-evidence.service.ts:221:  for(const event of proposed){
+  src\case-evidence\case-evidence.service.ts:222:   try{const saved=await this.escalationEvents.create(event);created.push(saved.toObject())}
+  src\case-evidence\case-evidence.service.ts:223:   catch(err:any){if(err?.code===11000){duplicates++;continue}throw err}
+  src\case-evidence\case-evidence.service.ts:224:  }
+  src\case-evidence\case-evidence.service.ts:225:  return {evaluatedAt:now.toISOString(),evaluatedBy:actor,recordsScanned:incidents.length,scanTruncated:incidents.length===1000,proposedCount:proposed.len
+gth,newLogEntries:created.length,duplicatesSuppressed:duplicates,delivery:{channel:deliveryConfigured?'webhook':'internal_log',queued:created.filter((e:any)=>e.deliveryStatus==='queued').length,actualNot
+ificationsSent:false},entries:created,note:deliveryConfigured?'New events are queued for the configured webhook; run the delivery worker or wait for the scheduler.':'This run records deduplicated
+internal events only. Configure RECOVERY_NOTIFICATION_WEBHOOK_URL to enable external delivery.'};
+  src\case-evidence\case-evidence.service.ts:226: }
+  src\case-evidence\case-evidence.service.ts:227: async getRecoveryAlerts(rawContext:OrganizationContext,daysAhead=7){
+  src\case-evidence\case-evidence.service.ts:228:  const context=requireOrganizationContext(rawContext);
+  src\case-evidence\case-evidence.service.ts:229:  const boundedDays=Math.max(1,Math.min(30,Number.isFinite(Number(daysAhead))?Math.floor(Number(daysAhead)):7));
+  src\case-evidence\case-evidence.service.ts:230:  const now=new Date();const cutoff=new Date(now.getTime()+boundedDays*24*60*60*1000);
+  src\case-evidence\case-evidence.service.ts:231:  const incidents:any[]=await this.incidents.find(organizationFilter(context,{status:{$ne:'closed'}})).sort({dueDate:1,updatedAt:1}).limit(1000).lean();
+  src\case-evidence\case-evidence.service.ts:232:  const overdue:any[]=[];const dueSoon:any[]=[];const criticalOpen:any[]=[];const awaitingApproval:any[]=[];const unassigned:any[]=[];
+  src\case-evidence\case-evidence.service.ts:233:  for(const r of incidents){
+  src\case-evidence\case-evidence.service.ts:234:   const due=r.dueDate?new Date(r.dueDate):null;
+  src\case-evidence\case-evidence.service.ts:235:   const item={_id:String(r._id),incidentCode:r.incidentCode,title:r.title,severity:r.severity,status:r.status,assignedTo:r.assignedTo||'',dueDate:r.dueDa
+te||null,caseId:r.caseId||'',evidenceId:r.evidenceId||'',createdAt:r.createdAt||null,recordVersion:r.recordVersion};
+  src\case-evidence\case-evidence.service.ts:236:   if(due&&!Number.isNaN(due.getTime())&&due<now)overdue.push({...item,daysOverdue:Math.floor((now.getTime()-due.getTime())/(24*60*60*1000))});
+  src\case-evidence\case-evidence.service.ts:237:   else if(due&&due>=now&&due<=cutoff)dueSoon.push({...item,daysUntilDue:Math.ceil((due.getTime()-now.getTime())/(24*60*60*1000))});
+  src\case-evidence\case-evidence.service.ts:238:   if(['critical','high'].includes(r.severity))criticalOpen.push(item);
+  src\case-evidence\case-evidence.service.ts:239:   if(r.status==='awaiting_approval')awaitingApproval.push(item);
+  src\case-evidence\case-evidence.service.ts:240:   if(!r.assignedTo?.trim())unassigned.push(item);
+  src\case-evidence\case-evidence.service.ts:241:  }
+  src\case-evidence\case-evidence.service.ts:242:  const severityRank: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+  src\case-evidence\case-evidence.service.ts:243:const priority = (a: any, b: any) =>
+  src\case-evidence\case-evidence.service.ts:244:  (severityRank[a.severity] ?? 4) - (severityRank[b.severity] ?? 4);
+  src\case-evidence\case-evidence.service.ts:245:  for(const list of [overdue,dueSoon,criticalOpen,awaitingApproval,unassigned])list.sort(priority);
+  src\case-evidence\case-evidence.service.ts:246:  return {generatedAt:now.toISOString(),dueSoonWindowDays:boundedDays,recordsScanned:incidents.length,scanTruncated:incidents.length===1000,counts:{open:i
+ncidents.length,overdue:overdue.length,dueSoon:dueSoon.length,criticalOrHigh:criticalOpen.length,awaitingApproval:awaitingApproval.length,unassigned:unassigned.length},overdue,dueSoon,criticalOpen,awaiti
+ngApproval,unassigned,delivery:{mode:'on_demand_dashboard',emailSent:false,smsSent:false},note:'Alerts are computed when this endpoint is requested. No background scheduler or email/SMS delivery is
+configured.'};
+  src\case-evidence\case-evidence.service.ts:247: }
+  src\case-evidence\case-evidence.service.ts:248:  private incidentActor(rawActor:string){
+  src\case-evidence\case-evidence.service.ts:249:   const actor=typeof rawActor==='string'?rawActor.trim().toLowerCase():'';
+  src\case-evidence\case-evidence.service.ts:250:   if(!actor)throw new BadRequestException('Authenticated incident actor email is required');
+  src\case-evidence\case-evidence.service.ts:251:   return actor;
+  src\case-evidence\case-evidence.service.ts:252:  }
+  src\case-evidence\case-evidence.service.ts:253:  async listRecoveryIncidents(status:string|undefined,rawContext:OrganizationContext){
+  src\case-evidence\case-evidence.service.ts:254:   const context=requireOrganizationContext(rawContext);
+  src\case-evidence\case-evidence.service.ts:255:   const allowed=['open','assigned','in_progress','awaiting_recovery','awaiting_approval','closed'];
+  src\case-evidence\case-evidence.service.ts:256:   if(status&&!allowed.includes(status))throw new BadRequestException('Invalid incident status');
+  src\case-evidence\case-evidence.service.ts:257:   return this.incidents.find(organizationFilter(context,status?{status}:{})).sort({severity:1,dueDate:1,updatedAt:-1}).limit(500).lean();
+  src\case-evidence\case-evidence.service.ts:258:  }
+  src\case-evidence\case-evidence.service.ts:259:  async createRecoveryIncident(dto:any,rawActor:string,rawContext:OrganizationContext){
+  src\case-evidence\case-evidence.service.ts:260:   const context=requireOrganizationContext(rawContext);
+  src\case-evidence\case-evidence.service.ts:261:   const actor=this.incidentActor(rawActor);
+  src\case-evidence\case-evidence.service.ts:262:   if(!dto?.incidentCode?.trim()||!dto?.title?.trim()||!dto?.description?.trim())throw new BadRequestException('Incident code, title and description are
+required');
+  src\case-evidence\case-evidence.service.ts:263:   const severity=['critical','high','medium','low'].includes(dto.severity)?dto.severity:'medium';
+  src\case-evidence\case-evidence.service.ts:264:   return this.uow.run(async session=>{
+  src\case-evidence\case-evidence.service.ts:265:    if(dto.caseId){
+  src\case-evidence\case-evidence.service.ts:266:     const linkedCase=await this.cases.findOne(organizationFilter(context,{_id:dto.caseId})).session(session).lean();
+  src\case-evidence\case-evidence.service.ts:267:     if(!linkedCase)throw new NotFoundException('Linked investigation case not found');
+  src\case-evidence\case-evidence.service.ts:268:    }
+  src\case-evidence\case-evidence.service.ts:269:    if(dto.evidenceId){
+  src\case-evidence\case-evidence.service.ts:270:     const linkedEvidence=await this.evidence.findOne(organizationFilter(context,{_id:dto.evidenceId})).session(session).lean();
+  src\case-evidence\case-evidence.service.ts:271:     if(!linkedEvidence)throw new NotFoundException('Linked evidence record not found');
+  src\case-evidence\case-evidence.service.ts:272:    }
+  src\case-evidence\case-evidence.service.ts:273:    const history=[{at:new Date(),actor,action:'created',reason:'Recovery incident created',fromStatus:'',toStatus:'open',version:1}];
+  src\case-evidence\case-evidence.service.ts:274:    const [created]=await this.incidents.create([{
+  src\case-evidence\case-evidence.service.ts:275:     organizationId:context.organizationId,
+  src\case-evidence\case-evidence.service.ts:276:     incidentCode:dto.incidentCode.trim(),
+  src\case-evidence\case-evidence.service.ts:277:     title:dto.title.trim(),
+  src\case-evidence\case-evidence.service.ts:278:     description:dto.description.trim(),
+  src\case-evidence\case-evidence.service.ts:279:     severity,
+  src\case-evidence\case-evidence.service.ts:280:     status:'open',
+  src\case-evidence\case-evidence.service.ts:281:     caseId:dto.caseId||undefined,
+  src\case-evidence\case-evidence.service.ts:282:     evidenceId:dto.evidenceId||undefined,
+  src\case-evidence\case-evidence.service.ts:283:     createdBy:actor,
+  src\case-evidence\case-evidence.service.ts:284:     assignedTo:dto.assignedTo?.trim()||undefined,
+  src\case-evidence\case-evidence.service.ts:285:     dueDate:dto.dueDate?new Date(dto.dueDate):undefined,
+  src\case-evidence\case-evidence.service.ts:286:     recordVersion:1,
+  src\case-evidence\case-evidence.service.ts:287:     history
+  src\case-evidence\case-evidence.service.ts:288:    }],{session});
+  src\case-evidence\case-evidence.service.ts:289:    await this.audit.recordForTenant(
+  src\case-evidence\case-evidence.service.ts:290:     {tenantId:context.organizationId,actorEmail:actor},
+  src\case-evidence\case-evidence.service.ts:291:     'created',
+  src\case-evidence\case-evidence.service.ts:292:     'evidence_recovery_incident',
+  src\case-evidence\case-evidence.service.ts:293:     String(created._id),
+  src\case-evidence\case-evidence.service.ts:294:     'Created recovery incident '+created.incidentCode,
+  src\case-evidence\case-evidence.service.ts:295:     {severity:created.severity,status:created.status,recordVersion:created.recordVersion},
+  src\case-evidence\case-evidence.service.ts:296:     session
+  src\case-evidence\case-evidence.service.ts:297:    );
+  src\case-evidence\case-evidence.service.ts:298:    return created.toObject();
+  src\case-evidence\case-evidence.service.ts:299:   });
+  src\case-evidence\case-evidence.service.ts:300:  }
+  src\case-evidence\case-evidence.service.ts:301:  async updateRecoveryIncident(id:string,dto:any,rawActor:string,rawContext:OrganizationContext){
+  src\case-evidence\case-evidence.service.ts:302:   const context=requireOrganizationContext(rawContext);
+  src\case-evidence\case-evidence.service.ts:303:   const actor=this.incidentActor(rawActor);
+  src\case-evidence\case-evidence.service.ts:304:   return this.uow.run(async session=>{
+  src\case-evidence\case-evidence.service.ts:305:    const r:any=await this.incidents.findOne(organizationFilter(context,{_id:id})).session(session);
+  src\case-evidence\case-evidence.service.ts:306:    if(!r)throw new NotFoundException('Recovery incident not found');
+
+--- 6. RETRY METHOD ---
+  src\case-evidence\case-evidence.service.ts:184:  }
+  src\case-evidence\case-evidence.service.ts:185:  return {provider:'webhook',processed,sent,failed,skipped:false,maxAttempts,note:'Sent means the configured endpoint returned a 2xx HTTP response; it
+does not independently prove that an end-user read the message.'};
+  src\case-evidence\case-evidence.service.ts:186: }
+> src\case-evidence\case-evidence.service.ts:187: async retryFailedNotifications(limit=25){
+  src\case-evidence\case-evidence.service.ts:188:  const maxAttempts=Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5));
+  src\case-evidence\case-evidence.service.ts:189:  const now=new Date();
+  src\case-evidence\case-evidence.service.ts:190:  const result=await this.escalationEvents.updateMany({deliveryStatus:'failed',attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:now}},{nextAttempt
+At:{$exists:false}}]},{$set:{deliveryStatus:'queued',nextAttemptAt:now}});
+  src\case-evidence\case-evidence.service.ts:191:  return {...await this.processQueuedNotifications('owner:manual-retry',limit),requeued:result.modifiedCount||0};
+  src\case-evidence\case-evidence.service.ts:192: }
+  src\case-evidence\case-evidence.service.ts:193: async runRecoveryEscalationEvaluation(actor:string,daysAhead=7){
+  src\case-evidence\case-evidence.service.ts:194:  const now=new Date();const days=Math.max(1,Math.min(30,Math.floor(Number(daysAhead)||7)));
+  src\case-evidence\case-evidence.service.ts:195:  const cutoff=new Date(now.getTime()+days*86400000);
+  src\case-evidence\case-evidence.service.ts:196:  const incidents:any[]=await this.incidents.find({status:{$ne:'closed'}}).sort({dueDate:1,updatedAt:1}).limit(1000).lean();
+  src\case-evidence\case-evidence.service.ts:197:  const proposed:any[]=[];
+  src\case-evidence\case-evidence.service.ts:198:  const deliveryConfigured=!!process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL;
+  src\case-evidence\case-evidence.service.ts:199:  for(const r of incidents){
+  src\case-evidence\case-evidence.service.ts:200:   const due=r.dueDate?new Date(r.dueDate):null;
+  src\case-evidence\case-evidence.service.ts:201:   const overdue=!!(due&&!Number.isNaN(due.getTime())&&due<now);
+  src\case-evidence\case-evidence.service.ts:202:   const daysOverdue=overdue?Math.floor((now.getTime()-due!.getTime())/86400000):0;
+  src\case-evidence\case-evidence.service.ts:203:   let alertType:string|undefined;
+  src\case-evidence\case-evidence.service.ts:204:   if(overdue&&r.severity==='critical')alertType='critical_overdue';
+  src\case-evidence\case-evidence.service.ts:205:   else if(overdue)alertType='overdue';
+  src\case-evidence\case-evidence.service.ts:206:   else if(due&&due>=now&&due<=cutoff)alertType='due_soon';
+  src\case-evidence\case-evidence.service.ts:207:   else if(!r.assignedTo?.trim())alertType='unassigned';
+  src\case-evidence\case-evidence.service.ts:208:   else if(r.status==='awaiting_approval')alertType='approval_waiting';
+  src\case-evidence\case-evidence.service.ts:209:   if(!alertType)continue;
+  src\case-evidence\case-evidence.service.ts:210:   const recipient=String(r.assignedTo||'unassigned').trim();
+  src\case-evidence\case-evidence.service.ts:211:   const
+bucket=alertType==='due_soon'?due!.toISOString().slice(0,10):alertType==='overdue'||alertType==='critical_overdue'?`${Math.max(1,daysOverdue)}d`:now.toISOString().slice(0,10);
+  src\case-evidence\case-evidence.service.ts:212:   const dedupeKey=`${String(r._id)}:${alertType}:${recipient}:${bucket}`;
+  src\case-evidence\case-evidence.service.ts:213:   const message=alertType==='critical_overdue'?`CRITICAL recovery incident ${r.incidentCode} is overdue by ${daysOverdue} day(s). Escalate to
+management.`:
+  src\case-evidence\case-evidence.service.ts:214:    alertType==='overdue'?`Recovery incident ${r.incidentCode} is overdue by ${daysOverdue} day(s). Review and update its recovery plan.`:
+  src\case-evidence\case-evidence.service.ts:215:    alertType==='due_soon'?`Recovery incident ${r.incidentCode} is due on ${due!.toISOString().slice(0,10)}. Confirm progress.`:
+  src\case-evidence\case-evidence.service.ts:216:    alertType==='unassigned'?`Recovery incident ${r.incidentCode} has no assigned owner. Assign an accountable person.`:
+  src\case-evidence\case-evidence.service.ts:217:    `Recovery incident ${r.incidentCode} is awaiting approval. Arrange independent review.`;
+  src\case-evidence\case-evidence.service.ts:218:   proposed.push({incidentId:String(r._id),incidentCode:r.incidentCode,alertType,recipient,channel:deliveryConfigured?'webhook':'internal_log',deliverySta
+tus:deliveryConfigured?'queued':'logged_only',message,dedupeKey,evaluatedAt:now,dueDate:due||undefined,daysOverdue:overdue?daysOverdue:undefined,attemptCount:0,providerName:deliveryConfigured?'webhook':u
+ndefined});
+  src\case-evidence\case-evidence.service.ts:219:  }
+  src\case-evidence\case-evidence.service.ts:220:  const created:any[]=[];let duplicates=0;
+  src\case-evidence\case-evidence.service.ts:221:  for(const event of proposed){
+  src\case-evidence\case-evidence.service.ts:222:   try{const saved=await this.escalationEvents.create(event);created.push(saved.toObject())}
+  src\case-evidence\case-evidence.service.ts:223:   catch(err:any){if(err?.code===11000){duplicates++;continue}throw err}
+  src\case-evidence\case-evidence.service.ts:224:  }
+  src\case-evidence\case-evidence.service.ts:225:  return {evaluatedAt:now.toISOString(),evaluatedBy:actor,recordsScanned:incidents.length,scanTruncated:incidents.length===1000,proposedCount:proposed.len
+gth,newLogEntries:created.length,duplicatesSuppressed:duplicates,delivery:{channel:deliveryConfigured?'webhook':'internal_log',queued:created.filter((e:any)=>e.deliveryStatus==='queued').length,actualNot
+ificationsSent:false},entries:created,note:deliveryConfigured?'New events are queued for the configured webhook; run the delivery worker or wait for the scheduler.':'This run records deduplicated
+internal events only. Configure RECOVERY_NOTIFICATION_WEBHOOK_URL to enable external delivery.'};
+  src\case-evidence\case-evidence.service.ts:226: }
+  src\case-evidence\case-evidence.service.ts:227: async getRecoveryAlerts(rawContext:OrganizationContext,daysAhead=7){
+  src\case-evidence\case-evidence.service.ts:228:  const context=requireOrganizationContext(rawContext);
+  src\case-evidence\case-evidence.service.ts:229:  const boundedDays=Math.max(1,Math.min(30,Number.isFinite(Number(daysAhead))?Math.floor(Number(daysAhead)):7));
+  src\case-evidence\case-evidence.service.ts:230:  const now=new Date();const cutoff=new Date(now.getTime()+boundedDays*24*60*60*1000);
+  src\case-evidence\case-evidence.service.ts:231:  const incidents:any[]=await this.incidents.find(organizationFilter(context,{status:{$ne:'closed'}})).sort({dueDate:1,updatedAt:1}).limit(1000).lean();
+  src\case-evidence\case-evidence.service.ts:232:  const overdue:any[]=[];const dueSoon:any[]=[];const criticalOpen:any[]=[];const awaitingApproval:any[]=[];const unassigned:any[]=[];
+
+--- 7. SCHEDULER IMPLEMENTATION ---
+  src\case-evidence\case-evidence.service.ts:9:import {FinancialInvestigationCase} from '../financial-investigation-cases/financial-investigation-case.schema';
+  src\case-evidence\case-evidence.service.ts:10:import {EvidenceRecoveryIncident} from './evidence-recovery-incident.schema';
+  src\case-evidence\case-evidence.service.ts:11:import {RecoveryEscalationEvent} from './recovery-escalation-event.schema';
+> src\case-evidence\case-evidence.service.ts:12:import {ConflictException,OnModuleInit,OnModuleDestroy} from '@nestjs/common';
+> src\case-evidence\case-evidence.service.ts:13:import {RecoverySchedulerState} from './recovery-scheduler-state.schema';
+  src\case-evidence\case-evidence.service.ts:14:import {OrganizationContext,requireOrganizationContext} from '../organizations/organization-context';
+  src\case-evidence\case-evidence.service.ts:15:import {organizationFilter} from '../organizations/organization-scope';
+  src\case-evidence\case-evidence.service.ts:16:import {AuditService} from '../audit/audit.service';
+  src\case-evidence\case-evidence.service.ts:17:import {UnitOfWork} from '../common/unit-of-work';
+  src\case-evidence\case-evidence.service.ts:18:@Injectable()
+> src\case-evidence\case-evidence.service.ts:19:export class CaseEvidenceService implements OnModuleInit,OnModuleDestroy {
+> src\case-evidence\case-evidence.service.ts:20: private schedulerTimer?:ReturnType<typeof setInterval>;
+  src\case-evidence\case-evidence.service.ts:21: private readonly schedulerInstance=randomUUID();
+> src\case-evidence\case-evidence.service.ts:22: constructor(@InjectModel(CaseEvidence.name) private evidence:Model<CaseEvidence>,@InjectModel(CaseEvidenceEvent.name) private
+events:Model<CaseEvidenceEvent>,@InjectModel(FinancialInvestigationCase.name) private cases:Model<FinancialInvestigationCase>,@InjectModel(EvidenceRecoveryIncident.name) private
+incidents:Model<EvidenceRecoveryIncident>,@InjectModel(RecoveryEscalationEvent.name) private escalationEvents:Model<RecoveryEscalationEvent>,@InjectModel(RecoverySchedulerState.name) private
+schedulerState:Model<RecoverySchedulerState>,private audit:AuditService,private uow:UnitOfWork){}
+> src\case-evidence\case-evidence.service.ts:23: onModuleInit(){
+  src\case-evidence\case-evidence.service.ts:24:  if(process.env.RECOVERY_ESCALATION_SCHEDULER_ENABLED!=='true')return;
+  src\case-evidence\case-evidence.service.ts:25:  const minutes=Math.max(5,Math.min(1440,Number(process.env.RECOVERY_ESCALATION_INTERVAL_MINUTES)||15));
+> src\case-evidence\case-evidence.service.ts:26:  this.schedulerTimer=setInterval(()=>{void this.runScheduledRecoveryEvaluation().catch(()=>undefined)},minutes*60*1000);
+> src\case-evidence\case-evidence.service.ts:27:  (this.schedulerTimer as any).unref?.();
+  src\case-evidence\case-evidence.service.ts:28: }
+> src\case-evidence\case-evidence.service.ts:29: onModuleDestroy(){if(this.schedulerTimer)clearInterval(this.schedulerTimer)}
+  src\case-evidence\case-evidence.service.ts:30: async getRecoverySchedulerStatus(){
+  src\case-evidence\case-evidence.service.ts:31:  const enabled=process.env.RECOVERY_ESCALATION_SCHEDULER_ENABLED==='true';
+  src\case-evidence\case-evidence.service.ts:32:  const minutes=Math.max(5,Math.min(1440,Number(process.env.RECOVERY_ESCALATION_INTERVAL_MINUTES)||15));
+> src\case-evidence\case-evidence.service.ts:33:  const state=await this.schedulerState.findById('recovery-escalation-evaluator').lean();
+  src\case-evidence\case-evidence.service.ts:34:  return {enabled,intervalMinutes:minutes,leaseDurationSeconds:120,worker:'recovery-escalation-evaluator',lastRunAt:state?.lastRunAt||null,lastStatus:state
+?.lastStatus||null,lastError:state?.lastError||null,runCount:state?.runCount||0,note:enabled?'Scheduled evaluation is enabled. Events are internal logs only; no external notifications are
+sent.':'Scheduler is disabled. Set RECOVERY_ESCALATION_SCHEDULER_ENABLED=true to enable.'};
+  src\case-evidence\case-evidence.service.ts:35: }
+> src\case-evidence\case-evidence.service.ts:36: private async runScheduledRecoveryEvaluation(){
+  src\case-evidence\case-evidence.service.ts:37:  const now=new Date();const leaseUntil=new Date(now.getTime()+120000);
+  src\case-evidence\case-evidence.service.ts:38:  let claimed:any;
+> src\case-evidence\case-evidence.service.ts:39:  try{claimed=await this.schedulerState.findOneAndUpdate({_id:'recovery-escalation-evaluator',$or:[{leaseUntil:{$lte:now}},{leaseUntil:{$exists:false}}]},{
+$set:{ownerToken:this.schedulerInstance,leaseUntil},$setOnInsert:{runCount:0}},{upsert:true,new:true,setDefaultsOnInsert:true}).lean()}
+  src\case-evidence\case-evidence.service.ts:40:  catch(err:any){if(err?.code===11000)return;throw err}
+  src\case-evidence\case-evidence.service.ts:41:  if(!claimed||claimed.ownerToken!==this.schedulerInstance)return;
+  src\case-evidence\case-evidence.service.ts:42:  try{
+  src\case-evidence\case-evidence.service.ts:43:   await this.runRecoveryEscalationEvaluation('system:scheduled-worker',7);
+  src\case-evidence\case-evidence.service.ts:44:   await this.processQueuedNotifications('system:scheduled-worker',25);
+> src\case-evidence\case-evidence.service.ts:45:   await this.schedulerState.updateOne({_id:'recovery-escalation-evaluator',ownerToken:this.schedulerInstance},{$set:{lastRunAt:new
+Date(),lastStatus:'success',lastError:null,leaseUntil:new Date(0)},$inc:{runCount:1}});
+  src\case-evidence\case-evidence.service.ts:46:  }catch(err:any){
+  src\case-evidence\case-evidence.service.ts:47:   const message=String(err?.message||'Unknown scheduler error').slice(0,500);
+> src\case-evidence\case-evidence.service.ts:48:   await this.schedulerState.updateOne({_id:'recovery-escalation-evaluator',ownerToken:this.schedulerInstance},{$set:{lastRunAt:new
+Date(),lastStatus:'failed',lastError:message,leaseUntil:new Date(0)},$inc:{runCount:1}});
+  src\case-evidence\case-evidence.service.ts:49:  }
+  src\case-evidence\case-evidence.service.ts:50: }
+  src\case-evidence\case-evidence.service.ts:51: private storageDir(){return resolve(process.env.EVIDENCE_STORAGE_DIR||join(process.cwd(),'private-evidence'))}
+  src\case-evidence\case-evidence.service.ts:52: private identifyContent(buffer:Buffer):string{
+  src\case-evidence\case-evidence.service.ts:53:  if(buffer.length>=5&&buffer.subarray(0,5).toString('ascii')==='%PDF-')return 'application/pdf';
+  src\case-evidence\case-evidence.service.ts:54:  if(buffer.length>=8&&buffer.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))return 'image/png';
+  src\case-evidence\case-evidence.service.ts:55:  if(buffer.length>=3&&buffer[0]===0xff&&buffer[1]===0xd8&&buffer[2]===0xff)return 'image/jpeg';
+  src\case-evidence\case-evidence.service.ts:56:  throw new BadRequestException('Unsupported file content. Only PDF, PNG, and JPEG files are accepted.');
+  src\case-evidence\case-evidence.service.ts:57: }
+  src\case-evidence\case-evidence.service.ts:58: async uploadFile(caseId:string,evidenceCode:string,description:string|undefined,actor:string,file:any,rawContext:OrganizationContext){
+  src\case-evidence\case-evidence.service.ts:59:  const context=requireOrganizationContext(rawContext);
+  src\case-evidence\case-evidence.service.ts:60:  if(!caseId?.trim()||!evidenceCode?.trim())throw new BadRequestException('caseId and evidenceCode are required');
+  src\case-evidence\case-evidence.service.ts:61:  if(!file?.buffer?.length)throw new BadRequestException('A file is required');
+  src\case-evidence\case-evidence.service.ts:62:  if(file.buffer.length>10*1024*1024)throw new BadRequestException('Maximum file size is 10 MB');
+  src\case-evidence\case-evidence.service.ts:63:  const c=await this.cases.findOne(organizationFilter(context,{_id:caseId})).lean();if(!c)throw new NotFoundException('Investigation case not found');
+  src\case-evidence\case-evidence.service.ts:64:  const mimeType=this.identifyContent(file.buffer);
+  src\case-evidence\case-evidence.service.ts:65:  const safeName=basename(String(file.originalname||'evidence')).replace(/[\\\\/\\x00-\\x1f\\x7f]/g,'_').slice(0,180)||'evidence';
+  src\case-evidence\case-evidence.service.ts:66:  const storedFileName=randomUUID()+'.bin';
+  src\case-evidence\case-evidence.service.ts:67:  const sha256=createHash('sha256').update(file.buffer).digest('hex');
+  src\case-evidence\case-evidence.service.ts:68:  const dir=this.storageDir();await mkdir(dir,{recursive:true,mode:0o700});
+  src\case-evidence\case-evidence.service.ts:69:  const filePath=join(dir,storedFileName);
+  src\case-evidence\case-evidence.service.ts:70:  await writeFile(filePath,file.buffer,{flag:'wx',mode:0o600});
+  src\case-evidence\case-evidence.service.ts:71:  let record:any;
+  src\case-evidence\case-evidence.service.ts:72:  try{
+  src\case-evidence\case-evidence.service.ts:73:   record=await this.evidence.create({organizationId:context.organizationId,caseId:String(c._id),caseCode:c.caseCode,evidenceCode:evidenceCode.trim(),origi
+nalFileName:safeName,storedFileName,mimeType,sizeBytes:file.buffer.length,sha256,uploadedBy:actor,status:'active',description:description?.trim()||undefined});
+  src\case-evidence\case-evidence.service.ts:74:   await
+this.events.create({organizationId:context.organizationId,evidenceId:String(record._id),evidenceCode:record.evidenceCode,eventType:'uploaded',actor,reason:'Private file stored; SHA-256 calculated from
+uploaded bytes',sha256});
+  src\case-evidence\case-evidence.service.ts:75:   return record.toObject();
+  src\case-evidence\case-evidence.service.ts:76:  }catch(err){
+  src\case-evidence\case-evidence.service.ts:77:   if(record){try{await this.evidence.deleteOne(organizationFilter(context,{_id:record._id}))}catch{}}
+  src\case-evidence\case-evidence.service.ts:78:   try{await unlink(filePath)}catch{}
+
+--- 8. CONTROLLER NOTIFICATION ROUTES ---
+  src\case-evidence\case-evidence.controller.ts:28:  return result.stream;
+  src\case-evidence\case-evidence.controller.ts:29: }
+> src\case-evidence\case-evidence.controller.ts:30: @Get('recovery-escalations/provider-health')
+  src\case-evidence\case-evidence.controller.ts:31: async recoveryProviderHealth(@Req() req:any,@Headers('x-organization-id') organizationId?:string){
+  src\case-evidence\case-evidence.controller.ts:32:  const context=await this.evidenceContext(req,organizationId);
+  src\case-evidence\case-evidence.controller.ts:33:  return this.service.getNotificationProviderHealth(context);
+  src\case-evidence\case-evidence.controller.ts:34: }
+> src\case-evidence\case-evidence.controller.ts:35: @Post('recovery-escalations/events/:id/replay')
+  src\case-evidence\case-evidence.controller.ts:36: replayRecoveryNotification(@Param('id') id:string,@Body() body:any,@Req() req:any){return
+this.service.replayFailedNotification(id,this.actor(req),body?.reason)}
+> src\case-evidence\case-evidence.controller.ts:37: @Get('recovery-escalations/scheduler-status')
+  src\case-evidence\case-evidence.controller.ts:38: recoverySchedulerStatus(){return this.service.getRecoverySchedulerStatus()}
+> src\case-evidence\case-evidence.controller.ts:39: @Post('recovery-escalations/run')
+  src\case-evidence\case-evidence.controller.ts:40: runRecoveryEscalations(@Body() body:any,@Req() req:any){return
+this.service.runRecoveryEscalationEvaluation(this.actor(req),body?.daysAhead===undefined?7:Number(body.daysAhead))}
+> src\case-evidence\case-evidence.controller.ts:41: @Get('recovery-escalations/events')
+  src\case-evidence\case-evidence.controller.ts:42: async recoveryEscalationEvents(@Req() req:any,@Headers('x-organization-id') organizationId?:string,@Query('limit') limit?:string,@Query('status')
+status?:string,@Query('incidentCode') incidentCode?:string,@Query('from') from?:string,@Query('to') to?:string){
+  src\case-evidence\case-evidence.controller.ts:43:  const context=await this.evidenceContext(req,organizationId);
+  src\case-evidence\case-evidence.controller.ts:44:  return this.service.listEscalationEvents(context,limit===undefined?100:Number(limit),{status,incidentCode,from,to});
+  src\case-evidence\case-evidence.controller.ts:45: }
+> src\case-evidence\case-evidence.controller.ts:46: @Get('recovery-escalations/audit-summary')
+  src\case-evidence\case-evidence.controller.ts:47: async recoveryNotificationAuditSummary(@Req() req:any,@Headers('x-organization-id') organizationId?:string){
+  src\case-evidence\case-evidence.controller.ts:48:  const context=await this.evidenceContext(req,organizationId);
+  src\case-evidence\case-evidence.controller.ts:49:  return this.service.getNotificationAuditSummary(context);
+  src\case-evidence\case-evidence.controller.ts:50: }
+> src\case-evidence\case-evidence.controller.ts:51: @Get('recovery-escalations/delivery-status')
+  src\case-evidence\case-evidence.controller.ts:52: async recoveryDeliveryStatus(@Req() req:any,@Headers('x-organization-id') organizationId?:string){
+  src\case-evidence\case-evidence.controller.ts:53:  const context=await this.evidenceContext(req,organizationId);
+  src\case-evidence\case-evidence.controller.ts:54:  return this.service.getNotificationDeliveryStatus(context);
+  src\case-evidence\case-evidence.controller.ts:55: }
+> src\case-evidence\case-evidence.controller.ts:56: @Post('recovery-escalations/deliver')
+  src\case-evidence\case-evidence.controller.ts:57: deliverRecoveryNotifications(@Body() body:any,@Req() req:any){return
+this.service.processQueuedNotifications(this.actor(req),body?.limit===undefined?25:Number(body.limit))}
+> src\case-evidence\case-evidence.controller.ts:58: @Post('recovery-escalations/retry-failed')
+  src\case-evidence\case-evidence.controller.ts:59: retryFailedRecoveryNotifications(@Body() body:any){return this.service.retryFailedNotifications(body?.limit===undefined?25:Number(body.limit))}
+> src\case-evidence\case-evidence.controller.ts:60: @Get('recovery-alerts')
+  src\case-evidence\case-evidence.controller.ts:61: async recoveryAlerts(@Req() req:any,@Headers('x-organization-id') organizationId?:string,@Query('daysAhead') daysAhead?:string){
+  src\case-evidence\case-evidence.controller.ts:62:  const context=await this.evidenceContext(req,organizationId);
+  src\case-evidence\case-evidence.controller.ts:63:  return this.service.getRecoveryAlerts(context,daysAhead===undefined?7:Number(daysAhead));
+  src\case-evidence\case-evidence.controller.ts:64: }
+  src\case-evidence\case-evidence.controller.ts:65: @Get('recovery-incidents')
+
+--- 9. EVENT SCHEMA ---
+Schema path differs; searching schema directory.
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\recovery-escalation-event.schema.ts
+
+--- 10. TENANT AND TRANSACTION HELPERS ---
+
+LineNumber : 14
+Line       : import {OrganizationContext,requireOrganizationContext} from '../organizations/organization-context';
+
+
+LineNumber : 15
+Line       : import {organizationFilter} from '../organizations/organization-scope';
+
+
+LineNumber : 59
+Line       :   const context=requireOrganizationContext(rawContext);
+
+
+LineNumber : 63
+Line       :   const c=await this.cases.findOne(organizationFilter(context,{_id:caseId})).lean();if(!c)throw new NotFoundException('Investigation case not found');
+
+
+LineNumber : 77
+Line       :    if(record){try{await this.evidence.deleteOne(organizationFilter(context,{_id:record._id}))}catch{}}
+
+
+LineNumber : 83
+Line       :   const context=requireOrganizationContext(rawContext);
+
+
+LineNumber : 84
+Line       :   const r=await this.evidence.findOne(organizationFilter(context,{_id:id}));
+
+
+LineNumber : 100
+Line       :   const context=requireOrganizationContext(rawContext);
+
+
+LineNumber : 102
+Line       :   const query:any=organizationFilter(context,{});
+
+
+LineNumber : 112
+Line       :   const context=requireOrganizationContext(rawContext);
+
+
+LineNumber : 117
+Line       :    this.escalationEvents.countDocuments(organizationFilter(context,{createdAt:{$gte:since}})),
+
+
+LineNumber : 118
+Line       :    this.escalationEvents.countDocuments(organizationFilter(context,{deliveryStatus:'failed'})),
+
+
+LineNumber : 119
+Line       :    this.escalationEvents.countDocuments(organizationFilter(context,{deliveryStatus:'sent'})),
+
+
+LineNumber : 120
+Line       :    this.escalationEvents.countDocuments(organizationFilter(context,{}))
+
+
+LineNumber : 127
+Line       :   const context=requireOrganizationContext(rawContext);
+
+
+LineNumber : 132
+Line       :    this.escalationEvents.countDocuments(organizationFilter(context,{deliveryStatus:'queued'})),
+
+
+LineNumber : 133
+Line       :    this.escalationEvents.countDocuments(organizationFilter(context,{deliveryStatus:'failed'})),
+
+
+LineNumber : 134
+Line       :    this.escalationEvents.countDocuments(organizationFilter(context,{deliveryStatus:'sent'})),
+
+
+LineNumber : 135
+Line       :    this.escalationEvents.countDocuments(organizationFilter(context,{deliveryStatus:'failed',updatedAt:{$lt:new Date(Date.now()-60*60*1000)}})),
+
+
+LineNumber : 136
+Line       :    this.escalationEvents.findOne(organizationFilter(context,{deliveryStatus:'failed'})).sort({updatedAt:-1}).select({updatedAt:1,lastError:1,incidentCode:1,attemptCount:1}).lean()
+
+
+LineNumber : 148
+Line       :   const context=requireOrganizationContext(rawContext);
+
+
+LineNumber : 151
+Line       :    this.escalationEvents.countDocuments(organizationFilter(context,{deliveryStatus:'queued'})),
+
+
+LineNumber : 152
+Line       :    this.escalationEvents.countDocuments(organizationFilter(context,{deliveryStatus:'failed'})),
+
+
+LineNumber : 153
+Line       :    this.escalationEvents.countDocuments(organizationFilter(context,{deliveryStatus:'sent'})),
+
+
+LineNumber : 154
+Line       :    this.escalationEvents.countDocuments(organizationFilter(context,{deliveryStatus:'logged_only'}))
+
+
+LineNumber : 228
+Line       :   const context=requireOrganizationContext(rawContext);
+
+
+LineNumber : 231
+Line       :   const incidents:any[]=await this.incidents.find(organizationFilter(context,{status:{$ne:'closed'}})).sort({dueDate:1,updatedAt:1}).limit(1000).lean();
+
+
+LineNumber : 254
+Line       :    const context=requireOrganizationContext(rawContext);
+
+
+LineNumber : 257
+Line       :    return this.incidents.find(organizationFilter(context,status?{status}:{})).sort({severity:1,dueDate:1,updatedAt:-1}).limit(500).lean();
+
+
+LineNumber : 260
+Line       :    const context=requireOrganizationContext(rawContext);
+
+
+LineNumber : 264
+Line       :    return this.uow.run(async session=>{
+
+
+LineNumber : 266
+Line       :      const linkedCase=await this.cases.findOne(organizationFilter(context,{_id:dto.caseId})).session(session).lean();
+
+
+LineNumber : 270
+Line       :      const linkedEvidence=await this.evidence.findOne(organizationFilter(context,{_id:dto.evidenceId})).session(session).lean();
+
+
+LineNumber : 289
+Line       :     await this.audit.recordForTenant(
+
+
+LineNumber : 302
+Line       :    const context=requireOrganizationContext(rawContext);
+
+
+LineNumber : 304
+Line       :    return this.uow.run(async session=>{
+
+
+LineNumber : 305
+Line       :     const r:any=await this.incidents.findOne(organizationFilter(context,{_id:id})).session(session);
+
+
+LineNumber : 324
+Line       :     await this.audit.recordForTenant(
+
+
+LineNumber : 337
+Line       :    const context=requireOrganizationContext(rawContext);
+
+
+LineNumber : 340
+Line       :    return this.uow.run(async session=>{
+
+
+LineNumber : 341
+Line       :     const r:any=await this.incidents.findOne(organizationFilter(context,{_id:id})).session(session);
+
+
+LineNumber : 350
+Line       :     await this.audit.recordForTenant(
+
+
+LineNumber : 363
+Line       :    const context=requireOrganizationContext(rawContext);
+
+
+LineNumber : 366
+Line       :    return this.uow.run(async session=>{
+
+
+LineNumber : 367
+Line       :     const r:any=await this.incidents.findOne(organizationFilter(context,{_id:id})).session(session);
+
+
+LineNumber : 380
+Line       :     await this.audit.recordForTenant(
+
+
+LineNumber : 449
+Line       :   const context=requireOrganizationContext(rawContext);
+
+
+LineNumber : 451
+Line       :   if(!await this.cases.findOne(organizationFilter(context,{_id:caseId})).lean())throw new NotFoundException('Investigation case not found');
+
+
+LineNumber : 452
+Line       :   return this.evidence.find(organizationFilter(context,{caseId,status:{$ne:'quarantined'}})).sort({createdAt:-1}).limit(200).lean();
+
+
+LineNumber : 455
+Line       :   const context=requireOrganizationContext(rawContext);
+
+
+LineNumber : 456
+Line       :   const evidence=await this.evidence.findOne(organizationFilter(context,{_id:id})).lean();
+
+
+LineNumber : 458
+Line       :   const events=await this.events.find(organizationFilter(context,{evidenceId:id})).sort({createdAt:1}).limit(500).lean();
+
+
+LineNumber : 462
+Line       :   const context=requireOrganizationContext(rawContext);
+
+
+LineNumber : 464
+Line       :   const r=await this.evidence.findOne(organizationFilter(context,{_id:id}));
+
+
+LineNumber : 473
+Line       :   const context=requireOrganizationContext(rawContext);
+
+
+LineNumber : 475
+Line       :   const r=await this.evidence.findOne(organizationFilter(context,{_id:id}));
+
+
+--- 11. TEST MOCKS AND CURRENT TEST COVERAGE ---
+  src\case-evidence\case-evidence.service.spec.ts:27:  let incidents: any;
+> src\case-evidence\case-evidence.service.spec.ts:28:  let escalationEvents: any;
+  src\case-evidence\case-evidence.service.spec.ts:29:  let schedulerState: any;
+  src\case-evidence\case-evidence.service.spec.ts:30:  let audit: any;
+  src\case-evidence\case-evidence.service.spec.ts:31:  let uow: any;
+  src\case-evidence\case-evidence.service.spec.ts:66:    incidents = {};
+> src\case-evidence\case-evidence.service.spec.ts:67:    escalationEvents = {};
+  src\case-evidence\case-evidence.service.spec.ts:68:    schedulerState = {};
+  src\case-evidence\case-evidence.service.spec.ts:69:    audit = {
+  src\case-evidence\case-evidence.service.spec.ts:70:      recordForTenant: jest.fn().mockResolvedValue(undefined),
+  src\case-evidence\case-evidence.service.spec.ts:80:      incidents,
+> src\case-evidence\case-evidence.service.spec.ts:81:      escalationEvents,
+  src\case-evidence\case-evidence.service.spec.ts:82:      schedulerState,
+  src\case-evidence\case-evidence.service.spec.ts:83:      audit,
+  src\case-evidence\case-evidence.service.spec.ts:84:      uow,
+
+--- 12. GIT DIFF CHECK ---
+
+
+--- 13. DIFF SUMMARY ---
+
+
+R14D5D4A AUDIT COMPLETE — READ ONLY.
+**********************
+Windows PowerShell transcript end
+End time: 20261208092252
+**********************

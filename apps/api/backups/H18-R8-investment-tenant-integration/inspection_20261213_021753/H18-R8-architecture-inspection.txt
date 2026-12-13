@@ -1,0 +1,1184 @@
+
+========== Investment service implementation ==========
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { AuditService } from '../audit/audit.service';
+import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
+import { organizationFilter } from '../organizations/organization-scope';
+import { InvestmentScenario, InvestmentDecision } from './investment.schema';
+
+@Injectable()
+export class InvestmentService {
+  constructor(
+    @InjectModel(InvestmentScenario.name) private scenarios: Model<InvestmentScenario>,
+    @InjectModel(InvestmentDecision.name) private decisions: Model<InvestmentDecision>,
+    private audit: AuditService,
+  ) {}
+
+  private context(rawContext: OrganizationContext): OrganizationContext {
+    return requireOrganizationContext(rawContext);
+  }
+
+  private actorEmail(user: any): string {
+    const email = typeof user?.email === 'string' ? user.email.trim().toLowerCase() : '';
+    if (!email) throw new BadRequestException('Authenticated user email is required.');
+    return email;
+  }
+
+  private handleDuplicateKey(error: any, message: string): never {
+    if (error?.code === 11000) {
+      throw new ConflictException(message);
+    }
+    throw error;
+  }
+  private auditContext(context: OrganizationContext, user: any) {
+    return {
+      tenantId: context.organizationId,
+      actorEmail: this.actorEmail(user),
+    };
+  }
+
+  private calculate(s: any) {
+    const years = Math.max(1, Math.min(40, Math.floor(Number(s.horizonYears))));
+    const initial = Number(s.initialInvestmentUgx || 0);
+    const contingency = Number(s.contingencyPct || 0) / 100;
+    const initialWithContingency = initial * (1 + contingency);
+    const rg = Number(s.annualRevenueGrowthPct || 0) / 100;
+    const cg = Number(s.annualCostGrowthPct || 0) / 100;
+    const dr = Number(s.discountRatePct || 0) / 100;
+    let cumulative = -initialWithContingency, npv = -initialWithContingency, discountedInflow = 0, discountedOutflow = initialWithContingency;
+    let paybackYear: number | null = null;
+    const yearly: any[] = [];
+    for (let year=1; year<=years; year++) {
+      const revenue = Number(s.annualRevenueUgx || 0) * Math.pow(1+rg,year-1);
+      const cost = Number(s.annualOperatingCostUgx || 0) * Math.pow(1+cg,year-1);
+      const residual = year===years ? Number(s.residualValueUgx || 0) : 0;
+      const netCashflow = revenue + residual - cost;
+      const discounted = netCashflow / Math.pow(1+dr,year);
+      cumulative += netCashflow;
+      npv += discounted;
+      discountedInflow += (revenue + residual) / Math.pow(1+dr,year);
+      discountedOutflow += cost / Math.pow(1+dr,year);
+      if (paybackYear===null && cumulative>=0) paybackYear=year;
+      yearly.push({year,revenueUgx:Math.round(revenue),operatingCostUgx:Math.round(cost),residualValueUgx:Math.round(residual),netCashflowUgx:Math.round(netCashflow),discountedNetCashflowUgx:Math.round(discounted),cumulativeCashflowUgx:Math.round(cumulative)});
+    }
+    const totalRevenue = yearly.reduce((a,r)=>a+r.revenueUgx+r.residualValueUgx,0);
+    const totalCosts = initialWithContingency + yearly.reduce((a,r)=>a+r.operatingCostUgx,0);
+    return {
+      years, initialInvestmentUgx:Math.round(initial), contingencyUgx:Math.round(initial*contingency),
+      initialInvestmentWithContingencyUgx:Math.round(initialWithContingency),
+      totalRevenueIncludingResidualUgx:Math.round(totalRevenue), totalOperatingCostsUgx:Math.round(yearly.reduce((a,r)=>a+r.operatingCostUgx,0)),
+      totalCostsIncludingInitialUgx:Math.round(totalCosts), cumulativeNetCashflowUgx:Math.round(cumulative),
+      npvUgx:Math.round(npv), paybackYear, discountedBenefitCostRatio:discountedOutflow>0?Number((discountedInflow/discountedOutflow).toFixed(3)):null,
+      yearly,
+    };
+  }
+
+  async dashboard(rawContext: OrganizationContext) {
+    const context = this.context(rawContext);
+    const rows: any[] = await this.scenarios.find(organizationFilter(context)).sort({ createdAt: -1 }).lean();
+    const decisions: any[] = await this.decisions.find(organizationFilter(context)).sort({ decisionDate: -1 }).lean();
+    const scenarios = rows.map(s=>({...s, analysis:this.calculate(s)}));
+    return { scenarios, decisions, summary: {
+      scenarioCount: scenarios.length,
+      approvedScenarioCount: scenarios.filter(s=>s.status==='approved').length,
+      positiveNpvCount: scenarios.filter(s=>s.analysis.npvUgx>0).length,
+      negativeNpvCount: scenarios.filter(s=>s.analysis.npvUgx<0).length,
+    }, note:'All metrics are model outputs based on user-entered assumptions, not predictions or guaranteed returns.' };
+  }
+
+  async listScenarios(rawContext: OrganizationContext) {
+    const context = this.context(rawContext);
+    const rows: any[] = await this.scenarios.find(organizationFilter(context)).sort({ createdAt: -1 }).lean();
+    return rows.map(s=>({...s,analysis:this.calculate(s)}));
+  }
+
+  async createScenario(dto: any, user: any, rawContext: OrganizationContext) {
+    const context = this.context(rawContext);
+    const actorEmail = this.actorEmail(user);
+
+    if (!dto.scenarioCode?.trim() || !dto.name?.trim() || !dto.businessLine || !dto.startDate) {
+      throw new BadRequestException('Scenario code, name, business line and start date are required.');
+    }
+
+    const numberFields=['horizonYears','initialInvestmentUgx','annualOperatingCostUgx','annualRevenueUgx','annualRevenueGrowthPct','annualCostGrowthPct','discountRatePct','contingencyPct'];
+    const numeric: any={};
+    for (const f of numberFields) {
+      const n=Number(dto[f]);
+      if (!Number.isFinite(n) || n<0) throw new BadRequestException(`${f} must be a valid non-negative number.`);
+      numeric[f]=n;
+    }
+    if (!Number.isInteger(numeric.horizonYears) || numeric.horizonYears<1 || numeric.horizonYears>40) {
+      throw new BadRequestException('Horizon must be a whole number between 1 and 40 years.');
+    }
+    for (const f of ['annualRevenueGrowthPct','annualCostGrowthPct','discountRatePct','contingencyPct']) {
+      if (numeric[f]>100) throw new BadRequestException(`${f} cannot exceed 100%.`);
+    }
+    if (dto.residualValueUgx!==undefined && dto.residualValueUgx!=='' &&
+      (!Number.isFinite(Number(dto.residualValueUgx)) || Number(dto.residualValueUgx)<0)) {
+      throw new BadRequestException('Residual value must be non-negative.');
+    }
+
+    const scenarioCode = dto.scenarioCode.trim();
+    if (await this.scenarios.findOne(organizationFilter(context, { scenarioCode })).lean()) {
+      throw new BadRequestException('Scenario code already exists in this organization.');
+    }
+
+    let row: any;
+    try {
+      row = await this.scenarios.create({
+        scenarioCode,
+        name: dto.name.trim(),
+        businessLine: dto.businessLine,
+        startDate: dto.startDate,
+        ...numeric,
+        residualValueUgx: dto.residualValueUgx==='' || dto.residualValueUgx==null ? undefined : Number(dto.residualValueUgx),
+        assumptions: typeof dto.assumptions === 'string' ? dto.assumptions : undefined,
+        status: 'draft',
+        organizationId: context.organizationId,
+        createdBy: actorEmail,
+      });
+    } catch (error) {
+      this.handleDuplicateKey(error, 'Scenario code is already in use.');
+    }
+
+    await this.audit.recordForTenant(
+      this.auditContext(context, user),
+      'created',
+      'investment_scenario',
+      String(row._id),
+      `Created investment scenario ${row.scenarioCode}`,
+      { businessLine: row.businessLine },
+    );
+
+    return {...row.toObject(),analysis:this.calculate(row)};
+  }
+
+  async updateStatus(id: string, dto: any, user: any, rawContext: OrganizationContext) {
+    const context = this.context(rawContext);
+    this.actorEmail(user);
+
+    if (!['draft','reviewed','approved','rejected'].includes(dto.status)) {
+      throw new BadRequestException('Status must be draft, reviewed, approved or rejected.');
+    }
+
+    const row: any = await this.scenarios.findOne(
+      organizationFilter(context, { _id: id }),
+    );
+
+    if (!row) throw new NotFoundException('Investment scenario not found.');
+
+    row.status = dto.status;
+    await row.save();
+
+    await this.audit.recordForTenant(
+      this.auditContext(context, user),
+      'updated',
+      'investment_scenario',
+      String(row._id),
+      `Changed scenario ${row.scenarioCode} status to ${row.status}`,
+    );
+
+    return {...row.toObject(),analysis:this.calculate(row)};
+  }
+
+  async createDecision(dto: any, user: any, rawContext: OrganizationContext) {
+    const context = this.context(rawContext);
+    const actorEmail = this.actorEmail(user);
+
+    if (!dto.decisionCode?.trim() || !dto.scenarioId || !dto.decisionDate || !dto.decision || !dto.rationale?.trim()) {
+      throw new BadRequestException('Decision code, scenario, date, decision and rationale are required.');
+    }
+
+    const scenario = await this.scenarios.findOne(
+      organizationFilter(context, { _id: dto.scenarioId }),
+    ).lean();
+
+    if (!scenario) throw new BadRequestException('Scenario not found in this organization.');
+
+    const decisionCode = dto.decisionCode.trim();
+    if (await this.decisions.findOne(organizationFilter(context, { decisionCode })).lean()) {
+      throw new BadRequestException('Decision code already exists in this organization.');
+    }
+
+    let row: any;
+    try {
+      row = await this.decisions.create({
+        decisionCode,
+        organizationId: context.organizationId,
+        scenarioId: String(dto.scenarioId),
+        decisionDate: dto.decisionDate,
+        decision: dto.decision,
+        rationale: dto.rationale.trim(),
+        conditions: typeof dto.conditions === 'string' ? dto.conditions : undefined,
+        recordedBy: actorEmail,
+      });
+    } catch (error) {
+      this.handleDuplicateKey(error, 'Decision code is already in use.');
+    }
+
+    await this.audit.recordForTenant(
+      this.auditContext(context, user),
+      'created',
+      'investment_decision',
+      String(row._id),
+      `Recorded investment decision ${row.decisionCode}`,
+      { scenarioId: row.scenarioId, decision: row.decision },
+    );
+
+    return row;
+  }
+}
+
+========== Investment service tests ==========
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { InvestmentService } from './investment.service';
+import { OrganizationContext } from '../organizations/organization-context';
+
+describe('InvestmentService tenant isolation', () => {
+  const orgA = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+  const orgB = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+
+  const ctx = {
+    organizationId: orgA,
+    userId: '111111111111111111111111',
+    roles: ['owner'],
+  } as OrganizationContext;
+
+  const user = { email: ' OWNER@EXAMPLE.COM ' };
+
+  let scenarios: any;
+  let decisions: any;
+  let audit: any;
+  let service: InvestmentService;
+
+  const query = (value: any) => {
+    const q: any = {
+      sort: jest.fn(() => q),
+      lean: jest.fn().mockResolvedValue(value),
+    };
+    return q;
+  };
+
+  beforeEach(() => {
+    scenarios = {
+      find: jest.fn(),
+      findOne: jest.fn(),
+      create: jest.fn(),
+    };
+
+    decisions = {
+      find: jest.fn(),
+      findOne: jest.fn(),
+      create: jest.fn(),
+    };
+
+    audit = {
+      recordForTenant: jest.fn().mockResolvedValue(undefined),
+    };
+
+    service = new InvestmentService(scenarios, decisions, audit);
+  });
+
+  it('scopes dashboard scenario and decision reads to the active organization', async () => {
+    const scenarioRows = [
+      {
+        _id: 'scenario-a',
+        organizationId: orgA,
+        status: 'approved',
+        horizonYears: 1,
+        initialInvestmentUgx: 100,
+        annualOperatingCostUgx: 10,
+        annualRevenueUgx: 200,
+      },
+    ];
+    const decisionRows = [{ _id: 'decision-a', organizationId: orgA }];
+
+    const scenarioQuery = query(scenarioRows);
+    const decisionQuery = query(decisionRows);
+
+    scenarios.find.mockReturnValue(scenarioQuery);
+    decisions.find.mockReturnValue(decisionQuery);
+
+    const result = await service.dashboard(ctx);
+
+    expect(scenarios.find).toHaveBeenCalledWith({ organizationId: orgA });
+    expect(decisions.find).toHaveBeenCalledWith({ organizationId: orgA });
+    expect(result.scenarios).toHaveLength(1);
+    expect(result.decisions).toBe(decisionRows);
+    expect(result.summary.scenarioCount).toBe(1);
+    expect(result.summary.approvedScenarioCount).toBe(1);
+  });
+
+  it('scopes scenario listing and preserves the investment calculation outputs', async () => {
+    const rows = [{
+      _id: 'scenario-a',
+      organizationId: orgA,
+      horizonYears: 2,
+      initialInvestmentUgx: 1000,
+      annualOperatingCostUgx: 300,
+      annualRevenueUgx: 800,
+      annualRevenueGrowthPct: 0,
+      annualCostGrowthPct: 0,
+      discountRatePct: 10,
+      contingencyPct: 10,
+      residualValueUgx: 0,
+    }];
+
+    const q = query(rows);
+    scenarios.find.mockReturnValue(q);
+
+    const result = await service.listScenarios(ctx);
+
+    expect(scenarios.find).toHaveBeenCalledWith({ organizationId: orgA });
+    expect(result).toHaveLength(1);
+
+    const analysis = result[0].analysis;
+    expect(analysis.years).toBe(2);
+    expect(analysis.initialInvestmentWithContingencyUgx).toBe(1100);
+    expect(analysis.totalRevenueIncludingResidualUgx).toBe(1600);
+    expect(analysis.totalOperatingCostsUgx).toBe(600);
+    expect(analysis.totalCostsIncludingInitialUgx).toBe(1700);
+    expect(analysis.cumulativeNetCashflowUgx).toBe(-100);
+    expect(analysis.npvUgx).toBe(-232);
+    expect(analysis.paybackYear).toBeNull();
+    expect(analysis.discountedBenefitCostRatio).toBe(0.857);
+  });
+
+  it('creates a scenario using trusted tenant and authenticated actor values', async () => {
+    const row: any = {
+      _id: 'scenario-new',
+      scenarioCode: 'EUC-001',
+      businessLine: 'eucalyptus',
+      toObject: () => ({
+        _id: 'scenario-new',
+        scenarioCode: 'EUC-001',
+        organizationId: orgA,
+      }),
+    };
+
+    scenarios.findOne.mockReturnValue(query(null));
+    scenarios.create.mockResolvedValue(row);
+
+    await service.createScenario({
+      scenarioCode: ' EUC-001 ',
+      name: 'Eucalyptus expansion',
+      businessLine: 'eucalyptus',
+      startDate: '2027-01-01',
+      horizonYears: 5,
+      initialInvestmentUgx: 1000000,
+      annualOperatingCostUgx: 100000,
+      annualRevenueUgx: 300000,
+      annualRevenueGrowthPct: 5,
+      annualCostGrowthPct: 3,
+      discountRatePct: 10,
+      contingencyPct: 10,
+      organizationId: orgB,
+      createdBy: 'attacker@example.com',
+    }, user, ctx);
+
+    expect(scenarios.findOne).toHaveBeenCalledWith({
+      scenarioCode: 'EUC-001',
+      organizationId: orgA,
+    });
+
+    expect(scenarios.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        scenarioCode: 'EUC-001',
+        organizationId: orgA,
+        createdBy: 'owner@example.com',
+        status: 'draft',
+      }),
+    );
+
+    const created = scenarios.create.mock.calls[0][0];
+    expect(created.organizationId).not.toBe(orgB);
+    expect(created.createdBy).not.toBe('attacker@example.com');
+
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      { tenantId: orgA, actorEmail: 'owner@example.com' },
+      'created',
+      'investment_scenario',
+      'scenario-new',
+      expect.any(String),
+      { businessLine: 'eucalyptus' },
+    );
+  });
+
+  it('rejects a duplicate scenario code within the active organization', async () => {
+    scenarios.findOne.mockReturnValue(query({ _id: 'existing' }));
+
+    await expect(service.createScenario({
+      scenarioCode: 'EUC-001',
+      name: 'Duplicate',
+      businessLine: 'eucalyptus',
+      startDate: '2027-01-01',
+      horizonYears: 5,
+      initialInvestmentUgx: 1000,
+      annualOperatingCostUgx: 100,
+      annualRevenueUgx: 200,
+      annualRevenueGrowthPct: 0,
+      annualCostGrowthPct: 0,
+      discountRatePct: 0,
+      contingencyPct: 0,
+    }, user, ctx)).rejects.toThrow(BadRequestException);
+
+    expect(scenarios.create).not.toHaveBeenCalled();
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });
+
+  it('returns not found when updating a scenario outside the active organization', async () => {
+    scenarios.findOne.mockResolvedValue(null);
+
+    await expect(service.updateStatus(
+      'foreign-scenario',
+      { status: 'approved' },
+      user,
+      ctx,
+    )).rejects.toThrow(NotFoundException);
+
+    expect(scenarios.findOne).toHaveBeenCalledWith({
+      _id: 'foreign-scenario',
+      organizationId: orgA,
+    });
+
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });
+
+  it('updates status only after finding the scenario inside the active organization', async () => {
+    const row: any = {
+      _id: 'scenario-a',
+      scenarioCode: 'EUC-001',
+      status: 'draft',
+      save: jest.fn().mockResolvedValue(undefined),
+      toObject: () => ({
+        _id: 'scenario-a',
+        scenarioCode: 'EUC-001',
+        status: 'reviewed',
+      }),
+    };
+
+    scenarios.findOne.mockResolvedValue(row);
+
+    const result = await service.updateStatus(
+      'scenario-a',
+      { status: 'reviewed' },
+      user,
+      ctx,
+    );
+
+    expect(scenarios.findOne).toHaveBeenCalledWith({
+      _id: 'scenario-a',
+      organizationId: orgA,
+    });
+    expect(row.status).toBe('reviewed');
+    expect(row.save).toHaveBeenCalledTimes(1);
+    expect(result.status).toBe('reviewed');
+
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      { tenantId: orgA, actorEmail: 'owner@example.com' },
+      'updated',
+      'investment_scenario',
+      'scenario-a',
+      expect.any(String),
+    );
+  });
+
+  it('rejects a decision referencing a scenario in another organization', async () => {
+    scenarios.findOne.mockReturnValue(query(null));
+
+    await expect(service.createDecision({
+      decisionCode: 'DEC-001',
+      scenarioId: 'foreign-scenario',
+      decisionDate: '2026-12-12',
+      decision: 'approved',
+      rationale: 'Test decision',
+    }, user, ctx)).rejects.toThrow(BadRequestException);
+
+    expect(scenarios.findOne).toHaveBeenCalledWith({
+      _id: 'foreign-scenario',
+      organizationId: orgA,
+    });
+
+    expect(decisions.create).not.toHaveBeenCalled();
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });
+
+  it('creates a decision with the trusted organization and actor identity', async () => {
+    const scenarioQuery = query({
+      _id: 'scenario-a',
+      organizationId: orgA,
+    });
+
+    const duplicateQuery = query(null);
+
+    scenarios.findOne.mockReturnValue(scenarioQuery);
+    decisions.findOne.mockReturnValue(duplicateQuery);
+
+    const row = {
+      _id: 'decision-new',
+      decisionCode: 'DEC-001',
+      organizationId: orgA,
+      scenarioId: 'scenario-a',
+      decision: 'approved',
+    };
+
+    decisions.create.mockResolvedValue(row);
+
+    await service.createDecision({
+      decisionCode: ' DEC-001 ',
+      scenarioId: 'scenario-a',
+      decisionDate: '2026-12-12',
+      decision: 'approved',
+      rationale: 'Investment review completed',
+      organizationId: orgB,
+      recordedBy: 'attacker@example.com',
+    }, user, ctx);
+
+    expect(decisions.findOne).toHaveBeenCalledWith({
+      decisionCode: 'DEC-001',
+      organizationId: orgA,
+    });
+
+    expect(decisions.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        decisionCode: 'DEC-001',
+        organizationId: orgA,
+        scenarioId: 'scenario-a',
+        recordedBy: 'owner@example.com',
+      }),
+    );
+
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      { tenantId: orgA, actorEmail: 'owner@example.com' },
+      'created',
+      'investment_decision',
+      'decision-new',
+      expect.any(String),
+      { scenarioId: 'scenario-a', decision: 'approved' },
+    );
+  });
+
+  it('fails closed when organization context is missing', async () => {
+    await expect(
+      service.listScenarios(undefined as any),
+    ).rejects.toThrow();
+
+    expect(scenarios.find).not.toHaveBeenCalled();
+  });
+
+  it('rejects writes when the authenticated actor email is missing', async () => {
+    await expect(service.createScenario({
+      scenarioCode: 'EUC-002',
+      name: 'Test',
+      businessLine: 'eucalyptus',
+      startDate: '2027-01-01',
+      horizonYears: 1,
+      initialInvestmentUgx: 100,
+      annualOperatingCostUgx: 10,
+      annualRevenueUgx: 20,
+      annualRevenueGrowthPct: 0,
+      annualCostGrowthPct: 0,
+      discountRatePct: 0,
+      contingencyPct: 0,
+    }, {}, ctx)).rejects.toThrow(BadRequestException);
+
+    expect(scenarios.create).not.toHaveBeenCalled();
+  });
+
+  it('handles a concurrent scenario duplicate-key error', async () => {
+    scenarios.findOne.mockReturnValue(query(null));
+    scenarios.create.mockRejectedValue({ code: 11000 });
+
+    await expect(service.createScenario({
+      scenarioCode: 'EUC-003',
+      name: 'Concurrent duplicate',
+      businessLine: 'eucalyptus',
+      startDate: '2027-01-01',
+      horizonYears: 1,
+      initialInvestmentUgx: 100,
+      annualOperatingCostUgx: 10,
+      annualRevenueUgx: 20,
+      annualRevenueGrowthPct: 0,
+      annualCostGrowthPct: 0,
+      discountRatePct: 0,
+      contingencyPct: 0,
+    }, user, ctx)).rejects.toThrow(ConflictException);
+
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });
+
+  it('handles a concurrent decision duplicate-key error', async () => {
+    scenarios.findOne.mockReturnValue(query({
+      _id: 'scenario-a',
+      organizationId: orgA,
+    }));
+    decisions.findOne.mockReturnValue(query(null));
+    decisions.create.mockRejectedValue({ code: 11000 });
+
+    await expect(service.createDecision({
+      decisionCode: 'DEC-003',
+      scenarioId: 'scenario-a',
+      decisionDate: '2026-12-12',
+      decision: 'approved',
+      rationale: 'Concurrent duplicate test',
+    }, user, ctx)).rejects.toThrow(ConflictException);
+
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });});
+
+========== Investment controller implementation ==========
+import { BadRequestException, Body, Controller, Get, Headers, Param, Patch, Post, Req } from '@nestjs/common';
+import { OrganizationAccessService } from '../organizations/organization-access.service';
+import { requireFinanceOrganizationAccess } from '../organizations/organization-authorization';
+import { OrganizationContext } from '../organizations/organization-context';
+import { InvestmentService } from './investment.service';
+
+@Controller('investment')
+export class InvestmentController {
+  constructor(
+    private readonly service: InvestmentService,
+    private readonly organizationAccess: OrganizationAccessService,
+  ) {}
+
+  private async financeContext(req: any, organizationId?: string): Promise<OrganizationContext> {
+    const userId = req.user?.sub || req.user?.userId || req.user?.id;
+    if (!userId) throw new BadRequestException('Authenticated user ID is missing');
+    if (!organizationId) {
+      throw new BadRequestException('Set X-Organization-Id to an organization you belong to');
+    }
+
+    const context = await this.organizationAccess.resolveContext(String(userId), organizationId);
+    return requireFinanceOrganizationAccess(context);
+  }
+
+  @Get('dashboard')
+  async dashboard(
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    return this.service.dashboard(await this.financeContext(req, organizationId));
+  }
+
+  @Get('scenarios')
+  async scenarios(
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    return this.service.listScenarios(await this.financeContext(req, organizationId));
+  }
+
+  @Post('scenarios')
+  async createScenario(
+    @Body() body: any,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    return this.service.createScenario(body, req.user, await this.financeContext(req, organizationId));
+  }
+
+  @Patch('scenarios/:id/status')
+  async updateStatus(
+    @Param('id') id: string,
+    @Body() body: any,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    return this.service.updateStatus(id, body, req.user, await this.financeContext(req, organizationId));
+  }
+
+  @Post('decisions')
+  async createDecision(
+    @Body() body: any,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    return this.service.createDecision(body, req.user, await this.financeContext(req, organizationId));
+  }
+}
+
+========== Investment controller tests ==========
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { InvestmentController } from './investment.controller';
+
+describe('InvestmentController finance authorization', () => {
+  const orgId = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+  const userId = '111111111111111111111111';
+
+  const context = {
+    organizationId: orgId,
+    userId,
+    roles: ['owner'],
+  };
+
+  let controller: InvestmentController;
+  let service: any;
+  let organizationAccess: any;
+
+  const req = {
+    user: {
+      sub: userId,
+      email: 'owner@example.com',
+    },
+  };
+
+  beforeEach(() => {
+    service = {
+      dashboard: jest.fn().mockResolvedValue({}),
+      listScenarios: jest.fn().mockResolvedValue([]),
+      createScenario: jest.fn().mockResolvedValue({}),
+      updateStatus: jest.fn().mockResolvedValue({}),
+      createDecision: jest.fn().mockResolvedValue({}),
+    };
+
+    organizationAccess = {
+      resolveContext: jest.fn().mockResolvedValue(context),
+    };
+
+    controller = new InvestmentController(service, organizationAccess);
+  });
+
+  it('resolves active membership and forwards the canonical context for dashboard access', async () => {
+    await controller.dashboard(req, orgId);
+
+    expect(organizationAccess.resolveContext).toHaveBeenCalledWith(
+      userId,
+      orgId,
+    );
+
+    expect(service.dashboard).toHaveBeenCalledWith(context);
+  });
+
+  it.each(['owner', 'admin', 'finance'])(
+    'allows the %s organization role',
+    async (role) => {
+      const roleContext = { ...context, roles: [role] };
+      organizationAccess.resolveContext.mockResolvedValue(roleContext);
+
+      await controller.dashboard(req, orgId);
+
+      expect(service.dashboard).toHaveBeenCalledWith(roleContext);
+    },
+  );
+
+  it.each(['manager', 'field_worker', 'viewer', 'unknown_role'])(
+    'denies the %s organization role before service access',
+    async (role) => {
+      organizationAccess.resolveContext.mockResolvedValue({
+        ...context,
+        roles: [role],
+      });
+
+      await expect(
+        controller.dashboard(req, orgId),
+      ).rejects.toThrow(ForbiddenException);
+
+      expect(service.dashboard).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rejects a missing organization header before membership lookup', async () => {
+    await expect(
+      controller.dashboard(req, undefined),
+    ).rejects.toThrow(BadRequestException);
+
+    expect(organizationAccess.resolveContext).not.toHaveBeenCalled();
+    expect(service.dashboard).not.toHaveBeenCalled();
+  });
+
+  it('rejects a missing authenticated user ID', async () => {
+    await expect(
+      controller.dashboard({ user: {} }, orgId),
+    ).rejects.toThrow(BadRequestException);
+
+    expect(organizationAccess.resolveContext).not.toHaveBeenCalled();
+    expect(service.dashboard).not.toHaveBeenCalled();
+  });
+
+  it('does not call the service when membership resolution fails', async () => {
+    organizationAccess.resolveContext.mockRejectedValue(
+      new ForbiddenException(),
+    );
+
+    await expect(
+      controller.scenarios(req, orgId),
+    ).rejects.toThrow(ForbiddenException);
+
+    expect(service.listScenarios).not.toHaveBeenCalled();
+  });
+
+  it('forwards the authenticated user and trusted context to scenario creation', async () => {
+    const body = {
+      scenarioCode: 'EUC-001',
+      organizationId: 'bbbbbbbbbbbbbbbbbbbbbbbb',
+    };
+
+    await controller.createScenario(body, req, orgId);
+
+    expect(service.createScenario).toHaveBeenCalledWith(
+      body,
+      req.user,
+      context,
+    );
+  });
+
+  it('forwards the trusted context to status updates', async () => {
+    const body = { status: 'approved' };
+
+    await controller.updateStatus('scenario-a', body, req, orgId);
+
+    expect(service.updateStatus).toHaveBeenCalledWith(
+      'scenario-a',
+      body,
+      req.user,
+      context,
+    );
+  });
+
+  it('forwards the trusted context to decision creation', async () => {
+    const body = {
+      decisionCode: 'DEC-001',
+      organizationId: 'bbbbbbbbbbbbbbbbbbbbbbbb',
+    };
+
+    await controller.createDecision(body, req, orgId);
+
+    expect(service.createDecision).toHaveBeenCalledWith(
+      body,
+      req.user,
+      context,
+    );
+  });
+});
+
+========== Investment module ==========
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { AuditModule } from '../audit/audit.module';
+import { OrganizationsModule } from '../organizations/organizations.module';
+import { InvestmentController } from './investment.controller';
+import { InvestmentService } from './investment.service';
+import { InvestmentScenario, InvestmentScenarioSchema, InvestmentDecision, InvestmentDecisionSchema } from './investment.schema';
+
+@Module({
+  imports: [
+    MongooseModule.forFeature([
+      { name: InvestmentScenario.name, schema: InvestmentScenarioSchema },
+      { name: InvestmentDecision.name, schema: InvestmentDecisionSchema },
+    ]),
+    AuditModule,
+    OrganizationsModule,
+  ],
+  controllers: [InvestmentController],
+  providers: [InvestmentService],
+})
+export class InvestmentModule {}
+
+========== src\organizations\organization-scope.ts ==========
+/**
+ * Helpers for consistently applying organization scoping to Mongo queries.
+ *
+ * Adoption guidance:
+ * - Use organizationFilter(context, filters) for reads and updates.
+ * - Use organizationDocument(context, payload) for creates.
+ * - Do not spread user-provided objects after organizationId; that could
+ *   override the trusted tenant ID.
+ * - These helpers are not a substitute for membership resolution or tests.
+ */
+import {
+  OrganizationContext,
+  requireOrganizationContext,
+} from './organization-context';
+
+export type OrganizationFilter = Record<string, unknown> & { organizationId: string };
+
+export function organizationFilter(
+  rawContext: OrganizationContext | undefined | null,
+  filters: Record<string, unknown> = {},
+): OrganizationFilter {
+  const context = requireOrganizationContext(rawContext);
+  const { organizationId: _untrustedOrganizationId, ...safeFilters } = filters;
+  return { ...safeFilters, organizationId: context.organizationId };
+}
+
+export function organizationDocument<T extends Record<string, unknown>>(
+  rawContext: OrganizationContext | undefined | null,
+  payload: T,
+): T & { organizationId: string; createdBy: string } {
+  const context = requireOrganizationContext(rawContext);
+  const { organizationId: _untrustedOrganizationId, createdBy: _untrustedCreatedBy, ...safePayload } = payload;
+  return {
+    ...safePayload,
+    organizationId: context.organizationId,
+    createdBy: context.userId,
+  } as T & { organizationId: string; createdBy: string };
+}
+
+
+========== src\organizations\organization-context.ts ==========
+/**
+ * Phase 86 — request-scoped organization context primitives.
+ *
+ * Security note:
+ * These primitives do not themselves establish tenant isolation. They provide
+ * a typed, fail-closed boundary for modules to adopt. Never trust an
+ * organization ID supplied by a query string/body/header without resolving
+ * the authenticated user's active membership server-side.
+ */
+export interface OrganizationContext {
+  organizationId: string;
+  userId: string;
+  roles: string[];
+}
+
+export const ORGANIZATION_CONTEXT_KEY = 'forestOS.organizationContext';
+
+export class OrganizationContextError extends Error {
+  constructor(message = 'An active organization context is required') {
+    super(message);
+    this.name = 'OrganizationContextError';
+  }
+}
+
+export function requireOrganizationContext(
+  context: OrganizationContext | undefined | null,
+): OrganizationContext {
+  if (!context || !context.organizationId || !context.userId || !Array.isArray(context.roles)) {
+    throw new OrganizationContextError();
+  }
+  return context;
+}
+
+export function hasOrganizationRole(
+  context: OrganizationContext,
+  allowedRoles: string[],
+): boolean {
+  return context.roles.some((role) => allowedRoles.includes(role));
+}
+
+
+========== src\audit\audit.service.ts ==========
+import { ForbiddenException, Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { ClientSession, Model } from 'mongoose';
+import { AuditEvent } from './audit.schema';
+
+/** Trusted identity must come from the authenticated server-side request context. */
+export interface AuditTenantContext {
+  tenantId: string;
+  actorEmail: string;
+}
+
+@Injectable()
+export class AuditService {
+  constructor(@InjectModel(AuditEvent.name) private readonly model: Model<AuditEvent>) {}
+
+  /**
+   * Compatibility writer for legacy call sites. Events written here have no tenantId
+   * and are intentionally excluded from tenant-scoped listings until reconciled.
+   * New tenant-aware call sites should use recordForTenant().
+   */
+  record(actorEmail:string,action:string,entityType:string,entityId:string,summary:string,metadata?:Record<string,unknown>) {
+    return this.model.create({ actorEmail: actorEmail.toLowerCase(), action, entityType, entityId, summary, metadata });
+  }
+
+  /** Explicitly attributes an event to a validated tenant and actor. */
+  recordForTenant(
+    context: AuditTenantContext,
+    action: string,
+    entityType: string,
+    entityId: string,
+    summary: string,
+    metadata?: Record<string, unknown>,
+    session?: ClientSession,
+  ) {
+    const tenantId = typeof context?.tenantId === 'string' ? context.tenantId.trim() : '';
+    const actorEmail = typeof context?.actorEmail === 'string' ? context.actorEmail.trim().toLowerCase() : '';
+    if (!tenantId || !actorEmail) throw new ForbiddenException('Trusted tenant and actor context are required for tenant-aware audit events');
+
+    const document = { tenantId, actorEmail, action, entityType, entityId, summary, metadata };
+
+    if (session) {
+      return this.model.create([document], { session }).then(([event]) => event);
+    }
+
+    return this.model.create(document);
+  }
+
+  /** Tenant-scoped listing. Missing tenant context fails closed. */
+  list(tenantId: string, limit = 100) {
+    const trustedTenantId = typeof tenantId === 'string' ? tenantId.trim() : '';
+    if (!trustedTenantId) throw new ForbiddenException('Tenant context is required to list audit events');
+    const safeLimit = Math.min(Math.max(Number.isFinite(limit) ? Math.trunc(limit) : 100, 1), 200);
+    return this.model.find({ tenantId: trustedTenantId }).sort({ createdAt: -1 }).limit(safeLimit).lean();
+  }
+}
+
+
+========== src\auth\roles.guard.ts ==========
+
+import {
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Reflector } from '@nestjs/core';
+import { JwtService } from '@nestjs/jwt';
+import { Model } from 'mongoose';
+import { IS_PUBLIC_KEY, ROLES_KEY } from './roles.decorator';
+import { User } from './user.schema';
+
+@Injectable()
+export class AuthGuard implements CanActivate {
+  constructor(
+    private readonly jwt: JwtService,
+    private readonly reflector: Reflector,
+    @InjectModel(User.name)
+    private readonly users: Model<User>,
+  ) {}
+
+  async canActivate(ctx: ExecutionContext): Promise<boolean> {
+    const isPublic = this.reflector.getAllAndOverride<boolean>(
+      IS_PUBLIC_KEY,
+      [ctx.getHandler(), ctx.getClass()],
+    );
+
+    if (isPublic) {
+      return true;
+    }
+
+    const req = ctx.switchToHttp().getRequest();
+    const authorization = req.headers?.authorization;
+
+    if (typeof authorization !== 'string') {
+      throw new UnauthorizedException('Sign in required');
+    }
+
+    const bearerMatch = /^Bearer\s+(\S+)$/i.exec(authorization.trim());
+
+    if (!bearerMatch) {
+      throw new UnauthorizedException('Sign in required');
+    }
+
+    const token = bearerMatch[1];
+
+    let claims: Record<string, unknown>;
+
+    try {
+      claims = await this.jwt.verifyAsync<Record<string, unknown>>(token);
+    } catch {
+      throw new UnauthorizedException('Invalid or expired session');
+    }
+
+    const subject = claims.sub;
+
+    if (
+      typeof subject !== 'string' ||
+      !/^[a-fA-F0-9]{24}$/.test(subject)
+    ) {
+      throw new UnauthorizedException('Invalid or expired session');
+    }
+
+    // The database is authoritative for current account status and role.
+    // Database failures intentionally propagate rather than being
+    // incorrectly reported as invalid JWTs.
+    const account = await this.users
+      .findById(subject)
+      .select('_id email role active')
+      .exec();
+
+    if (!account || account.active !== true) {
+      throw new UnauthorizedException('Account is unavailable');
+    }
+
+    req.user = {
+      ...claims,
+      sub: String(account._id),
+      email: account.email,
+      role: account.role,
+    };
+
+    const roles = this.reflector.getAllAndOverride<string[]>(
+      ROLES_KEY,
+      [ctx.getHandler(), ctx.getClass()],
+    );
+
+    if (roles?.length && !roles.includes(account.role)) {
+      throw new ForbiddenException(
+        'Your account cannot access this action',
+      );
+    }
+
+    return true;
+  }
+}
+
+export { AuthGuard as RolesGuard };
+
+
+========== src\investment\investment.schema.ts ==========
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
+
+@Schema({ timestamps: true, autoIndex: false })
+export class InvestmentScenario {
+  @Prop({ required: true, trim: true }) scenarioCode!: string;
+  @Prop({ required: true, trim: true }) name!: string;
+  @Prop({ required: true, index: true }) organizationId!: string;
+  @Prop({ required: true, enum: ['eucalyptus','beekeeping','infrastructure','working_capital','other'] }) businessLine!: string;
+  @Prop({ required: true }) startDate!: string;
+  @Prop({ required: true, min: 1, max: 40 }) horizonYears!: number;
+  @Prop({ required: true, min: 0 }) initialInvestmentUgx!: number;
+  @Prop({ required: true, min: 0 }) annualOperatingCostUgx!: number;
+  @Prop({ required: true, min: 0 }) annualRevenueUgx!: number;
+  @Prop({ required: true, min: 0, max: 100 }) annualRevenueGrowthPct!: number;
+  @Prop({ required: true, min: 0, max: 100 }) annualCostGrowthPct!: number;
+  @Prop({ required: true, min: 0, max: 100 }) discountRatePct!: number;
+  @Prop({ required: true, min: 0, max: 100 }) contingencyPct!: number;
+  @Prop() residualValueUgx?: number;
+  @Prop() assumptions?: string;
+  @Prop({ enum: ['draft','reviewed','approved','rejected'], default: 'draft' }) status!: string;
+  @Prop({ required: true }) createdBy!: string;
+}
+
+export type InvestmentScenarioDocument = HydratedDocument<InvestmentScenario>;
+export const InvestmentScenarioSchema = SchemaFactory.createForClass(InvestmentScenario);
+
+// Tenant-scoped uniqueness. Database migration is performed separately.
+InvestmentScenarioSchema.index(
+  { organizationId: 1, scenarioCode: 1 },
+  { unique: true, name: 'organizationId_1_scenarioCode_1' },
+);
+
+// Non-unique query indexes only. Existing deployed global unique indexes are
+// intentionally not migrated or dropped in this source-only implementation.
+InvestmentScenarioSchema.index({ organizationId: 1, businessLine: 1, status: 1 });
+InvestmentScenarioSchema.index({ organizationId: 1, createdAt: -1 });
+
+@Schema({ timestamps: true, autoIndex: false })
+export class InvestmentDecision {
+  @Prop({ required: true, trim: true }) decisionCode!: string;
+  @Prop({ required: true, index: true }) organizationId!: string;
+  @Prop({ required: true }) scenarioId!: string;
+  @Prop({ required: true }) decisionDate!: string;
+  @Prop({ required: true, enum: ['approved','rejected','deferred','needs_more_evidence'] }) decision!: string;
+  @Prop({ required: true }) rationale!: string;
+  @Prop() conditions?: string;
+  @Prop({ required: true }) recordedBy!: string;
+}
+
+export type InvestmentDecisionDocument = HydratedDocument<InvestmentDecision>;
+export const InvestmentDecisionSchema = SchemaFactory.createForClass(InvestmentDecision);
+
+// Tenant-scoped uniqueness. Database migration is performed separately.
+InvestmentDecisionSchema.index(
+  { organizationId: 1, decisionCode: 1 },
+  { unique: true, name: 'organizationId_1_decisionCode_1' },
+);
+
+InvestmentDecisionSchema.index({ organizationId: 1, decisionDate: -1 });
+InvestmentDecisionSchema.index({ organizationId: 1, scenarioId: 1 });

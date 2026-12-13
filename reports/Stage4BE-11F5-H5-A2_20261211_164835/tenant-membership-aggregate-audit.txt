@@ -1,0 +1,48 @@
+﻿DATABASE: forestos
+MODE: READ ONLY; AGGREGATED METADATA ONLY
+
+organizations FIELD NAMES (up to 20 sample documents; no values):
+  _id
+  baseCurrency
+  country
+  createdAt
+  createdBy
+  name
+  recordVersion
+  slug
+  status
+  timezone
+  updatedAt
+
+organizationmemberships FIELD NAMES (up to 20 sample documents; no values):
+  _id
+  addedBy
+  createdAt
+  organizationId
+  role
+  status
+  updatedAt
+  userId
+
+users FIELD NAMES (up to 20 sample documents; no values):
+  __v
+  _id
+  active
+  createdAt
+  email
+  passwordHash
+  role
+  updatedAt
+
+MEMBERSHIP AGGREGATES BY organizationId:
+organizationId=6aec29f09b731c98872ca3d6 | memberships=4 | role=["owner","field_worker"] | roles=[] | status=["active"] | isActive=[]
+organizationId=6b0ba5447d14b9294febc5f1 | memberships=1 | role=["admin"] | roles=[] | status=["active"] | isActive=[]
+
+ORGANIZATION STATUS AGGREGATES:
+{"_id":{"status":"active"},"count":2}
+
+USER STATUS AGGREGATES (NO USER IDENTIFIERS):
+{"_id":{"active":true},"count":2}
+
+AUDIT COMPLETE. No user names, emails, credentials, or document bodies were output.
+No database writes were performed.

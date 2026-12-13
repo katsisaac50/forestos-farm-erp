@@ -1,6 +1,11 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
+import {
+  OrganizationContext,
+  requireOrganizationContext,
+} from '../organizations/organization-context';
+import { organizationFilter } from '../organizations/organization-scope';
 import { FinanceTransaction } from '../finance/finance.schema';
 import { FinancialReconciliation } from '../financial-reconciliation/financial-reconciliation.schema';
 import { StatementImport, StatementRow } from '../statement-matching/statement-matching.schema';
@@ -13,53 +18,209 @@ export class FinancialExceptionsService {
     @InjectModel(StatementImport.name) private imports: Model<StatementImport>,
     @InjectModel(StatementRow.name) private rows: Model<StatementRow>,
   ) {}
-  async report(month?: string) {
-    const m = month || new Date().toISOString().slice(0,7);
-    if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(m)) throw new BadRequestException('month must use YYYY-MM format');
-    const [y, mm] = m.split('-').map(Number);
-    const start = new Date(Date.UTC(y,mm-1,1)), end = new Date(Date.UTC(y,mm,1));
-    const [txs, recs, imports] = await Promise.all([
-      this.tx.find({date:{$gte:start,$lt:end}}).sort({date:1}).limit(2000).lean(),
-      this.rec.find({month:m}).limit(300).lean(),
-      this.imports.find({month:m}).sort({createdAt:-1}).limit(100).lean(),
-    ]);
-    const ids = imports.map((x:any)=>x.importId);
-    const rows:any[] = ids.length ? await this.rows.find({importId:{$in:ids}}).limit(5000).lean() : [];
-    const missing = txs.filter((t:any)=>!String(t.receiptReference||'').trim());
-    const groups = new Map<string,any[]>();
-    for (const t of txs as any[]) {
-      const k = `${t.direction}|${Number(t.amountUgx)}|${new Date(t.date).toISOString().slice(0,10)}|${String(t.description||'').trim().toLowerCase()}`;
-      if (!groups.has(k)) groups.set(k,[]);
-      groups.get(k)!.push(t);
+
+  async report(month: string | undefined, rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext);
+    const m = month || new Date().toISOString().slice(0, 7);
+
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(m)) {
+      throw new BadRequestException('month must use YYYY-MM format');
     }
-    const duplicates = [...groups.entries()].filter(([k,v])=>v.length>1 && Number(k.split('|')[1])>0).map(([fingerprint,v])=>({
-      fingerprint,count:v.length,reason:'Same date, amount, direction and description; review manually.',
-      transactions:v.map((t:any)=>({id:String(t._id),transactionId:t.transactionId,date:t.date,direction:t.direction,amountUgx:t.amountUgx,description:t.description,receiptReference:t.receiptReference||''}))
-    }));
-    const recExceptions = recs.filter((r:any)=>Math.abs(Number(r.closingDifferenceUgx)||0)>1 || r.status==='Needs review' || !r.reviewed);
-    const importSummary = imports.map((i:any)=>{
-      const rs=rows.filter((r:any)=>r.importId===i.importId);
-      return {importId:i.importId,accountName:i.accountName,accountType:i.accountType,fileName:i.fileName,rowCount:i.rowCount,
-        matched:rs.filter((r:any)=>r.matchStatus==='Matched').length,
-        suggested:rs.filter((r:any)=>r.matchStatus==='Suggested').length,
-        unmatched:rs.filter((r:any)=>r.matchStatus==='Unmatched').length,
-        ignored:rs.filter((r:any)=>r.matchStatus==='Ignored').length};
+
+    const [y, mm] = m.split('-').map(Number);
+    const start = new Date(Date.UTC(y, mm - 1, 1));
+    const end = new Date(Date.UTC(y, mm, 1));
+
+    const [txs, recs, imports] = await Promise.all([
+      this.tx
+        .find(
+          organizationFilter(context, {
+            date: { $gte: start, $lt: end },
+          }),
+        )
+        .sort({ date: 1 })
+        .limit(2000)
+        .lean(),
+
+      this.rec
+        .find(organizationFilter(context, { month: m }))
+        .limit(300)
+        .lean(),
+
+      this.imports
+        .find(organizationFilter(context, { month: m }))
+        .sort({ createdAt: -1 })
+        .limit(100)
+        .lean(),
+    ]);
+
+    const ids = imports.map((item: any) => item.importId);
+
+    const rows: any[] = ids.length
+      ? await this.rows
+          .find(
+            organizationFilter(context, {
+              importId: { $in: ids },
+            }),
+          )
+          .limit(5000)
+          .lean()
+      : [];
+
+    const missing = txs.filter(
+      (transaction: any) =>
+        !String(transaction.receiptReference || '').trim(),
+    );
+
+    const groups = new Map<string, any[]>();
+
+    for (const transaction of txs as any[]) {
+      const key =
+        `${transaction.direction}|${Number(transaction.amountUgx)}|` +
+        `${new Date(transaction.date).toISOString().slice(0, 10)}|` +
+        `${String(transaction.description || '').trim().toLowerCase()}`;
+
+      if (!groups.has(key)) {
+        groups.set(key, []);
+      }
+
+      groups.get(key)!.push(transaction);
+    }
+
+    const duplicates = [...groups.entries()]
+      .filter(
+        ([key, values]) =>
+          values.length > 1 && Number(key.split('|')[1]) > 0,
+      )
+      .map(([fingerprint, values]) => ({
+        fingerprint,
+        count: values.length,
+        reason:
+          'Same date, amount, direction and description; review manually.',
+        transactions: values.map((transaction: any) => ({
+          id: String(transaction._id),
+          transactionId: transaction.transactionId,
+          date: transaction.date,
+          direction: transaction.direction,
+          amountUgx: transaction.amountUgx,
+          description: transaction.description,
+          receiptReference: transaction.receiptReference || '',
+        })),
+      }));
+
+    const recExceptions = recs.filter(
+      (reconciliation: any) =>
+        Math.abs(Number(reconciliation.closingDifferenceUgx) || 0) > 1 ||
+        reconciliation.status === 'Needs review' ||
+        !reconciliation.reviewed,
+    );
+
+    const importSummary = imports.map((item: any) => {
+      const importRows = rows.filter(
+        (row: any) => row.importId === item.importId,
+      );
+
+      return {
+        importId: item.importId,
+        accountName: item.accountName,
+        accountType: item.accountType,
+        fileName: item.fileName,
+        rowCount: item.rowCount,
+        matched: importRows.filter(
+          (row: any) => row.matchStatus === 'Matched',
+        ).length,
+        suggested: importRows.filter(
+          (row: any) => row.matchStatus === 'Suggested',
+        ).length,
+        unmatched: importRows.filter(
+          (row: any) => row.matchStatus === 'Unmatched',
+        ).length,
+        ignored: importRows.filter(
+          (row: any) => row.matchStatus === 'Ignored',
+        ).length,
+      };
     });
-    const unresolved=rows.filter((r:any)=>r.matchStatus==='Unmatched'||r.matchStatus==='Suggested');
+
+    const unresolved = rows.filter(
+      (row: any) =>
+        row.matchStatus === 'Unmatched' ||
+        row.matchStatus === 'Suggested',
+    );
+
     return {
-      month:m,generatedAt:new Date().toISOString(),
-      dataLimits:{transactionsCapped:txs.length===2000,importsCapped:imports.length===100,statementRowsCapped:rows.length===5000},
-      summary:{ledgerTransactions:txs.length,missingReceiptCount:missing.length,duplicateCandidateGroups:duplicates.length,
-        statementImports:imports.length,statementUnmatchedCount:unresolved.filter((r:any)=>r.matchStatus==='Unmatched').length,
-        statementSuggestedCount:unresolved.filter((r:any)=>r.matchStatus==='Suggested').length,
-        reconciliationCount:recs.length,reconciliationNeedsAttention:recExceptions.length,
-        reconciliationUnreviewedCount:recs.filter((r:any)=>!r.reviewed).length},
-      missingReceipts:missing.map((t:any)=>({id:String(t._id),transactionId:t.transactionId,date:t.date,direction:t.direction,amountUgx:t.amountUgx,category:t.category,description:t.description})),
-      duplicateCandidates:duplicates,
-      statementImports:importSummary,
-      unmatchedStatementRows:unresolved.map((r:any)=>({id:String(r._id),importId:r.importId,rowNumber:r.rowNumber,date:r.date,amountUgx:r.amountUgx,direction:r.direction,description:r.description,reference:r.reference||'',matchStatus:r.matchStatus,matchReason:r.matchReason||''})),
-      reconciliationExceptions:recExceptions.map((r:any)=>({id:String(r._id),accountName:r.accountName,accountType:r.accountType,month:r.month,closingDifferenceUgx:r.closingDifferenceUgx,status:r.status,reviewed:r.reviewed,notes:r.notes||''})),
-      notes:['Indicators are for human review, not findings of fraud.','Missing receipt reference does not prove a receipt is absent elsewhere.','Legitimate recurring transactions may appear as duplicate candidates.','Data caps may make exception lists incomplete.','This is a management report, not audited accounting or bank reconciliation.']
+      month: m,
+      generatedAt: new Date().toISOString(),
+
+      dataLimits: {
+        transactionsCapped: txs.length === 2000,
+        importsCapped: imports.length === 100,
+        statementRowsCapped: rows.length === 5000,
+      },
+
+      summary: {
+        ledgerTransactions: txs.length,
+        missingReceiptCount: missing.length,
+        duplicateCandidateGroups: duplicates.length,
+        statementImports: imports.length,
+        statementUnmatchedCount: unresolved.filter(
+          (row: any) => row.matchStatus === 'Unmatched',
+        ).length,
+        statementSuggestedCount: unresolved.filter(
+          (row: any) => row.matchStatus === 'Suggested',
+        ).length,
+        reconciliationCount: recs.length,
+        reconciliationNeedsAttention: recExceptions.length,
+        reconciliationUnreviewedCount: recs.filter(
+          (reconciliation: any) => !reconciliation.reviewed,
+        ).length,
+      },
+
+      missingReceipts: missing.map((transaction: any) => ({
+        id: String(transaction._id),
+        transactionId: transaction.transactionId,
+        date: transaction.date,
+        direction: transaction.direction,
+        amountUgx: transaction.amountUgx,
+        category: transaction.category,
+        description: transaction.description,
+      })),
+
+      duplicateCandidates: duplicates,
+      statementImports: importSummary,
+
+      unmatchedStatementRows: unresolved.map((row: any) => ({
+        id: String(row._id),
+        importId: row.importId,
+        rowNumber: row.rowNumber,
+        date: row.date,
+        amountUgx: row.amountUgx,
+        direction: row.direction,
+        description: row.description,
+        reference: row.reference || '',
+        matchStatus: row.matchStatus,
+        matchReason: row.matchReason || '',
+      })),
+
+      reconciliationExceptions: recExceptions.map(
+        (reconciliation: any) => ({
+          id: String(reconciliation._id),
+          accountName: reconciliation.accountName,
+          accountType: reconciliation.accountType,
+          month: reconciliation.month,
+          closingDifferenceUgx: reconciliation.closingDifferenceUgx,
+          status: reconciliation.status,
+          reviewed: reconciliation.reviewed,
+          notes: reconciliation.notes || '',
+        }),
+      ),
+
+      notes: [
+        'Indicators are for human review, not findings of fraud.',
+        'Missing receipt reference does not prove a receipt is absent elsewhere.',
+        'Legitimate recurring transactions may appear as duplicate candidates.',
+        'Data caps may make exception lists incomplete.',
+        'This is a management report, not audited accounting or bank reconciliation.',
+      ],
     };
   }
 }

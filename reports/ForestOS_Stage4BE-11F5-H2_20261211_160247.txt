@@ -1,0 +1,858 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261211160247
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Stage4BE-11F5-H2-Legacy-Reconciliation-Preflight.ps1
+Process ID: 8804
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+
+========== Stage4BE-11F5-H2 : LEGACY TENANT DATA RECONCILIATION PREFLIGHT ==========
+Repository: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity
+[READ ONLY] No database connection, writes, migrations, backfills, staging, or commits.
+[PRIVACY] Environment values and credential files are not read or printed.
+
+========== 1. TARGET SCHEMA AND TENANT SCOPE ==========
+
+--- C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspection.schema.ts ---
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    2: import { HydratedDocument, Schema as MongooseSchema } from 'mongoose';
+    3: export type FieldInspectionDocument = HydratedDocument<FieldInspection>;
+    4:
+-----
+    5: @Schema({ timestamps: true, collection: 'field_inspections' })
+-----
+    6: export class FieldInspection {
+    7:   @Prop({ type: MongooseSchema.Types.ObjectId, index: true })
+    8:   organizationId?: string;
+-----
+    9:
+   10:   @Prop({ required: true, trim: true, maxlength: 100, index: true }) title!: string;
+-----
+   11:   @Prop({ required: true, enum: ['eucalyptus', 'beekeeping', 'infrastructure', 'general'], index: true })
+-----
+   12:   activityType!: 'eucalyptus' | 'beekeeping' | 'infrastructure' | 'general';
+   13:   @Prop({ required: true, enum: ['routine', 'follow_up', 'incident'], index: true })
+-----
+   14:   inspectionType!: 'routine' | 'follow_up' | 'incident';
+-----
+   15:   @Prop({ required: true, enum: ['open', 'submitted', 'verified', 'rejected'], default: 'open', index: true })
+   16:   status!: 'open' | 'submitted' | 'verified' | 'rejected';
+-----
+   17:   @Prop({ required: true, trim: true, maxlength: 120, index: true }) assignedTo!: string;
+   18:   @Prop({ required: true, trim: true, maxlength: 100, index: true }) locationLabel!: string;
+-----
+   19:   @Prop({ required: true, min: -90, max: 90 }) latitude!: number;
+   20:   @Prop({ required: true, min: -180, max: 180 }) longitude!: number;
+-----
+   21:   @Prop({ trim: true, maxlength: 40 }) blockCode?: string;
+-----
+   29:   @Prop() reviewedBy?: string;
+   30:   @Prop({ required: true }) createdBy!: string;
+   31: }
+   32: export const FieldInspectionSchema = SchemaFactory.createForClass(FieldInspection);
+   33: FieldInspectionSchema.index({ organizationId: 1, createdAt: -1 });
+   34: FieldInspectionSchema.index({ organizationId: 1, assignedTo: 1, createdAt: -1 });
+-----
+-----
+-----
+
+--- C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-action.schema.ts ---
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    2: import { HydratedDocument, Schema as MongooseSchema } from 'mongoose';
+    3: export type CorrectiveActionDocument = HydratedDocument<CorrectiveAction>;
+    4: @Schema({ timestamps: true, collection: 'corrective_actions' })
+-----
+    5: export class CorrectiveAction {
+-----
+    6:   @Prop({ type: MongooseSchema.Types.ObjectId, index: true }) organizationId?: string;
+    7:   @Prop({ required:true,trim:true,maxlength:120,index:true }) title!:string;
+-----
+    8:   @Prop({ required:true,trim:true,maxlength:1000 }) description!:string;
+    9:   @Prop({ required:true,enum:['low','medium','high','critical'],default:'medium',index:true }) priority!:'low'|'medium'|'high'|'critical';
+-----
+   10:   @Prop({ required:true,enum:['open','in_progress','submitted','closed'],default:'open',index:true }) status!:'open'|'in_progress'|'submitted'|'closed';
+-----
+   11:   @Prop({ required:true,trim:true,maxlength:120,index:true }) assignedTo!:string;
+   12:   @Prop({ trim:true,maxlength:100 }) farmBlock?:string;
+-----
+   13:   @Prop({ trim:true,maxlength:120 }) locationLabel?:string;
+-----
+   14:   @Prop({ trim:true,maxlength:80,index:true }) sourceInspectionId?:string;
+-----
+   15:   @Prop({ trim:true,maxlength:1000 }) completionNote?:string;
+   16:   @Prop({ trim:true,maxlength:500 }) reviewNote?:string;
+   17:   @Prop({ required:true }) dueAt!:Date;
+-----
+   20:   @Prop() closedBy?:string;
+   21:   @Prop({ required:true }) createdBy!:string;
+   22: }
+   23: export const CorrectiveActionSchema=SchemaFactory.createForClass(CorrectiveAction);
+   24: CorrectiveActionSchema.index({ organizationId: 1, dueAt: 1 });
+   25: CorrectiveActionSchema.index({ organizationId: 1, assignedTo: 1, dueAt: 1 });
+   26: CorrectiveActionSchema.index({ organizationId: 1, sourceInspectionId: 1, status: 1 });
+-----
+-----
+-----
+-----
+
+--- C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-scope.ts ---
+    1: /**
+    2:  * Helpers for consistently applying organization scoping to Mongo queries.
+    3:  *
+    4:  * Adoption guidance:
+    5:  * - Use organizationFilter(context, filters) for reads and updates.
+    6:  * - Use organizationDocument(context, payload) for creates.
+    7:  * - Do not spread user-provided objects after organizationId; that could
+    8:  *   override the trusted tenant ID.
+    9:  * - These helpers are not a substitute for membership resolution or tests.
+   10:  */
+-----
+   11: import {
+-----
+   12:   OrganizationContext,
+   13:   requireOrganizationContext,
+   14: } from './organization-context';
+   15:
+   16: export type OrganizationFilter = Record<string, unknown> & { organizationId: string };
+   17:
+   18: export function organizationFilter(
+   19:   rawContext: OrganizationContext | undefined | null,
+   20:   filters: Record<string, unknown> = {},
+   21: ): OrganizationFilter {
+-----
+   22:   const context = requireOrganizationContext(rawContext);
+   23:   const { organizationId: _untrustedOrganizationId, ...safeFilters } = filters;
+-----
+   24:   return { ...safeFilters, organizationId: context.organizationId };
+   25: }
+   26:
+-----
+   27: export function organizationDocument<T extends Record<string, unknown>>(
+   28:   rawContext: OrganizationContext | undefined | null,
+   29:   payload: T,
+   30: ): T & { organizationId: string; createdBy: string } {
+   31:   const context = requireOrganizationContext(rawContext);
+   32:   const { organizationId: _untrustedOrganizationId, createdBy: _untrustedCreatedBy, ...safePayload } = payload;
+-----
+
+--- C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-context.ts ---
+    6:  * a typed, fail-closed boundary for modules to adopt. Never trust an
+    7:  * organization ID supplied by a query string/body/header without resolving
+    8:  * the authenticated user's active membership server-side.
+    9:  */
+   10: export interface OrganizationContext {
+   11:   organizationId: string;
+   12:   userId: string;
+   13:   roles: string[];
+   14: }
+-----
+   15:
+   16: export const ORGANIZATION_CONTEXT_KEY = 'forestOS.organizationContext';
+   17:
+   18: export class OrganizationContextError extends Error {
+   19:   constructor(message = 'An active organization context is required') {
+   20:     super(message);
+-----
+   21:     this.name = 'OrganizationContextError';
+   22:   }
+-----
+   23: }
+   24:
+   25: export function requireOrganizationContext(
+-----
+   26:   context: OrganizationContext | undefined | null,
+   27: ): OrganizationContext {
+   28:   if (!context || !context.organizationId || !context.userId || !Array.isArray(context.roles)) {
+   29:     throw new OrganizationContextError();
+-----
+   30:   }
+-----
+   31:   return context;
+-----
+   32: }
+   33:
+-----
+   34: export function hasOrganizationRole(
+   35:   context: OrganizationContext,
+   36:   allowedRoles: string[],
+   37: ): boolean {
+   38:   return context.roles.some((role) => allowedRoles.includes(role));
+-----
+   39: }
+-----
+
+========== 2. EXISTING MIGRATION / BACKFILL CONVENTIONS ==========
+Source/script files inspected: 637
+Migration/backfill/repair candidate files: 34
+CANDIDATE: apps\api\scripts\backfill-hive-biological-assets.ts
+CANDIDATE: apps\api\scripts\backfill-is-cash.ts
+CANDIDATE: apps\api\scripts\bootstrap-production.js
+CANDIDATE: apps\api\scripts\migrate-legacy-growth-to-organizations.js
+CANDIDATE: apps\api\scripts\migrate-legacy-hives-to-organization.js
+CANDIDATE: apps\api\scripts\migrate-legacy-plantations-to-organization.js
+CANDIDATE: apps\api\scripts\seed-biological-asset-accounts.d.ts
+CANDIDATE: apps\api\scripts\seed-biological-asset-accounts.js
+CANDIDATE: apps\api\scripts\seed-biological-asset-accounts.ts
+CANDIDATE: apps\api\src\accounting\backfill.service.ts
+CANDIDATE: apps\api\src\accounting\scripts\backfill-hive-biological-assets.ts
+CANDIDATE: apps\api\src\accounting\scripts\seed-inventory-accounts.ts
+CANDIDATE: apps\api\src\accounting\scripts\seed-new-accounts.ts
+CANDIDATE: apps\api\src\procurement\scripts\migrate-po-item-type.ts
+CANDIDATE: scripts\phase108-seed-test-fixtures.js
+CANDIDATE: scripts\phase123-legacy-tenant-data-migration-audit.js
+CANDIDATE: scripts\phase123-legacy-tenant-data-migration-contract-tests.js
+CANDIDATE: scripts\phase124-approved-tenant-migration-contract-tests.js
+CANDIDATE: scripts\phase124-approved-tenant-migration-dry-run.js
+CANDIDATE: scripts\phase128-inventory-migration-preflight.js
+CANDIDATE: scripts\phase128-inventory-migration-preflight-contract-tests.js
+CANDIDATE: scripts\phase129-inventory-migration-rehearsal.js
+CANDIDATE: scripts\phase129-inventory-migration-rehearsal-contract-tests.js
+CANDIDATE: scripts\phase130-inventory-migration-execution-guard.js
+CANDIDATE: scripts\phase130-inventory-migration-execution-guard-contract-tests.js
+CANDIDATE: scripts\phase131-inventory-migration-reconciliation.js
+CANDIDATE: scripts\phase131-inventory-migration-reconciliation-contract-tests.js
+CANDIDATE: scripts\phase132-inventory-migration-release-decision.js
+CANDIDATE: scripts\phase132-inventory-migration-release-decision-contract-tests.js
+CANDIDATE: scripts\phase177-audit-tenant-migration-plan.js
+CANDIDATE: scripts\phase177-audit-tenant-migration-plan-contract-tests.js
+CANDIDATE: scripts\phase180-audit-writer-migration-readiness.js
+CANDIDATE: scripts\phase180-audit-writer-migration-readiness-contract-tests.js
+CANDIDATE: scripts\phase190-lockfile-bootstrap.js
+
+========== 3. MIGRATION PATTERN EXAMPLES ==========
+
+--- C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\scripts\backfill-hive-biological-assets.ts ---
+   61:   const gl = app.get(ApiaryGlService);
+   62:
+   63:   const orgFilter: any = args.org ? { organizationId: args.org } : {};
+   64:   const orgs: string[] = await hives.distinct('organizationId', orgFilter);
+   65:
+-----
+   66:   console.log(
+-----
+   67:     `\nHive biological-asset backfill â€” ${args.apply ? 'APPLY' : 'DRY-RUN'}` +
+   68:     `\n  orgs: ${orgs.length}${args.org ? ` (filtered to ${args.org})` : ''}` +
+   69:     `\n  fallback fair value: ${DEFAULT_HONEY_FV_PER_KG} UGX/kg\n`,
+-----
+   72:   let total: Counts = newCounts();
+   73:
+   74:   for (const organizationId of orgs) {
+   75:     const rows: any[] = await hives.find({ organizationId }).lean();
+   76:
+-----
+   77:     console.log(
+-----
+   78:       `\nOrg ${organizationId} â€” ${rows.length} hive(s)`,
+   79:     );
+   80:
+-----
+   81:     const context: OrganizationContext = {
+   82:       organizationId,
+   83:       userId: BACKFILL_ACTOR,
+   84:       roles: ['owner'],
+-----
+  102:       const sourceId = `hive:${hive._id}:harvest:${kg}`;
+  103:       const existing = await entries
+  104:         .findOne({ organizationId, sourceType: 'HoneyHarvest', sourceId })
+  105:         .lean();
+  106:       if (existing) {
+-----
+  193:
+  194:   console.log(
+  195:     `\n${args.apply ? 'Backfill complete.' : 'Dry-run only. Re-run with --apply to post.'}`,
+  196:   );
+  197:   await app.close();
+-----
+
+--- C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\scripts\backfill-is-cash.ts ---
+   11:   const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error'] });
+   12:   const m = app.get<Model<any>>(getModelToken(ChartOfAccount.name));
+   13:   const r = await m.updateMany(
+   14:     { code: { $in: ['1000', '1010', '1020'] }, isCash: { $ne: true } },
+   15:     { $set: { isCash: true } },
+-----
+
+--- C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\scripts\migrate-legacy-growth-to-organizations.js ---
+    1: /**
+    2:  * Controlled legacy growth migration. Dry-run by default.
+    3:  * Only migrates a sample when its blockId maps to exactly ONE scoped plantation.
+    4:  * If the same blockId occurs in multiple organizations, skip it for manual review.
+-----
+   10:  await mongoose.connect(process.env.MONGODB_URI);
+   11:  const db=mongoose.connection.db, samples=db.collection('growthsamples'), blocks=db.collection('plantations');
+   12:  const unscoped=await samples.find({$or:[{organizationId:{$exists:false}},{organizationId:null},{organizationId:''}]}).toArray();
+   13:  let eligible=0,ambiguous=0,unmatched=0,changed=0;
+   14:  for(const sample of unscoped){
+-----
+   15:   const matches=await blocks.find({blockId:sample.blockId,organizationId:{$type:'string'}}).project({organizationId:1}).toArray();
+   16:   const orgIds=[...new Set(matches.map(m=>m.organizationId))];
+   17:   if(orgIds.length!==1){if(orgIds.length>1)ambiguous++;else unmatched++;continue;}
+-----
+   18:   eligible++;
+-----
+   19:   if(process.env.CONFIRM_LEGACY_GROWTH_MIGRATION==='YES'){
+   20:    const result=await samples.updateOne({_id:sample._id,$or:[{organizationId:{$exists:false}},{organizationId:null},{organizationId:''}]},{$set:{organizationId:orgIds[0]}});
+   21:    changed+=result.modifiedCount;
+-----
+   22:   }
+-----
+   23:  }
+   24:  console.log(JSON.stringify({unscoped:unscoped.length,eligible,ambiguous,unmatched,changed,mode:process.env.CONFIRM_LEGACY_GROWTH_MIGRATION==='YES'?'apply':'dry-run'},null,2));
+   25:  if(ambiguous||unmatched)console.warn('Manual ownership review required for unresolved growth samples.');
+   26: }
+-----
+
+--- C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\scripts\migrate-legacy-hives-to-organization.js ---
+    1: /**
+    2:  * Controlled migration for legacy hive records.
+    3:  * Dry run by default. Back up the database and verify every unscoped hive
+    4:  * belongs to the selected active organization before applying.
+    5:  *
+-----
+    7:  * MONGODB_URI
+    8:  * LEGACY_ORGANIZATION_ID=<24-char ObjectId>
+    9:  * CONFIRM_LEGACY_HIVE_MIGRATION=YES to apply (otherwise dry run)
+   10:  */
+   11: const mongoose = require('mongoose');
+-----
+   13: async function main() {
+   14:   const uri = process.env.MONGODB_URI;
+   15:   const organizationId = process.env.LEGACY_ORGANIZATION_ID;
+   16:   if (!uri || !organizationId || !/^[a-f\d]{24}$/i.test(organizationId)) {
+   17:     throw new Error('Set MONGODB_URI and a valid LEGACY_ORGANIZATION_ID ObjectId');
+-----
+   18:   }
+-----
+   22:   const hives = db.collection('hives');
+   23:   const org = await orgs.findOne({
+   24:     _id: new mongoose.Types.ObjectId(organizationId),
+   25:     status: 'active',
+   26:   });
+-----
+   29:   const unscoped = {
+   30:     $or: [
+   31:       { organizationId: { $exists: false } },
+   32:       { organizationId: null },
+   33:       { organizationId: '' },
+-----
+   34:     ],
+-----
+   35:   };
+-----
+   37:   console.log(`Target organization: ${org.name} (${org._id})`);
+   38:   console.log(`Unscoped legacy hive records: ${count}`);
+   39:   console.log('Dry run only unless CONFIRM_LEGACY_HIVE_MIGRATION=YES.');
+   40:   if (process.env.CONFIRM_LEGACY_HIVE_MIGRATION !== 'YES') return;
+   41:
+-----
+   42:   const result = await hives.updateMany(unscoped, {
+-----
+   43:     $set: {
+   44:       organizationId: String(org._id),
+-----
+   45:       createdBy: 'legacy-migration',
+   46:     },
+-----
+
+--- C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\scripts\migrate-legacy-plantations-to-organization.js ---
+    5:  *   MONGODB_URI="..." LEGACY_ORGANIZATION_ID="<active org ObjectId>" node apps/api/scripts/migrate-legacy-plantations-to-organization.js
+    6:  *
+    7:  * This assigns only records missing organizationId. Run only when all existing
+    8:  * legacy plantation records belong to the selected organization. Back up the
+    9:  * database first and verify the target organization and counts.
+-----
+   13: async function main() {
+   14:   const uri = process.env.MONGODB_URI;
+   15:   const organizationId = process.env.LEGACY_ORGANIZATION_ID;
+   16:   if (!uri || !organizationId || !/^[a-f\d]{24}$/i.test(organizationId)) {
+   17:     throw new Error('Set MONGODB_URI and a valid LEGACY_ORGANIZATION_ID ObjectId');
+-----
+   18:   }
+-----
+   24:
+   25:   const organization = await organizations.findOne({
+   26:     _id: new mongoose.Types.ObjectId(organizationId),
+   27:     status: 'active',
+   28:   });
+-----
+   30:
+   31:   const before = await plantations.countDocuments({
+   32:     $or: [{ organizationId: { $exists: false } }, { organizationId: null }, { organizationId: '' }],
+   33:   });
+   34:   console.log(`Target organization: ${organization.name} (${organization._id})`);
+-----
+   35:   console.log(`Legacy unscoped plantation records: ${before}`);
+   36:   console.log('IMPORTANT: this migration is safe only if all listed records belong to this one organization.');
+   37:   if (process.env.CONFIRM_LEGACY_PLANTATION_MIGRATION !== 'YES') {
+   38:     console.log('Dry run only. Set CONFIRM_LEGACY_PLANTATION_MIGRATION=YES after backup and review to apply.');
+   39:     return;
+-----
+   40:   }
+-----
+   41:
+   42:   const result = await plantations.updateMany(
+   43:     { $or: [{ organizationId: { $exists: false } }, { organizationId: null }, { organizationId: '' }] },
+   44:     { $set: { organizationId: String(organization._id), createdBy: 'legacy-migration' } },
+-----
+   45:   );
+-----
+   46:   console.log(`Matched: ${result.matchedCount}; modified: ${result.modifiedCount}`);
+-----
+   47:   const remaining = await plantations.countDocuments({
+   48:     $or: [{ organizationId: { $exists: false } }, { organizationId: null }, { organizationId: '' }],
+   49:   });
+   50:   console.log(`Remaining unscoped records: ${remaining}`);
+-----
+
+--- C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\backfill.service.ts ---
+    9:
+   10: export type BackfillReport = {
+   11:   organizationId: string;
+   12:   scanned: number;
+   13:   alreadyPosted: number;
+-----
+   38:
+   39:     const report: BackfillReport = {
+   40:       organizationId: context.organizationId,
+   41:       scanned: txs.length,
+   42:       alreadyPosted: 0,
+-----
+
+--- C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\scripts\backfill-hive-biological-assets.ts ---
+   61:   const gl = app.get(ApiaryGlService);
+   62:
+   63:   const orgFilter: any = args.org ? { organizationId: args.org } : {};
+   64:   const orgs: string[] = await hives.distinct('organizationId', orgFilter);
+   65:
+-----
+   66:   console.log(
+-----
+   67:     `\nHive biological-asset backfill â€” ${args.apply ? 'APPLY' : 'DRY-RUN'}` +
+   68:     `\n  orgs: ${orgs.length}${args.org ? ` (filtered to ${args.org})` : ''}` +
+   69:     `\n  fallback fair value: ${DEFAULT_HONEY_FV_PER_KG} UGX/kg\n`,
+-----
+   72:   let total: Counts = newCounts();
+   73:
+   74:   for (const organizationId of orgs) {
+   75:     const rows: any[] = await hives.find({ organizationId }).lean();
+   76:
+-----
+   77:     console.log(
+-----
+   78:       `\nOrg ${organizationId} â€” ${rows.length} hive(s)`,
+   79:     );
+   80:
+-----
+   81:     const context: OrganizationContext = {
+   82:       organizationId,
+   83:       userId: BACKFILL_ACTOR,
+   84:       roles: ['owner'],
+-----
+  102:       const sourceId = `hive:${hive._id}:harvest:${kg}`;
+  103:       const existing = await entries
+  104:         .findOne({ organizationId, sourceType: 'HoneyHarvest', sourceId })
+  105:         .lean();
+  106:       if (existing) {
+-----
+  194:
+  195:   console.log(
+  196:     `\n${args.apply ? 'Backfill complete.' : 'Dry-run only. Re-run with --apply to post.'}`,
+  197:   );
+  198:   await app.close();
+-----
+
+--- C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\scripts\migrate-po-item-type.ts ---
+   12:   const model = app.get<Model<any>>(getModelToken(PurchaseOrderLine.name));
+   13:
+   14:   const result = await model.updateMany(
+   15:     { itemType: { $exists: false } },
+   16:     { $set: { itemType: 'supplies' } },
+-----
+
+--- C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase123-legacy-tenant-data-migration-audit.js ---
+    5: function audit(data){
+    6:  const domains=[['salesOrders','orderId','sales'],['inventoryItems','itemId','inventory']];
+    7:  const report={phase:123,mode:'READ_ONLY_EXPORT_AUDIT',databaseConnection:false,mutationsPerformed:false,summary:{records:0,missingOrganizationId:0,invalidOrganizationId:0,missingIdentifier:0,duplicateTenantIdentifiers:0,manualReview:0},domains:{},warnings:['An organizationId value alone does not prove ownership; verify provenance before backfill.','Do not drop old indexes or run a write migration from this report.']};
+    8:  for(const [key,idField,label] of domains){
+    9:   const rows=data[key]; if(!Array.isArray(rows)) throw new Error(`Expected ${key} to be an array`);
+-----
+   10:   const seen=new Map(), findings=[];
+   11:   for(const row of rows){ report.summary.records++;
+   12:    const rid=String(row._id??'(missing _id)'); const org=typeof row.organizationId==='string'?row.organizationId.trim():''; const ident=typeof row[idField]==='string'?row[idField].trim():'';
+   13:    const reasons=[];
+   14:    if(!org){report.summary.missingOrganizationId++;reasons.push('MISSING_ORGANIZATION_ID');}
+-----
+   15:    else if(!/^[a-fA-F0-9]{24}$/.test(org)){report.summary.invalidOrganizationId++;reasons.push('INVALID_ORGANIZATION_ID_FORMAT');}
+   16:    if(!ident){report.summary.missingIdentifier++;reasons.push('MISSING_'+idField.toUpperCase());}
+-----
+   17:    if(org && ident){const k=org.toLowerCase()+'::'+ident.toLowerCase();if(seen.has(k)){const prior=seen.get(k);prior.reasons.push('DUPLICATE_TENANT_IDENTIFIER');reasons.push('DUPLICATE_TENANT_IDENTIFIER');report.summary.duplicateTenantIdentifiers++;}else seen.set(k,{recordId:rid,reasons});}
+-----
+   18:    if(reasons.length){report.summary.manualReview++;findings.push({recordId:rid,identifier:ident||null,organizationId:org||null,reasons:[...new Set(reasons)]});}
+   19:   }
+   20:   report.domains[label]={sourceKey:key,records:rows.length,manualReviewCount:findings.length,findings};
+-----
+
+--- C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase123-legacy-tenant-data-migration-contract-tests.js ---
+    4: function ok(name,cond){if(!cond){console.error('FAIL '+name);process.exitCode=1;}else{passed++;console.log('PASS '+name)}}
+    5: const a='aaaaaaaaaaaaaaaaaaaaaaaa', b='bbbbbbbbbbbbbbbbbbbbbbbb';
+    6: const report=audit({salesOrders:[{_id:'s1',orderId:'SO-1',organizationId:a},{_id:'s2',orderId:'SO-2'},{_id:'s3',orderId:'SO-3',organizationId:'bad'},{_id:'s4',orderId:'SO-1',organizationId:a}],inventoryItems:[{_id:'i1',itemId:'ITEM-1',organizationId:b},{_id:'i2',itemId:'',organizationId:b}]});
+    7: ok('report labels audit read-only',report.mode==='READ_ONLY_EXPORT_AUDIT');
+    8: ok('never connects to database',report.databaseConnection===false);
+-----
+    9: ok('never performs mutations',report.mutationsPerformed===false);
+   10: ok('counts total records',report.summary.records===6);
+   11: ok('detects missing organization',report.summary.missingOrganizationId===1);
+   12: ok('detects malformed organization id',report.summary.invalidOrganizationId===1);
+   13: ok('detects missing business identifier',report.summary.missingIdentifier===1);
+-----
+   14: ok('detects duplicate tenant identifier',report.summary.duplicateTenantIdentifiers===1);
+-----
+
+--- C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase124-approved-tenant-migration-contract-tests.js ---
+    1: #!/usr/bin/env node
+    2: 'use strict'; const {buildPlan}=require('./phase124-approved-tenant-migration-dry-run'); let passed=0,failed=0;
+    3: function test(n,f){try{if(!f())throw Error('false');passed++;console.log('PASS '+n)}catch(e){failed++;console.error('FAIL '+n+': '+e.message)}}
+    4: const org='aaaaaaaaaaaaaaaaaaaaaaaa', other='bbbbbbbbbbbbbbbbbbbbbbbb';
+-----
+    5: const data={salesOrders:[{_id:'s1',orderId:'SO-1'},{_id:'s2',orderId:'SO-2',organizationId:org}],inventoryItems:[{_id:'i1',itemId:'I-1'}]};
+    6: const approval=(domain,recordId,organizationId=org)=>({domain,recordId,organizationId,approvedBy:'reviewer@example.test',evidenceRef:'ledger:page-12'});
+    7: let r=buildPlan(data,{approvals:[approval('sales','s1'),approval('sales','s2'),approval('inventory','i1')]});
+-----
+    8: test('dry run never connects or mutates',()=>r.databaseConnection===false&&r.mutationsPerformed===false&&r.mode==='DRY_RUN_ONLY');
+-----
+    9: test('proposes backfill only for approved unowned record',()=>r.summary.proposedBackfills===2);
+   10: test('already-matching owner is a no-op',()=>r.summary.noOps===1);
+-----
+   14: test('existing ownership conflict blocks proposal',()=>buildPlan(data,{approvals:[approval('sales','s2',other)]}).blockers[0].reason==='EXISTING_ORGANIZATION_CONFLICT');
+   15: test('invalid organization id blocked',()=>buildPlan(data,{approvals:[approval('sales','s1','bad')]}).blockers[0].reason==='INVALID_APPROVED_ORGANIZATION_ID');
+   16: test('missing evidence blocked',()=>buildPlan(data,{approvals:[{domain:'sales',recordId:'s1',organizationId:org,approvedBy:'reviewer'}]}).blockers[0].reason==='MISSING_APPROVER_OR_EVIDENCE_REFERENCE');
+   17: test('duplicate approval blocked',()=>buildPlan(data,{approvals:[approval('sales','s1'),approval('sales','s1')]}).blockers.some(x=>x.reason==='DUPLICATE_APPROVAL'));
+   18: test('unknown record blocked',()=>buildPlan(data,{approvals:[approval('sales','missing')]}).blockers[0].reason==='RECORD_NOT_FOUND_IN_EXPORT');
+-----
+
+--- C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase124-approved-tenant-migration-dry-run.js ---
+    2: 'use strict';
+    3: // Phase 124: validate an explicit, human-approved ownership manifest against an export.
+    4: // Dry-run only. No MongoDB connection and no writes.
+    5: function buildPlan(data, approvals){
+    6:  if(!data || !Array.isArray(data.salesOrders) || !Array.isArray(data.inventoryItems)) throw new Error('Export must contain salesOrders and inventoryItems arrays');
+-----
+   13:   if(seen.has(key)){blockers.push({key,reason:'DUPLICATE_APPROVAL'});continue;} seen.add(key);
+   14:   const found=byKey.get(key); if(!found){blockers.push({key,reason:'RECORD_NOT_FOUND_IN_EXPORT'});continue;}
+   15:   const org=String(a.organizationId||'').trim();
+   16:   if(!/^[a-fA-F0-9]{24}$/.test(org)){blockers.push({key,reason:'INVALID_APPROVED_ORGANIZATION_ID'});continue;}
+   17:   if(typeof a.approvedBy!=='string'||!a.approvedBy.trim()||typeof a.evidenceRef!=='string'||!a.evidenceRef.trim()) {blockers.push({key,reason:'MISSING_APPROVER_OR_EVIDENCE_REFERENCE'});continue;}
+-----
+   18:   const existing=String(found.row.organizationId||'').trim();
+   19:   if(existing && existing.toLowerCase()!==org.toLowerCase()){blockers.push({key,reason:'EXISTING_ORGANIZATION_CONFLICT'});continue;}
+   20:   if(existing){actions.push({domain:found.domain,recordId:String(found.row._id),action:'NO_OP_ALREADY_MATCHES_APPROVAL',organizationId:org.toLowerCase(),approvedBy:a.approvedBy.trim(),evidenceRef:a.evidenceRef.trim()});}
+-----
+   21:   else actions.push({domain:found.domain,recordId:String(found.row._id),action:'PROPOSE_BACKFILL_ONLY',organizationId:org.toLowerCase(),approvedBy:a.approvedBy.trim(),evidenceRef:a.evidenceRef.trim()});
+   22:  }
+-----
+   23:  const uncovered=rows.filter(x=>!seen.has(x.domain+'::'+String(x.row._id??''))).map(x=>({domain:x.domain,recordId:String(x.row._id??''),reason:'NO_EXPLICIT_APPROVAL'}));
+-----
+   24:  return {phase:124,mode:'DRY_RUN_ONLY',databaseConnection:false,mutationsPerformed:false,productionReady:false,summary:{exportRecords:rows.length,approvalEntries:approvals.approvals.length,proposedBackfills:actions.filter(x=>x.action==='PROPOSE_BACKFILL_ONLY').length,noOps:actions.filter(x=>x.action==='NO_OP_ALREADY_MATCHES_APPROVAL').length,blocked: blockers.length,uncovered:uncovered.length},actions,blockers,uncovered,warnings:['This is a plan only; it never writes to MongoDB.','Approval identity and evidenceRef must be independently verified by an authorized reviewer.','Do not apply a backfill until backups, schema/index inspection, duplicate resolution, and non-production rehearsal are complete.']};
+   25: }
+   26: if(require.main===module){try{const [exportPath,approvalPath]=process.argv.slice(2);if(!exportPath||!approvalPath){console.error('Usage: node phase124-approved-tenant-migration-dry-run.js <export.json> <approved-mapping.json>');process.exit(2);}const fs=require('fs');const result=buildPlan(JSON.parse(fs.readFileSync(exportPath,'utf8')),JSON.parse(fs.readFileSync(approvalPath,'utf8')));console.log(JSON.stringify(result,null,2));if(result.blockers.length||result.uncovered.length)process.exitCode=3;}catch(e){console.error('Phase 124 dry-run failed: '+e.message);process.exit(1);}}
+-----
+   27: module.exports={buildPlan};
+-----
+
+========== 4. DATABASE MODEL / CONNECTION CONVENTIONS ==========
+
+--- C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\app.module.ts ---
+   39: import {HarvestIntakeModule} from './harvest-intake/harvest-intake.module';
+   40: import { BiologicalAssetsModule } from './biological-assets/biological-assets.module';
+   41: import { CommonModule } from './common/common.module';
+   42: import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {HealthController} from './health.controller';import {PlantationsModule} from './plantations/plantations.module';import {HivesModule} from './hives/hives.module';import {AuthModule} from './auth/auth.module';import {InspectionsModule} from './inspections/inspections.module';import {EvidenceModule} from './evidence/evidence.module';import {AuditModule} from './audit/audit.module';import {DashboardModule} from './dashboard/dashboard.module';import {GrowthModule} from './growth/growth.module';import {HarvestModule} from './harvest/harvest.module';import {RegenerationModule} from './regeneration/regeneration.module';import {NurseryModule} from './nursery/nursery.module';import {WorkforceModule} from './workforce/workforce.module';import {CostIntelligenceModule} from './cost-intelligence/cost-intelligence.module';import {CashflowModule} from './cashflow/cashflow.module';import {InvestmentModule} from './investment/investment.module';import {RiskManagementModule} from './risk-management/risk-management.module';import {MaintenanceModule} from './maintenance/maintenance.module';import {ProcurementModule} from './procurement/procurement.module';import {InventoryControlModule} from './inventory-control/inventory-control.module';import {IntegrationWorkflowsModule} from './integration-workflows/integration-workflows.module';import {ManagementIntelligenceModule} from './management-intelligence/management-intelligence.module';import {DataIntegrityModule} from './data-integrity/data-integrity.module';import {BackupContinuityModule} from './backup-continuity/backup-continuity.module';import {PerformanceStrategyModule} from './performance-strategy/performance-strategy.module';import {PerformanceIntelligenceModule} from './performance-intelligence/performance-intelligence.module';import {AlertCenterModule} from './alert-center/alert-center.module';import {CommandCentreModule} from './command-centre/command-centre.module';import {StandardOperatingProceduresModule} from './standard-operating-procedures/standard-operating-procedures.module';@Module({imports:[CommonModule,SalesModule,InventoryModule,FieldCaptureModule,FieldWorkforceModule,ApiaryActionsModule,ApiaryIntelligenceModule,ApiaryOperationsModule,OrganizationsModule,NotificationPoliciesModule,CaseEvidenceModule, FinancialInvestigationCasesModule, MonthlyFinancialCloseModule, CapitalSpendVerificationModule, CapitalAllocationModule, ReinvestmentDecisionEngineModule, FinancialControlPerformanceModule, FinancialControlReportModule, FinancialEscalationsModule, FinancialAuditTrailModule, FinancialEvidenceModule, FinancialActionCentreModule, FinancialGovernanceModule, FinancialInvestigationModule, FinancialExceptionsModule, StatementMatchingModule, FinancialReconciliationModule,
+   43:     CorrectiveActionsModule,
+   44:     FieldInspectionsModule,
+   45:     FieldLogsModule,
+-----
+   46:     TasksModule,
+   47:     VideoEvidenceModule,
+   48:     FieldNavigationModule,
+   49:     FarmMapModule,MongooseModule.forRoot(process.env.MONGODB_URI||'mongodb://127.0.0.1:27017/forestos'),AuthModule,PlantationsModule,HivesModule,InspectionsModule,EvidenceModule,AuditModule,DashboardModule,GrowthModule,HarvestModule, HarvestIntakeModule, RegenerationModule,NurseryModule,WorkforceModule,CostIntelligenceModule,CashflowModule,InvestmentModule,RiskManagementModule,MaintenanceModule,ProcurementModule,BiologicalAssetsModule,InventoryControlModule,IntegrationWorkflowsModule,ManagementIntelligenceModule,DataIntegrityModule,BackupContinuityModule,PerformanceStrategyModule,PerformanceIntelligenceModule,AlertCenterModule,CommandCentreModule,StandardOperatingProceduresModule, RegistryPersistenceModule, FinancialReportsModule, FieldVerificationModule, PhotoEvidenceModule, FinanceModule],controllers:[HealthController]}) export class AppModule{}
+-----
+[MISSING] C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\common\unit-of-work.service.ts
+
+--- C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts ---
+   16: export class OrganizationAccessService {
+   17:   constructor(
+   18:     @InjectModel(Organization.name)
+   19:     private readonly organizations: Model<OrganizationDocument>,
+   20:     @InjectModel(OrganizationMembership.name)
+   21:     private readonly memberships: Model<OrganizationMembershipDocument>,
+   22:   ) {}
+-----
+   23:
+   24:   /**
+-----
+   26:    * The organization ID is only a selector: membership and organization status
+   27:    * are checked against the database on every call.
+   28:    */
+   29:   async resolveContext(userId: string, requestedOrganizationId: string): Promise<OrganizationContext> {
+   30:     if (!Types.ObjectId.isValid(userId) || !Types.ObjectId.isValid(requestedOrganizationId)) {
+   31:       throw new NotFoundException('Organization or membership not found');
+   32:     }
+-----
+   33:
+-----
+   34:     const organization = await this.organizations.findOne({
+   35:       _id: new Types.ObjectId(requestedOrganizationId),
+   36:       status: 'active',
+   37:     }).lean();
+   38:
+-----
+   44:     // canonical string IDs rather than BSON ObjectId values.
+   45:     const membership = await this.memberships.findOne({
+   46:       userId: String(userId),
+   47:       organizationId: String(requestedOrganizationId),
+   48:       status: 'active',
+   49:     }).lean();
+   50:
+-----
+   53:     }
+   54:
+   55:     return {
+   56:       organizationId: String(organization._id),
+   57:       userId: String(userId),
+   58:       roles: Array.isArray((membership as any).roles)
+   59:         ? (membership as any).roles
+-----
+   70:       status: 'active',
+   71:     }).lean();
+   72:
+   73:     const organizationIds = memberships
+   74:       .map((m: any) => String(m.organizationId))
+   75:       .filter((id: string) => Types.ObjectId.isValid(id));
+   76:     if (!organizationIds.length) return [];
+-----
+   77:
+-----
+   78:     const organizations = await this.organizations.find({
+   79:       _id: { $in: organizationIds.map((id: string) => new Types.ObjectId(id)) },
+-----
+   80:       status: 'active',
+   81:     }).lean();
+   82:
+-----
+   83:     const byId = new Map(organizations.map((o: any) => [String(o._id), o]));
+   84:     return memberships.flatMap((m: any) => {
+   85:       const org = byId.get(String(m.organizationId));
+   86:       return org ? [{
+   87:         organizationId: String(org._id),
+   88:         slug: org.slug,
+-----
+   89:         name: org.name,
+   90:         roles: Array.isArray(m.roles)
+-----
+
+--- C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts ---
+    4: import { CreateFieldInspectionDto, ReviewFieldInspectionDto, SubmitFieldInspectionDto } from './dto';
+    5: import { FieldInspection, FieldInspectionDocument } from './field-inspection.schema';
+    6: import { OrganizationContext, requireOrganizationContext, hasOrganizationRole } from '../organizations/organization-context';
+    7: import { organizationDocument, organizationFilter } from '../organizations/organization-scope';
+    8: import { AuditService } from '../audit/audit.service';
+    9: import { UnitOfWork } from '../common/unit-of-work';
+   10:
+-----
+   11: @Injectable()
+   12: export class FieldInspectionsService {
+-----
+   13:   constructor(
+   14:     @InjectModel(FieldInspection.name) private readonly model: Model<FieldInspectionDocument>,
+   15:     private readonly audit: AuditService,
+   16:     private readonly uow: UnitOfWork,
+   17:   ) {}
+-----
+   18:   private actor(user: any): string {
+   19:     const value = typeof user?.email === 'string' ? user.email.trim().toLowerCase() : '';
+-----
+   37:         createdBy: actorEmail, status: 'open',
+   38:       } as Record<string, unknown>);
+   39:       const [row] = await this.model.create([payload], { session });
+   40:       await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'created', 'field_inspection', String(row._id), `Created field inspection ${row.title}`, { organizationId: context.organizationId }, session);
+   41:       return row;
+   42:     });
+   43:   }
+-----
+   44:   async list(rawContext: OrganizationContext, user: any) {
+   45:     const context = requireOrganizationContext(rawContext);
+   46:     const query = this.canManage(context) ? {} : { assignedTo: this.actor(user) };
+   47:     return this.model.find(organizationFilter(context, query)).sort({ createdAt: -1 }).limit(1000).lean();
+   48:   }
+   49:   async submit(id: string, dto: SubmitFieldInspectionDto, user: any, rawContext: OrganizationContext) {
+   50:     const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+-----
+   51:     if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid field inspection id.');
+   52:     return this.uow.run(async (session: ClientSession) => {
+   53:       const record = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+   54:       if (!record) throw new NotFoundException('Field inspection not found.');
+   55:       if (!this.canManage(context) && record.assignedTo.toLowerCase() !== actorEmail.toLowerCase()) throw new ForbiddenException('You can submit only inspections assigned to your account.');
+   56:       if (!['open','rejected'].includes(record.status)) throw new BadRequestException('Only open or rejected inspections can be submitted.');
+-----
+   58:       record.evidenceReference = dto.evidenceReference?.trim() || ''; record.status = 'submitted';
+   59:       record.submittedAt = new Date(); record.reviewNote = '';
+   60:       await record.save({ session });
+   61:       await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'submitted', 'field_inspection', String(record._id), `Submitted field inspection ${record.title}`, { organizationId: context.organizationId }, session);
+   62:       return record;
+   63:     });
+   64:   }
+-----
+   67:     if (!this.canManage(context)) throw new ForbiddenException('Organisation manager access is required to review inspections.');
+   68:     if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid field inspection id.');
+   69:     return this.uow.run(async (session: ClientSession) => {
+   70:       const record = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+   71:       if (!record) throw new NotFoundException('Field inspection not found.');
+   72:       if (record.status !== 'submitted') throw new BadRequestException('Only submitted inspections can be reviewed.');
+   73:       if (!dto.reviewNote.trim()) throw new BadRequestException('A review note is required.');
+-----
+   74:       record.status = dto.status; record.reviewNote = dto.reviewNote.trim(); record.reviewedAt = new Date(); record.reviewedBy = actorEmail;
+   75:       await record.save({ session });
+   76:       await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'reviewed', 'field_inspection', String(record._id), `Reviewed field inspection ${record.title}`, { organizationId: context.organizationId, status: dto.status }, session);
+   77:       return record;
+   78:     });
+   79:   }
+-----
+
+--- C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts ---
+    5: import { FieldInspection, FieldInspectionDocument } from '../field-inspections/field-inspection.schema';
+    6: import { CorrectiveAction, CorrectiveActionDocument } from './corrective-action.schema';
+    7: import { OrganizationContext, requireOrganizationContext, hasOrganizationRole } from '../organizations/organization-context';
+    8: import { organizationDocument, organizationFilter } from '../organizations/organization-scope';
+    9: import { AuditService } from '../audit/audit.service';
+   10: import { UnitOfWork } from '../common/unit-of-work';
+   11:
+-----
+   12: @Injectable()
+   13: export class CorrectiveActionsService {
+-----
+   14:   constructor(
+   15:     @InjectModel(CorrectiveAction.name) private readonly model: Model<CorrectiveActionDocument>,
+   16:     @InjectModel(FieldInspection.name) private readonly inspections: Model<FieldInspectionDocument>,
+   17:     private readonly audit: AuditService,
+   18:     private readonly uow: UnitOfWork,
+-----
+   19:   ) {}
+-----
+   20:   private actor(user: any): string {
+   21:     const email = typeof user?.email === 'string' ? user.email.trim().toLowerCase() : '';
+-----
+   26:   private async createRecord(data: Record<string, unknown>, context: OrganizationContext, actorEmail: string, session: ClientSession) {
+   27:     const payload = organizationDocument(context, { ...data, createdBy: actorEmail } as Record<string, unknown>);
+   28:     const [row] = await this.model.create([payload], { session });
+   29:     await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'created', 'corrective_action', String(row._id), `Created corrective action ${row.title}`, { organizationId: context.organizationId, sourceInspectionId: row.sourceInspectionId || null }, session);
+   30:     return row;
+   31:   }
+   32:   async create(dto: CreateCorrectiveActionDto, user: any, rawContext: OrganizationContext) {
+-----
+   36:     return this.uow.run(async (session) => {
+   37:       if (dto.sourceInspectionId) {
+   38:         if (!Types.ObjectId.isValid(dto.sourceInspectionId)) throw new BadRequestException('Invalid source inspection id.');
+   39:         const source = await this.inspections.findOne(organizationFilter(context, { _id: dto.sourceInspectionId })).session(session).lean();
+   40:         if (!source) throw new NotFoundException('Source inspection not found in this organisation.');
+   41:       }
+   42:       return this.createRecord({
+-----
+   52:     const assignedTo = String(dto.assignedTo || '').trim(); if (!assignedTo) throw new BadRequestException('Assigned worker is required.');
+   53:     const dueAt = new Date(dto.dueAt); if (!Number.isFinite(dueAt.getTime())) throw new BadRequestException('Invalid due date.');
+   54:     return this.uow.run(async (session) => {
+   55:       const inspection: any = await this.inspections.findOne(organizationFilter(context, { _id: inspectionId })).session(session).lean();
+   56:       if (!inspection) throw new NotFoundException('Field inspection not found.');
+   57:       if (!this.canManage(context) && String(inspection.assignedTo || '').toLowerCase() !== actorEmail.toLowerCase()) throw new ForbiddenException('You can create actions only from inspections assigned to your account.');
+   58:       if (!['submitted','verified','rejected'].includes(inspection.status)) throw new BadRequestException('Inspection must be submitted, verified or rejected before an action can be created.');
+-----
+   59:       const existing = await this.model.findOne(organizationFilter(context, { sourceInspectionId: String(inspection._id), status: { $ne: 'closed' } })).session(session).lean();
+   60:       if (existing) throw new BadRequestException('An unresolved corrective action already exists for this inspection. Close it before creating a follow-up.');
+   61:       const findings = String(inspection.findings || '').trim(); const recommendation = String(inspection.correctiveAction || '').trim();
+   62:       const title = ('Follow-up: ' + String(inspection.title || 'Field inspection')).slice(0,120);
+-----
+   67:   async list(user: any, rawContext: OrganizationContext) {
+   68:     const context = requireOrganizationContext(rawContext);
+   69:     const q = this.canManage(context) ? {} : { assignedTo: this.actor(user) };
+   70:     const rows = await this.model.find(organizationFilter(context, q)).sort({ dueAt: 1 }).limit(2000).lean();
+   71:     const now = Date.now(); return rows.map((r: any) => ({ ...r, overdue: r.status !== 'closed' && new Date(r.dueAt).getTime() < now }));
+   72:   }
+   73:   async update(id: string, dto: UpdateCorrectiveActionDto, user: any, rawContext: OrganizationContext) {
+-----
+   74:     const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+   75:     if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid corrective action id.');
+   76:     return this.uow.run(async (session) => {
+   77:       const row = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+   78:       if (!row) throw new NotFoundException('Corrective action not found.');
+   79:       if (!this.canManage(context) && row.assignedTo.toLowerCase() !== actorEmail.toLowerCase()) throw new ForbiddenException('You can update only actions assigned to your account.');
+   80:       if (row.status === 'closed') throw new BadRequestException('Closed actions cannot be edited.');
+-----
+   82:       row.status = dto.status; if (dto.completionNote !== undefined) row.completionNote = dto.completionNote.trim();
+   83:       if (dto.status === 'submitted') row.submittedAt = new Date(); if (dto.status === 'in_progress') row.reviewNote = '';
+   84:       await row.save({ session });
+   85:       await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'updated', 'corrective_action', String(row._id), `Updated corrective action ${row.title}`, { organizationId: context.organizationId, status: dto.status }, session);
+   86:       return row;
+   87:     });
+   88:   }
+-----
+   91:     if (!this.canManage(context)) throw new ForbiddenException('Organisation manager access is required.');
+   92:     if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid corrective action id.');
+   93:     return this.uow.run(async (session) => {
+   94:       const row = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+   95:       if (!row) throw new NotFoundException('Corrective action not found.');
+   96:       if (row.status !== 'submitted') throw new BadRequestException('Only submitted actions can be reviewed.');
+   97:       if (!dto.reviewNote.trim()) throw new BadRequestException('Review note is required.');
+-----
+   99:       if (dto.status === 'closed') { row.closedAt = new Date(); row.closedBy = actorEmail; }
+  100:       else { row.closedAt = undefined; row.closedBy = undefined; }
+  101:       await row.save({ session });
+  102:       await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'reviewed', 'corrective_action', String(row._id), `Reviewed corrective action ${row.title}`, { organizationId: context.organizationId, status: dto.status }, session);
+  103:       return row;
+  104:     });
+  105:   }
+-----
+  106:   async analytics(user: any, rawContext: OrganizationContext) {
+  107:     const context = requireOrganizationContext(rawContext);
+  108:     const q = this.canManage(context) ? {} : { assignedTo: this.actor(user) };
+  109:     const rows = await this.model.find(organizationFilter(context, q)).limit(5000).lean() as any[];
+  110:     const status: any = { open: 0, in_progress: 0, submitted: 0, closed: 0 };
+  111:     const priority: any = { low: 0, medium: 0, high: 0, critical: 0 }; const blocks: any = {};
+  112:     let overdue = 0, onTime = 0, late = 0; const now = Date.now();
+-----
+
+========== 5. CONFIGURATION FILE INVENTORY (NAMES ONLY) ==========
+ABSENT: .env
+ABSENT: .env.local
+ABSENT: .env.production
+PRESENT: apps\api\.env (840 bytes)
+ABSENT: apps\api\.env.local
+ABSENT: apps\api\.env.production
+PRESENT: apps\api\package.json (23614 bytes)
+PRESENT: package.json (340 bytes)
+[SKIPPED] No environment file contents or connection strings were opened.
+
+========== 6. SAFETY DECISIONS ==========
+[RULE] Do not infer organization ownership from creator email, assignedTo, or global role.
+[RULE] Do not backfill records unless a responsible organization owner approves an explicit mapping.
+[RULE] Future dry-run must report counts by collection and organizationId presence before proposing any update.
+[RULE] Dry-run output must identify ambiguous/unmapped records and must not mutate the database.
+[RULE] Any eventual migration requires a separate reviewed script, backup/restore plan, idempotency, transaction/batch strategy, and post-migration verification.
+[LIMIT] This source audit does not establish actual database counts or prove a database is reachable.
+
+========== 7. GIT SAFETY ==========
+
+[PASS] Read-only stage; no source files written, staged, or committed.
+Report path: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\reports\ForestOS_Stage4BE-11F5-H2_20261211_160247.txt
+**********************
+Windows PowerShell transcript end
+End time: 20261211160248
+**********************

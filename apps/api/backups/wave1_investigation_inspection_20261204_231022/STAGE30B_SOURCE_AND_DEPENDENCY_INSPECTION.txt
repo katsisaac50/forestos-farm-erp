@@ -1,0 +1,835 @@
+STAGE 30B — FINANCIAL INVESTIGATIONS SOURCE INSPECTION
+Generated: 2026-12-04 23:10:23 +01:00
+API root: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api
+READ-ONLY: No source, database, index, or Git mutations intended.
+
+
+====================================================================================================
+SOURCE FILE: src/financial-investigations/dto.ts
+====================================================================================================
+SHA256: B0D04C6482CB3653322AE807454B7E19312838C4A682735DA703873F08F5F752
+CONTENT:
+import { IsDateString, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+export class CreateFinancialInvestigationDto {
+ @Matches(/^\\d{4}-(0[1-9]|1[0-2])$/) month!: string;
+ @IsIn(['Missing receipt','Possible duplicate','Unmatched statement row','Reconciliation difference','Other']) exceptionType!: string;
+ @IsString() @MinLength(1) @MaxLength(160) sourceReference!: string;
+ @IsString() @MinLength(3) @MaxLength(160) title!: string;
+ @IsString() @MinLength(3) @MaxLength(3000) description!: string;
+ @IsIn(['Low','Medium','High']) priority!: string;
+ @IsString() @MinLength(1) @MaxLength(160) assignedTo!: string;
+ @IsDateString() dueDate!: string;
+ @IsOptional() @IsString() @MaxLength(1000) evidenceReference?: string;
+}
+export class UpdateFinancialInvestigationDto {
+ @IsOptional() @IsIn(['Low','Medium','High']) priority?: string;
+ @IsOptional() @IsIn(['Open','Under investigation','Awaiting evidence','Resolved','Closed - reviewed']) status?: string;
+ @IsOptional() @IsString() @MaxLength(160) assignedTo?: string;
+ @IsOptional() @IsDateString() dueDate?: string;
+ @IsOptional() @IsString() @MaxLength(1000) evidenceReference?: string;
+ @IsOptional() @IsString() @MaxLength(3000) resolutionNote?: string;
+ @IsOptional() @IsString() @MaxLength(3000) reviewNote?: string;
+}
+
+
+====================================================================================================
+SOURCE FILE: src/financial-investigations/financial-investigation.controller.ts
+====================================================================================================
+SHA256: A60ED36FB93A68E4D4352E10E9057E4D4C36DB63CB1C171DBE802C7FCCEE0D39
+CONTENT:
+import { Body, Controller, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { Roles } from '../auth/roles.decorator';
+import { FinancialInvestigationService } from './financial-investigation.service';
+import { CreateFinancialInvestigationDto, UpdateFinancialInvestigationDto } from './dto';
+@Controller('financial-investigations')
+@Roles('owner')
+export class FinancialInvestigationController {
+ constructor(private readonly service:FinancialInvestigationService){}
+ @Get() list(@Query('month') month?:string,@Query('status') status?:string){return this.service.list(month,status);}
+ @Post() create(@Body() dto:CreateFinancialInvestigationDto,@Req() req:any){return this.service.create(dto,this.actor(req));}
+ @Patch(':id') update(@Param('id') id:string,@Body() dto:UpdateFinancialInvestigationDto,@Req() req:any){return this.service.update(id,dto,this.actor(req));}
+ private actor(req:any){const u=req.user||{};return String(u.email||u.username||u.sub||'unknown').toLowerCase();}
+}
+
+
+====================================================================================================
+SOURCE FILE: src/financial-investigations/financial-investigation.module.ts
+====================================================================================================
+SHA256: 0DF24F7164BA89FDA63938DBD27418FDE91DA97346CF33C78AB4F62F548E9FE6
+CONTENT:
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { FinancialInvestigation, FinancialInvestigationSchema } from './financial-investigation.schema';
+import { FinancialInvestigationController } from './financial-investigation.controller';
+import { FinancialInvestigationService } from './financial-investigation.service';
+import { AuditModule } from '../audit/audit.module';
+@Module({imports:[MongooseModule.forFeature([{name:FinancialInvestigation.name,schema:FinancialInvestigationSchema}]),AuditModule],controllers:[FinancialInvestigationController],providers:[FinancialInvestigationService]})
+export class FinancialInvestigationModule {}
+
+
+====================================================================================================
+SOURCE FILE: src/financial-investigations/financial-investigation.schema.ts
+====================================================================================================
+SHA256: 64417B57F0A83C051913877E6351205CA32135D645ECCD1EFB4C293C7F41EBAB
+CONTENT:
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+@Schema({ timestamps: true })
+export class FinancialInvestigation {
+  @Prop({ required: true, unique: true, index: true }) investigationId!: string;
+  @Prop({ required: true, index: true }) month!: string;
+  @Prop({ required: true, enum: ['Missing receipt', 'Possible duplicate', 'Unmatched statement row', 'Reconciliation difference', 'Other'] }) exceptionType!: string;
+  @Prop({ required: true }) sourceReference!: string;
+  @Prop({ required: true }) title!: string;
+  @Prop({ required: true }) description!: string;
+  @Prop({ required: true, enum: ['Low', 'Medium', 'High'] }) priority!: string;
+  @Prop({ required: true, enum: ['Open', 'Under investigation', 'Awaiting evidence', 'Resolved', 'Closed - reviewed'] }) status!: string;
+  @Prop({ required: true }) assignedTo!: string;
+  @Prop({ required: true }) dueDate!: Date;
+  @Prop() evidenceReference?: string;
+  @Prop() resolutionNote?: string;
+  @Prop() resolvedBy?: string;
+  @Prop() resolvedAt?: Date;
+  @Prop() reviewedBy?: string;
+  @Prop() reviewedAt?: Date;
+  @Prop({ type: [Object], default: [] }) history!: Record<string, unknown>[];
+}
+export const FinancialInvestigationSchema = SchemaFactory.createForClass(FinancialInvestigation);
+FinancialInvestigationSchema.index({ status: 1, dueDate: 1 });
+FinancialInvestigationSchema.index({ month: 1, createdAt: -1 });
+
+
+====================================================================================================
+SOURCE FILE: src/financial-investigations/financial-investigation.service.ts
+====================================================================================================
+SHA256: C0F707228E69A3FE7BD28B7FF10387474E4388735A13C91CB4996092CECBF319
+CONTENT:
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { randomUUID } from 'crypto';
+import { FinancialInvestigation } from './financial-investigation.schema';
+import { CreateFinancialInvestigationDto, UpdateFinancialInvestigationDto } from './dto';
+import { AuditService } from '../audit/audit.service';
+
+@Injectable()
+export class FinancialInvestigationService {
+ constructor(@InjectModel(FinancialInvestigation.name) private model:Model<FinancialInvestigation>, private audit:AuditService){}
+ list(month?:string,status?:string){
+  if(month&&!/^\\d{4}-(0[1-9]|1[0-2])$/.test(month))throw new BadRequestException('month must use YYYY-MM format');
+  const filter:any={}; if(month)filter.month=month; if(status)filter.status=status;
+  return this.model.find(filter).sort({dueDate:1,createdAt:-1}).limit(500).lean();
+ }
+ async create(dto:CreateFinancialInvestigationDto,actor:string){
+  const due=new Date(dto.dueDate); if(!Number.isFinite(due.getTime()))throw new BadRequestException('Invalid due date');
+  const item=await this.model.create({...dto,investigationId:randomUUID(),dueDate:due,status:'Open',history:[{at:new Date(),actor,action:'CREATED',details:'Investigation opened'}]});
+  await this.audit.record(actor,'FINANCIAL_INVESTIGATION_CREATED','FinancialInvestigation',item.investigationId,`Opened investigation: ${item.title}`,{month:item.month,exceptionType:item.exceptionType,priority:item.priority});
+  return item.toObject();
+ }
+ async update(id:string,dto:UpdateFinancialInvestigationDto,actor:string){
+  const item=await this.model.findOne({investigationId:id}); if(!item)throw new NotFoundException('Investigation not found');
+  if(dto.status==='Resolved'&&!String(dto.resolutionNote||item.resolutionNote||'').trim())throw new BadRequestException('A resolution note is required before marking resolved');
+  if(dto.status==='Closed - reviewed'&&!String(dto.reviewNote||'').trim())throw new BadRequestException('A review note is required before closing');
+  const before={status:item.status,priority:item.priority,assignedTo:item.assignedTo,dueDate:item.dueDate};
+  const allowed:any={};
+  for(const key of ['priority','status','assignedTo','evidenceReference','resolutionNote'] as const)if(dto[key]!==undefined)allowed[key]=dto[key];
+  if(dto.dueDate)allowed.dueDate=new Date(dto.dueDate);
+  if(dto.status==='Resolved'){allowed.resolvedBy=actor;allowed.resolvedAt=new Date();}
+  if(dto.status==='Closed - reviewed'){allowed.reviewedBy=actor;allowed.reviewedAt=new Date();}
+  Object.assign(item,allowed);
+  item.history=[...(item.history||[]),{at:new Date(),actor,action:'UPDATED',before,changes:allowed,reviewNote:dto.reviewNote||''}];
+  await item.save();
+  await this.audit.record(actor,'FINANCIAL_INVESTIGATION_UPDATED','FinancialInvestigation',item.investigationId,`Updated investigation: ${item.title}`,{before,changes:allowed,reviewNote:dto.reviewNote||''});
+  return item.toObject();
+ }
+}
+
+
+====================================================================================================
+SOURCE FILE: src/financial-investigation-cases/dto.ts
+====================================================================================================
+SHA256: 65C51D4B74BBE81DA5C2F84FF1A98587248306B47CE5AEF2FA0554A67CDAD52C
+CONTENT:
+import { IsIn, IsInt, IsOptional, IsString, MaxLength, MinLength, Min } from 'class-validator';
+import { Type } from 'class-transformer';
+export class CreateInvestigationCaseDto {
+ @IsString() @MinLength(3) @MaxLength(80) caseCode!: string;
+ @IsString() @MinLength(3) @MaxLength(160) title!: string;
+ @IsIn(['critical','high','review','medium','low']) severity!: string;
+ @IsString() @MinLength(5) @MaxLength(2000) description!: string;
+ @IsString() @MinLength(2) @MaxLength(80) sourceType!: string;
+ @IsString() @MinLength(1) @MaxLength(160) sourceReference!: string;
+ @IsOptional() @IsString() @MaxLength(160) assignedTo?: string;
+}
+export class UpdateInvestigationCaseDto {
+ @IsOptional() @IsString() @MaxLength(160) assignedTo?: string;
+ @IsOptional() @IsString() @MaxLength(2000) note?: string;
+ @IsOptional() @IsString() @MaxLength(300) evidenceReference?: string;
+ @IsOptional() @IsIn(['open','under_investigation','awaiting_evidence','resolved','closed']) status?: string;
+ @IsOptional() @IsString() @MaxLength(2000) resolutionSummary?: string;
+ @IsOptional() @IsString() @MaxLength(500) closeReason?: string;
+ @IsOptional() @Type(() => Number) @IsInt() @Min(1) expectedVersion?: number;
+}
+
+
+====================================================================================================
+SOURCE FILE: src/financial-investigation-cases/financial-investigation-case.schema.ts
+====================================================================================================
+SHA256: 94B78C68B0A1DAFB0DF1EB917002B232FF8A35CFAD28A751D4D1E174B53F99B7
+CONTENT:
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
+export type FinancialInvestigationCaseDocument = HydratedDocument<FinancialInvestigationCase>;
+@Schema({ timestamps: true, versionKey: false })
+export class FinancialInvestigationCase {
+ @Prop({ required: true, unique: true, trim: true }) caseCode!: string;
+ @Prop({ required: true, trim: true }) title!: string;
+ @Prop({ required: true, enum: ['critical','high','review','medium','low'], default: 'review' }) severity!: string;
+ @Prop({ required: true, enum: ['open','under_investigation','awaiting_evidence','resolved','closed'], default: 'open', index: true }) status!: string;
+ @Prop({ required: true, trim: true }) description!: string;
+ @Prop({ required: true, trim: true }) sourceType!: string;
+ @Prop({ required: true, trim: true }) sourceReference!: string;
+ @Prop({ required: true, trim: true }) createdBy!: string;
+ @Prop({ trim: true }) assignedTo?: string;
+ @Prop({ trim: true }) evidenceReference?: string;
+ @Prop({ trim: true }) resolutionSummary?: string;
+ @Prop({ trim: true }) closeReason?: string;
+ @Prop({ required: true, default: 1, min: 1 }) recordVersion!: number;
+ @Prop({ required: true, default: false }) secondReviewRequired!: boolean;
+ @Prop({ trim: true }) secondReviewedBy?: string;
+ @Prop() secondReviewedAt?: Date;
+ @Prop({ trim: true }) lastUpdatedBy?: string;
+}
+export const FinancialInvestigationCaseSchema = SchemaFactory.createForClass(FinancialInvestigationCase);
+FinancialInvestigationCaseSchema.index({ status: 1, severity: 1, updatedAt: -1 });
+FinancialInvestigationCaseSchema.index({ sourceType: 1, sourceReference: 1 });
+
+
+====================================================================================================
+SOURCE FILE: src/financial-investigation-cases/financial-investigation-case-event.schema.ts
+====================================================================================================
+SHA256: 95A706D6085FD6D46C4D81C42C340C446BCF3AEC67A14C0FEEAB38F8A5D6FC5E
+CONTENT:
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+@Schema({ timestamps: true, versionKey: false })
+export class FinancialInvestigationCaseEvent {
+ @Prop({ required: true, index: true }) caseId!: string;
+ @Prop({ required: true, trim: true }) caseCode!: string;
+ @Prop({ required: true, enum: ['created','assigned','status_changed','note_added','evidence_added','resolution_proposed','second_reviewed','closed','reopened'] }) eventType!: string;
+ @Prop({ required: true, trim: true }) actor!: string;
+ @Prop({ required: true, trim: true }) reason!: string;
+ @Prop() previousValue?: string;
+ @Prop() newValue?: string;
+ @Prop() evidenceReference?: string;
+}
+export const FinancialInvestigationCaseEventSchema = SchemaFactory.createForClass(FinancialInvestigationCaseEvent);
+FinancialInvestigationCaseEventSchema.index({ caseId: 1, createdAt: 1 });
+
+
+====================================================================================================
+SOURCE FILE: src/financial-investigation-cases/financial-investigation-cases.controller.ts
+====================================================================================================
+SHA256: B9904EB37DC61E074B65E4E2D26BC26359DDC3B0891CFEBE112603C746F60053
+CONTENT:
+import { Body, Controller, Get, Param, Post, Patch, Query, Req } from '@nestjs/common';
+import { Roles } from '../auth/roles.decorator';
+import { CreateInvestigationCaseDto, UpdateInvestigationCaseDto } from './dto';
+import { FinancialInvestigationCasesService } from './financial-investigation-cases.service';
+@Controller('financial-investigation-cases')
+@Roles('owner')
+export class FinancialInvestigationCasesController {
+ constructor(private service: FinancialInvestigationCasesService) {}
+ @Get() list(@Query('status') status?: string, @Query('severity') severity?: string) { return this.service.list(status, severity); }
+ @Get(':id') get(@Param('id') id: string) { return this.service.get(id); }
+ @Post() create(@Body() dto: CreateInvestigationCaseDto, @Req() req: any) { return this.service.create(dto, this.actor(req)); }
+ @Patch(':id') update(@Param('id') id: string, @Body() dto: UpdateInvestigationCaseDto, @Req() req: any) { return this.service.update(id, dto, this.actor(req)); }
+ @Post(':id/second-review') secondReview(@Param('id') id: string, @Body('reason') reason: string, @Req() req: any) { return this.service.secondReview(id, this.actor(req), reason); }
+ @Post(':id/reopen') reopen(@Param('id') id: string, @Body('reason') reason: string, @Req() req: any) { return this.service.reopen(id, this.actor(req), reason); }
+ private actor(req: any): string { const u = req.user || {}; return String(u.email || u.username || u.sub || 'unknown').toLowerCase(); }
+}
+
+
+====================================================================================================
+SOURCE FILE: src/financial-investigation-cases/financial-investigation-cases.module.ts
+====================================================================================================
+SHA256: 162B6500B8ECDD03811BECDB57250D4C876544BDD7D2D9E633A7658C0D7F9CF2
+CONTENT:
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { FinancialInvestigationCase, FinancialInvestigationCaseSchema } from './financial-investigation-case.schema';
+import { FinancialInvestigationCaseEvent, FinancialInvestigationCaseEventSchema } from './financial-investigation-case-event.schema';
+import { FinancialInvestigationCasesController } from './financial-investigation-cases.controller';
+import { FinancialInvestigationCasesService } from './financial-investigation-cases.service';
+@Module({ imports: [MongooseModule.forFeature([
+ { name: FinancialInvestigationCase.name, schema: FinancialInvestigationCaseSchema },
+ { name: FinancialInvestigationCaseEvent.name, schema: FinancialInvestigationCaseEventSchema },
+])], controllers: [FinancialInvestigationCasesController], providers: [FinancialInvestigationCasesService] })
+export class FinancialInvestigationCasesModule {}
+
+
+====================================================================================================
+SOURCE FILE: src/financial-investigation-cases/financial-investigation-cases.service.ts
+====================================================================================================
+SHA256: EEBB14A1BDE7FA22D6007494573D64DF052B1D11FE62F06A5ECEBD07F53A3A12
+CONTENT:
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { FinancialInvestigationCase } from './financial-investigation-case.schema';
+import { FinancialInvestigationCaseEvent } from './financial-investigation-case-event.schema';
+import { CreateInvestigationCaseDto, UpdateInvestigationCaseDto } from './dto';
+@Injectable()
+export class FinancialInvestigationCasesService {
+ constructor(@InjectModel(FinancialInvestigationCase.name) private cases: Model<FinancialInvestigationCase>,
+ @InjectModel(FinancialInvestigationCaseEvent.name) private events: Model<FinancialInvestigationCaseEvent>) {}
+ async list(status?: string, severity?: string) {
+  if (status && !['open','under_investigation','awaiting_evidence','resolved','closed'].includes(status)) throw new BadRequestException('Invalid status filter');
+  if (severity && !['critical','high','review','medium','low'].includes(severity)) throw new BadRequestException('Invalid severity filter');
+  const filter: Record<string,string> = {}; if (status) filter.status=status; if (severity) filter.severity=severity;
+  return this.cases.find(filter).sort({updatedAt:-1}).limit(500).lean();
+ }
+ async get(id: string) {
+  const record = await this.cases.findById(id).lean(); if (!record) throw new NotFoundException('Case not found');
+  const events = await this.events.find({caseId:id}).sort({createdAt:1}).limit(1000).lean(); return {...record,events};
+ }
+ async create(dto: CreateInvestigationCaseDto, actor: string) {
+  const needsReview = dto.severity === 'critical' || dto.severity === 'high';
+  const r = await this.cases.create({...dto,status:'open',createdBy:actor,lastUpdatedBy:actor,recordVersion:1,secondReviewRequired:needsReview});
+  await this.events.create({caseId:String(r._id),caseCode:r.caseCode,eventType:'created',actor,reason:'Investigation case created',newValue:'open'});
+  if (r.assignedTo) await this.events.create({caseId:String(r._id),caseCode:r.caseCode,eventType:'assigned',actor,reason:'Initial assignment',newValue:r.assignedTo});
+  return r.toObject();
+ }
+ async update(id: string, dto: UpdateInvestigationCaseDto, actor: string) {
+  const r = await this.cases.findById(id); if (!r) throw new NotFoundException('Case not found');
+  if (dto.expectedVersion !== undefined && dto.expectedVersion !== r.recordVersion) throw new ConflictException('Case changed. Refresh and retry.');
+  if (r.status === 'closed' && dto.status && dto.status !== 'closed') throw new ConflictException('Use reopen action for closed cases.');
+  if (dto.status === 'closed' && r.secondReviewRequired && !r.secondReviewedBy) throw new BadRequestException('Independent second review required before closure.');
+  const events: any[] = [];
+  if (dto.assignedTo !== undefined && dto.assignedTo !== r.assignedTo) { events.push({eventType:'assigned',reason:'Assignment updated',previousValue:r.assignedTo||'',newValue:dto.assignedTo}); r.assignedTo=dto.assignedTo; }
+  if (dto.status && dto.status !== r.status) { events.push({eventType:dto.status==='closed'?'closed':'status_changed',reason:dto.note||'Status updated',previousValue:r.status,newValue:dto.status}); r.status=dto.status; }
+  if (dto.evidenceReference?.trim()) { events.push({eventType:'evidence_added',reason:dto.note||'Evidence reference added',evidenceReference:dto.evidenceReference.trim()}); r.evidenceReference=dto.evidenceReference.trim(); }
+  if (dto.resolutionSummary?.trim()) {
+   if (!['resolved','closed'].includes(dto.status||r.status)) throw new BadRequestException('Set status to resolved or closed before adding resolution summary.');
+   events.push({eventType:'resolution_proposed',reason:dto.note||'Resolution summary added',newValue:dto.resolutionSummary.trim()}); r.resolutionSummary=dto.resolutionSummary.trim();
+  }
+  if (dto.closeReason?.trim()) r.closeReason=dto.closeReason.trim();
+  if (dto.note?.trim()) events.push({eventType:'note_added',reason:dto.note.trim()});
+  if (!events.length && dto.closeReason === undefined) throw new BadRequestException('No case changes supplied.');
+  r.recordVersion += 1; r.lastUpdatedBy=actor; await r.save();
+  for (const e of events) await this.events.create({caseId:String(r._id),caseCode:r.caseCode,actor,...e});
+  return this.get(id);
+ }
+ async secondReview(id: string, actor: string, reason: string) {
+  if (!reason?.trim()) throw new BadRequestException('Second-review reason required.');
+  const r=await this.cases.findById(id); if (!r) throw new NotFoundException('Case not found');
+  if (!r.secondReviewRequired) throw new BadRequestException('Second review not required.');
+  if (r.createdBy===actor) throw new BadRequestException('Creator cannot independently review own case.');
+  r.secondReviewedBy=actor; r.secondReviewedAt=new Date(); r.recordVersion+=1; r.lastUpdatedBy=actor; await r.save();
+  await this.events.create({caseId:String(r._id),caseCode:r.caseCode,eventType:'second_reviewed',actor,reason:reason.trim()}); return this.get(id);
+ }
+ async reopen(id: string, actor: string, reason: string) {
+  if (!reason?.trim()) throw new BadRequestException('Reopen reason required.');
+  const r=await this.cases.findById(id); if (!r) throw new NotFoundException('Case not found');
+  if (!['resolved','closed'].includes(r.status)) throw new BadRequestException('Only resolved/closed cases can be reopened.');
+  const previous=r.status; r.status='open'; r.secondReviewedBy=undefined; r.secondReviewedAt=undefined; r.recordVersion+=1; r.lastUpdatedBy=actor; await r.save();
+  await this.events.create({caseId:String(r._id),caseCode:r.caseCode,eventType:'reopened',actor,reason:reason.trim(),previousValue:previous,newValue:'open'}); return this.get(id);
+ }
+}
+
+
+====================================================================================================
+CROSS-DOMAIN REFERENCES THROUGHOUT src
+====================================================================================================
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\app.module.ts:12
+  import { FinancialInvestigationCasesModule } from './financial-investigation-cases/financial-investigation-cases.module';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\app.module.ts:24
+  import { FinancialInvestigationModule } from './financial-investigations/financial-investigation.module';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\app.module.ts:42
+  import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {HealthController} from './health.controller';import {PlantationsModule} from './plantations/plantations.module';import {HivesModule} from './hives/hives.module';import {AuthModule} from './auth/auth.module';import {InspectionsModule} from './inspections/inspections.module';import {EvidenceModule} from './evidence/evidence.module';import {AuditModule} from './audit/audit.module';import {DashboardModule} from './dashboard/dashboard.module';import {GrowthModule} from './growth/growth.module';import {HarvestModule} from './harvest/harvest.module';import {RegenerationModule} from './regeneration/regeneration.module';import {NurseryModule} from './nursery/nursery.module';import {WorkforceModule} from './workforce/workforce.module';import {CostIntelligenceModule} from './cost-intelligence/cost-intelligence.module';import {CashflowModule} from './cashflow/cashflow.module';import {InvestmentModule} from './investment/investment.module';import {RiskManagementModule} from './risk-management/risk-management.module';import {MaintenanceModule} from './maintenance/maintenance.module';import {ProcurementModule} from './procurement/procurement.module';import {InventoryControlModule} from './inventory-control/inventory-control.module';import {IntegrationWorkflowsModule} from './integration-workflows/integration-workflows.module';import {ManagementIntelligenceModule} from './management-intelligence/management-intelligence.module';import {DataIntegrityModule} from './data-integrity/data-integrity.module';import {BackupContinuityModule} from './backup-continuity/backup-continuity.module';import {PerformanceStrategyModule} from './performance-strategy/performance-strategy.module';import {PerformanceIntelligenceModule} from './performance-intelligence/performance-intelligence.module';import {AlertCenterModule} from './alert-center/alert-center.module';import {CommandCentreModule} from './command-centre/command-centre.module';import {StandardOperatingProceduresModule} from './standard-operating-procedures/standard-operating-procedures.module';@Module({imports:[CommonModule,SalesModule,InventoryModule,FieldCaptureModule,FieldWorkforceModule,ApiaryActionsModule,ApiaryIntelligenceModule,ApiaryOperationsModule,OrganizationsModule,NotificationPoliciesModule,CaseEvidenceModule, FinancialInvestigationCasesModule, MonthlyFinancialCloseModule, CapitalSpendVerificationModule, CapitalAllocationModule, ReinvestmentDecisionEngineModule, FinancialControlPerformanceModule, FinancialControlReportModule, FinancialEscalationsModule, FinancialAuditTrailModule, FinancialEvidenceModule, FinancialActionCentreModule, FinancialGovernanceModule, FinancialInvestigationModule, FinancialExceptionsModule, StatementMatchingModule, FinancialReconciliationModule,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.controller.ts:15
+  return this.service.uploadFile(String(body.caseId||''),String(body.evidenceCode||''),body.description,this.actor(req),file);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.controller.ts:63
+  @Get() list(@Query('caseId') caseId:string){return this.service.list(caseId)}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.module.ts:8
+  import {FinancialInvestigationCase,FinancialInvestigationCaseSchema} from '../financial-investigation-cases/financial-investigation-case.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.module.ts:17
+  {name:FinancialInvestigationCase.name,schema:FinancialInvestigationCaseSchema}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.schema.ts:4
+  @Prop({required:true,index:true}) caseId!:string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.schema.ts:17
+  CaseEvidenceSchema.index({caseId:1,createdAt:-1});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:9
+  import {FinancialInvestigationCase} from '../financial-investigation-cases/financial-investigation-case.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:18
+  constructor(@InjectModel(CaseEvidence.name) private evidence:Model<CaseEvidence>,@InjectModel(CaseEvidenceEvent.name) private events:Model<CaseEvidenceEvent>,@InjectModel(FinancialInvestigationCase.name) private cases:Model<FinancialInvestigationCase>,@InjectModel(EvidenceRecoveryIncident.name) private incidents:Model<EvidenceRecoveryIncident>,@InjectModel(RecoveryEscalationEvent.name) private escalationEvents:Model<RecoveryEscalationEvent>,@InjectModel(RecoverySchedulerState.name) private schedulerState:Model<RecoverySchedulerState>){}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:54
+  async uploadFile(caseId:string,evidenceCode:string,description:string|undefined,actor:string,file:any){
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:55
+  if(!caseId?.trim()||!evidenceCode?.trim())throw new BadRequestException('caseId and evidenceCode are required');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:58
+  const c=await this.cases.findById(caseId).lean();if(!c)throw new NotFoundException('Investigation case not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:68
+  record=await this.evidence.create({caseId:String(c._id),caseCode:c.caseCode,evidenceCode:evidenceCode.trim(),originalFileName:safeName,storedFileName,mimeType,sizeBytes:file.buffer.length,sha256,uploadedBy:actor,status:'active',description:description?.trim()||undefined});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:223
+  const item={_id:String(r._id),incidentCode:r.incidentCode,title:r.title,severity:r.severity,status:r.status,assignedTo:r.assignedTo||'',dueDate:r.dueDate||null,caseId:r.caseId||'',evidenceId:r.evidenceId||'',createdAt:r.createdAt||null,recordVersion:r.recordVersion};
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:244
+  if(dto.caseId&&!await this.cases.findById(dto.caseId).lean())throw new NotFoundException('Linked investigation case not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:247
+  return (await this.incidents.create({incidentCode:dto.incidentCode.trim(),title:dto.title.trim(),description:dto.description.trim(),severity,status:'open',caseId:dto.caseId||undefined,evidenceId:dto.evidenceId||undefined,createdBy:actor,assignedTo:dto.assignedTo?.trim()||undefined,dueDate:dto.dueDate?new Date(dto.dueDate):undefined,recordVersion:1,history})).toObject();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:341
+  async list(caseId:string){
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:342
+  if(!caseId?.trim())throw new BadRequestException('caseId is required');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:343
+  if(!await this.cases.findById(caseId).lean())throw new NotFoundException('Investigation case not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:344
+  return this.evidence.find({caseId,status:{$ne:'quarantined'}}).sort({createdAt:-1}).limit(200).lean();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\evidence-recovery-incident.schema.ts:9
+  @Prop({trim:true,index:true}) caseId?:string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\evidence-recovery-incident.schema.ts:25
+  EvidenceRecoveryIncidentSchema.index({caseId:1,evidenceId:1});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-action-centre\financial-action-centre.module.ts:6
+  import { FinancialInvestigation, FinancialInvestigationSchema } from '../financial-investigations/financial-investigation.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-action-centre\financial-action-centre.module.ts:12
+  { name: FinancialInvestigation.name, schema: FinancialInvestigationSchema },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-action-centre\financial-action-centre.service.ts:5
+  import { FinancialInvestigation } from '../financial-investigations/financial-investigation.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-action-centre\financial-action-centre.service.ts:14
+  @InjectModel(FinancialInvestigation.name) private readonly investigations: Model<FinancialInvestigation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-action-centre\financial-action-centre.service.ts:35
+  const actionId = `ACT-${String(x.investigationId || randomUUID()).replace(/[^a-zA-Z0-9-]/g, '').slice(-32)}`;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-action-centre\financial-action-centre.service.ts:38
+  { sourceType: 'Investigation', sourceReference: String(x.investigationId) },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-action-centre\financial-action-centre.service.ts:40
+  actionId, sourceType: 'Investigation', sourceReference: String(x.investigationId), month,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-audit-trail\financial-audit-trail.module.ts:8
+  import { FinancialInvestigation, FinancialInvestigationSchema } from '../financial-investigations/financial-investigation.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-audit-trail\financial-audit-trail.module.ts:17
+  { name: FinancialInvestigation.name, schema: FinancialInvestigationSchema },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:8
+  import { FinancialInvestigation } from '../financial-investigations/financial-investigation.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:18
+  @InjectModel(FinancialInvestigation.name) private readonly investigations: Model<FinancialInvestigation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:44
+  docs.push({ entityType:'Investigation', entityReference:String(x.investigationId), eventType:'Investigation snapshot', summary:x.title || 'Financial investigation', sourceStatus:x.status, occurredAt:x.updatedAt || x.createdAt, details:{priority:x.priority,assignedTo:x.assignedTo,dueDate:x.dueDate,resolutionNote:x.resolutionNote} });
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:45
+  for (const h of (x.history || [])) docs.push({ entityType:'Investigation', entityReference:String(x.investigationId), eventType:String(h.event || 'Investigation history'), summary:String(h.note || h.event || 'Investigation update'), occurredAt:h.at ? new Date(h.at) : x.updatedAt, details:{history:h} });
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-control-report\financial-control-report.module.ts:7
+  import { FinancialInvestigation, FinancialInvestigationSchema } from '../financial-investigations/financial-investigation.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-control-report\financial-control-report.module.ts:15
+  { name: FinancialInvestigation.name, schema: FinancialInvestigationSchema },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-control-report\financial-control-report.service.ts:6
+  import { FinancialInvestigation } from '../financial-investigations/financial-investigation.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-control-report\financial-control-report.service.ts:15
+  @InjectModel(FinancialInvestigation.name) private readonly investigations: Model<FinancialInvestigation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-escalations\financial-escalations.module.ts:6
+  import { FinancialInvestigation, FinancialInvestigationSchema } from '../financial-investigations/financial-investigation.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-escalations\financial-escalations.module.ts:15
+  { name: FinancialInvestigation.name, schema: FinancialInvestigationSchema },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-escalations\financial-escalations.service.ts:6
+  import { FinancialInvestigation } from '../financial-investigations/financial-investigation.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-escalations\financial-escalations.service.ts:16
+  @InjectModel(FinancialInvestigation.name) private readonly investigations: Model<FinancialInvestigation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-escalations\financial-escalations.service.ts:61
+  if (overdue || critical) await this.upsert('Investigation', String(x.investigationId), month,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-governance\financial-governance.module.ts:5
+  import { FinancialInvestigation, FinancialInvestigationSchema } from '../financial-investigations/financial-investigation.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-governance\financial-governance.module.ts:12
+  { name: FinancialInvestigation.name, schema: FinancialInvestigationSchema },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-governance\financial-governance.service.ts:4
+  import { FinancialInvestigation } from '../financial-investigations/financial-investigation.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-governance\financial-governance.service.ts:12
+  @InjectModel(FinancialInvestigation.name) private readonly investigations: Model<FinancialInvestigation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-governance\financial-governance.service.ts:76
+  investigationId: x.investigationId, title: x.title, priority: x.priority, status: x.status,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-case-event.schema.ts:3
+  export class FinancialInvestigationCaseEvent {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-case-event.schema.ts:4
+  @Prop({ required: true, index: true }) caseId!: string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-case-event.schema.ts:13
+  export const FinancialInvestigationCaseEventSchema = SchemaFactory.createForClass(FinancialInvestigationCaseEvent);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-case-event.schema.ts:14
+  FinancialInvestigationCaseEventSchema.index({ caseId: 1, createdAt: 1 });
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-case.schema.ts:3
+  export type FinancialInvestigationCaseDocument = HydratedDocument<FinancialInvestigationCase>;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-case.schema.ts:5
+  export class FinancialInvestigationCase {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-case.schema.ts:24
+  export const FinancialInvestigationCaseSchema = SchemaFactory.createForClass(FinancialInvestigationCase);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-case.schema.ts:25
+  FinancialInvestigationCaseSchema.index({ status: 1, severity: 1, updatedAt: -1 });
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-case.schema.ts:26
+  FinancialInvestigationCaseSchema.index({ sourceType: 1, sourceReference: 1 });
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.ts:4
+  import { FinancialInvestigationCasesService } from './financial-investigation-cases.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.ts:5
+  @Controller('financial-investigation-cases')
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.ts:7
+  export class FinancialInvestigationCasesController {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.ts:8
+  constructor(private service: FinancialInvestigationCasesService) {}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.module.ts:3
+  import { FinancialInvestigationCase, FinancialInvestigationCaseSchema } from './financial-investigation-case.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.module.ts:4
+  import { FinancialInvestigationCaseEvent, FinancialInvestigationCaseEventSchema } from './financial-investigation-case-event.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.module.ts:5
+  import { FinancialInvestigationCasesController } from './financial-investigation-cases.controller';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.module.ts:6
+  import { FinancialInvestigationCasesService } from './financial-investigation-cases.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.module.ts:8
+  { name: FinancialInvestigationCase.name, schema: FinancialInvestigationCaseSchema },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.module.ts:9
+  { name: FinancialInvestigationCaseEvent.name, schema: FinancialInvestigationCaseEventSchema },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.module.ts:10
+  ])], controllers: [FinancialInvestigationCasesController], providers: [FinancialInvestigationCasesService] })
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.module.ts:11
+  export class FinancialInvestigationCasesModule {}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:4
+  import { FinancialInvestigationCase } from './financial-investigation-case.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:5
+  import { FinancialInvestigationCaseEvent } from './financial-investigation-case-event.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:8
+  export class FinancialInvestigationCasesService {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:9
+  constructor(@InjectModel(FinancialInvestigationCase.name) private cases: Model<FinancialInvestigationCase>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:10
+  @InjectModel(FinancialInvestigationCaseEvent.name) private events: Model<FinancialInvestigationCaseEvent>) {}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:19
+  const events = await this.events.find({caseId:id}).sort({createdAt:1}).limit(1000).lean(); return {...record,events};
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:24
+  await this.events.create({caseId:String(r._id),caseCode:r.caseCode,eventType:'created',actor,reason:'Investigation case created',newValue:'open'});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:25
+  if (r.assignedTo) await this.events.create({caseId:String(r._id),caseCode:r.caseCode,eventType:'assigned',actor,reason:'Initial assignment',newValue:r.assignedTo});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:45
+  for (const e of events) await this.events.create({caseId:String(r._id),caseCode:r.caseCode,actor,...e});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:54
+  await this.events.create({caseId:String(r._id),caseCode:r.caseCode,eventType:'second_reviewed',actor,reason:reason.trim()}); return this.get(id);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:61
+  await this.events.create({caseId:String(r._id),caseCode:r.caseCode,eventType:'reopened',actor,reason:reason.trim(),previousValue:previous,newValue:'open'}); return this.get(id);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\dto.ts:2
+  export class CreateFinancialInvestigationDto {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\dto.ts:13
+  export class UpdateFinancialInvestigationDto {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.controller.ts:3
+  import { FinancialInvestigationService } from './financial-investigation.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.controller.ts:4
+  import { CreateFinancialInvestigationDto, UpdateFinancialInvestigationDto } from './dto';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.controller.ts:5
+  @Controller('financial-investigations')
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.controller.ts:7
+  export class FinancialInvestigationController {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.controller.ts:8
+  constructor(private readonly service:FinancialInvestigationService){}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.controller.ts:10
+  @Post() create(@Body() dto:CreateFinancialInvestigationDto,@Req() req:any){return this.service.create(dto,this.actor(req));}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.controller.ts:11
+  @Patch(':id') update(@Param('id') id:string,@Body() dto:UpdateFinancialInvestigationDto,@Req() req:any){return this.service.update(id,dto,this.actor(req));}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.module.ts:3
+  import { FinancialInvestigation, FinancialInvestigationSchema } from './financial-investigation.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.module.ts:4
+  import { FinancialInvestigationController } from './financial-investigation.controller';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.module.ts:5
+  import { FinancialInvestigationService } from './financial-investigation.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.module.ts:7
+  @Module({imports:[MongooseModule.forFeature([{name:FinancialInvestigation.name,schema:FinancialInvestigationSchema}]),AuditModule],controllers:[FinancialInvestigationController],providers:[FinancialInvestigationService]})
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.module.ts:8
+  export class FinancialInvestigationModule {}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.schema.ts:3
+  export class FinancialInvestigation {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.schema.ts:4
+  @Prop({ required: true, unique: true, index: true }) investigationId!: string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.schema.ts:22
+  export const FinancialInvestigationSchema = SchemaFactory.createForClass(FinancialInvestigation);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.schema.ts:23
+  FinancialInvestigationSchema.index({ status: 1, dueDate: 1 });
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.schema.ts:24
+  FinancialInvestigationSchema.index({ month: 1, createdAt: -1 });
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.ts:5
+  import { FinancialInvestigation } from './financial-investigation.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.ts:6
+  import { CreateFinancialInvestigationDto, UpdateFinancialInvestigationDto } from './dto';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.ts:10
+  export class FinancialInvestigationService {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.ts:11
+  constructor(@InjectModel(FinancialInvestigation.name) private model:Model<FinancialInvestigation>, private audit:AuditService){}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.ts:17
+  async create(dto:CreateFinancialInvestigationDto,actor:string){
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.ts:19
+  const item=await this.model.create({...dto,investigationId:randomUUID(),dueDate:due,status:'Open',history:[{at:new Date(),actor,action:'CREATED',details:'Investigation opened'}]});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.ts:20
+  await this.audit.record(actor,'FINANCIAL_INVESTIGATION_CREATED','FinancialInvestigation',item.investigationId,`Opened investigation: ${item.title}`,{month:item.month,exceptionType:item.exceptionType,priority:item.priority});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.ts:23
+  async update(id:string,dto:UpdateFinancialInvestigationDto,actor:string){
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.ts:24
+  const item=await this.model.findOne({investigationId:id}); if(!item)throw new NotFoundException('Investigation not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.ts:36
+  await this.audit.record(actor,'FINANCIAL_INVESTIGATION_UPDATED','FinancialInvestigation',item.investigationId,`Updated investigation: ${item.title}`,{before,changes:allowed,reviewNote:dto.reviewNote||''});
+
+====================================================================================================
+TENANCY, AUDIT AND TRANSACTION CONTRACTS
+====================================================================================================
+
+--- CONTRACT: src/organizations/organization-access.service.ts ---
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import { Organization, OrganizationDocument } from './organization.schema';
+import {
+  OrganizationMembership,
+  OrganizationMembershipDocument,
+} from './organization-membership.schema';
+import { OrganizationContext } from './organization-context';
+
+@Injectable()
+export class OrganizationAccessService {
+  constructor(
+    @InjectModel(Organization.name)
+    private readonly organizations: Model<OrganizationDocument>,
+    @InjectModel(OrganizationMembership.name)
+    private readonly memberships: Model<OrganizationMembershipDocument>,
+  ) {}
+
+  /**
+   * Resolve a verified active organization context for a user.
+   * The organization ID is only a selector: membership and organization status
+   * are checked against the database on every call.
+   */
+  async resolveContext(userId: string, requestedOrganizationId: string): Promise<OrganizationContext> {
+    if (!Types.ObjectId.isValid(userId) || !Types.ObjectId.isValid(requestedOrganizationId)) {
+      throw new NotFoundException('Organization or membership not found');
+    }
+
+    const organization = await this.organizations.findOne({
+      _id: new Types.ObjectId(requestedOrganizationId),
+      status: 'active',
+    }).lean();
+
+    if (!organization) {
+      throw new NotFoundException('Organization or membership not found');
+    }
+
+    // Membership schema stores both references as strings, so query with the
+    // canonical string IDs rather than BSON ObjectId values.
+    const membership = await this.memberships.findOne({
+      userId: String(userId),
+      organizationId: String(requestedOrganizationId),
+      status: 'active',
+    }).lean();
+
+    if (!membership) {
+      throw new ForbiddenException('No active membership for the selected organization');
+    }
+
+    return {
+      organizationId: String(organization._id),
+      userId: String(userId),
+      roles: Array.isArray((membership as any).roles)
+        ? (membership as any).roles
+        : (typeof (membership as any).role === 'string' && (membership as any).role
+            ? [(membership as any).role]
+            : []),
+    };
+  }
+
+  async listMyOrganizations(userId: string) {
+    if (!Types.ObjectId.isValid(userId)) return [];
+    const memberships = await this.memberships.find({
+      userId: String(userId),
+      status: 'active',
+    }).lean();
+
+    const organizationIds = memberships
+      .map((m: any) => String(m.organizationId))
+      .filter((id: string) => Types.ObjectId.isValid(id));
+    if (!organizationIds.length) return [];
+
+    const organizations = await this.organizations.find({
+      _id: { $in: organizationIds.map((id: string) => new Types.ObjectId(id)) },
+      status: 'active',
+    }).lean();
+
+    const byId = new Map(organizations.map((o: any) => [String(o._id), o]));
+    return memberships.flatMap((m: any) => {
+      const org = byId.get(String(m.organizationId));
+      return org ? [{
+        organizationId: String(org._id),
+        slug: org.slug,
+        name: org.name,
+        roles: Array.isArray(m.roles)
+          ? m.roles
+          : (typeof m.role === 'string' && m.role ? [m.role] : []),
+      }] : [];
+    });
+  }
+}
+
+
+--- CONTRACT: src/organizations/organization-scope.ts ---
+/**
+ * Helpers for consistently applying organization scoping to Mongo queries.
+ *
+ * Adoption guidance:
+ * - Use organizationFilter(context, filters) for reads and updates.
+ * - Use organizationDocument(context, payload) for creates.
+ * - Do not spread user-provided objects after organizationId; that could
+ *   override the trusted tenant ID.
+ * - These helpers are not a substitute for membership resolution or tests.
+ */
+import {
+  OrganizationContext,
+  requireOrganizationContext,
+} from './organization-context';
+
+export type OrganizationFilter = Record<string, unknown> & { organizationId: string };
+
+export function organizationFilter(
+  rawContext: OrganizationContext | undefined | null,
+  filters: Record<string, unknown> = {},
+): OrganizationFilter {
+  const context = requireOrganizationContext(rawContext);
+  const { organizationId: _untrustedOrganizationId, ...safeFilters } = filters;
+  return { ...safeFilters, organizationId: context.organizationId };
+}
+
+export function organizationDocument<T extends Record<string, unknown>>(
+  rawContext: OrganizationContext | undefined | null,
+  payload: T,
+): T & { organizationId: string; createdBy: string } {
+  const context = requireOrganizationContext(rawContext);
+  const { organizationId: _untrustedOrganizationId, createdBy: _untrustedCreatedBy, ...safePayload } = payload;
+  return {
+    ...safePayload,
+    organizationId: context.organizationId,
+    createdBy: context.userId,
+  } as T & { organizationId: string; createdBy: string };
+}
+
+
+--- CONTRACT: src/audit/audit.service.ts ---
+import { ForbiddenException, Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { ClientSession, Model } from 'mongoose';
+import { AuditEvent } from './audit.schema';
+
+/** Trusted identity must come from the authenticated server-side request context. */
+export interface AuditTenantContext {
+  tenantId: string;
+  actorEmail: string;
+}
+
+@Injectable()
+export class AuditService {
+  constructor(@InjectModel(AuditEvent.name) private readonly model: Model<AuditEvent>) {}
+
+  /**
+   * Compatibility writer for legacy call sites. Events written here have no tenantId
+   * and are intentionally excluded from tenant-scoped listings until reconciled.
+   * New tenant-aware call sites should use recordForTenant().
+   */
+  record(actorEmail:string,action:string,entityType:string,entityId:string,summary:string,metadata?:Record<string,unknown>) {
+    return this.model.create({ actorEmail: actorEmail.toLowerCase(), action, entityType, entityId, summary, metadata });
+  }
+
+  /** Explicitly attributes an event to a validated tenant and actor. */
+  recordForTenant(
+    context: AuditTenantContext,
+    action: string,
+    entityType: string,
+    entityId: string,
+    summary: string,
+    metadata?: Record<string, unknown>,
+    session?: ClientSession,
+  ) {
+    const tenantId = typeof context?.tenantId === 'string' ? context.tenantId.trim() : '';
+    const actorEmail = typeof context?.actorEmail === 'string' ? context.actorEmail.trim().toLowerCase() : '';
+    if (!tenantId || !actorEmail) throw new ForbiddenException('Trusted tenant and actor context are required for tenant-aware audit events');
+
+    const document = { tenantId, actorEmail, action, entityType, entityId, summary, metadata };
+
+    if (session) {
+      return this.model.create([document], { session }).then(([event]) => event);
+    }
+
+    return this.model.create(document);
+  }
+
+  /** Tenant-scoped listing. Missing tenant context fails closed. */
+  list(tenantId: string, limit = 100) {
+    const trustedTenantId = typeof tenantId === 'string' ? tenantId.trim() : '';
+    if (!trustedTenantId) throw new ForbiddenException('Tenant context is required to list audit events');
+    const safeLimit = Math.min(Math.max(Number.isFinite(limit) ? Math.trunc(limit) : 100, 1), 200);
+    return this.model.find({ tenantId: trustedTenantId }).sort({ createdAt: -1 }).limit(safeLimit).lean();
+  }
+}
+
+
+--- CONTRACT: src/common/unit-of-work.ts ---
+import { Injectable } from '@nestjs/common';
+import { InjectConnection } from '@nestjs/mongoose';
+import { ClientSession, Connection } from 'mongoose';
+
+/**
+ * Runs a business operation inside a single MongoDB transaction.
+ *
+ * NetSuite-style contract:
+ *   - Either every write inside `work()` commits, or none do.
+ *   - Nested writes (e.g. hive create + GL acquisition + GL harvest) share
+ *     the same session, so a downstream failure rolls back the upstream write.
+ *
+ * Callers must NEVER start their own session when already inside `run()`.
+ * If you need a session, pass it down â€” never open a new one.
+ */
+@Injectable()
+export class UnitOfWork {
+  constructor(@InjectConnection() private readonly conn: Connection) {}
+
+  async run<T>(work: (session: ClientSession) => Promise<T>): Promise<T> {
+    const session = await this.conn.startSession();
+    try {
+      let result!: T;
+      await session.withTransaction(async () => {
+        result = await work(session);
+      });
+      return result;
+    } finally {
+      await session.endSession();
+    }
+  }
+}
+
+--- CONTRACT: src/audit/audit.module.ts ---
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { AuditEvent, AuditEventSchema } from './audit.schema';
+import { AuditService } from './audit.service';
+import { AuditController } from './audit.controller';
+import { OrganizationsModule } from '../organizations/organizations.module';
+
+@Module({
+  imports: [
+    MongooseModule.forFeature([{ name: AuditEvent.name, schema: AuditEventSchema }]),
+    OrganizationsModule,
+  ],
+  controllers: [AuditController],
+  providers: [AuditService],
+  exports: [AuditService],
+})
+export class AuditModule {}
+
+--- CONTRACT: src/common/common.module.ts ---
+import { Global, Module } from '@nestjs/common';
+import { UnitOfWork } from './unit-of-work';
+
+@Global()
+@Module({
+  providers: [UnitOfWork],
+  exports: [UnitOfWork],
+})
+export class CommonModule {}
+
+====================================================================================================
+GLOBAL GIT STATUS — OBSERVATION ONLY
+====================================================================================================

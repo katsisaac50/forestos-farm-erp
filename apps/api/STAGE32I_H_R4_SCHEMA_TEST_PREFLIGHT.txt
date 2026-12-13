@@ -1,0 +1,1818 @@
+﻿STAGE32I-H-R4 SCHEMA AND TEST PREFLIGHT
+Generated: 2026-12-07T07:28:19.1451759+01:00
+API ROOT: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api
+READ ONLY — NO SOURCE FILES WILL BE MODIFIED.
+
+
+====================================================================================================
+FILE: src/case-evidence/case-evidence.schema.ts
+====================================================================================================
+    1: import {Prop,Schema,SchemaFactory} from '@nestjs/mongoose';
+    2: @Schema({timestamps:true,versionKey:false})
+    3: export class CaseEvidence {
+    4:  @Prop({required:true,index:true,trim:true}) organizationId!:string;
+    5:  @Prop({required:true,index:true}) caseId!:string;
+    6:  @Prop({required:true,trim:true}) caseCode!:string;
+    7:  @Prop({required:true,unique:true,trim:true}) evidenceCode!:string;
+    8:  @Prop({required:true,trim:true}) originalFileName!:string;
+    9:  @Prop({required:true,trim:true}) storedFileName!:string;
+   10:  @Prop({required:true,trim:true}) mimeType!:string;
+   11:  @Prop({required:true,min:1}) sizeBytes!:number;
+   12:  @Prop({required:true,match:/^[a-f0-9]{64}$/i}) sha256!:string;
+   13:  @Prop({required:true,trim:true}) uploadedBy!:string;
+   14:  @Prop({required:true,enum:['active','superseded','quarantined'],default:'active'}) status!:string;
+   15:  @Prop({trim:true}) description?:string;
+   16: }
+   17: export const CaseEvidenceSchema=SchemaFactory.createForClass(CaseEvidence);
+   18: CaseEvidenceSchema.index({caseId:1,createdAt:-1});
+   19: CaseEvidenceSchema.index({organizationId:1,caseId:1,createdAt:-1});
+   20: CaseEvidenceSchema.index({sha256:1});
+
+====================================================================================================
+FILE: src/case-evidence/case-evidence-event.schema.ts
+====================================================================================================
+    1: import {Prop,Schema,SchemaFactory} from '@nestjs/mongoose';
+    2: @Schema({timestamps:true,versionKey:false})
+    3: export class CaseEvidenceEvent {
+    4:  @Prop({required:true,index:true,trim:true}) organizationId!:string;
+    5:  @Prop({required:true,index:true}) evidenceId!:string;
+    6:  @Prop({required:true,trim:true}) evidenceCode!:string;
+    7:  @Prop({required:true,enum:['uploaded','reviewed','quarantined','integrity_check','missing_file','recovery']}) eventType!:string;
+    8:  @Prop({required:true,trim:true}) actor!:string;
+    9:  @Prop({required:true,trim:true}) reason!:string;
+   10:  @Prop({trim:true}) sha256?:string;
+   11: }
+   12: export const CaseEvidenceEventSchema=SchemaFactory.createForClass(CaseEvidenceEvent);
+   13: CaseEvidenceEventSchema.index({evidenceId:1,createdAt:1});
+   14: CaseEvidenceEventSchema.index({organizationId:1,evidenceId:1,createdAt:1});
+
+====================================================================================================
+FILE: src/case-evidence/evidence-recovery-incident.schema.ts
+====================================================================================================
+    1: import {Prop,Schema,SchemaFactory} from '@nestjs/mongoose';
+    2: @Schema({timestamps:true,versionKey:false})
+    3: export class EvidenceRecoveryIncident {
+    4:  @Prop({required:true,index:true,trim:true}) organizationId!:string;
+    5:  @Prop({required:true,unique:true,trim:true}) incidentCode!:string;
+    6:  @Prop({required:true,trim:true}) title!:string;
+    7:  @Prop({required:true,trim:true}) description!:string;
+    8:  @Prop({required:true,enum:['critical','high','medium','low'],default:'medium',index:true}) severity!:string;
+    9:  @Prop({required:true,enum:['open','assigned','in_progress','awaiting_recovery','awaiting_approval','closed'],default:'open',index:true}) status!:string;
+   10:  @Prop({trim:true,index:true}) caseId?:string;
+   11:  @Prop({trim:true,index:true}) evidenceId?:string;
+   12:  @Prop({required:true,trim:true}) createdBy!:string;
+   13:  @Prop({trim:true,index:true}) assignedTo?:string;
+   14:  @Prop() dueDate?:Date;
+   15:  @Prop({trim:true}) resolutionSummary?:string;
+   16:  @Prop({trim:true}) closeReason?:string;
+   17:  @Prop({trim:true}) closedBy?:string;
+   18:  @Prop() closedAt?:Date;
+   19:  @Prop({trim:true}) approvedBy?:string;
+   20:  @Prop() approvedAt?:Date;
+   21:  @Prop({required:true,default:1,min:1}) recordVersion!:number;
+   22:  @Prop({type:[{at:Date,actor:String,action:String,reason:String,fromStatus:String,toStatus:String,version:Number}],default:[]}) history!:any[];
+   23: }
+   24: export const EvidenceRecoveryIncidentSchema=SchemaFactory.createForClass(EvidenceRecoveryIncident);
+   25: EvidenceRecoveryIncidentSchema.index({status:1,severity:1,dueDate:1});
+   26: EvidenceRecoveryIncidentSchema.index({organizationId:1,status:1,severity:1,dueDate:1});
+   27: EvidenceRecoveryIncidentSchema.index({caseId:1,evidenceId:1});
+   28: EvidenceRecoveryIncidentSchema.index({organizationId:1,caseId:1,evidenceId:1});
+
+====================================================================================================
+FILE: src/case-evidence/recovery-escalation-event.schema.ts
+====================================================================================================
+    1: import {Prop,Schema,SchemaFactory} from '@nestjs/mongoose';
+    2: @Schema({timestamps:true,versionKey:false})
+    3: export class RecoveryEscalationEvent {
+    4:  @Prop({required:true,index:true,trim:true}) organizationId!:string;
+    5:  @Prop({required:true,index:true}) incidentId!:string;
+    6:  @Prop({required:true,trim:true}) incidentCode!:string;
+    7:  @Prop({required:true,enum:['due_soon','overdue','critical_overdue','unassigned','approval_waiting']}) alertType!:string;
+    8:  @Prop({required:true,trim:true}) recipient!:string;
+    9:  @Prop({required:true,trim:true}) channel!:string;
+   10:  @Prop({required:true,enum:['queued','suppressed','failed','sent','logged_only']}) deliveryStatus!:string;
+   11:  @Prop({required:true,trim:true}) message!:string;
+   12:  @Prop({required:true,trim:true}) dedupeKey!:string;
+   13:  @Prop({required:true}) evaluatedAt!:Date;
+   14:  @Prop() dueDate?:Date;
+   15:  @Prop() daysOverdue?:number;
+   16:  @Prop({type:Number,default:0}) attemptCount!:number;
+   17:  @Prop({type:Date,index:true}) nextAttemptAt?:Date;
+   18:  @Prop({type:String}) lastError?:string;
+   19:  @Prop({type:Date}) deliveredAt?:Date;
+   20:  @Prop({type:String}) providerName?:string;
+   21:  @Prop({type:Number,default:0}) manualReplayCount!:number;
+   22:  @Prop({type:String}) lastReplayReason?:string;
+   23:  @Prop({type:String}) lastReplayedBy?:string;
+   24:  @Prop({type:Date}) lastReplayedAt?:Date;
+   25: }
+   26: export const RecoveryEscalationEventSchema=SchemaFactory.createForClass(RecoveryEscalationEvent);
+   27: RecoveryEscalationEventSchema.index({dedupeKey:1},{unique:true});
+   28: RecoveryEscalationEventSchema.index({incidentId:1,createdAt:-1});
+   29: RecoveryEscalationEventSchema.index({organizationId:1,incidentId:1,createdAt:-1});
+   30: RecoveryEscalationEventSchema.index({organizationId:1,deliveryStatus:1,nextAttemptAt:1,createdAt:1});
+
+====================================================================================================
+FILE: src/case-evidence/recovery-scheduler-state.schema.ts
+====================================================================================================
+    1: import {Prop,Schema,SchemaFactory} from '@nestjs/mongoose';
+    2: import {HydratedDocument} from 'mongoose';
+    3: export type RecoverySchedulerStateDocument=HydratedDocument<RecoverySchedulerState>;
+    4: @Schema({timestamps:true,collection:'recovery_scheduler_state'})
+    5: export class RecoverySchedulerState {
+    6:  @Prop({type:String,default:'recovery-escalation-evaluator'}) _id:string;
+    7:  @Prop({type:String}) ownerToken?:string;
+    8:  @Prop({type:Date,default:new Date(0)}) leaseUntil:Date;
+    9:  @Prop({type:Date}) lastRunAt?:Date;
+   10:  @Prop({type:String,enum:['success','failed','skipped']}) lastStatus?:string;
+   11:  @Prop({type:String}) lastError?:string;
+   12:  @Prop({type:Number,default:0}) runCount:number;
+   13: }
+   14: export const RecoverySchedulerStateSchema=SchemaFactory.createForClass(RecoverySchedulerState);
+
+====================================================================================================
+FILE: src/case-evidence/dto.ts
+====================================================================================================
+    1: import {IsOptional,IsString,MaxLength,MinLength} from 'class-validator';
+    2: export class ReviewEvidenceDto {
+    3:  @IsString() @MinLength(3) @MaxLength(500) reason!:string;
+    4:  @IsOptional() @IsString() @MaxLength(2000) description?:string;
+    5: }
+    6: export class QuarantineEvidenceDto {
+    7:  @IsString() @MinLength(3) @MaxLength(500) reason!:string;
+    8: }
+
+====================================================================================================
+FILE: src/case-evidence/case-evidence.module.ts
+====================================================================================================
+    1: import {Module} from '@nestjs/common';
+    2: import {AuditModule} from '../audit/audit.module';
+    3: import {CommonModule} from '../common/common.module';
+    4: import {OrganizationsModule} from '../organizations/organizations.module';
+    5: import {MongooseModule} from '@nestjs/mongoose';
+    6: import {CaseEvidence,CaseEvidenceSchema} from './case-evidence.schema';
+    7: import {CaseEvidenceEvent,CaseEvidenceEventSchema} from './case-evidence-event.schema';
+    8: import {EvidenceRecoveryIncident,EvidenceRecoveryIncidentSchema} from './evidence-recovery-incident.schema';
+    9: import {RecoveryEscalationEvent,RecoveryEscalationEventSchema} from './recovery-escalation-event.schema';
+   10: import {RecoverySchedulerState,RecoverySchedulerStateSchema} from './recovery-scheduler-state.schema';
+   11: import {FinancialInvestigationCase,FinancialInvestigationCaseSchema} from '../financial-investigation-cases/financial-investigation-case.schema';
+   12: import {CaseEvidenceController} from './case-evidence.controller';
+   13: import {CaseEvidenceService} from './case-evidence.service';
+   14: @Module({imports:[CommonModule,AuditModule,OrganizationsModule,MongooseModule.forFeature([
+   15:  {name:CaseEvidence.name,schema:CaseEvidenceSchema},
+   16:  {name:CaseEvidenceEvent.name,schema:CaseEvidenceEventSchema},
+   17:  {name:EvidenceRecoveryIncident.name,schema:EvidenceRecoveryIncidentSchema},
+   18:  {name:RecoveryEscalationEvent.name,schema:RecoveryEscalationEventSchema},
+   19:  {name:RecoverySchedulerState.name,schema:RecoverySchedulerStateSchema},
+   20:  {name:FinancialInvestigationCase.name,schema:FinancialInvestigationCaseSchema}
+   21: ])],controllers:[CaseEvidenceController],providers:[CaseEvidenceService]})
+   22: export class CaseEvidenceModule{}
+
+====================================================================================================
+FILE: src/organizations/organization-access.controller.ts
+====================================================================================================
+    1: import {
+    2:   BadRequestException,
+    3:   Controller,
+    4:   Get,
+    5:   Headers,
+    6:   Req,
+    7: } from '@nestjs/common';
+    8: import { Request } from 'express';
+    9: 
+   10: import { OrganizationAccessService } from './organization-access.service';
+   11: 
+   12: type AuthenticatedRequest = Request & {
+   13:   user?: { sub?: string; userId?: string; id?: string };
+   14: };
+   15: 
+   16: @Controller('organization-access')
+   17: export class OrganizationAccessController {
+   18:   constructor(private readonly access: OrganizationAccessService) {}
+   19: 
+   20:   @Get('mine')
+   21:   async mine(@Req() req: AuthenticatedRequest) {
+   22:     const userId = req.user?.sub || req.user?.userId || req.user?.id;
+   23:     if (!userId) throw new BadRequestException('Authenticated user ID is missing');
+   24:     return { organizations: await this.access.listMyOrganizations(userId) };
+   25:   }
+   26: 
+   27:   @Get('context')
+   28:   async context(
+   29:     @Req() req: AuthenticatedRequest,
+   30:     @Headers('x-organization-id') requestedOrganizationId?: string,
+   31:   ) {
+   32:     const userId = req.user?.sub || req.user?.userId || req.user?.id;
+   33:     if (!userId) throw new BadRequestException('Authenticated user ID is missing');
+   34:     if (!requestedOrganizationId) {
+   35:       throw new BadRequestException('Set X-Organization-Id to an organization you belong to');
+   36:     }
+   37:     return {
+   38:       context: await this.access.resolveContext(userId, requestedOrganizationId),
+   39:       note: 'Context is verified for this response; domain endpoints must explicitly enforce it.',
+   40:     };
+   41:   }
+   42: }
+
+====================================================================================================
+FILE: src/organizations/organization-access.service.ts
+====================================================================================================
+    1: import {
+    2:   ForbiddenException,
+    3:   Injectable,
+    4:   NotFoundException,
+    5: } from '@nestjs/common';
+    6: import { InjectModel } from '@nestjs/mongoose';
+    7: import { Model, Types } from 'mongoose';
+    8: import { Organization, OrganizationDocument } from './organization.schema';
+    9: import {
+   10:   OrganizationMembership,
+   11:   OrganizationMembershipDocument,
+   12: } from './organization-membership.schema';
+   13: import { OrganizationContext } from './organization-context';
+   14: 
+   15: @Injectable()
+   16: export class OrganizationAccessService {
+   17:   constructor(
+   18:     @InjectModel(Organization.name)
+   19:     private readonly organizations: Model<OrganizationDocument>,
+   20:     @InjectModel(OrganizationMembership.name)
+   21:     private readonly memberships: Model<OrganizationMembershipDocument>,
+   22:   ) {}
+   23: 
+   24:   /**
+   25:    * Resolve a verified active organization context for a user.
+   26:    * The organization ID is only a selector: membership and organization status
+   27:    * are checked against the database on every call.
+   28:    */
+   29:   async resolveContext(userId: string, requestedOrganizationId: string): Promise<OrganizationContext> {
+   30:     if (!Types.ObjectId.isValid(userId) || !Types.ObjectId.isValid(requestedOrganizationId)) {
+   31:       throw new NotFoundException('Organization or membership not found');
+   32:     }
+   33: 
+   34:     const organization = await this.organizations.findOne({
+   35:       _id: new Types.ObjectId(requestedOrganizationId),
+   36:       status: 'active',
+   37:     }).lean();
+   38: 
+   39:     if (!organization) {
+   40:       throw new NotFoundException('Organization or membership not found');
+   41:     }
+   42: 
+   43:     // Membership schema stores both references as strings, so query with the
+   44:     // canonical string IDs rather than BSON ObjectId values.
+   45:     const membership = await this.memberships.findOne({
+   46:       userId: String(userId),
+   47:       organizationId: String(requestedOrganizationId),
+   48:       status: 'active',
+   49:     }).lean();
+   50: 
+   51:     if (!membership) {
+   52:       throw new ForbiddenException('No active membership for the selected organization');
+   53:     }
+   54: 
+   55:     return {
+   56:       organizationId: String(organization._id),
+   57:       userId: String(userId),
+   58:       roles: Array.isArray((membership as any).roles)
+   59:         ? (membership as any).roles
+   60:         : (typeof (membership as any).role === 'string' && (membership as any).role
+   61:             ? [(membership as any).role]
+   62:             : []),
+   63:     };
+   64:   }
+   65: 
+   66:   async listMyOrganizations(userId: string) {
+   67:     if (!Types.ObjectId.isValid(userId)) return [];
+   68:     const memberships = await this.memberships.find({
+   69:       userId: String(userId),
+   70:       status: 'active',
+   71:     }).lean();
+   72: 
+   73:     const organizationIds = memberships
+   74:       .map((m: any) => String(m.organizationId))
+   75:       .filter((id: string) => Types.ObjectId.isValid(id));
+   76:     if (!organizationIds.length) return [];
+   77: 
+   78:     const organizations = await this.organizations.find({
+   79:       _id: { $in: organizationIds.map((id: string) => new Types.ObjectId(id)) },
+   80:       status: 'active',
+   81:     }).lean();
+   82: 
+   83:     const byId = new Map(organizations.map((o: any) => [String(o._id), o]));
+   84:     return memberships.flatMap((m: any) => {
+   85:       const org = byId.get(String(m.organizationId));
+   86:       return org ? [{
+   87:         organizationId: String(org._id),
+   88:         slug: org.slug,
+   89:         name: org.name,
+   90:         roles: Array.isArray(m.roles)
+   91:           ? m.roles
+   92:           : (typeof m.role === 'string' && m.role ? [m.role] : []),
+   93:       }] : [];
+   94:     });
+   95:   }
+   96: }
+
+====================================================================================================
+FILE: src/financial-investigation-cases/financial-investigation-cases.controller.ts
+====================================================================================================
+    1: import {
+    2:   BadRequestException,
+    3:   Body,
+    4:   Controller,
+    5:   Get,
+    6:   Headers,
+    7:   Param,
+    8:   Patch,
+    9:   Post,
+   10:   Query,
+   11:   Req,
+   12: } from '@nestjs/common';
+   13: import { Roles } from '../auth/roles.decorator';
+   14: import { OrganizationAccessService } from '../organizations/organization-access.service';
+   15: import { CreateInvestigationCaseDto, UpdateInvestigationCaseDto } from './dto';
+   16: import { FinancialInvestigationCasesService } from './financial-investigation-cases.service';
+   17: 
+   18: @Controller('financial-investigation-cases')
+   19: @Roles('owner')
+   20: export class FinancialInvestigationCasesController {
+   21:   constructor(
+   22:     private readonly service: FinancialInvestigationCasesService,
+   23:     private readonly organizationAccess: OrganizationAccessService,
+   24:   ) {}
+   25: 
+   26:   @Get()
+   27:   async list(
+   28:     @Query('status') status: string | undefined,
+   29:     @Query('severity') severity: string | undefined,
+   30:     @Req() req: any,
+   31:     @Headers('x-organization-id') organizationId: string,
+   32:   ) {
+   33:     const context = await this.resolveContext(req, organizationId);
+   34:     return this.service.list(status, severity, context);
+   35:   }
+   36: 
+   37:   @Get(':id')
+   38:   async get(
+   39:     @Param('id') id: string,
+   40:     @Req() req: any,
+   41:     @Headers('x-organization-id') organizationId: string,
+   42:   ) {
+   43:     const context = await this.resolveContext(req, organizationId);
+   44:     return this.service.get(id, context);
+   45:   }
+   46: 
+   47:   @Post()
+   48:   async create(
+   49:     @Body() dto: CreateInvestigationCaseDto,
+   50:     @Req() req: any,
+   51:     @Headers('x-organization-id') organizationId: string,
+   52:   ) {
+   53:     const context = await this.resolveContext(req, organizationId);
+   54:     return this.service.create(dto, this.actorEmail(req), context);
+   55:   }
+   56: 
+   57:   @Patch(':id')
+   58:   async update(
+   59:     @Param('id') id: string,
+   60:     @Body() dto: UpdateInvestigationCaseDto,
+   61:     @Req() req: any,
+   62:     @Headers('x-organization-id') organizationId: string,
+   63:   ) {
+   64:     const context = await this.resolveContext(req, organizationId);
+   65:     return this.service.update(id, dto, this.actorEmail(req), context);
+   66:   }
+   67: 
+   68:   @Post(':id/second-review')
+   69:   async secondReview(
+   70:     @Param('id') id: string,
+   71:     @Body('reason') reason: string,
+   72:     @Req() req: any,
+   73:     @Headers('x-organization-id') organizationId: string,
+   74:   ) {
+   75:     const context = await this.resolveContext(req, organizationId);
+   76:     return this.service.secondReview(id, this.actorEmail(req), reason, context);
+   77:   }
+   78: 
+   79:   @Post(':id/reopen')
+   80:   async reopen(
+   81:     @Param('id') id: string,
+   82:     @Body('reason') reason: string,
+   83:     @Req() req: any,
+   84:     @Headers('x-organization-id') organizationId: string,
+   85:   ) {
+   86:     const context = await this.resolveContext(req, organizationId);
+   87:     return this.service.reopen(id, this.actorEmail(req), reason, context);
+   88:   }
+   89: 
+   90:   private async resolveContext(req: any, organizationId: string) {
+   91:     const user = req?.user || {};
+   92:     const userId = String(user.sub || user.userId || user.id || '').trim();
+   93:     const requestedOrganization = String(organizationId || '').trim();
+   94: 
+   95:     if (!userId) {
+   96:       throw new BadRequestException('Authenticated user ID is missing');
+   97:     }
+   98: 
+   99:     if (!requestedOrganization) {
+  100:       throw new BadRequestException('Set X-Organization-Id to an active organization.');
+  101:     }
+  102: 
+  103:     return this.organizationAccess.resolveContext(userId, requestedOrganization);
+  104:   }
+  105: 
+  106:   private actorEmail(req: any): string {
+  107:     const email = String(req?.user?.email || '').trim().toLowerCase();
+  108: 
+  109:     if (!email) {
+  110:       throw new BadRequestException('Authenticated user email is missing');
+  111:     }
+  112: 
+  113:     return email;
+  114:   }
+  115: }
+
+====================================================================================================
+FILE: src/financial-investigation-cases/financial-investigation-cases.service.ts
+====================================================================================================
+    1: import {
+    2:   BadRequestException,
+    3:   ConflictException,
+    4:   Injectable,
+    5:   NotFoundException,
+    6: } from '@nestjs/common';
+    7: import { InjectModel } from '@nestjs/mongoose';
+    8: import { ClientSession, Model } from 'mongoose';
+    9: import { AuditService } from '../audit/audit.service';
+   10: import { UnitOfWork } from '../common/unit-of-work';
+   11: import {
+   12:   OrganizationContext,
+   13:   requireOrganizationContext,
+   14: } from '../organizations/organization-context';
+   15: import { organizationFilter } from '../organizations/organization-scope';
+   16: import { FinancialInvestigationCase } from './financial-investigation-case.schema';
+   17: import { FinancialInvestigationCaseEvent } from './financial-investigation-case-event.schema';
+   18: import { CreateInvestigationCaseDto, UpdateInvestigationCaseDto } from './dto';
+   19: 
+   20: @Injectable()
+   21: export class FinancialInvestigationCasesService {
+   22:   constructor(
+   23:     @InjectModel(FinancialInvestigationCase.name)
+   24:     private readonly cases: Model<FinancialInvestigationCase>,
+   25:     @InjectModel(FinancialInvestigationCaseEvent.name)
+   26:     private readonly events: Model<FinancialInvestigationCaseEvent>,
+   27:     private readonly audit: AuditService,
+   28:     private readonly uow: UnitOfWork,
+   29:   ) {}
+   30: 
+   31:   private actorEmail(value: string): string {
+   32:     const actor = typeof value === 'string' ? value.trim().toLowerCase() : '';
+   33:     if (!actor) throw new BadRequestException('Authenticated actor email is required.');
+   34:     return actor;
+   35:   }
+   36: 
+   37:   private async loadCaseWithEvents(
+   38:     id: string,
+   39:     context: OrganizationContext,
+   40:     session?: ClientSession,
+   41:   ) {
+   42:     const caseQuery = this.cases.findOne(
+   43:       organizationFilter(context, { _id: id }),
+   44:     );
+   45: 
+   46:     if (session) caseQuery.session(session);
+   47: 
+   48:     const record = await caseQuery.lean();
+   49:     if (!record) throw new NotFoundException('Case not found');
+   50: 
+   51:     const eventQuery = this.events.find(
+   52:       organizationFilter(context, { caseId: String(record._id) }),
+   53:     ).sort({ createdAt: 1 }).limit(1000);
+   54: 
+   55:     if (session) eventQuery.session(session);
+   56: 
+   57:     const events = await eventQuery.lean();
+   58:     return { ...record, events };
+   59:   }
+   60: 
+   61:   private async recordAudit(
+   62:     context: OrganizationContext,
+   63:     actorEmail: string,
+   64:     action: string,
+   65:     caseId: string,
+   66:     summary: string,
+   67:     metadata: Record<string, unknown>,
+   68:     session: ClientSession,
+   69:   ) {
+   70:     await this.audit.recordForTenant(
+   71:       { tenantId: context.organizationId, actorEmail },
+   72:       action,
+   73:       'financial_investigation_case',
+   74:       caseId,
+   75:       summary,
+   76:       { organizationId: context.organizationId, ...metadata },
+   77:       session,
+   78:     );
+   79:   }
+   80: 
+   81:   async list(
+   82:     status: string | undefined,
+   83:     severity: string | undefined,
+   84:     rawContext: OrganizationContext,
+   85:   ) {
+   86:     const context = requireOrganizationContext(rawContext);
+   87: 
+   88:     if (status && !['open','under_investigation','awaiting_evidence','resolved','closed'].includes(status)) {
+   89:       throw new BadRequestException('Invalid status filter');
+   90:     }
+   91: 
+   92:     if (severity && !['critical','high','review','medium','low'].includes(severity)) {
+   93:       throw new BadRequestException('Invalid severity filter');
+   94:     }
+   95: 
+   96:     const filter: Record<string, any> = {};
+   97:     if (status) filter.status = status;
+   98:     if (severity) filter.severity = severity;
+   99: 
+  100:     return this.cases.find(organizationFilter(context, filter))
+  101:       .sort({ updatedAt: -1 })
+  102:       .limit(500)
+  103:       .lean();
+  104:   }
+  105: 
+  106:   async get(id: string, rawContext: OrganizationContext) {
+  107:     const context = requireOrganizationContext(rawContext);
+  108:     return this.loadCaseWithEvents(id, context);
+  109:   }
+  110: 
+  111:   async create(
+  112:     dto: CreateInvestigationCaseDto,
+  113:     rawActor: string,
+  114:     rawContext: OrganizationContext,
+  115:   ) {
+  116:     const context = requireOrganizationContext(rawContext);
+  117:     const actor = this.actorEmail(rawActor);
+  118: 
+  119:     // Explicit allowlist: never accept organizationId or createdBy from the payload.
+  120:     const safe = {
+  121:       caseCode: dto.caseCode.trim(),
+  122:       title: dto.title.trim(),
+  123:       severity: dto.severity,
+  124:       description: dto.description.trim(),
+  125:       sourceType: dto.sourceType.trim(),
+  126:       sourceReference: dto.sourceReference.trim(),
+  127:       assignedTo: dto.assignedTo?.trim() || undefined,
+  128:     };
+  129: 
+  130:     const needsReview = safe.severity === 'critical' || safe.severity === 'high';
+  131: 
+  132:     return this.uow.run(async (session: ClientSession) => {
+  133:       const [record] = await this.cases.create([{
+  134:         ...safe,
+  135:         organizationId: context.organizationId,
+  136:         status: 'open',
+  137:         createdBy: actor,
+  138:         lastUpdatedBy: actor,
+  139:         recordVersion: 1,
+  140:         secondReviewRequired: needsReview,
+  141:       }], { session });
+  142: 
+  143:       const caseId = String(record._id);
+  144:       const eventRows: any[] = [{
+  145:         organizationId: context.organizationId,
+  146:         caseId,
+  147:         caseCode: record.caseCode,
+  148:         eventType: 'created',
+  149:         actor,
+  150:         reason: 'Investigation case created',
+  151:         newValue: 'open',
+  152:       }];
+  153: 
+  154:       if (record.assignedTo) {
+  155:         eventRows.push({
+  156:           organizationId: context.organizationId,
+  157:           caseId,
+  158:           caseCode: record.caseCode,
+  159:           eventType: 'assigned',
+  160:           actor,
+  161:           reason: 'Initial assignment',
+  162:           newValue: record.assignedTo,
+  163:         });
+  164:       }
+  165: 
+  166:       await this.events.create(eventRows, { session });
+  167: 
+  168:       await this.recordAudit(
+  169:         context,
+  170:         actor,
+  171:         'created',
+  172:         caseId,
+  173:         `Created investigation case ${record.caseCode}`,
+  174:         { caseCode: record.caseCode, severity: record.severity },
+  175:         session,
+  176:       );
+  177: 
+  178:       return this.loadCaseWithEvents(caseId, context, session);
+  179:     });
+  180:   }
+  181: 
+  182:   async update(
+  183:     id: string,
+  184:     dto: UpdateInvestigationCaseDto,
+  185:     rawActor: string,
+  186:     rawContext: OrganizationContext,
+  187:   ) {
+  188:     const context = requireOrganizationContext(rawContext);
+  189:     const actor = this.actorEmail(rawActor);
+  190: 
+  191:     return this.uow.run(async (session: ClientSession) => {
+  192:       const record = await this.cases.findOne(
+  193:         organizationFilter(context, { _id: id }),
+  194:       ).session(session);
+  195: 
+  196:       if (!record) throw new NotFoundException('Case not found');
+  197: 
+  198:       if (
+  199:         dto.expectedVersion !== undefined &&
+  200:         dto.expectedVersion !== record.recordVersion
+  201:       ) {
+  202:         throw new ConflictException('Case changed. Refresh and retry.');
+  203:       }
+  204: 
+  205:       if (record.status === 'closed' && dto.status && dto.status !== 'closed') {
+  206:         throw new ConflictException('Use reopen action for closed cases.');
+  207:       }
+  208: 
+  209:       if (
+  210:         dto.status === 'closed' &&
+  211:         record.secondReviewRequired &&
+  212:         !record.secondReviewedBy
+  213:       ) {
+  214:         throw new BadRequestException('Independent second review required before closure.');
+  215:       }
+  216: 
+  217:       const pendingEvents: any[] = [];
+  218: 
+  219:       if (dto.assignedTo !== undefined && dto.assignedTo !== record.assignedTo) {
+  220:         pendingEvents.push({
+  221:           eventType: 'assigned',
+  222:           reason: 'Assignment updated',
+  223:           previousValue: record.assignedTo || '',
+  224:           newValue: dto.assignedTo,
+  225:         });
+  226:         record.assignedTo = dto.assignedTo;
+  227:       }
+  228: 
+  229:       if (dto.status && dto.status !== record.status) {
+  230:         pendingEvents.push({
+  231:           eventType: dto.status === 'closed' ? 'closed' : 'status_changed',
+  232:           reason: dto.note || 'Status updated',
+  233:           previousValue: record.status,
+  234:           newValue: dto.status,
+  235:         });
+  236:         record.status = dto.status;
+  237:       }
+  238: 
+  239:       if (dto.evidenceReference?.trim()) {
+  240:         pendingEvents.push({
+  241:           eventType: 'evidence_added',
+  242:           reason: dto.note || 'Evidence reference added',
+  243:           evidenceReference: dto.evidenceReference.trim(),
+  244:         });
+  245:         record.evidenceReference = dto.evidenceReference.trim();
+  246:       }
+  247: 
+  248:       if (dto.resolutionSummary?.trim()) {
+  249:         if (!['resolved', 'closed'].includes(dto.status || record.status)) {
+  250:           throw new BadRequestException(
+  251:             'Set status to resolved or closed before adding resolution summary.',
+  252:           );
+  253:         }
+  254: 
+  255:         pendingEvents.push({
+  256:           eventType: 'resolution_proposed',
+  257:           reason: dto.note || 'Resolution summary added',
+  258:           newValue: dto.resolutionSummary.trim(),
+  259:         });
+  260:         record.resolutionSummary = dto.resolutionSummary.trim();
+  261:       }
+  262: 
+  263:       if (dto.closeReason?.trim()) {
+  264:         record.closeReason = dto.closeReason.trim();
+  265:       }
+  266: 
+  267:       if (dto.note?.trim()) {
+  268:         pendingEvents.push({
+  269:           eventType: 'note_added',
+  270:           reason: dto.note.trim(),
+  271:         });
+  272:       }
+  273: 
+  274:       if (!pendingEvents.length && dto.closeReason === undefined) {
+  275:         throw new BadRequestException('No case changes supplied.');
+  276:       }
+  277: 
+  278:       record.recordVersion += 1;
+  279:       record.lastUpdatedBy = actor;
+  280:       await record.save({ session });
+  281: 
+  282:       if (pendingEvents.length) {
+  283:         await this.events.create(
+  284:           pendingEvents.map((event) => ({
+  285:             ...event,
+  286:             organizationId: context.organizationId,
+  287:             caseId: String(record._id),
+  288:             caseCode: record.caseCode,
+  289:             actor,
+  290:           })),
+  291:           { session },
+  292:         );
+  293:       }
+  294: 
+  295:       await this.recordAudit(
+  296:         context,
+  297:         actor,
+  298:         'updated',
+  299:         String(record._id),
+  300:         `Updated investigation case ${record.caseCode}`,
+  301:         {
+  302:           recordVersion: record.recordVersion,
+  303:           eventTypes: pendingEvents.map((event) => event.eventType),
+  304:         },
+  305:         session,
+  306:       );
+  307: 
+  308:       return this.loadCaseWithEvents(String(record._id), context, session);
+  309:     });
+  310:   }
+  311: 
+  312:   async secondReview(
+  313:     id: string,
+  314:     rawActor: string,
+  315:     reason: string,
+  316:     rawContext: OrganizationContext,
+  317:   ) {
+  318:     const context = requireOrganizationContext(rawContext);
+  319:     const actor = this.actorEmail(rawActor);
+  320: 
+  321:     if (!reason?.trim()) {
+  322:       throw new BadRequestException('Second-review reason required.');
+  323:     }
+  324: 
+  325:     return this.uow.run(async (session: ClientSession) => {
+  326:       const record = await this.cases.findOne(
+  327:         organizationFilter(context, { _id: id }),
+  328:       ).session(session);
+  329: 
+  330:       if (!record) throw new NotFoundException('Case not found');
+  331:       if (!record.secondReviewRequired) {
+  332:         throw new BadRequestException('Second review not required.');
+  333:       }
+  334:       if (record.createdBy === actor) {
+  335:         throw new BadRequestException('Creator cannot independently review own case.');
+  336:       }
+  337: 
+  338:       record.secondReviewedBy = actor;
+  339:       record.secondReviewedAt = new Date();
+  340:       record.recordVersion += 1;
+  341:       record.lastUpdatedBy = actor;
+  342:       await record.save({ session });
+  343: 
+  344:       await this.events.create([{
+  345:         organizationId: context.organizationId,
+  346:         caseId: String(record._id),
+  347:         caseCode: record.caseCode,
+  348:         eventType: 'second_reviewed',
+  349:         actor,
+  350:         reason: reason.trim(),
+  351:       }], { session });
+  352: 
+  353:       await this.recordAudit(
+  354:         context,
+  355:         actor,
+  356:         'second_reviewed',
+  357:         String(record._id),
+  358:         `Second review completed for case ${record.caseCode}`,
+  359:         { recordVersion: record.recordVersion },
+  360:         session,
+  361:       );
+  362: 
+  363:       return this.loadCaseWithEvents(String(record._id), context, session);
+  364:     });
+  365:   }
+  366: 
+  367:   async reopen(
+  368:     id: string,
+  369:     rawActor: string,
+  370:     reason: string,
+  371:     rawContext: OrganizationContext,
+  372:   ) {
+  373:     const context = requireOrganizationContext(rawContext);
+  374:     const actor = this.actorEmail(rawActor);
+  375: 
+  376:     if (!reason?.trim()) {
+  377:       throw new BadRequestException('Reopen reason required.');
+  378:     }
+  379: 
+  380:     return this.uow.run(async (session: ClientSession) => {
+  381:       const record = await this.cases.findOne(
+  382:         organizationFilter(context, { _id: id }),
+  383:       ).session(session);
+  384: 
+  385:       if (!record) throw new NotFoundException('Case not found');
+  386: 
+  387:       if (!['resolved', 'closed'].includes(record.status)) {
+  388:         throw new BadRequestException('Only resolved/closed cases can be reopened.');
+  389:       }
+  390: 
+  391:       const previous = record.status;
+  392:       record.status = 'open';
+  393:       record.secondReviewedBy = undefined;
+  394:       record.secondReviewedAt = undefined;
+  395:       record.recordVersion += 1;
+  396:       record.lastUpdatedBy = actor;
+  397:       await record.save({ session });
+  398: 
+  399:       await this.events.create([{
+  400:         organizationId: context.organizationId,
+  401:         caseId: String(record._id),
+  402:         caseCode: record.caseCode,
+  403:         eventType: 'reopened',
+  404:         actor,
+  405:         reason: reason.trim(),
+  406:         previousValue: previous,
+  407:         newValue: 'open',
+  408:       }], { session });
+  409: 
+  410:       await this.recordAudit(
+  411:         context,
+  412:         actor,
+  413:         'reopened',
+  414:         String(record._id),
+  415:         `Reopened investigation case ${record.caseCode}`,
+  416:         { previousStatus: previous, recordVersion: record.recordVersion },
+  417:         session,
+  418:       );
+  419: 
+  420:       return this.loadCaseWithEvents(String(record._id), context, session);
+  421:     });
+  422:   }
+  423: }
+
+====================================================================================================
+FILE: src/financial-investigation-cases/financial-investigation-cases.controller.spec.ts
+====================================================================================================
+    1: import { BadRequestException, ForbiddenException } from '@nestjs/common';
+    2: import { FinancialInvestigationCasesController } from './financial-investigation-cases.controller';
+    3: 
+    4: describe('FinancialInvestigationCasesController tenant boundary', () => {
+    5:   const requestedOrgId = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+    6:   const canonicalOrgId = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+    7:   const userId = '111111111111111111111111';
+    8: 
+    9:   const context = {
+   10:     organizationId: canonicalOrgId,
+   11:     userId,
+   12:     roles: ['owner'],
+   13:   };
+   14: 
+   15:   let controller: FinancialInvestigationCasesController;
+   16:   let service: any;
+   17:   let access: any;
+   18: 
+   19:   const request = {
+   20:     user: {
+   21:       sub: userId,
+   22:       email: ' OWNER@EXAMPLE.COM ',
+   23:     },
+   24:   };
+   25: 
+   26:   beforeEach(() => {
+   27:     service = {
+   28:       list: jest.fn().mockResolvedValue([]),
+   29:       get: jest.fn().mockResolvedValue({}),
+   30:       create: jest.fn().mockResolvedValue({}),
+   31:       update: jest.fn().mockResolvedValue({}),
+   32:       secondReview: jest.fn().mockResolvedValue({}),
+   33:       reopen: jest.fn().mockResolvedValue({}),
+   34:     };
+   35: 
+   36:     access = {
+   37:       resolveContext: jest.fn().mockResolvedValue(context),
+   38:     };
+   39: 
+   40:     controller = new FinancialInvestigationCasesController(service, access);
+   41:   });
+   42: 
+   43:   it('resolves membership and passes canonical context for all six endpoints', async () => {
+   44:     const dto: any = { title: 'Test case' };
+   45: 
+   46:     const endpoints = [
+   47:       {
+   48:         method: 'list',
+   49:         invoke: () => controller.list('open', 'high', request, requestedOrgId),
+   50:         expected: () => expect(service.list).toHaveBeenCalledWith('open', 'high', context),
+   51:       },
+   52:       {
+   53:         method: 'get',
+   54:         invoke: () => controller.get('case-id-1', request, requestedOrgId),
+   55:         expected: () => expect(service.get).toHaveBeenCalledWith('case-id-1', context),
+   56:       },
+   57:       {
+   58:         method: 'create',
+   59:         invoke: () => controller.create(dto, request, requestedOrgId),
+   60:         expected: () => expect(service.create).toHaveBeenCalledWith(dto, 'owner@example.com', context),
+   61:       },
+   62:       {
+   63:         method: 'update',
+   64:         invoke: () => controller.update('case-id-1', dto, request, requestedOrgId),
+   65:         expected: () => expect(service.update).toHaveBeenCalledWith('case-id-1', dto, 'owner@example.com', context),
+   66:       },
+   67:       {
+   68:         method: 'secondReview',
+   69:         invoke: () => controller.secondReview('case-id-1', 'Independent review', request, requestedOrgId),
+   70:         expected: () => expect(service.secondReview).toHaveBeenCalledWith('case-id-1', 'owner@example.com', 'Independent review', context),
+   71:       },
+   72:       {
+   73:         method: 'reopen',
+   74:         invoke: () => controller.reopen('case-id-1', 'New evidence received', request, requestedOrgId),
+   75:         expected: () => expect(service.reopen).toHaveBeenCalledWith('case-id-1', 'owner@example.com', 'New evidence received', context),
+   76:       },
+   77:     ];
+   78: 
+   79:     for (const endpoint of endpoints) {
+   80:       jest.clearAllMocks();
+   81: 
+   82:       await endpoint.invoke();
+   83: 
+   84:       expect(access.resolveContext).toHaveBeenCalledTimes(1);
+   85:       expect(access.resolveContext).toHaveBeenCalledWith(userId, requestedOrgId);
+   86:       endpoint.expected();
+   87:     }
+   88:   });
+   89: 
+   90:   it('rejects a missing authenticated user ID before service access', async () => {
+   91:     await expect(
+   92:       controller.list(undefined, undefined, { user: {} }, requestedOrgId),
+   93:     ).rejects.toThrow(BadRequestException);
+   94: 
+   95:     expect(access.resolveContext).not.toHaveBeenCalled();
+   96:     expect(service.list).not.toHaveBeenCalled();
+   97:   });
+   98: 
+   99:   it('rejects a missing organization header before service access', async () => {
+  100:     await expect(
+  101:       controller.list(undefined, undefined, request, undefined as any),
+  102:     ).rejects.toThrow('Set X-Organization-Id');
+  103: 
+  104:     expect(access.resolveContext).not.toHaveBeenCalled();
+  105:     expect(service.list).not.toHaveBeenCalled();
+  106:   });
+  107: 
+  108:   it('does not call the service when membership resolution rejects access', async () => {
+  109:     access.resolveContext.mockRejectedValue(new ForbiddenException('Inactive membership'));
+  110: 
+  111:     await expect(
+  112:       controller.get('case-id-1', request, requestedOrgId),
+  113:     ).rejects.toThrow(ForbiddenException);
+  114: 
+  115:     expect(service.get).not.toHaveBeenCalled();
+  116:   });
+  117: 
+  118:   it('normalizes the authenticated actor email before create', async () => {
+  119:     await controller.create(
+  120:       {} as any,
+  121:       { user: { sub: userId, email: '  OWNER@EXAMPLE.COM  ' } },
+  122:       requestedOrgId,
+  123:     );
+  124: 
+  125:     expect(service.create).toHaveBeenCalledWith(
+  126:       {},
+  127:       'owner@example.com',
+  128:       context,
+  129:     );
+  130:   });
+  131: 
+  132:   it('rejects a missing actor email before create', async () => {
+  133:     await expect(
+  134:       controller.create(
+  135:         {} as any,
+  136:         { user: { sub: userId } },
+  137:         requestedOrgId,
+  138:       ),
+  139:     ).rejects.toThrow('Authenticated user email is missing');
+  140: 
+  141:     expect(service.create).not.toHaveBeenCalled();
+  142:   });
+  143: 
+  144:   it('rejects a missing actor email before second review', async () => {
+  145:     await expect(
+  146:       controller.secondReview(
+  147:         'case-id-1',
+  148:         'Review reason',
+  149:         { user: { sub: userId } },
+  150:         requestedOrgId,
+  151:       ),
+  152:     ).rejects.toThrow('Authenticated user email is missing');
+  153: 
+  154:     expect(service.secondReview).not.toHaveBeenCalled();
+  155:   });
+  156: });
+
+====================================================================================================
+FILE: src/financial-investigation-cases/financial-investigation-cases.service.spec.ts
+====================================================================================================
+    1: import {
+    2:   BadRequestException,
+    3:   ConflictException,
+    4:   NotFoundException,
+    5: } from '@nestjs/common';
+    6: import { FinancialInvestigationCasesService } from './financial-investigation-cases.service';
+    7: import { OrganizationContext } from '../organizations/organization-context';
+    8: 
+    9: describe('FinancialInvestigationCasesService tenant isolation', () => {
+   10:   const orgA = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+   11:   const orgB = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+   12:   const caseId = 'case-mongo-id-1';
+   13: 
+   14:   const context = {
+   15:     organizationId: orgA,
+   16:     userId: '111111111111111111111111',
+   17:     roles: ['owner'],
+   18:   } as OrganizationContext;
+   19: 
+   20:   const actor = ' OWNER@EXAMPLE.COM ';
+   21: 
+   22:   let cases: any;
+   23:   let events: any;
+   24:   let audit: any;
+   25:   let uow: any;
+   26:   let session: any;
+   27:   let service: FinancialInvestigationCasesService;
+   28: 
+   29:   const makeRecord = (overrides: any = {}) => ({
+   30:     _id: caseId,
+   31:     organizationId: orgA,
+   32:     caseCode: 'CASE-001',
+   33:     title: 'Missing supporting receipt',
+   34:     severity: 'high',
+   35:     status: 'open',
+   36:     description: 'Investigate the missing supporting receipt.',
+   37:     sourceType: 'financial_exception',
+   38:     sourceReference: 'EX-001',
+   39:     createdBy: 'creator@example.com',
+   40:     assignedTo: undefined,
+   41:     evidenceReference: undefined,
+   42:     resolutionSummary: undefined,
+   43:     closeReason: undefined,
+   44:     recordVersion: 1,
+   45:     secondReviewRequired: true,
+   46:     secondReviewedBy: undefined,
+   47:     secondReviewedAt: undefined,
+   48:     lastUpdatedBy: actor.trim().toLowerCase(),
+   49:     save: jest.fn().mockResolvedValue(undefined),
+   50:     ...overrides,
+   51:   });
+   52: 
+   53:   const makeReadQuery = (value: any) => ({
+   54:     session: jest.fn().mockReturnThis(),
+   55:     lean: jest.fn().mockResolvedValue(value),
+   56:   });
+   57: 
+   58:   const makeEventQuery = (value: any[]) => ({
+   59:     sort: jest.fn().mockReturnThis(),
+   60:     limit: jest.fn().mockReturnThis(),
+   61:     session: jest.fn().mockReturnThis(),
+   62:     lean: jest.fn().mockResolvedValue(value),
+   63:   });
+   64: 
+   65:   beforeEach(() => {
+   66:     cases = {
+   67:       find: jest.fn(),
+   68:       findOne: jest.fn(),
+   69:       create: jest.fn(),
+   70:     };
+   71: 
+   72:     events = {
+   73:       find: jest.fn(),
+   74:       create: jest.fn().mockResolvedValue([]),
+   75:     };
+   76: 
+   77:     audit = {
+   78:       recordForTenant: jest.fn().mockResolvedValue(undefined),
+   79:     };
+   80: 
+   81:     session = {};
+   82: 
+   83:     uow = {
+   84:       run: jest.fn(async (work: any) => work(session)),
+   85:     };
+   86: 
+   87:     service = new FinancialInvestigationCasesService(
+   88:       cases,
+   89:       events,
+   90:       audit,
+   91:       uow,
+   92:     );
+   93:   });
+   94: 
+   95:   it('requires a valid organization context before listing', async () => {
+   96:     await expect(
+   97:       service.list(undefined, undefined, undefined as any),
+   98:     ).rejects.toThrow();
+   99: 
+  100:     expect(cases.find).not.toHaveBeenCalled();
+  101:   });
+  102: 
+  103:   it('scopes list queries to the canonical organization and preserves filters', async () => {
+  104:     const rows = [{ _id: caseId }];
+  105:     const query = {
+  106:       sort: jest.fn().mockReturnThis(),
+  107:       limit: jest.fn().mockReturnThis(),
+  108:       lean: jest.fn().mockResolvedValue(rows),
+  109:     };
+  110: 
+  111:     cases.find.mockReturnValue(query);
+  112: 
+  113:     await expect(service.list('open', 'high', context)).resolves.toBe(rows);
+  114: 
+  115:     expect(cases.find).toHaveBeenCalledWith({
+  116:       organizationId: orgA,
+  117:       status: 'open',
+  118:       severity: 'high',
+  119:     });
+  120:     expect(query.sort).toHaveBeenCalledWith({ updatedAt: -1 });
+  121:     expect(query.limit).toHaveBeenCalledWith(500);
+  122:   });
+  123: 
+  124:   it('rejects invalid status and severity filters before querying', async () => {
+  125:     await expect(
+  126:       service.list('invalid-status', undefined, context),
+  127:     ).rejects.toThrow('Invalid status filter');
+  128: 
+  129:     await expect(
+  130:       service.list(undefined, 'invalid-severity', context),
+  131:     ).rejects.toThrow('Invalid severity filter');
+  132: 
+  133:     expect(cases.find).not.toHaveBeenCalled();
+  134:   });
+  135: 
+  136:   it('loads a case and its events using organization-scoped queries', async () => {
+  137:     const record = { _id: caseId, caseCode: 'CASE-001' };
+  138:     const caseQuery = makeReadQuery(record);
+  139:     const eventRows = [{ eventType: 'created' }];
+  140:     const eventQuery = makeEventQuery(eventRows);
+  141: 
+  142:     cases.findOne.mockReturnValue(caseQuery);
+  143:     events.find.mockReturnValue(eventQuery);
+  144: 
+  145:     const result = await service.get(caseId, context);
+  146: 
+  147:     expect(cases.findOne).toHaveBeenCalledWith({
+  148:       _id: caseId,
+  149:       organizationId: orgA,
+  150:     });
+  151:     expect(events.find).toHaveBeenCalledWith({
+  152:       caseId,
+  153:       organizationId: orgA,
+  154:     });
+  155:     expect(eventQuery.sort).toHaveBeenCalledWith({ createdAt: 1 });
+  156:     expect(eventQuery.limit).toHaveBeenCalledWith(1000);
+  157:     expect(result).toMatchObject({ _id: caseId, events: eventRows });
+  158:   });
+  159: 
+  160:   it('does not return a case belonging to another organization', async () => {
+  161:     cases.findOne.mockReturnValue(makeReadQuery(null));
+  162: 
+  163:     await expect(service.get(caseId, context)).rejects.toThrow(NotFoundException);
+  164: 
+  165:     expect(cases.findOne).toHaveBeenCalledWith({
+  166:       _id: caseId,
+  167:       organizationId: orgA,
+  168:     });
+  169:     expect(events.find).not.toHaveBeenCalled();
+  170:   });
+  171: 
+  172:   it('creates a tenant-owned case, events and audit in one UnitOfWork session', async () => {
+  173:     const created = makeRecord({
+  174:       assignedTo: 'finance@example.com',
+  175:       toObject: jest.fn(),
+  176:     });
+  177: 
+  178:     cases.create.mockResolvedValue([created]);
+  179: 
+  180:     // The create operation reads the tenant-owned case back before returning.
+  181:     cases.findOne.mockReturnValue(makeReadQuery(created));
+  182:     events.find.mockReturnValue(makeEventQuery([]));
+  183: 
+  184:     await service.create(
+  185:       {
+  186:         caseCode: ' CASE-001 ',
+  187:         title: ' Missing supporting receipt ',
+  188:         severity: 'high',
+  189:         description: ' Investigate the missing supporting receipt. ',
+  190:         sourceType: ' financial_exception ',
+  191:         sourceReference: ' EX-001 ',
+  192:         assignedTo: ' finance@example.com ',
+  193:         organizationId: orgB,
+  194:         tenantId: orgB,
+  195:         createdBy: 'spoofed@example.com',
+  196:       } as any,
+  197:       actor,
+  198:       context,
+  199:     );
+  200: 
+  201:     expect(uow.run).toHaveBeenCalledTimes(1);
+  202: 
+  203:     const [documents, options] = cases.create.mock.calls[0];
+  204:     expect(options).toEqual({ session });
+  205:     expect(documents[0]).toMatchObject({
+  206:       organizationId: orgA,
+  207:       caseCode: 'CASE-001',
+  208:       title: 'Missing supporting receipt',
+  209:       severity: 'high',
+  210:       status: 'open',
+  211:       createdBy: 'owner@example.com',
+  212:       lastUpdatedBy: 'owner@example.com',
+  213:       recordVersion: 1,
+  214:       secondReviewRequired: true,
+  215:     });
+  216:     expect(documents[0].tenantId).toBeUndefined();
+  217: 
+  218:     expect(events.create).toHaveBeenCalledWith(
+  219:       expect.arrayContaining([
+  220:         expect.objectContaining({
+  221:           organizationId: orgA,
+  222:           caseId,
+  223:           caseCode: 'CASE-001',
+  224:           eventType: 'created',
+  225:           actor: 'owner@example.com',
+  226:         }),
+  227:         expect.objectContaining({
+  228:           organizationId: orgA,
+  229:           caseId,
+  230:           eventType: 'assigned',
+  231:         }),
+  232:       ]),
+  233:       { session },
+  234:     );
+  235: 
+  236:     expect(audit.recordForTenant).toHaveBeenCalledWith(
+  237:       { tenantId: orgA, actorEmail: 'owner@example.com' },
+  238:       'created',
+  239:       'financial_investigation_case',
+  240:       caseId,
+  241:       expect.stringContaining('CASE-001'),
+  242:       expect.objectContaining({ organizationId: orgA }),
+  243:       session,
+  244:     );
+  245:   });
+  246: 
+  247:   it('rejects a missing actor email before opening a transaction', async () => {
+  248:     await expect(
+  249:       service.create({} as any, ' ', context),
+  250:     ).rejects.toThrow('Authenticated actor email is required.');
+  251: 
+  252:     expect(uow.run).not.toHaveBeenCalled();
+  253:     expect(cases.create).not.toHaveBeenCalled();
+  254:   });
+  255: 
+  256:   it('propagates audit failure so the create transaction can roll back', async () => {
+  257:     cases.create.mockResolvedValue([makeRecord()]);
+  258:     audit.recordForTenant.mockRejectedValue(
+  259:       new Error('Audit storage unavailable'),
+  260:     );
+  261: 
+  262:     await expect(
+  263:       service.create(
+  264:         {
+  265:           caseCode: 'CASE-001',
+  266:           title: 'Missing receipt',
+  267:           severity: 'medium',
+  268:           description: 'Investigate the missing supporting receipt.',
+  269:           sourceType: 'financial_exception',
+  270:           sourceReference: 'EX-001',
+  271:         } as any,
+  272:         actor,
+  273:         context,
+  274:       ),
+  275:     ).rejects.toThrow('Audit storage unavailable');
+  276: 
+  277:     expect(uow.run).toHaveBeenCalledTimes(1);
+  278:     expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+  279:   });
+  280: 
+  281:   it('rejects an update when the expected record version is stale', async () => {
+  282:     const record = makeRecord({ recordVersion: 3 });
+  283: 
+  284:     cases.findOne.mockReturnValue({
+  285:       session: jest.fn().mockResolvedValue(record),
+  286:     });
+  287: 
+  288:     await expect(
+  289:       service.update(
+  290:         caseId,
+  291:         { expectedVersion: 2, note: 'Attempt stale update' } as any,
+  292:         actor,
+  293:         context,
+  294:       ),
+  295:     ).rejects.toThrow(ConflictException);
+  296: 
+  297:     expect(cases.findOne).toHaveBeenCalledWith({
+  298:       _id: caseId,
+  299:       organizationId: orgA,
+  300:     });
+  301:     expect(record.save).not.toHaveBeenCalled();
+  302:     expect(audit.recordForTenant).not.toHaveBeenCalled();
+  303:   });
+  304: 
+  305:   it('prevents closing a case before its required independent second review', async () => {
+  306:     const record = makeRecord({
+  307:       status: 'resolved',
+  308:       secondReviewRequired: true,
+  309:       secondReviewedBy: undefined,
+  310:     });
+  311: 
+  312:     cases.findOne.mockReturnValue({
+  313:       session: jest.fn().mockResolvedValue(record),
+  314:     });
+  315: 
+  316:     await expect(
+  317:       service.update(
+  318:         caseId,
+  319:         { status: 'closed', expectedVersion: 1 } as any,
+  320:         actor,
+  321:         context,
+  322:       ),
+  323:     ).rejects.toThrow('Independent second review required before closure.');
+  324: 
+  325:     expect(record.save).not.toHaveBeenCalled();
+  326:     expect(audit.recordForTenant).not.toHaveBeenCalled();
+  327:   });
+  328: 
+  329:   it('does not allow a closed case to be changed through ordinary update', async () => {
+  330:     const record = makeRecord({ status: 'closed' });
+  331: 
+  332:     cases.findOne.mockReturnValue({
+  333:       session: jest.fn().mockResolvedValue(record),
+  334:     });
+  335: 
+  336:     await expect(
+  337:       service.update(
+  338:         caseId,
+  339:         { status: 'open' } as any,
+  340:         actor,
+  341:         context,
+  342:       ),
+  343:     ).rejects.toThrow('Use reopen action for closed cases.');
+  344: 
+  345:     expect(record.save).not.toHaveBeenCalled();
+  346:   });
+  347: 
+  348:   it('preserves an existing close reason when an update supplies whitespace', async () => {
+  349:     const record = makeRecord({
+  350:       closeReason: 'Previously documented reason',
+  351:       secondReviewRequired: false,
+  352:     });
+  353: 
+  354:     cases.findOne
+  355:       .mockReturnValueOnce({
+  356:         session: jest.fn().mockResolvedValue(record),
+  357:       })
+  358:       .mockReturnValueOnce(makeReadQuery({
+  359:         _id: caseId,
+  360:         organizationId: orgA,
+  361:         caseCode: 'CASE-001',
+  362:       }));
+  363: 
+  364:     events.find.mockReturnValue(makeEventQuery([]));
+  365: 
+  366:     await service.update(
+  367:       caseId,
+  368:       { note: 'Update note', closeReason: '   ' } as any,
+  369:       actor,
+  370:       context,
+  371:     );
+  372: 
+  373:     expect(record.closeReason).toBe('Previously documented reason');
+  374:     expect(record.save).toHaveBeenCalledWith({ session });
+  375:     expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+  376:   });
+  377: 
+  378:   it('requires a different user to perform an independent second review', async () => {
+  379:     const record = makeRecord({
+  380:       createdBy: 'owner@example.com',
+  381:       secondReviewRequired: true,
+  382:     });
+  383: 
+  384:     cases.findOne.mockReturnValue({
+  385:       session: jest.fn().mockResolvedValue(record),
+  386:     });
+  387: 
+  388:     await expect(
+  389:       service.secondReview(caseId, ' OWNER@EXAMPLE.COM ', 'Independent review', context),
+  390:     ).rejects.toThrow('Creator cannot independently review own case.');
+  391: 
+  392:     expect(record.save).not.toHaveBeenCalled();
+  393:     expect(audit.recordForTenant).not.toHaveBeenCalled();
+  394:   });
+  395: 
+  396:   it('records an independent second review atomically', async () => {
+  397:     const record = makeRecord({
+  398:       createdBy: 'creator@example.com',
+  399:       secondReviewRequired: true,
+  400:     });
+  401: 
+  402:     cases.findOne
+  403:       .mockReturnValueOnce({
+  404:         session: jest.fn().mockResolvedValue(record),
+  405:       })
+  406:       .mockReturnValueOnce(makeReadQuery({
+  407:         _id: caseId,
+  408:         organizationId: orgA,
+  409:         caseCode: 'CASE-001',
+  410:       }));
+  411: 
+  412:     events.find.mockReturnValue(makeEventQuery([]));
+  413: 
+  414:     const result = await service.secondReview(
+  415:       caseId,
+  416:       ' reviewer@example.com ',
+  417:       'Independent review completed',
+  418:       context,
+  419:     );
+  420: 
+  421:     expect(record.secondReviewedBy).toBe('reviewer@example.com');
+  422:     expect(record.secondReviewedAt).toBeInstanceOf(Date);
+  423:     expect(record.recordVersion).toBe(2);
+  424:     expect(record.save).toHaveBeenCalledWith({ session });
+  425: 
+  426:     expect(events.create).toHaveBeenCalledWith(
+  427:       [expect.objectContaining({
+  428:         organizationId: orgA,
+  429:         caseId,
+  430:         eventType: 'second_reviewed',
+  431:         actor: 'reviewer@example.com',
+  432:         reason: 'Independent review completed',
+  433:       })],
+  434:       { session },
+  435:     );
+  436: 
+  437:     expect(audit.recordForTenant).toHaveBeenCalledWith(
+  438:       expect.objectContaining({ tenantId: orgA }),
+  439:       'second_reviewed',
+  440:       'financial_investigation_case',
+  441:       caseId,
+  442:       expect.any(String),
+  443:       expect.objectContaining({ organizationId: orgA }),
+  444:       session,
+  445:     );
+  446: 
+  447:     expect(result).toMatchObject({ _id: caseId, events: [] });
+  448:   });
+  449: 
+  450:   it('rejects a second review without a reason before opening a transaction', async () => {
+  451:     await expect(
+  452:       service.secondReview(caseId, actor, '   ', context),
+  453:     ).rejects.toThrow('Second-review reason required.');
+  454: 
+  455:     expect(uow.run).not.toHaveBeenCalled();
+  456:   });
+  457: 
+  458:   it('reopens a resolved case and records the event and audit atomically', async () => {
+  459:     const record = makeRecord({
+  460:       status: 'closed',
+  461:       secondReviewedBy: 'reviewer@example.com',
+  462:       secondReviewedAt: new Date('2026-12-01T10:00:00Z'),
+  463:     });
+  464: 
+  465:     cases.findOne
+  466:       .mockReturnValueOnce({
+  467:         session: jest.fn().mockResolvedValue(record),
+  468:       })
+  469:       .mockReturnValueOnce(makeReadQuery({
+  470:         _id: caseId,
+  471:         organizationId: orgA,
+  472:         caseCode: 'CASE-001',
+  473:       }));
+  474: 
+  475:     events.find.mockReturnValue(makeEventQuery([]));
+  476: 
+  477:     await service.reopen(
+  478:       caseId,
+  479:       ' manager@example.com ',
+  480:       'New supporting evidence received',
+  481:       context,
+  482:     );
+  483: 
+  484:     expect(record.status).toBe('open');
+  485:     expect(record.secondReviewedBy).toBeUndefined();
+  486:     expect(record.secondReviewedAt).toBeUndefined();
+  487:     expect(record.recordVersion).toBe(2);
+  488:     expect(record.lastUpdatedBy).toBe('manager@example.com');
+  489:     expect(record.save).toHaveBeenCalledWith({ session });
+  490: 
+  491:     expect(events.create).toHaveBeenCalledWith(
+  492:       [expect.objectContaining({
+  493:         organizationId: orgA,
+  494:         caseId,
+  495:         eventType: 'reopened',
+  496:         actor: 'manager@example.com',
+  497:         reason: 'New supporting evidence received',
+  498:         previousValue: 'closed',
+  499:         newValue: 'open',
+  500:       })],
+  501:       { session },
+  502:     );
+  503: 
+  504:     expect(audit.recordForTenant).toHaveBeenCalledWith(
+  505:       expect.objectContaining({ tenantId: orgA }),
+  506:       'reopened',
+  507:       'financial_investigation_case',
+  508:       caseId,
+  509:       expect.any(String),
+  510:       expect.objectContaining({
+  511:         organizationId: orgA,
+  512:         previousStatus: 'closed',
+  513:       }),
+  514:       session,
+  515:     );
+  516:   });
+  517: 
+  518:   it('rejects reopening a case that is neither resolved nor closed', async () => {
+  519:     const record = makeRecord({ status: 'under_investigation' });
+  520: 
+  521:     cases.findOne.mockReturnValue({
+  522:       session: jest.fn().mockResolvedValue(record),
+  523:     });
+  524: 
+  525:     await expect(
+  526:       service.reopen(caseId, actor, 'Reopen reason', context),
+  527:     ).rejects.toThrow('Only resolved/closed cases can be reopened.');
+  528: 
+  529:     expect(record.save).not.toHaveBeenCalled();
+  530:     expect(audit.recordForTenant).not.toHaveBeenCalled();
+  531:   });
+  532: 
+  533:   it('rejects reopening without a reason before opening a transaction', async () => {
+  534:     await expect(
+  535:       service.reopen(caseId, actor, '  ', context),
+  536:     ).rejects.toThrow('Reopen reason required.');
+  537: 
+  538:     expect(uow.run).not.toHaveBeenCalled();
+  539:   });
+  540: });
+
+====================================================================================================
+AUTHENTICATION AND TENANT TEST PATTERN SCAN
+====================================================================================================
+
+--- SCAN: src/financial-investigation-cases ---
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-case-event.schema.ts:5: @Prop({ required: true, index: true }) organizationId!: string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-case-event.schema.ts:20: organizationId: 1,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-case.schema.ts:9: @Prop({ required: true, index: true }) organizationId!: string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-case.schema.ts:10: @Prop({ required: true, unique: true, trim: true }) caseCode!: string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-case.schema.ts:32: // Retain the existing global unique caseCode index pending a separately
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-case.schema.ts:35: organizationId: 1,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-case.schema.ts:41: organizationId: 1,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.spec.ts:1: import { BadRequestException, ForbiddenException } from '@nestjs/common';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.spec.ts:10: organizationId: canonicalOrgId,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.spec.ts:28: list: jest.fn().mockResolvedValue([]),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.spec.ts:29: get: jest.fn().mockResolvedValue({}),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.spec.ts:30: create: jest.fn().mockResolvedValue({}),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.spec.ts:31: update: jest.fn().mockResolvedValue({}),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.spec.ts:32: secondReview: jest.fn().mockResolvedValue({}),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.spec.ts:33: reopen: jest.fn().mockResolvedValue({}),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.spec.ts:37: resolveContext: jest.fn().mockResolvedValue(context),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.spec.ts:84: expect(access.resolveContext).toHaveBeenCalledTimes(1);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.spec.ts:85: expect(access.resolveContext).toHaveBeenCalledWith(userId, requestedOrgId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.spec.ts:95: expect(access.resolveContext).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.spec.ts:102: ).rejects.toThrow('Set X-Organization-Id');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.spec.ts:104: expect(access.resolveContext).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.spec.ts:109: access.resolveContext.mockRejectedValue(new ForbiddenException('Inactive membership'));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.spec.ts:113: ).rejects.toThrow(ForbiddenException);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.ts:31: @Headers('x-organization-id') organizationId: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.ts:33: const context = await this.resolveContext(req, organizationId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.ts:41: @Headers('x-organization-id') organizationId: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.ts:43: const context = await this.resolveContext(req, organizationId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.ts:51: @Headers('x-organization-id') organizationId: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.ts:53: const context = await this.resolveContext(req, organizationId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.ts:62: @Headers('x-organization-id') organizationId: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.ts:64: const context = await this.resolveContext(req, organizationId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.ts:73: @Headers('x-organization-id') organizationId: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.ts:75: const context = await this.resolveContext(req, organizationId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.ts:84: @Headers('x-organization-id') organizationId: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.ts:86: const context = await this.resolveContext(req, organizationId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.ts:90: private async resolveContext(req: any, organizationId: string) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.ts:93: const requestedOrganization = String(organizationId || '').trim();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.ts:100: throw new BadRequestException('Set X-Organization-Id to an active organization.');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.ts:103: return this.organizationAccess.resolveContext(userId, requestedOrganization);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:4: NotFoundException,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:15: organizationId: orgA,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:31: organizationId: orgA,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:49: save: jest.fn().mockResolvedValue(undefined),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:54: session: jest.fn().mockReturnThis(),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:55: lean: jest.fn().mockResolvedValue(value),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:59: sort: jest.fn().mockReturnThis(),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:60: limit: jest.fn().mockReturnThis(),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:61: session: jest.fn().mockReturnThis(),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:62: lean: jest.fn().mockResolvedValue(value),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:67: find: jest.fn(),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:68: findOne: jest.fn(),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:69: create: jest.fn(),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:73: find: jest.fn(),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:74: create: jest.fn().mockResolvedValue([]),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:78: recordForTenant: jest.fn().mockResolvedValue(undefined),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:84: run: jest.fn(async (work: any) => work(session)),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:106: sort: jest.fn().mockReturnThis(),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:107: limit: jest.fn().mockReturnThis(),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:108: lean: jest.fn().mockResolvedValue(rows),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:116: organizationId: orgA,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:149: organizationId: orgA,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:153: organizationId: orgA,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:163: await expect(service.get(caseId, context)).rejects.toThrow(NotFoundException);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:167: organizationId: orgA,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:175: toObject: jest.fn(),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:178: cases.create.mockResolvedValue([created]);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:193: organizationId: orgB,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:206: organizationId: orgA,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:221: organizationId: orgA,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:228: organizationId: orgA,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:236: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:242: expect.objectContaining({ organizationId: orgA }),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:257: cases.create.mockResolvedValue([makeRecord()]);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:258: audit.recordForTenant.mockRejectedValue(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:278: expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:285: session: jest.fn().mockResolvedValue(record),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:299: organizationId: orgA,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:302: expect(audit.recordForTenant).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:313: session: jest.fn().mockResolvedValue(record),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:326: expect(audit.recordForTenant).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:333: session: jest.fn().mockResolvedValue(record),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:356: session: jest.fn().mockResolvedValue(record),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:360: organizationId: orgA,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:375: expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:385: session: jest.fn().mockResolvedValue(record),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:393: expect(audit.recordForTenant).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:404: session: jest.fn().mockResolvedValue(record),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:408: organizationId: orgA,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:428: organizationId: orgA,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:437: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:443: expect.objectContaining({ organizationId: orgA }),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:467: session: jest.fn().mockResolvedValue(record),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:471: organizationId: orgA,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:493: organizationId: orgA,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:504: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:511: organizationId: orgA,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:522: session: jest.fn().mockResolvedValue(record),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:530: expect(audit.recordForTenant).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:5: NotFoundException,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:15: import { organizationFilter } from '../organizations/organization-scope';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:43: organizationFilter(context, { _id: id }),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:49: if (!record) throw new NotFoundException('Case not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:52: organizationFilter(context, { caseId: String(record._id) }),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:70: await this.audit.recordForTenant(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:71: { tenantId: context.organizationId, actorEmail },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:76: { organizationId: context.organizationId, ...metadata },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:100: return this.cases.find(organizationFilter(context, filter))
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:119: // Explicit allowlist: never accept organizationId or createdBy from the payload.
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:135: organizationId: context.organizationId,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:145: organizationId: context.organizationId,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:156: organizationId: context.organizationId,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:193: organizationFilter(context, { _id: id }),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:196: if (!record) throw new NotFoundException('Case not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:286: organizationId: context.organizationId,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:327: organizationFilter(context, { _id: id }),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:330: if (!record) throw new NotFoundException('Case not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:345: organizationId: context.organizationId,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:382: organizationFilter(context, { _id: id }),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:385: if (!record) throw new NotFoundException('Case not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:400: organizationId: context.organizationId,
+
+--- SCAN: src/case-evidence ---
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence-event.schema.ts:4: @Prop({required:true,index:true,trim:true}) organizationId!:string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence-event.schema.ts:14: CaseEvidenceEventSchema.index({organizationId:1,evidenceId:1,createdAt:1});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.controller.ts:67: private actor(req:any){const u=req.user||{};return String(u.email||u.username||u.sub||'unknown').toLowerCase()}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.schema.ts:4: @Prop({required:true,index:true,trim:true}) organizationId!:string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.schema.ts:7: @Prop({required:true,unique:true,trim:true}) evidenceCode!:string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.schema.ts:19: CaseEvidenceSchema.index({organizationId:1,caseId:1,createdAt:-1});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:1: import {BadRequestException,Injectable,NotFoundException,InternalServerErrorException,StreamableFile} from '@nestjs/common';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:58: const c=await this.cases.findById(caseId).lean();if(!c)throw new NotFoundException('Investigation case not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:78: const r=await this.evidence.findById(id);if(!r)throw new NotFoundException('Evidence not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:82: try{bytes=await readFile(filePath)}catch{throw new NotFoundException('Private evidence file is missing from storage')}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:132: const current:any=await this.escalationEvents.findById(id).lean();if(!current)throw new NotFoundException('Notification event not found.');if(current.deliveryStatus!=='failed')throw new ConflictException('Only failed notifications can be manually replayed.');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:165: try{response=await fetch(endpoint,{method:'POST',headers:{'content-type':'application/json','accept':'application/json',...(token?{'authorization':`Bearer ${token}`}:{})},body:JSON.stringify({eventId:String(claim._id),dedupeKey:claim.dedupeKey,incidentId:claim.incidentId,incidentCode:claim.incidentCode,alertType:claim.alertType,recipient:claim.recipient,channel:'email_notification_webhook',message:claim.message,evaluatedAt:claim.evaluatedAt,dueDate:claim.dueDate||null,daysOverdue:claim.daysOverdue||0,attempt:claim.attemptCount,actor}),signal:controller.signal});}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:201: const dedupeKey=`${String(r._id)}:${alertType}:${recipient}:${bucket}`;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:207: proposed.push({incidentId:String(r._id),incidentCode:r.incidentCode,alertType,recipient,channel:deliveryConfigured?'webhook':'internal_log',deliveryStatus:deliveryConfigured?'queued':'logged_only',message,dedupeKey,evaluatedAt:now,dueDate:due||undefined,daysOverdue:overdue?daysOverdue:undefined,attemptCount:0,providerName:deliveryConfigured?'webhook':undefined});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:244: if(dto.caseId&&!await this.cases.findById(dto.caseId).lean())throw new NotFoundException('Linked investigation case not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:245: if(dto.evidenceId&&!await this.evidence.findById(dto.evidenceId).lean())throw new NotFoundException('Linked evidence record not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:250: const r:any=await this.incidents.findById(id);if(!r)throw new NotFoundException('Recovery incident not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:269: const r:any=await this.incidents.findById(id);if(!r)throw new NotFoundException('Recovery incident not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:278: const r:any=await this.incidents.findById(id);if(!r)throw new NotFoundException('Recovery incident not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:343: if(!await this.cases.findById(caseId).lean())throw new NotFoundException('Investigation case not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:347: const evidence=await this.evidence.findById(id).lean();if(!evidence)throw new NotFoundException('Evidence not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:352: const r=await this.evidence.findById(id);if(!r)throw new NotFoundException('Evidence not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:359: const r=await this.evidence.findById(id);if(!r)throw new NotFoundException('Evidence not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\evidence-recovery-incident.schema.ts:4: @Prop({required:true,index:true,trim:true}) organizationId!:string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\evidence-recovery-incident.schema.ts:5: @Prop({required:true,unique:true,trim:true}) incidentCode!:string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\evidence-recovery-incident.schema.ts:26: EvidenceRecoveryIncidentSchema.index({organizationId:1,status:1,severity:1,dueDate:1});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\evidence-recovery-incident.schema.ts:28: EvidenceRecoveryIncidentSchema.index({organizationId:1,caseId:1,evidenceId:1});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\recovery-escalation-event.schema.ts:4: @Prop({required:true,index:true,trim:true}) organizationId!:string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\recovery-escalation-event.schema.ts:12: @Prop({required:true,trim:true}) dedupeKey!:string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\recovery-escalation-event.schema.ts:27: RecoveryEscalationEventSchema.index({dedupeKey:1},{unique:true});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\recovery-escalation-event.schema.ts:29: RecoveryEscalationEventSchema.index({organizationId:1,incidentId:1,createdAt:-1});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\recovery-escalation-event.schema.ts:30: RecoveryEscalationEventSchema.index({organizationId:1,deliveryStatus:1,nextAttemptAt:1,createdAt:1});
+
+--- SCAN: src/organizations ---
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.controller.ts:22: const userId = req.user?.sub || req.user?.userId || req.user?.id;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.controller.ts:30: @Headers('x-organization-id') requestedOrganizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.controller.ts:32: const userId = req.user?.sub || req.user?.userId || req.user?.id;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.controller.ts:34: if (!requestedOrganizationId) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.controller.ts:35: throw new BadRequestException('Set X-Organization-Id to an organization you belong to');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.controller.ts:38: context: await this.access.resolveContext(userId, requestedOrganizationId),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:2: ForbiddenException,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:4: NotFoundException,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:8: import { Organization, OrganizationDocument } from './organization.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:19: private readonly organizations: Model<OrganizationDocument>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:29: async resolveContext(userId: string, requestedOrganizationId: string): Promise<OrganizationContext> {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:30: if (!Types.ObjectId.isValid(userId) || !Types.ObjectId.isValid(requestedOrganizationId)) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:31: throw new NotFoundException('Organization or membership not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:35: _id: new Types.ObjectId(requestedOrganizationId),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:40: throw new NotFoundException('Organization or membership not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:47: organizationId: String(requestedOrganizationId),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:52: throw new ForbiddenException('No active membership for the selected organization');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:56: organizationId: String(organization._id),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:73: const organizationIds = memberships
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:74: .map((m: any) => String(m.organizationId))
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:76: if (!organizationIds.length) return [];
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:79: _id: { $in: organizationIds.map((id: string) => new Types.ObjectId(id)) },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:85: const org = byId.get(String(m.organizationId));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:87: organizationId: String(org._id),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-audit.schema.ts:4: @Prop({required:true,index:true}) organizationId!:string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-audit.schema.ts:11: OrganizationAuditSchema.index({organizationId:1,createdAt:-1});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-context.test-plan.md:11: 4. `organizationFilter(context, { status: 'active' })` includes the trusted
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-context.test-plan.md:13: 5. A supplied conflicting `organizationId` cannot override the trusted context.
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-context.test-plan.md:14: 6. `organizationDocument(context, payload)` sets organizationId and createdBy
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-context.test-plan.md:28: its API starts requiring organizationId.
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-context.ts:11: organizationId: string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-context.ts:28: if (!context || !context.organizationId || !context.userId || !Array.isArray(context.roles)) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-membership.schema.ts:13: organizationId!: string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-membership.schema.ts:32: { userId: 1, organizationId: 1 },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-membership.schema.ts:33: { unique: true },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-membership.schema.ts:36: OrganizationMembershipSchema.index({ organizationId: 1, status: 1, role: 1 });
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-scope.ts:5: * - Use organizationFilter(context, filters) for reads and updates.
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-scope.ts:6: * - Use organizationDocument(context, payload) for creates.
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-scope.ts:7: * - Do not spread user-provided objects after organizationId; that could
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-scope.ts:16: export type OrganizationFilter = Record<string, unknown> & { organizationId: string };
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-scope.ts:18: export function organizationFilter(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-scope.ts:21: ): OrganizationFilter {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-scope.ts:23: const { organizationId: _untrustedOrganizationId, ...safeFilters } = filters;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-scope.ts:24: return { ...safeFilters, organizationId: context.organizationId };
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-scope.ts:27: export function organizationDocument<T extends Record<string, unknown>>(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-scope.ts:30: ): T & { organizationId: string; createdBy: string } {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-scope.ts:32: const { organizationId: _untrustedOrganizationId, createdBy: _untrustedCreatedBy, ...safePayload } = payload;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-scope.ts:35: organizationId: context.organizationId,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-scope.ts:37: } as T & { organizationId: string; createdBy: string };
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization.schema.ts:36: export type OrganizationDocument = HydratedDocument<Organization>;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization.schema.ts:40: OrganizationSchema.index({ slug: 1 }, { unique: true });
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization.schema.ts:49: // export type OrganizationDocument = HydratedDocument<Organization>;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization.schema.ts:55: //     unique: true,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization.schema.ts:86: // OrganizationSchema.index({ slug: 1 }, { unique: true });
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.controller.ts:10: private actor(req:any){const u=req.user||{};return String(u.sub||u.email||u.username||'unknown').toLowerCase()}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:1: import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:56: organizationId: String(d._id),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:73: const organizationId = String(b?.organizationId || '').trim();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:78: if (!organizationId || !userIdRaw)
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:79: throw new BadRequestException('organizationId and userId are required');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:94: const org = await this.orgs.findById(organizationId).lean();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:95: if (!org) throw new NotFoundException('Organization not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:102: throw new NotFoundException('User not found. Create the user account first via /api/auth/users.');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:110: organizationId,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:117: organizationId,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:132: throw new NotFoundException('Organization not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:134: .find({ organizationId: id })
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:138: return { organizationId: id, items, total: items.length };
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:143: throw new NotFoundException('Organization not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:145: .find({ organizationId: id })
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:1: import { BadRequestException, ForbiddenException } from '@nestjs/common';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:21: organizationId: canonicalOrgId,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:28: result[name] = jest.fn().mockResolvedValue({});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:33: resolveContext: jest.fn().mockResolvedValue(context),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:51: expect(access.resolveContext).toHaveBeenCalledTimes(1);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:52: expect(access.resolveContext).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:111: expect(access.resolveContext).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:116: access.resolveContext.mockRejectedValue(new ForbiddenException());
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:118: await expect(controller.createOrder({}, req, requestedOrgId)).rejects.toThrow(ForbiddenException);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:162: expect(access.resolveContext).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:167: access.resolveContext.mockRejectedValue(new ForbiddenException());
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:169: await expect(controller.createTask({}, req, requestedOrgId)).rejects.toThrow(ForbiddenException);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:217: expect(access.resolveContext).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:222: access.resolveContext.mockRejectedValue(new ForbiddenException());
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:224: await expect(controller.createAsset({}, req, requestedOrgId)).rejects.toThrow(ForbiddenException);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:246: expect(access.resolveContext).toHaveBeenCalledWith(userId, requestedOrgId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:252: expect(access.resolveContext).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:257: access.resolveContext.mockRejectedValue(new ForbiddenException());
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:259: await expect(controller.commit(req, requestedOrgId, {} as any)).rejects.toThrow(ForbiddenException);
+
+END OF READ-ONLY PREFLIGHT

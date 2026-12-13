@@ -3,7 +3,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { FinanceTransaction, FinanceTransactionSchema } from '../finance/finance.schema';
 import { SalesOrder, SalesOrderSchema } from '../sales/sales.schema';
 import { InventoryItem, InventoryItemSchema } from '../inventory/inventory.schema';
-import { FieldTask, FieldTaskSchema } from '../tasks/tasks.schema';
+import { ManagementTask, ManagementTaskSchema } from '../tasks/tasks.schema';
 import { Inspection, InspectionSchema } from '../inspections/inspection.schema';
 import { Evidence, EvidenceSchema } from '../evidence/evidence.schema';
 import { DashboardController } from './dashboard.controller';
@@ -16,7 +16,7 @@ import { OrganizationsModule } from '../organizations/organizations.module';
       { name: FinanceTransaction.name, schema: FinanceTransactionSchema },
       { name: SalesOrder.name, schema: SalesOrderSchema },
       { name: InventoryItem.name, schema: InventoryItemSchema },
-      { name: FieldTask.name, schema: FieldTaskSchema },
+      { name: ManagementTask.name, schema: ManagementTaskSchema },
       { name: Inspection.name, schema: InspectionSchema },
       { name: Evidence.name, schema: EvidenceSchema },
     ]),
@@ -33,7 +33,7 @@ export class DashboardModule {}
 // import { FinanceTransaction, FinanceTransactionSchema } from '../finance/finance.schema';
 // import { SalesOrder, SalesOrderSchema } from '../sales/sales.schema';
 // import { InventoryItem, InventoryItemSchema } from '../inventory/inventory.schema';
-// import { FieldTask, FieldTaskSchema } from '../tasks/tasks.schema';
+// import { ManagementTask, ManagementTaskSchema } from '../tasks/tasks.schema';
 // import { Inspection, InspectionSchema } from '../inspections/inspection.schema';
 // import { Evidence, EvidenceSchema } from '../evidence/evidence.schema';
 // import { DashboardController } from './dashboard.controller';
@@ -43,7 +43,7 @@ export class DashboardModule {}
 //     { name: FinanceTransaction.name, schema: FinanceTransactionSchema },
 //     { name: SalesOrder.name, schema: SalesOrderSchema },
 //     { name: InventoryItem.name, schema: InventoryItemSchema },
-//     { name: FieldTask.name, schema: FieldTaskSchema },
+//     { name: ManagementTask.name, schema: ManagementTaskSchema },
 //     { name: Inspection.name, schema: InspectionSchema },
 //     { name: Evidence.name, schema: EvidenceSchema },
 //   ])],

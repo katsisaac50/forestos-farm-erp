@@ -1,0 +1,992 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261212011938
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\katon\AppData\Local\Programs\Microsoft VS Code\fd90a6deb0\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 15164
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+Transcript started, output file is C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\reports\ForestOS_Stage4BE-11F5-H2-R1_20261212_011938.txt
+
+========== STAGE 4BE-11F5-H2-R1 ==========
+READ-ONLY TEST AND IMPLEMENTATION INSPECTION
+Repository: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity
+API: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api
+
+========== COMPLETE TEST FILE: src/field-inspections/field-inspections.controller.spec.ts ==========
+   1: import { BadRequestException, ForbiddenException } from '@nestjs/common';
+   2: import { FieldInspectionsController } from './field-inspections.controller';
+   3:
+   4: describe('FieldInspectionsController tenant boundary', () => {
+   5:   const service: any = { list: jest.fn(), create: jest.fn(), submit: jest.fn(), review: jest.fn() };
+   6:   const access: any = { resolveContext: jest.fn() };
+   7:   let controller: FieldInspectionsController;
+   8:   const context = { organizationId: '64b000000000000000000001', userId: '64b000000000000000000010', roles: ['manager'] };
+   9:   const req = { user: { sub: context.userId, email: 'manager@example.test', roles: ['owner'] } };
+  10:   beforeEach(() => { jest.clearAllMocks(); access.resolveContext.mockResolvedValue(context); controller = new FieldInspectionsController(service, access); });
+  11:
+  12:   it('fails closed when X-Organization-Id is missing', async () => {
+  13:     await expect(controller.list(req, undefined)).rejects.toBeInstanceOf(BadRequestException);
+  14:     expect(access.resolveContext).not.toHaveBeenCalled();
+  15:     expect(service.list).not.toHaveBeenCalled();
+  16:   });
+  17:   it('resolves membership before listing and passes trusted context', async () => {
+  18:     await controller.list(req, context.organizationId);
+  19:     expect(access.resolveContext).toHaveBeenCalledWith(context.userId, context.organizationId);
+  20:     expect(service.list).toHaveBeenCalledWith(context, req.user);
+  21:   });
+  22:   it('does not trust JWT owner role when membership role cannot review', async () => {
+  23:     access.resolveContext.mockResolvedValue({ ...context, roles: ['viewer'] });
+  24:     await expect(controller.review('64b000000000000000000099', { status: 'verified', reviewNote: 'checked' } as any, req, context.organizationId))
+  25:       .rejects.toBeInstanceOf(ForbiddenException);
+  26:     expect(service.review).not.toHaveBeenCalled();
+  27:   });
+  28:   it('does not allow a viewer to create an inspection', async () => {
+  29:     access.resolveContext.mockResolvedValue({ ...context, roles: ['viewer'] });
+  30:     await expect(controller.create({} as any, req, context.organizationId)).rejects.toBeInstanceOf(ForbiddenException);
+  31:     expect(service.create).not.toHaveBeenCalled();
+  32:   });
+  33: });
+
+========== COMPLETE TEST FILE: src/field-inspections/field-inspections.service.spec.ts ==========
+   1: import { FieldInspectionsService } from './field-inspections.service';
+   2: import { NotFoundException } from '@nestjs/common';
+   3:
+   4: describe('FieldInspectionsService tenant scoping', () => {
+   5:   const session: any = {};
+   6:   const audit: any = { recordForTenant: jest.fn().mockResolvedValue(undefined) };
+   7:   const uow: any = { run: jest.fn(async (work: any) => work(session)) };
+   8:   const model: any = { find: jest.fn(), findOne: jest.fn() };
+   9:   const context: any = { organizationId: '64b000000000000000000001', userId: '64b000000000000000000010', roles: ['owner'] };
+  10:   const user = { email: 'owner@example.test', roles: ['viewer'] };
+  11:   let service: FieldInspectionsService;
+  12:   beforeEach(() => { jest.clearAllMocks(); service = new FieldInspectionsService(model, audit, uow); });
+  13:
+  14:   it('scopes manager listing to the trusted organisation despite JWT role claims', async () => {
+  15:     const chain: any = { sort: jest.fn().mockReturnThis(), limit: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue([]) };
+  16:     model.find.mockReturnValue(chain);
+  17:     await service.list(context, user);
+  18:     expect(model.find).toHaveBeenCalledWith(expect.objectContaining({ organizationId: context.organizationId }));
+  19:   });
+  20:   it('scopes worker listing by both organisation and assigned identity', async () => {
+  21:     const chain: any = { sort: jest.fn().mockReturnThis(), limit: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue([]) };
+  22:     model.find.mockReturnValue(chain);
+  23:     await service.list({ ...context, roles: ['field_worker'] }, { email: 'worker@example.test', roles: ['owner'] });
+  24:     expect(model.find).toHaveBeenCalledWith(expect.objectContaining({ organizationId: context.organizationId, assignedTo: 'worker@example.test' }));
+  25:   });
+  26:   it('uses organisation-scoped findOne rather than findById for submit', async () => {
+  27:     const chain: any = { session: jest.fn().mockResolvedValue(null) };
+  28:     model.findOne.mockReturnValue(chain);
+  29:     await expect(service.submit('64b000000000000000000099', {}, user, context)).rejects.toBeInstanceOf(NotFoundException);
+  30:     expect(model.findOne).toHaveBeenCalledWith(expect.objectContaining({ organizationId: context.organizationId, _id: '64b000000000000000000099' }));
+  31:     expect((model as any).findById).toBeUndefined();
+  32:   });
+  33: });
+  34:
+  35:
+  36: // STAGE4BE_11F5_E_FIELD_WRITE_TESTS
+  37: describe('FieldInspectionsService tenant write and audit transaction', () => {
+  38:   const session: any = { id: 'field-session' };
+  39:   const saved = { _id: '64b000000000000000000099', title: 'Block inspection' };
+  40:   const audit: any = { recordForTenant: jest.fn().mockResolvedValue(undefined) };
+  41:   const uow: any = { run: jest.fn(async (work: any) => work(session)) };
+  42:   const model: any = { create: jest.fn().mockResolvedValue([saved]) };
+  43:   const context: any = { organizationId: '64b000000000000000000001', userId: '64b000000000000000000010', roles: ['manager'] };
+  44:   const user = { email: 'manager@example.test' };
+  45:   let service: FieldInspectionsService;
+  46:   beforeEach(() => {
+  47:     jest.clearAllMocks();
+  48:     model.create.mockResolvedValue([saved]);
+  49:     audit.recordForTenant.mockResolvedValue(undefined);
+  50:     uow.run.mockImplementation(async (work: any) => work(session));
+  51:     service = new FieldInspectionsService(model, audit, uow);
+  52:   });
+  53:
+  54:   it('stamps trusted organisation and creator on a new inspection and audits in the same session', async () => {
+  55:     const dto: any = {
+  56:       title: ' Block inspection ', activityType: 'eucalyptus', inspectionType: 'routine',
+  57:       assignedTo: 'worker@example.test', locationLabel: 'North block',
+  58:       latitude: 0.4, longitude: 32.5, organizationId: '64b000000000000000000099',
+  59:       createdBy: 'attacker-controlled',
+  60:     };
+  61:     await service.create(dto, user, context);
+  62:     expect(model.create).toHaveBeenCalledTimes(1);
+  63:     const [documents, options] = model.create.mock.calls[0];
+  64:     expect(Array.isArray(documents)).toBe(true);
+  65:     expect(documents[0]).toMatchObject({
+  66:       organizationId: context.organizationId,
+  67:       createdBy: context.userId,
+  68:       title: 'Block inspection',
+  69:       assignedTo: 'worker@example.test',
+  70:       status: 'open',
+  71:     });
+  72:     expect(documents[0].organizationId).not.toBe(dto.organizationId);
+  73:     expect(documents[0].createdBy).not.toBe(dto.createdBy);
+  74:     expect(options.session).toBe(session);
+  75:     expect(audit.recordForTenant).toHaveBeenCalledWith(
+  76:       expect.objectContaining({ tenantId: context.organizationId, actorEmail: user.email }),
+  77:       'created', 'field_inspection', saved._id,
+  78:       expect.any(String), expect.objectContaining({ organizationId: context.organizationId }), session,
+  79:     );
+  80:   });
+  81: });
+
+========== COMPLETE TEST FILE: src/corrective-actions/corrective-actions.controller.spec.ts ==========
+   1: import { BadRequestException, ForbiddenException } from '@nestjs/common';
+   2: import { CorrectiveActionsController } from './corrective-actions.controller';
+   3:
+   4: describe('CorrectiveActionsController tenant boundary', () => {
+   5:   const service: any = { list: jest.fn(), analytics: jest.fn(), create: jest.fn(), createFromInspection: jest.fn(), update: jest.fn(), review: jest.fn() };
+   6:   const access: any = { resolveContext: jest.fn() };
+   7:   const context = { organizationId: '64b000000000000000000001', userId: '64b000000000000000000010', roles: ['manager'] };
+   8:   const req = { user: { sub: context.userId, email: 'manager@example.test', roles: ['owner'] } };
+   9:   let controller: CorrectiveActionsController;
+  10:   beforeEach(() => { jest.clearAllMocks(); access.resolveContext.mockResolvedValue(context); controller = new CorrectiveActionsController(service, access); });
+  11:
+  12:   it('fails closed when organisation header is absent', async () => {
+  13:     await expect(controller.analytics(req, undefined)).rejects.toBeInstanceOf(BadRequestException);
+  14:     expect(access.resolveContext).not.toHaveBeenCalled();
+  15:     expect(service.analytics).not.toHaveBeenCalled();
+  16:   });
+  17:   it('resolves active membership before analytics', async () => {
+  18:     await controller.analytics(req, context.organizationId);
+  19:     expect(access.resolveContext).toHaveBeenCalledWith(context.userId, context.organizationId);
+  20:     expect(service.analytics).toHaveBeenCalledWith(req.user, context);
+  21:   });
+  22:   it('rejects review based on viewer membership even if JWT says owner', async () => {
+  23:     access.resolveContext.mockResolvedValue({ ...context, roles: ['viewer'] });
+  24:     await expect(controller.review('64b000000000000000000099', {} as any, req, context.organizationId)).rejects.toBeInstanceOf(ForbiddenException);
+  25:     expect(service.review).not.toHaveBeenCalled();
+  26:   });
+  27: });
+
+========== COMPLETE TEST FILE: src/corrective-actions/corrective-actions.service.spec.ts ==========
+   1: import { CorrectiveActionsService } from './corrective-actions.service';
+   2: import { NotFoundException } from '@nestjs/common';
+   3:
+   4: describe('CorrectiveActionsService tenant scoping', () => {
+   5:   const session: any = {};
+   6:   const audit: any = { recordForTenant: jest.fn().mockResolvedValue(undefined) };
+   7:   const uow: any = { run: jest.fn(async (work: any) => work(session)) };
+   8:   const model: any = { find: jest.fn(), findOne: jest.fn() };
+   9:   const inspections: any = { findOne: jest.fn() };
+  10:   const manager = { email: 'manager@example.test', roles: ['viewer'] };
+  11:   const context: any = { organizationId: '64b000000000000000000001', userId: '64b000000000000000000010', roles: ['manager'] };
+  12:   let service: CorrectiveActionsService;
+  13:   beforeEach(() => { jest.clearAllMocks(); service = new CorrectiveActionsService(model, inspections, audit, uow); });
+  14:
+  15:   it('scopes list query to trusted organisation', async () => {
+  16:     const chain: any = { sort: jest.fn().mockReturnThis(), limit: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue([]) };
+  17:     model.find.mockReturnValue(chain);
+  18:     await service.list(manager, context);
+  19:     expect(model.find).toHaveBeenCalledWith(expect.objectContaining({ organizationId: context.organizationId }));
+  20:   });
+  21:   it('scopes analytics query to trusted organisation', async () => {
+  22:     const chain: any = { limit: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue([]) };
+  23:     model.find.mockReturnValue(chain);
+  24:     const result = await service.analytics(manager, context);
+  25:     expect(model.find).toHaveBeenCalledWith(expect.objectContaining({ organizationId: context.organizationId }));
+  26:     expect(result).toMatchObject({ total: 0, byStatus: { open: 0, in_progress: 0, submitted: 0, closed: 0 }, overdue: 0 });
+  27:   });
+  28:   it('does not find a source inspection outside the active organisation', async () => {
+  29:     const chain: any = { session: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue(null) };
+  30:     inspections.findOne.mockReturnValue(chain);
+  31:     await expect(service.createFromInspection('64b000000000000000000099', { priority: 'high', assignedTo: 'worker@example.test', dueAt: '2026-12-20T00:00:00.000Z' }, manager, context))
+  32:       .rejects.toBeInstanceOf(NotFoundException);
+  33:     expect(inspections.findOne).toHaveBeenCalledWith(expect.objectContaining({ organizationId: context.organizationId, _id: '64b000000000000000000099' }));
+  34:     expect(model.create).toBeUndefined();
+  35:   });
+  36: });
+  37:
+  38:
+  39: // STAGE4BE_11F5_E_ACTION_WRITE_TESTS
+  40: describe('CorrectiveActionsService tenant writes and transaction boundaries', () => {
+  41:   const session: any = { id: 'action-session' };
+  42:   const saved = { _id: '64b000000000000000000099', title: 'Fence repair', sourceInspectionId: '64b000000000000000000088' };
+  43:   const audit: any = { recordForTenant: jest.fn().mockResolvedValue(undefined) };
+  44:   const uow: any = { run: jest.fn(async (work: any) => work(session)) };
+  45:   const model: any = { create: jest.fn().mockResolvedValue([saved]), findOne: jest.fn() };
+  46:   const inspections: any = { findOne: jest.fn() };
+  47:   const context: any = { organizationId: '64b000000000000000000001', userId: '64b000000000000000000010', roles: ['manager'] };
+  48:   const user = { email: 'manager@example.test' };
+  49:   let service: CorrectiveActionsService;
+  50:   beforeEach(() => {
+  51:     jest.clearAllMocks();
+  52:     model.create.mockResolvedValue([saved]);
+  53:     audit.recordForTenant.mockResolvedValue(undefined);
+  54:     uow.run.mockImplementation(async (work: any) => work(session));
+  55:     service = new CorrectiveActionsService(model, inspections, audit, uow);
+  56:   });
+  57:
+  58:   it('stamps trusted organisation and creator on a direct corrective action and audits atomically', async () => {
+  59:     const dto: any = {
+  60:       title: ' Fence repair ', description: ' Repair north fence ', priority: 'high',
+  61:       assignedTo: 'worker@example.test', dueAt: '2026-12-20T00:00:00.000Z',
+  62:       organizationId: '64b000000000000000000099', createdBy: 'attacker-controlled',
+  63:     };
+  64:     await service.create(dto, user, context);
+  65:     const [documents, options] = model.create.mock.calls[0];
+  66:     expect(documents[0]).toMatchObject({
+  67:       organizationId: context.organizationId, createdBy: context.userId,
+  68:       title: 'Fence repair', description: 'Repair north fence',
+  69:       assignedTo: 'worker@example.test', status: 'open',
+  70:     });
+  71:     expect(documents[0].organizationId).not.toBe(dto.organizationId);
+  72:     expect(documents[0].createdBy).not.toBe(dto.createdBy);
+  73:     expect(options.session).toBe(session);
+  74:     expect(audit.recordForTenant).toHaveBeenCalledWith(
+  75:       expect.objectContaining({ tenantId: context.organizationId, actorEmail: user.email }),
+  76:       'created', 'corrective_action', saved._id,
+  77:       expect.any(String), expect.objectContaining({ organizationId: context.organizationId }), session,
+  78:     );
+  79:   });
+  80:
+  81:   it('scopes unresolved duplicate detection to the active organisation and shares the transaction session', async () => {
+  82:     const inspection = {
+  83:       _id: '64b000000000000000000088', title: 'Inspection 88', status: 'submitted',
+  84:       assignedTo: user.email, findings: 'Loose fence', correctiveAction: 'Repair fence',
+  85:       blockCode: 'B-01', locationLabel: 'North block',
+  86:     };
+  87:     const sourceQuery: any = { session: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue(inspection) };
+  88:     const duplicateQuery: any = { session: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue(null) };
+  89:     inspections.findOne.mockReturnValue(sourceQuery);
+  90:     model.findOne.mockReturnValue(duplicateQuery);
+  91:     model.create.mockResolvedValue([saved]);
+  92:
+  93:     await service.createFromInspection(
+  94:       inspection._id,
+  95:       { priority: 'high', assignedTo: 'worker@example.test', dueAt: '2026-12-20T00:00:00.000Z' } as any,
+  96:       user, context,
+  97:     );
+  98:
+  99:     expect(inspections.findOne).toHaveBeenCalledWith(expect.objectContaining({
+ 100:       _id: inspection._id, organizationId: context.organizationId,
+ 101:     }));
+ 102:     expect(sourceQuery.session).toHaveBeenCalledWith(session);
+ 103:     expect(model.findOne).toHaveBeenCalledWith(expect.objectContaining({
+ 104:       sourceInspectionId: inspection._id, organizationId: context.organizationId,
+ 105:       status: { $ne: 'closed' },
+ 106:     }));
+ 107:     expect(duplicateQuery.session).toHaveBeenCalledWith(session);
+ 108:     const [documents, options] = model.create.mock.calls[0];
+ 109:     expect(documents[0]).toMatchObject({
+ 110:       organizationId: context.organizationId, createdBy: context.userId,
+ 111:       sourceInspectionId: inspection._id, status: 'open',
+ 112:     });
+ 113:     expect(options.session).toBe(session);
+ 114:     expect(audit.recordForTenant).toHaveBeenCalledWith(
+ 115:       expect.objectContaining({ tenantId: context.organizationId, actorEmail: user.email }),
+ 116:       'created', 'corrective_action', saved._id,
+ 117:       expect.any(String), expect.objectContaining({ organizationId: context.organizationId, sourceInspectionId: inspection._id }), session,
+ 118:     );
+ 119:   });
+ 120:
+ 121:   it('returns not found for an update ID outside the active organisation', async () => {
+ 122:     const scopedQuery: any = { session: jest.fn().mockResolvedValue(null) };
+ 123:     model.findOne.mockReturnValue(scopedQuery);
+ 124:     await expect(service.update(
+ 125:       '64b000000000000000000099', { status: 'in_progress' } as any, user, context,
+ 126:     )).rejects.toBeInstanceOf(NotFoundException);
+ 127:     expect(model.findOne).toHaveBeenCalledWith(expect.objectContaining({
+ 128:       _id: '64b000000000000000000099', organizationId: context.organizationId,
+ 129:     }));
+ 130:     expect(model.findById).toBeUndefined();
+ 131:     expect(audit.recordForTenant).not.toHaveBeenCalled();
+ 132:   });
+ 133: });
+
+========== CONTROLLER SOURCE: src/field-inspections/field-inspections.controller.ts ==========
+   1: import { BadRequestException, ForbiddenException, Body, Controller, Get, Headers, Param, Post, Req } from '@nestjs/common';
+   2: import { OrganizationAccessService } from '../organizations/organization-access.service';
+   3: import { hasOrganizationRole, OrganizationContext } from '../organizations/organization-context';
+   4: import { FieldInspectionsService } from './field-inspections.service';
+   5: import { CreateFieldInspectionDto, ReviewFieldInspectionDto, SubmitFieldInspectionDto } from './dto';
+   6:
+   7: @Controller('field-inspections')
+   8: export class FieldInspectionsController {
+   9:   constructor(
+  10:     private readonly service: FieldInspectionsService,
+  11:     private readonly organizationAccess: OrganizationAccessService,
+  12:   ) {}
+  13:   private async context(req: any, organizationId?: string): Promise<OrganizationContext> {
+  14:     const userId = req.user?.sub || req.user?.userId || req.user?.id;
+  15:     if (!userId) throw new BadRequestException('Authenticated user ID is missing');
+  16:     if (!organizationId) throw new BadRequestException('Set X-Organization-Id to an organization you belong to');
+  17:     return this.organizationAccess.resolveContext(userId, organizationId);
+  18:   }
+  19:   private authorize(context: OrganizationContext, roles: string[]) {
+  20:     if (!hasOrganizationRole(context, roles)) throw new ForbiddenException('Your organization membership does not permit this operation');
+  21:   }
+  22:   @Get()
+  23:   async list(@Req() req: any, @Headers('x-organization-id') orgId?: string) {
+  24:     const context = await this.context(req, orgId);
+  25:     return this.service.list(context, req.user);
+  26:   }
+  27:   @Post()
+  28:   async create(@Body() dto: CreateFieldInspectionDto, @Req() req: any, @Headers('x-organization-id') orgId?: string) {
+  29:     const context = await this.context(req, orgId);
+  30:     return this.service.create(dto, req.user, context);
+  31:   }
+  32:   @Post(':id/submit')
+  33:   async submit(@Param('id') id: string, @Body() dto: SubmitFieldInspectionDto, @Req() req: any, @Headers('x-organization-id') orgId?: string) {
+  34:     const context = await this.context(req, orgId);
+  35:     return this.service.submit(id, dto, req.user, context);
+  36:   }
+  37:   @Post(':id/review')
+  38:   async review(@Param('id') id: string, @Body() dto: ReviewFieldInspectionDto, @Req() req: any, @Headers('x-organization-id') orgId?: string) {
+  39:     const context = await this.context(req, orgId);
+  40:     this.authorize(context, ['owner']);
+  41:     return this.service.review(id, dto, req.user, context);
+  42:   }
+  43: }
+
+========== SERVICE POLICY/METHOD EXCERPTS: src/field-inspections/field-inspections.service.ts ==========
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:25:      throw new BadRequestException('Coordinates are outside valid latitude/longitude ranges.');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:26:    }
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:27:  }
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:28:  private isOwner(context: OrganizationContext) { return hasOrganizationRole(context, ['owner']); }
+      throw new BadRequestException('Coordinates are outside valid latitude/longitude ranges.');
+    }
+  }
+  async create(dto: CreateFieldInspectionDto, user: any, rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+    this.assertCoords(dto.latitude, dto.longitude);
+    const assignedTo = dto.assignedTo.trim(); if (!assignedTo) throw new BadRequestException('Assigned worker is required.');
+    return this.uow.run(async (session: ClientSession) => {
+      const payload = organizationDocument(context, {
+        ...dto, title: dto.title.trim(), assignedTo, locationLabel: dto.locationLabel.trim(),
+        blockCode: dto.blockCode?.trim() || undefined, checklistSummary: dto.checklistSummary?.trim() || undefined,
+        createdBy: actorEmail, status: 'open',
+      } as Record<string, unknown>);
+----------------------------------------
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:29:  async create(dto: CreateFieldInspectionDto, user: any, rawContext: OrganizationContext) {
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:30:    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:31:    this.assertCoords(dto.latitude, dto.longitude);
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:32:    const assignedTo = dto.assignedTo.trim(); if (!assignedTo) throw new BadRequestException('Assigned worker is required.');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:33:    return this.uow.run(async (session: ClientSession) => {
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:34:      const payload = organizationDocument(context, {
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:35:        ...dto, title: dto.title.trim(), assignedTo, locationLabel: dto.locationLabel.trim(),
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:36:        blockCode: dto.blockCode?.trim() || undefined, checklistSummary: dto.checklistSummary?.trim() || undefined,
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:37:        createdBy: actorEmail, status: 'open',
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:38:      } as Record<string, unknown>);
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:39:      const [row] = await this.model.create([payload], { session });
+    }
+  }
+  private isOwner(context: OrganizationContext) { return hasOrganizationRole(context, ['owner']); }
+    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+    this.assertCoords(dto.latitude, dto.longitude);
+    const assignedTo = dto.assignedTo.trim(); if (!assignedTo) throw new BadRequestException('Assigned worker is required.');
+    return this.uow.run(async (session: ClientSession) => {
+      const payload = organizationDocument(context, {
+        ...dto, title: dto.title.trim(), assignedTo, locationLabel: dto.locationLabel.trim(),
+        blockCode: dto.blockCode?.trim() || undefined, checklistSummary: dto.checklistSummary?.trim() || undefined,
+        createdBy: actorEmail, status: 'open',
+      } as Record<string, unknown>);
+      const [row] = await this.model.create([payload], { session });
+----------------------------------------
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:41:      return row;
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:42:    });
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:43:  }
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:44:  async list(rawContext: OrganizationContext, user: any) {
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:45:    const context = requireOrganizationContext(rawContext);
+      return row;
+    });
+  }
+    const context = requireOrganizationContext(rawContext);
+    const query = this.isOwner(context) ? {} : { assignedTo: this.actor(user) };
+    return this.model.find(organizationFilter(context, query)).sort({ createdAt: -1 }).limit(1000).lean();
+  }
+  async submit(id: string, dto: SubmitFieldInspectionDto, user: any, rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid field inspection id.');
+    return this.uow.run(async (session: ClientSession) => {
+      const record = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+      if (!record) throw new NotFoundException('Field inspection not found.');
+----------------------------------------
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:46:    const query = this.isOwner(context) ? {} : { assignedTo: this.actor(user) };
+  }
+  async list(rawContext: OrganizationContext, user: any) {
+    const context = requireOrganizationContext(rawContext);
+    return this.model.find(organizationFilter(context, query)).sort({ createdAt: -1 }).limit(1000).lean();
+  }
+  async submit(id: string, dto: SubmitFieldInspectionDto, user: any, rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid field inspection id.');
+    return this.uow.run(async (session: ClientSession) => {
+      const record = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+      if (!record) throw new NotFoundException('Field inspection not found.');
+      if (!this.isOwner(context) && record.assignedTo.toLowerCase() !== actorEmail.toLowerCase()) throw new ForbiddenException('You can submit only inspections assigned to your account.');
+      if (!['open','rejected'].includes(record.status)) throw new BadRequestException('Only open or rejected inspections can be submitted.');
+----------------------------------------
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:47:    return this.model.find(organizationFilter(context, query)).sort({ createdAt: -1 }).limit(1000).lean();
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:48:  }
+  async list(rawContext: OrganizationContext, user: any) {
+    const context = requireOrganizationContext(rawContext);
+    const query = this.isOwner(context) ? {} : { assignedTo: this.actor(user) };
+  }
+  async submit(id: string, dto: SubmitFieldInspectionDto, user: any, rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid field inspection id.');
+    return this.uow.run(async (session: ClientSession) => {
+      const record = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+      if (!record) throw new NotFoundException('Field inspection not found.');
+      if (!this.isOwner(context) && record.assignedTo.toLowerCase() !== actorEmail.toLowerCase()) throw new ForbiddenException('You can submit only inspections assigned to your account.');
+      if (!['open','rejected'].includes(record.status)) throw new BadRequestException('Only open or rejected inspections can be submitted.');
+      record.findings = dto.findings?.trim() || ''; record.correctiveAction = dto.correctiveAction?.trim() || '';
+----------------------------------------
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:49:  async submit(id: string, dto: SubmitFieldInspectionDto, user: any, rawContext: OrganizationContext) {
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:50:    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:51:    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid field inspection id.');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:52:    return this.uow.run(async (session: ClientSession) => {
+    const query = this.isOwner(context) ? {} : { assignedTo: this.actor(user) };
+    return this.model.find(organizationFilter(context, query)).sort({ createdAt: -1 }).limit(1000).lean();
+  }
+    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid field inspection id.');
+    return this.uow.run(async (session: ClientSession) => {
+      const record = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+      if (!record) throw new NotFoundException('Field inspection not found.');
+      if (!this.isOwner(context) && record.assignedTo.toLowerCase() !== actorEmail.toLowerCase()) throw new ForbiddenException('You can submit only inspections assigned to your account.');
+      if (!['open','rejected'].includes(record.status)) throw new BadRequestException('Only open or rejected inspections can be submitted.');
+      record.findings = dto.findings?.trim() || ''; record.correctiveAction = dto.correctiveAction?.trim() || '';
+      record.evidenceReference = dto.evidenceReference?.trim() || ''; record.status = 'submitted';
+      record.submittedAt = new Date(); record.reviewNote = '';
+----------------------------------------
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:53:      const record = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:54:      if (!record) throw new NotFoundException('Field inspection not found.');
+    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid field inspection id.');
+    return this.uow.run(async (session: ClientSession) => {
+      if (!record) throw new NotFoundException('Field inspection not found.');
+      if (!this.isOwner(context) && record.assignedTo.toLowerCase() !== actorEmail.toLowerCase()) throw new ForbiddenException('You can submit only inspections assigned to your account.');
+      if (!['open','rejected'].includes(record.status)) throw new BadRequestException('Only open or rejected inspections can be submitted.');
+      record.findings = dto.findings?.trim() || ''; record.correctiveAction = dto.correctiveAction?.trim() || '';
+      record.evidenceReference = dto.evidenceReference?.trim() || ''; record.status = 'submitted';
+      record.submittedAt = new Date(); record.reviewNote = '';
+      await record.save({ session });
+      await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'submitted', 'field_inspection', String(record._id), `Submitted field inspection ${record.title}`, { organizationId: context.organizationId }, session);
+      return record;
+    });
+----------------------------------------
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:55:      if (!this.isOwner(context) && record.assignedTo.toLowerCase() !== actorEmail.toLowerCase()) throw new ForbiddenException('You can submit only inspections assigned to your account.');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:56:      if (!['open','rejected'].includes(record.status)) throw new BadRequestException('Only open or rejected inspections can be submitted.');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:57:      record.findings = dto.findings?.trim() || ''; record.correctiveAction = dto.correctiveAction?.trim() || '';
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:58:      record.evidenceReference = dto.evidenceReference?.trim() || ''; record.status = 'submitted';
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:59:      record.submittedAt = new Date(); record.reviewNote = '';
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:60:      await record.save({ session });
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:61:      await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'submitted', 'field_inspection', String(record._id), `Submitted field inspection ${record.title}`, { organizationId: context.organizationId }, session);
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:62:      return record;
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:63:    });
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:64:  }
+    return this.uow.run(async (session: ClientSession) => {
+      const record = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+      if (!record) throw new NotFoundException('Field inspection not found.');
+      if (!['open','rejected'].includes(record.status)) throw new BadRequestException('Only open or rejected inspections can be submitted.');
+      record.findings = dto.findings?.trim() || ''; record.correctiveAction = dto.correctiveAction?.trim() || '';
+      record.evidenceReference = dto.evidenceReference?.trim() || ''; record.status = 'submitted';
+      record.submittedAt = new Date(); record.reviewNote = '';
+      await record.save({ session });
+      await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'submitted', 'field_inspection', String(record._id), `Submitted field inspection ${record.title}`, { organizationId: context.organizationId }, session);
+      return record;
+    });
+  }
+  async review(id: string, dto: ReviewFieldInspectionDto, user: any, rawContext: OrganizationContext) {
+----------------------------------------
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:65:  async review(id: string, dto: ReviewFieldInspectionDto, user: any, rawContext: OrganizationContext) {
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:66:    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+      return record;
+    });
+  }
+    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+    if (!this.isOwner(context)) throw new ForbiddenException('Organisation owner access is required to review inspections.');
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid field inspection id.');
+    return this.uow.run(async (session: ClientSession) => {
+      const record = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+      if (!record) throw new NotFoundException('Field inspection not found.');
+      if (record.status !== 'submitted') throw new BadRequestException('Only submitted inspections can be reviewed.');
+      if (!dto.reviewNote.trim()) throw new BadRequestException('A review note is required.');
+      record.status = dto.status; record.reviewNote = dto.reviewNote.trim(); record.reviewedAt = new Date(); record.reviewedBy = actorEmail;
+      await record.save({ session });
+----------------------------------------
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:67:    if (!this.isOwner(context)) throw new ForbiddenException('Organisation owner access is required to review inspections.');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:68:    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid field inspection id.');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:69:    return this.uow.run(async (session: ClientSession) => {
+  }
+  async review(id: string, dto: ReviewFieldInspectionDto, user: any, rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid field inspection id.');
+    return this.uow.run(async (session: ClientSession) => {
+      const record = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+      if (!record) throw new NotFoundException('Field inspection not found.');
+      if (record.status !== 'submitted') throw new BadRequestException('Only submitted inspections can be reviewed.');
+      if (!dto.reviewNote.trim()) throw new BadRequestException('A review note is required.');
+      record.status = dto.status; record.reviewNote = dto.reviewNote.trim(); record.reviewedAt = new Date(); record.reviewedBy = actorEmail;
+      await record.save({ session });
+      await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'reviewed', 'field_inspection', String(record._id), `Reviewed field inspection ${record.title}`, { organizationId: context.organizationId, status: dto.status }, session);
+      return record;
+----------------------------------------
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:70:      const record = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:71:      if (!record) throw new NotFoundException('Field inspection not found.');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:72:      if (record.status !== 'submitted') throw new BadRequestException('Only submitted inspections can be reviewed.');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:73:      if (!dto.reviewNote.trim()) throw new BadRequestException('A review note is required.');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:74:      record.status = dto.status; record.reviewNote = dto.reviewNote.trim(); record.reviewedAt = new Date(); record.reviewedBy = actorEmail;
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:75:      await record.save({ session });
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:76:      await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'reviewed', 'field_inspection', String(record._id), `Reviewed field inspection ${record.title}`, { organizationId: context.organizationId, status: dto.status }, session);
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:77:      return record;
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:78:    });
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:79:  }
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:80:}
+    if (!this.isOwner(context)) throw new ForbiddenException('Organisation owner access is required to review inspections.');
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid field inspection id.');
+    return this.uow.run(async (session: ClientSession) => {
+      if (!record) throw new NotFoundException('Field inspection not found.');
+      if (record.status !== 'submitted') throw new BadRequestException('Only submitted inspections can be reviewed.');
+      if (!dto.reviewNote.trim()) throw new BadRequestException('A review note is required.');
+      record.status = dto.status; record.reviewNote = dto.reviewNote.trim(); record.reviewedAt = new Date(); record.reviewedBy = actorEmail;
+      await record.save({ session });
+      await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'reviewed', 'field_inspection', String(record._id), `Reviewed field inspection ${record.title}`, { organizationId: context.organizationId, status: dto.status }, session);
+      return record;
+    });
+  }
+}
+----------------------------------------
+
+========== CONTROLLER SOURCE: src/corrective-actions/corrective-actions.controller.ts ==========
+   1: import { BadRequestException, ForbiddenException, Body, Controller, Get, Headers, Param, Post, Req } from '@nestjs/common';
+   2: import { OrganizationAccessService } from '../organizations/organization-access.service';
+   3: import { hasOrganizationRole, OrganizationContext } from '../organizations/organization-context';
+   4: import { CorrectiveActionsService } from './corrective-actions.service';
+   5: import { CreateCorrectiveActionDto, CreateFromInspectionDto, ReviewCorrectiveActionDto, UpdateCorrectiveActionDto } from './dto';
+   6:
+   7: @Controller('corrective-actions')
+   8: export class CorrectiveActionsController {
+   9:   constructor(private readonly service: CorrectiveActionsService, private readonly organizationAccess: OrganizationAccessService) {}
+  10:   private async context(req: any, organizationId?: string): Promise<OrganizationContext> {
+  11:     const userId = req.user?.sub || req.user?.userId || req.user?.id;
+  12:     if (!userId) throw new BadRequestException('Authenticated user ID is missing');
+  13:     if (!organizationId) throw new BadRequestException('Set X-Organization-Id to an organization you belong to');
+  14:     return this.organizationAccess.resolveContext(userId, organizationId);
+  15:   }
+  16:   private authorize(context: OrganizationContext, roles: string[]) {
+  17:     if (!hasOrganizationRole(context, roles)) throw new ForbiddenException('Your organization membership does not permit this operation');
+  18:   }
+  19:   @Get()
+  20:   async list(@Req() req: any, @Headers('x-organization-id') orgId?: string) {
+  21:     const context = await this.context(req, orgId); return this.service.list(req.user, context);
+  22:   }
+  23:   @Get('analytics')
+  24:   async analytics(@Req() req: any, @Headers('x-organization-id') orgId?: string) {
+  25:     const context = await this.context(req, orgId); return this.service.analytics(req.user, context);
+  26:   }
+  27:   @Post()
+  28:   async create(@Body() dto: CreateCorrectiveActionDto, @Req() req: any, @Headers('x-organization-id') orgId?: string) {
+  29:     const context = await this.context(req, orgId); return this.service.create(dto, req.user, context);
+  30:   }
+  31:   @Post('from-inspection/:inspectionId')
+  32:   async createFromInspection(@Param('inspectionId') inspectionId: string, @Body() dto: CreateFromInspectionDto, @Req() req: any, @Headers('x-organization-id') orgId?: string) {
+  33:     const context = await this.context(req, orgId); return this.service.createFromInspection(inspectionId, dto, req.user, context);
+  34:   }
+  35:   @Post(':id/update')
+  36:   async update(@Param('id') id: string, @Body() dto: UpdateCorrectiveActionDto, @Req() req: any, @Headers('x-organization-id') orgId?: string) {
+  37:     const context = await this.context(req, orgId); return this.service.update(id, dto, req.user, context);
+  38:   }
+  39:   @Post(':id/review')
+  40:   async review(@Param('id') id: string, @Body() dto: ReviewCorrectiveActionDto, @Req() req: any, @Headers('x-organization-id') orgId?: string) {
+  41:     const context = await this.context(req, orgId); this.authorize(context, ['owner']);
+  42:     return this.service.review(id, dto, req.user, context);
+  43:   }
+  44: }
+
+========== SERVICE POLICY/METHOD EXCERPTS: src/corrective-actions/corrective-actions.service.ts ==========
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:22:    if (!email) throw new BadRequestException('Authenticated actor email is required');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:23:    return email;
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:24:  }
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:25:  private isOwner(context: OrganizationContext) { return hasOrganizationRole(context, ['owner']); }
+    if (!email) throw new BadRequestException('Authenticated actor email is required');
+    return email;
+  }
+  private async createRecord(data: Record<string, unknown>, context: OrganizationContext, actorEmail: string, session: ClientSession) {
+    const payload = organizationDocument(context, { ...data, createdBy: actorEmail } as Record<string, unknown>);
+    const [row] = await this.model.create([payload], { session });
+    await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'created', 'corrective_action', String(row._id), `Created corrective action ${row.title}`, { organizationId: context.organizationId, sourceInspectionId: row.sourceInspectionId || null }, session);
+    return row;
+  }
+  async create(dto: CreateCorrectiveActionDto, user: any, rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+    const assignedTo = dto.assignedTo.trim(); if (!assignedTo) throw new BadRequestException('Assigned worker is required.');
+    const dueAt = new Date(dto.dueAt); if (!Number.isFinite(dueAt.getTime())) throw new BadRequestException('Invalid due date.');
+----------------------------------------
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:26:  private async createRecord(data: Record<string, unknown>, context: OrganizationContext, actorEmail: string, session: ClientSession) {
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:27:    const payload = organizationDocument(context, { ...data, createdBy: actorEmail } as Record<string, unknown>);
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:28:    const [row] = await this.model.create([payload], { session });
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:29:    await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'created', 'corrective_action', String(row._id), `Created corrective action ${row.title}`, { organizationId: context.organizationId, sourceInspectionId: row.sourceInspectionId || null }, session);
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:30:    return row;
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:31:  }
+    return email;
+  }
+  private isOwner(context: OrganizationContext) { return hasOrganizationRole(context, ['owner']); }
+    const payload = organizationDocument(context, { ...data, createdBy: actorEmail } as Record<string, unknown>);
+    const [row] = await this.model.create([payload], { session });
+    await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'created', 'corrective_action', String(row._id), `Created corrective action ${row.title}`, { organizationId: context.organizationId, sourceInspectionId: row.sourceInspectionId || null }, session);
+    return row;
+  }
+  async create(dto: CreateCorrectiveActionDto, user: any, rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+    const assignedTo = dto.assignedTo.trim(); if (!assignedTo) throw new BadRequestException('Assigned worker is required.');
+    const dueAt = new Date(dto.dueAt); if (!Number.isFinite(dueAt.getTime())) throw new BadRequestException('Invalid due date.');
+    return this.uow.run(async (session) => {
+----------------------------------------
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:32:  async create(dto: CreateCorrectiveActionDto, user: any, rawContext: OrganizationContext) {
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:33:    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:34:    const assignedTo = dto.assignedTo.trim(); if (!assignedTo) throw new BadRequestException('Assigned worker is required.');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:35:    const dueAt = new Date(dto.dueAt); if (!Number.isFinite(dueAt.getTime())) throw new BadRequestException('Invalid due date.');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:36:    return this.uow.run(async (session) => {
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:37:      if (dto.sourceInspectionId) {
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:38:        if (!Types.ObjectId.isValid(dto.sourceInspectionId)) throw new BadRequestException('Invalid source inspection id.');
+    await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'created', 'corrective_action', String(row._id), `Created corrective action ${row.title}`, { organizationId: context.organizationId, sourceInspectionId: row.sourceInspectionId || null }, session);
+    return row;
+  }
+    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+    const assignedTo = dto.assignedTo.trim(); if (!assignedTo) throw new BadRequestException('Assigned worker is required.');
+    const dueAt = new Date(dto.dueAt); if (!Number.isFinite(dueAt.getTime())) throw new BadRequestException('Invalid due date.');
+    return this.uow.run(async (session) => {
+      if (dto.sourceInspectionId) {
+        if (!Types.ObjectId.isValid(dto.sourceInspectionId)) throw new BadRequestException('Invalid source inspection id.');
+        const source = await this.inspections.findOne(organizationFilter(context, { _id: dto.sourceInspectionId })).session(session).lean();
+        if (!source) throw new NotFoundException('Source inspection not found in this organisation.');
+      }
+      return this.createRecord({
+----------------------------------------
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:39:        const source = await this.inspections.findOne(organizationFilter(context, { _id: dto.sourceInspectionId })).session(session).lean();
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:40:        if (!source) throw new NotFoundException('Source inspection not found in this organisation.');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:41:      }
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:42:      return this.createRecord({
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:43:        title: dto.title.trim(), description: dto.description.trim(), priority: dto.priority, assignedTo, dueAt,
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:44:        farmBlock: dto.farmBlock?.trim() || undefined, locationLabel: dto.locationLabel?.trim() || undefined,
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:45:        sourceInspectionId: dto.sourceInspectionId?.trim() || undefined, status: 'open',
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:46:      }, context, actorEmail, session);
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:47:    });
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:48:  }
+    return this.uow.run(async (session) => {
+      if (dto.sourceInspectionId) {
+        if (!Types.ObjectId.isValid(dto.sourceInspectionId)) throw new BadRequestException('Invalid source inspection id.');
+        if (!source) throw new NotFoundException('Source inspection not found in this organisation.');
+      }
+      return this.createRecord({
+        title: dto.title.trim(), description: dto.description.trim(), priority: dto.priority, assignedTo, dueAt,
+        farmBlock: dto.farmBlock?.trim() || undefined, locationLabel: dto.locationLabel?.trim() || undefined,
+        sourceInspectionId: dto.sourceInspectionId?.trim() || undefined, status: 'open',
+      }, context, actorEmail, session);
+    });
+  }
+  async createFromInspection(inspectionId: string, dto: CreateFromInspectionDto, user: any, rawContext: OrganizationContext) {
+----------------------------------------
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:49:  async createFromInspection(inspectionId: string, dto: CreateFromInspectionDto, user: any, rawContext: OrganizationContext) {
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:50:    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:51:    if (!Types.ObjectId.isValid(inspectionId)) throw new BadRequestException('Invalid field inspection id.');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:52:    const assignedTo = String(dto.assignedTo || '').trim(); if (!assignedTo) throw new BadRequestException('Assigned worker is required.');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:53:    const dueAt = new Date(dto.dueAt); if (!Number.isFinite(dueAt.getTime())) throw new BadRequestException('Invalid due date.');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:54:    return this.uow.run(async (session) => {
+      }, context, actorEmail, session);
+    });
+  }
+    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+    if (!Types.ObjectId.isValid(inspectionId)) throw new BadRequestException('Invalid field inspection id.');
+    const assignedTo = String(dto.assignedTo || '').trim(); if (!assignedTo) throw new BadRequestException('Assigned worker is required.');
+    const dueAt = new Date(dto.dueAt); if (!Number.isFinite(dueAt.getTime())) throw new BadRequestException('Invalid due date.');
+    return this.uow.run(async (session) => {
+      const inspection: any = await this.inspections.findOne(organizationFilter(context, { _id: inspectionId })).session(session).lean();
+      if (!inspection) throw new NotFoundException('Field inspection not found.');
+      if (!['submitted','verified','rejected'].includes(inspection.status)) throw new BadRequestException('Inspection must be submitted, verified or rejected before an action can be created.');
+      const existing = await this.model.findOne(organizationFilter(context, { sourceInspectionId: String(inspection._id), status: { $ne: 'closed' } })).session(session).lean();
+      if (existing) throw new BadRequestException('An unresolved corrective action already exists for this inspection. Close it before creating a follow-up.');
+----------------------------------------
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:55:      const inspection: any = await this.inspections.findOne(organizationFilter(context, { _id: inspectionId })).session(session).lean();
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:56:      if (!inspection) throw new NotFoundException('Field inspection not found.');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:57:      if (!['submitted','verified','rejected'].includes(inspection.status)) throw new BadRequestException('Inspection must be submitted, verified or rejected before an action can be created.');
+    const assignedTo = String(dto.assignedTo || '').trim(); if (!assignedTo) throw new BadRequestException('Assigned worker is required.');
+    const dueAt = new Date(dto.dueAt); if (!Number.isFinite(dueAt.getTime())) throw new BadRequestException('Invalid due date.');
+    return this.uow.run(async (session) => {
+      if (!inspection) throw new NotFoundException('Field inspection not found.');
+      if (!['submitted','verified','rejected'].includes(inspection.status)) throw new BadRequestException('Inspection must be submitted, verified or rejected before an action can be created.');
+      const existing = await this.model.findOne(organizationFilter(context, { sourceInspectionId: String(inspection._id), status: { $ne: 'closed' } })).session(session).lean();
+      if (existing) throw new BadRequestException('An unresolved corrective action already exists for this inspection. Close it before creating a follow-up.');
+      const findings = String(inspection.findings || '').trim(); const recommendation = String(inspection.correctiveAction || '').trim();
+      const title = ('Follow-up: ' + String(inspection.title || 'Field inspection')).slice(0,120);
+      const description = [findings ? `Finding: ${findings}` : '', recommendation ? `Recommended action: ${recommendation}` : '', !findings && !recommendation ? 'Follow up on the inspection findings and document the corrective work.' : ''].filter(Boolean).join('\n').slice(0,1000);
+      return this.createRecord({ title, description, priority: dto.priority, assignedTo, dueAt, farmBlock: inspection.blockCode?.trim() || undefined, locationLabel: inspection.locationLabel?.trim() || undefined, sourceInspectionId: String(inspection._id), status: 'open' }, context, actorEmail, session);
+    });
+  }
+----------------------------------------
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:58:      const existing = await this.model.findOne(organizationFilter(context, { sourceInspectionId: String(inspection._id), status: { $ne: 'closed' } })).session(session).lean();
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:59:      if (existing) throw new BadRequestException('An unresolved corrective action already exists for this inspection. Close it before creating a follow-up.');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:60:      const findings = String(inspection.findings || '').trim(); const recommendation = String(inspection.correctiveAction || '').trim();
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:61:      const title = ('Follow-up: ' + String(inspection.title || 'Field inspection')).slice(0,120);
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:62:      const description = [findings ? `Finding: ${findings}` : '', recommendation ? `Recommended action: ${recommendation}` : '', !findings && !recommendation ? 'Follow up on the inspection findings and document the corrective work.' : ''].filter(Boolean).join('\n').slice(0,1000);
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:63:      return this.createRecord({ title, description, priority: dto.priority, assignedTo, dueAt, farmBlock: inspection.blockCode?.trim() || undefined, locationLabel: inspection.locationLabel?.trim() || undefined, sourceInspectionId: String(inspection._id), status: 'open' }, context, actorEmail, session);
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:64:    });
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:65:  }
+      const inspection: any = await this.inspections.findOne(organizationFilter(context, { _id: inspectionId })).session(session).lean();
+      if (!inspection) throw new NotFoundException('Field inspection not found.');
+      if (!['submitted','verified','rejected'].includes(inspection.status)) throw new BadRequestException('Inspection must be submitted, verified or rejected before an action can be created.');
+      if (existing) throw new BadRequestException('An unresolved corrective action already exists for this inspection. Close it before creating a follow-up.');
+      const findings = String(inspection.findings || '').trim(); const recommendation = String(inspection.correctiveAction || '').trim();
+      const title = ('Follow-up: ' + String(inspection.title || 'Field inspection')).slice(0,120);
+      const description = [findings ? `Finding: ${findings}` : '', recommendation ? `Recommended action: ${recommendation}` : '', !findings && !recommendation ? 'Follow up on the inspection findings and document the corrective work.' : ''].filter(Boolean).join('\n').slice(0,1000);
+      return this.createRecord({ title, description, priority: dto.priority, assignedTo, dueAt, farmBlock: inspection.blockCode?.trim() || undefined, locationLabel: inspection.locationLabel?.trim() || undefined, sourceInspectionId: String(inspection._id), status: 'open' }, context, actorEmail, session);
+    });
+  }
+  async list(user: any, rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext);
+    const q = this.isOwner(context) ? {} : { assignedTo: this.actor(user) };
+----------------------------------------
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:66:  async list(user: any, rawContext: OrganizationContext) {
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:67:    const context = requireOrganizationContext(rawContext);
+      return this.createRecord({ title, description, priority: dto.priority, assignedTo, dueAt, farmBlock: inspection.blockCode?.trim() || undefined, locationLabel: inspection.locationLabel?.trim() || undefined, sourceInspectionId: String(inspection._id), status: 'open' }, context, actorEmail, session);
+    });
+  }
+    const context = requireOrganizationContext(rawContext);
+    const q = this.isOwner(context) ? {} : { assignedTo: this.actor(user) };
+    const rows = await this.model.find(organizationFilter(context, q)).sort({ dueAt: 1 }).limit(2000).lean();
+    const now = Date.now(); return rows.map((r: any) => ({ ...r, overdue: r.status !== 'closed' && new Date(r.dueAt).getTime() < now }));
+  }
+  async update(id: string, dto: UpdateCorrectiveActionDto, user: any, rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid corrective action id.');
+    return this.uow.run(async (session) => {
+      const row = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+----------------------------------------
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:68:    const q = this.isOwner(context) ? {} : { assignedTo: this.actor(user) };
+  }
+  async list(user: any, rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext);
+    const rows = await this.model.find(organizationFilter(context, q)).sort({ dueAt: 1 }).limit(2000).lean();
+    const now = Date.now(); return rows.map((r: any) => ({ ...r, overdue: r.status !== 'closed' && new Date(r.dueAt).getTime() < now }));
+  }
+  async update(id: string, dto: UpdateCorrectiveActionDto, user: any, rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid corrective action id.');
+    return this.uow.run(async (session) => {
+      const row = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+      if (!row) throw new NotFoundException('Corrective action not found.');
+      if (!this.isOwner(context) && row.assignedTo.toLowerCase() !== actorEmail.toLowerCase()) throw new ForbiddenException('You can update only actions assigned to your account.');
+----------------------------------------
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:69:    const rows = await this.model.find(organizationFilter(context, q)).sort({ dueAt: 1 }).limit(2000).lean();
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:70:    const now = Date.now(); return rows.map((r: any) => ({ ...r, overdue: r.status !== 'closed' && new Date(r.dueAt).getTime() < now }));
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:71:  }
+  async list(user: any, rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext);
+    const q = this.isOwner(context) ? {} : { assignedTo: this.actor(user) };
+    const now = Date.now(); return rows.map((r: any) => ({ ...r, overdue: r.status !== 'closed' && new Date(r.dueAt).getTime() < now }));
+  }
+  async update(id: string, dto: UpdateCorrectiveActionDto, user: any, rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid corrective action id.');
+    return this.uow.run(async (session) => {
+      const row = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+      if (!row) throw new NotFoundException('Corrective action not found.');
+      if (!this.isOwner(context) && row.assignedTo.toLowerCase() !== actorEmail.toLowerCase()) throw new ForbiddenException('You can update only actions assigned to your account.');
+      if (row.status === 'closed') throw new BadRequestException('Closed actions cannot be edited.');
+----------------------------------------
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:72:  async update(id: string, dto: UpdateCorrectiveActionDto, user: any, rawContext: OrganizationContext) {
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:73:    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:74:    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid corrective action id.');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:75:    return this.uow.run(async (session) => {
+    const rows = await this.model.find(organizationFilter(context, q)).sort({ dueAt: 1 }).limit(2000).lean();
+    const now = Date.now(); return rows.map((r: any) => ({ ...r, overdue: r.status !== 'closed' && new Date(r.dueAt).getTime() < now }));
+  }
+    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid corrective action id.');
+    return this.uow.run(async (session) => {
+      const row = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+      if (!row) throw new NotFoundException('Corrective action not found.');
+      if (!this.isOwner(context) && row.assignedTo.toLowerCase() !== actorEmail.toLowerCase()) throw new ForbiddenException('You can update only actions assigned to your account.');
+      if (row.status === 'closed') throw new BadRequestException('Closed actions cannot be edited.');
+      if (dto.status === 'submitted' && !dto.completionNote?.trim()) throw new BadRequestException('Add a completion note before submission.');
+      row.status = dto.status; if (dto.completionNote !== undefined) row.completionNote = dto.completionNote.trim();
+      if (dto.status === 'submitted') row.submittedAt = new Date(); if (dto.status === 'in_progress') row.reviewNote = '';
+----------------------------------------
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:76:      const row = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:77:      if (!row) throw new NotFoundException('Corrective action not found.');
+    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid corrective action id.');
+    return this.uow.run(async (session) => {
+      if (!row) throw new NotFoundException('Corrective action not found.');
+      if (!this.isOwner(context) && row.assignedTo.toLowerCase() !== actorEmail.toLowerCase()) throw new ForbiddenException('You can update only actions assigned to your account.');
+      if (row.status === 'closed') throw new BadRequestException('Closed actions cannot be edited.');
+      if (dto.status === 'submitted' && !dto.completionNote?.trim()) throw new BadRequestException('Add a completion note before submission.');
+      row.status = dto.status; if (dto.completionNote !== undefined) row.completionNote = dto.completionNote.trim();
+      if (dto.status === 'submitted') row.submittedAt = new Date(); if (dto.status === 'in_progress') row.reviewNote = '';
+      await row.save({ session });
+      await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'updated', 'corrective_action', String(row._id), `Updated corrective action ${row.title}`, { organizationId: context.organizationId, status: dto.status }, session);
+      return row;
+    });
+----------------------------------------
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:78:      if (!this.isOwner(context) && row.assignedTo.toLowerCase() !== actorEmail.toLowerCase()) throw new ForbiddenException('You can update only actions assigned to your account.');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:79:      if (row.status === 'closed') throw new BadRequestException('Closed actions cannot be edited.');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:80:      if (dto.status === 'submitted' && !dto.completionNote?.trim()) throw new BadRequestException('Add a completion note before submission.');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:81:      row.status = dto.status; if (dto.completionNote !== undefined) row.completionNote = dto.completionNote.trim();
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:82:      if (dto.status === 'submitted') row.submittedAt = new Date(); if (dto.status === 'in_progress') row.reviewNote = '';
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:83:      await row.save({ session });
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:84:      await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'updated', 'corrective_action', String(row._id), `Updated corrective action ${row.title}`, { organizationId: context.organizationId, status: dto.status }, session);
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:85:      return row;
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:86:    });
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:87:  }
+    return this.uow.run(async (session) => {
+      const row = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+      if (!row) throw new NotFoundException('Corrective action not found.');
+      if (row.status === 'closed') throw new BadRequestException('Closed actions cannot be edited.');
+      if (dto.status === 'submitted' && !dto.completionNote?.trim()) throw new BadRequestException('Add a completion note before submission.');
+      row.status = dto.status; if (dto.completionNote !== undefined) row.completionNote = dto.completionNote.trim();
+      if (dto.status === 'submitted') row.submittedAt = new Date(); if (dto.status === 'in_progress') row.reviewNote = '';
+      await row.save({ session });
+      await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'updated', 'corrective_action', String(row._id), `Updated corrective action ${row.title}`, { organizationId: context.organizationId, status: dto.status }, session);
+      return row;
+    });
+  }
+  async review(id: string, dto: ReviewCorrectiveActionDto, user: any, rawContext: OrganizationContext) {
+----------------------------------------
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:88:  async review(id: string, dto: ReviewCorrectiveActionDto, user: any, rawContext: OrganizationContext) {
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:89:    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+      return row;
+    });
+  }
+    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+    if (!this.isOwner(context)) throw new ForbiddenException('Organisation owner access is required.');
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid corrective action id.');
+    return this.uow.run(async (session) => {
+      const row = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+      if (!row) throw new NotFoundException('Corrective action not found.');
+      if (row.status !== 'submitted') throw new BadRequestException('Only submitted actions can be reviewed.');
+      if (!dto.reviewNote.trim()) throw new BadRequestException('Review note is required.');
+      row.status = dto.status; row.reviewNote = dto.reviewNote.trim();
+      if (dto.status === 'closed') { row.closedAt = new Date(); row.closedBy = actorEmail; }
+----------------------------------------
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:90:    if (!this.isOwner(context)) throw new ForbiddenException('Organisation owner access is required.');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:91:    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid corrective action id.');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:92:    return this.uow.run(async (session) => {
+  }
+  async review(id: string, dto: ReviewCorrectiveActionDto, user: any, rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid corrective action id.');
+    return this.uow.run(async (session) => {
+      const row = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+      if (!row) throw new NotFoundException('Corrective action not found.');
+      if (row.status !== 'submitted') throw new BadRequestException('Only submitted actions can be reviewed.');
+      if (!dto.reviewNote.trim()) throw new BadRequestException('Review note is required.');
+      row.status = dto.status; row.reviewNote = dto.reviewNote.trim();
+      if (dto.status === 'closed') { row.closedAt = new Date(); row.closedBy = actorEmail; }
+      else { row.closedAt = undefined; row.closedBy = undefined; }
+      await row.save({ session });
+----------------------------------------
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:93:      const row = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:94:      if (!row) throw new NotFoundException('Corrective action not found.');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:95:      if (row.status !== 'submitted') throw new BadRequestException('Only submitted actions can be reviewed.');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:96:      if (!dto.reviewNote.trim()) throw new BadRequestException('Review note is required.');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:97:      row.status = dto.status; row.reviewNote = dto.reviewNote.trim();
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:98:      if (dto.status === 'closed') { row.closedAt = new Date(); row.closedBy = actorEmail; }
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:99:      else { row.closedAt = undefined; row.closedBy = undefined; }
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:100:      await row.save({ session });
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:101:      await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'reviewed', 'corrective_action', String(row._id), `Reviewed corrective action ${row.title}`, { organizationId: context.organizationId, status: dto.status }, session);
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:102:      return row;
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:103:    });
+    if (!this.isOwner(context)) throw new ForbiddenException('Organisation owner access is required.');
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid corrective action id.');
+    return this.uow.run(async (session) => {
+      if (!row) throw new NotFoundException('Corrective action not found.');
+      if (row.status !== 'submitted') throw new BadRequestException('Only submitted actions can be reviewed.');
+      if (!dto.reviewNote.trim()) throw new BadRequestException('Review note is required.');
+      row.status = dto.status; row.reviewNote = dto.reviewNote.trim();
+      if (dto.status === 'closed') { row.closedAt = new Date(); row.closedBy = actorEmail; }
+      else { row.closedAt = undefined; row.closedBy = undefined; }
+      await row.save({ session });
+      await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'reviewed', 'corrective_action', String(row._id), `Reviewed corrective action ${row.title}`, { organizationId: context.organizationId, status: dto.status }, session);
+      return row;
+    });
+----------------------------------------
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:104:  }
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:105:  async analytics(user: any, rawContext: OrganizationContext) {
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:106:    const context = requireOrganizationContext(rawContext);
+      return row;
+    });
+  }
+    const context = requireOrganizationContext(rawContext);
+    const q = this.isOwner(context) ? {} : { assignedTo: this.actor(user) };
+    const rows = await this.model.find(organizationFilter(context, q)).limit(5000).lean() as any[];
+    const status: any = { open: 0, in_progress: 0, submitted: 0, closed: 0 };
+    const priority: any = { low: 0, medium: 0, high: 0, critical: 0 }; const blocks: any = {};
+    let overdue = 0, onTime = 0, late = 0; const now = Date.now();
+    for (const row of rows) {
+      if (status[row.status] !== undefined) status[row.status]++;
+      if (priority[row.priority] !== undefined) priority[row.priority]++;
+      const block = row.farmBlock || row.locationLabel || 'Unassigned location'; blocks[block] = (blocks[block] || 0) + 1;
+----------------------------------------
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:107:    const q = this.isOwner(context) ? {} : { assignedTo: this.actor(user) };
+  }
+  async analytics(user: any, rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext);
+    const rows = await this.model.find(organizationFilter(context, q)).limit(5000).lean() as any[];
+    const status: any = { open: 0, in_progress: 0, submitted: 0, closed: 0 };
+    const priority: any = { low: 0, medium: 0, high: 0, critical: 0 }; const blocks: any = {};
+    let overdue = 0, onTime = 0, late = 0; const now = Date.now();
+    for (const row of rows) {
+      if (status[row.status] !== undefined) status[row.status]++;
+      if (priority[row.priority] !== undefined) priority[row.priority]++;
+      const block = row.farmBlock || row.locationLabel || 'Unassigned location'; blocks[block] = (blocks[block] || 0) + 1;
+      if (row.status !== 'closed' && new Date(row.dueAt).getTime() < now) overdue++;
+      if (row.status === 'closed' && row.closedAt) { if (new Date(row.closedAt).getTime() <= new Date(row.dueAt).getTime()) onTime++; else late++; }
+----------------------------------------
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:108:    const rows = await this.model.find(organizationFilter(context, q)).limit(5000).lean() as any[];
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:109:    const status: any = { open: 0, in_progress: 0, submitted: 0, closed: 0 };
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:110:    const priority: any = { low: 0, medium: 0, high: 0, critical: 0 }; const blocks: any = {};
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:111:    let overdue = 0, onTime = 0, late = 0; const now = Date.now();
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:112:    for (const row of rows) {
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:113:      if (status[row.status] !== undefined) status[row.status]++;
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:114:      if (priority[row.priority] !== undefined) priority[row.priority]++;
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:115:      const block = row.farmBlock || row.locationLabel || 'Unassigned location'; blocks[block] = (blocks[block] || 0) + 1;
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:116:      if (row.status !== 'closed' && new Date(row.dueAt).getTime() < now) overdue++;
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:117:      if (row.status === 'closed' && row.closedAt) { if (new Date(row.closedAt).getTime() <= new Date(row.dueAt).getTime()) onTime++; else late++; }
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:118:    }
+  async analytics(user: any, rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext);
+    const q = this.isOwner(context) ? {} : { assignedTo: this.actor(user) };
+    const status: any = { open: 0, in_progress: 0, submitted: 0, closed: 0 };
+    const priority: any = { low: 0, medium: 0, high: 0, critical: 0 }; const blocks: any = {};
+    let overdue = 0, onTime = 0, late = 0; const now = Date.now();
+    for (const row of rows) {
+      if (status[row.status] !== undefined) status[row.status]++;
+      if (priority[row.priority] !== undefined) priority[row.priority]++;
+      const block = row.farmBlock || row.locationLabel || 'Unassigned location'; blocks[block] = (blocks[block] || 0) + 1;
+      if (row.status !== 'closed' && new Date(row.dueAt).getTime() < now) overdue++;
+      if (row.status === 'closed' && row.closedAt) { if (new Date(row.closedAt).getTime() <= new Date(row.dueAt).getTime()) onTime++; else late++; }
+    }
+----------------------------------------
+
+========== SOURCE HASH VERIFICATION ==========
+[PASS] Unchanged: src/field-inspections/field-inspections.controller.spec.ts
+[PASS] Unchanged: src/field-inspections/field-inspections.service.ts
+[PASS] Unchanged: src/field-inspections/field-inspections.service.spec.ts
+[PASS] Unchanged: src/corrective-actions/corrective-actions.controller.spec.ts
+[PASS] Unchanged: src/corrective-actions/corrective-actions.service.ts
+[PASS] Unchanged: src/corrective-actions/corrective-actions.service.spec.ts
+[PASS] Unchanged: src/corrective-actions/corrective-actions.controller.ts
+[PASS] Unchanged: src/field-inspections/field-inspections.controller.ts
+
+[PASS] Inspection completed. No source files were written.
+No database operations, migrations, or index changes performed.
+No Git mutations performed.
+Report: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\reports\ForestOS_Stage4BE-11F5-H2-R1_20261212_011938.txt
+**********************
+Windows PowerShell transcript end
+End time: 20261212011938
+**********************

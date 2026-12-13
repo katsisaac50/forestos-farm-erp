@@ -1,0 +1,1624 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261210124257
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\katon\AppData\Local\Programs\Microsoft VS Code\fd90a6deb0\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 12800
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+Transcript started, output file is C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\audit-logs\stage4be-10i-design-verification-20261210-124257.txt
+
+--- 1. GIT BASELINE ---
+
+
+
+
+--- 2. COMPLETE TARGET MODULES ---
+
+--- FILE: apps\api\src\field-inspections\dto.ts ---
+    1: import { IsIn, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+    2: import { Type } from 'class-transformer';
+    3:
+    4: export class CreateFieldInspectionDto {
+    5:   @IsString() @MaxLength(100) title!: string;
+    6:   @IsIn(['eucalyptus', 'beekeeping', 'infrastructure', 'general'])
+    7:   activityType!: 'eucalyptus' | 'beekeeping' | 'infrastructure' | 'general';
+    8:   @IsIn(['routine', 'follow_up', 'incident'])
+    9:   inspectionType!: 'routine' | 'follow_up' | 'incident';
+   10:   @IsString() @MaxLength(120) assignedTo!: string;
+   11:   @IsString() @MaxLength(100) locationLabel!: string;
+   12:   @Type(() => Number) @IsNumber() @Min(-90) @Max(90) latitude!: number;
+   13:   @Type(() => Number) @IsNumber() @Min(-180) @Max(180) longitude!: number;
+   14:   @IsOptional() @IsString() @MaxLength(40) blockCode?: string;
+   15:   @IsOptional() @IsString() @MaxLength(1000) checklistSummary?: string;
+   16: }
+   17:
+   18: export class SubmitFieldInspectionDto {
+   19:   @IsOptional() @IsString() @MaxLength(1000) findings?: string;
+   20:   @IsOptional() @IsString() @MaxLength(1000) correctiveAction?: string;
+   21:   @IsOptional() @IsString() @MaxLength(500) evidenceReference?: string;
+   22: }
+   23:
+   24: export class ReviewFieldInspectionDto {
+   25:   @IsIn(['verified', 'rejected']) status!: 'verified' | 'rejected';
+   26:   @IsString() @MaxLength(500) reviewNote!: string;
+   27: }
+
+--- FILE: apps\api\src\field-inspections\field-inspection.schema.ts ---
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    2: import { HydratedDocument } from 'mongoose';
+    3:
+    4: export type FieldInspectionDocument = HydratedDocument<FieldInspection>;
+    5:
+    6: @Schema({ timestamps: true, collection: 'field_inspections' })
+    7: export class FieldInspection {
+    8:   @Prop({ required: true, trim: true, maxlength: 100, index: true })
+    9:   title!: string;
+   10:
+   11:   @Prop({ required: true, enum: ['eucalyptus', 'beekeeping', 'infrastructure', 'general'], index: true })
+   12:   activityType!: 'eucalyptus' | 'beekeeping' | 'infrastructure' | 'general';
+   13:
+   14:   @Prop({ required: true, enum: ['routine', 'follow_up', 'incident'], index: true })
+   15:   inspectionType!: 'routine' | 'follow_up' | 'incident';
+   16:
+   17:   @Prop({ required: true, enum: ['open', 'submitted', 'verified', 'rejected'], default: 'open', index: true })
+   18:   status!: 'open' | 'submitted' | 'verified' | 'rejected';
+   19:
+   20:   @Prop({ required: true, trim: true, maxlength: 120, index: true })
+   21:   assignedTo!: string;
+   22:
+   23:   @Prop({ required: true, trim: true, maxlength: 100, index: true })
+   24:   locationLabel!: string;
+   25:
+   26:   @Prop({ required: true, min: -90, max: 90 })
+   27:   latitude!: number;
+   28:
+   29:   @Prop({ required: true, min: -180, max: 180 })
+   30:   longitude!: number;
+   31:
+   32:   @Prop({ trim: true, maxlength: 40 })
+   33:   blockCode?: string;
+   34:
+   35:   @Prop({ trim: true, maxlength: 1000 })
+   36:   checklistSummary?: string;
+   37:
+   38:   @Prop({ trim: true, maxlength: 1000 })
+   39:   findings?: string;
+   40:
+   41:   @Prop({ trim: true, maxlength: 1000 })
+   42:   correctiveAction?: string;
+   43:
+   44:   @Prop({ trim: true, maxlength: 500 })
+   45:   evidenceReference?: string;
+   46:
+   47:   @Prop({ trim: true, maxlength: 500 })
+   48:   reviewNote?: string;
+   49:
+   50:   @Prop()
+   51:   submittedAt?: Date;
+   52:
+   53:   @Prop()
+   54:   reviewedAt?: Date;
+   55:
+   56:   @Prop()
+   57:   reviewedBy?: string;
+   58:
+   59:   @Prop({ required: true })
+   60:   createdBy!: string;
+   61: }
+   62:
+   63: export const FieldInspectionSchema = SchemaFactory.createForClass(FieldInspection);
+
+--- FILE: apps\api\src\field-inspections\field-inspections.controller.ts ---
+    1: import { Body, Controller, Get, Param, Post, Req } from '@nestjs/common';
+    2: import { FieldInspectionsService } from './field-inspections.service';
+    3: import { CreateFieldInspectionDto, ReviewFieldInspectionDto, SubmitFieldInspectionDto } from './dto';
+    4:
+    5: @Controller('field-inspections')
+    6: export class FieldInspectionsController {
+    7:   constructor(private readonly service: FieldInspectionsService) {}
+    8:
+    9:   @Get()
+   10:   list(@Req() req: any) {
+   11:     return this.service.list(req.user);
+   12:   }
+   13:
+   14:   @Post()
+   15:   create(@Body() dto: CreateFieldInspectionDto, @Req() req: any) {
+   16:     return this.service.create(dto, req.user);
+   17:   }
+   18:
+   19:   @Post(':id/submit')
+   20:   submit(@Param('id') id: string, @Body() dto: SubmitFieldInspectionDto, @Req() req: any) {
+   21:     return this.service.submit(id, dto, req.user);
+   22:   }
+   23:
+   24:   @Post(':id/review')
+   25:   review(@Param('id') id: string, @Body() dto: ReviewFieldInspectionDto, @Req() req: any) {
+   26:     return this.service.review(id, dto, req.user);
+   27:   }
+   28: }
+
+--- FILE: apps\api\src\field-inspections\field-inspections.service.ts ---
+    1: import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+    2: import { InjectModel } from '@nestjs/mongoose';
+    3: import { Model } from 'mongoose';
+    4: import { CreateFieldInspectionDto, ReviewFieldInspectionDto, SubmitFieldInspectionDto } from './dto';
+    5: import { FieldInspection, FieldInspectionDocument } from './field-inspection.schema';
+    6:
+    7: @Injectable()
+    8: export class FieldInspectionsService {
+    9:   constructor(@InjectModel(FieldInspection.name) private readonly model: Model<FieldInspectionDocument>) {}
+   10:
+   11:   private actor(reqUser: any): string {
+   12:     return String(reqUser?.email || reqUser?.username || reqUser?.sub || '');
+   13:   }
+   14:   private isOwner(user: any): boolean {
+   15:     const roles = user?.roles || (user?.role ? [user.role] : []);
+   16:     return Array.isArray(roles) && roles.includes('owner');
+   17:   }
+   18:   private assertCoords(lat: number, lon: number) {
+   19:     if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) {
+   20:       throw new BadRequestException('Coordinates are outside valid latitude/longitude ranges.');
+   21:     }
+   22:   }
+   23:
+   24:   async create(dto: CreateFieldInspectionDto, user: any) {
+   25:     this.assertCoords(dto.latitude, dto.longitude);
+   26:     const assignedTo = dto.assignedTo.trim();
+   27:     if (!assignedTo) throw new BadRequestException('Assigned worker is required.');
+   28:     return this.model.create({
+   29:       ...dto, title: dto.title.trim(), assignedTo, locationLabel: dto.locationLabel.trim(),
+   30:       blockCode: dto.blockCode?.trim() || undefined,
+   31:       checklistSummary: dto.checklistSummary?.trim() || undefined,
+   32:       createdBy: this.actor(user), status: 'open',
+   33:     });
+   34:   }
+   35:
+   36:   async list(user: any) {
+   37:     const query = this.isOwner(user) ? {} : { assignedTo: this.actor(user) };
+   38:     return this.model.find(query).sort({ createdAt: -1 }).limit(1000).lean();
+   39:   }
+   40:
+   41:   async submit(id: string, dto: SubmitFieldInspectionDto, user: any) {
+   42:     const record = await this.model.findById(id);
+   43:     if (!record) throw new NotFoundException('Field inspection not found.');
+   44:     if (!this.isOwner(user) && record.assignedTo.toLowerCase() !== this.actor(user).toLowerCase()) {
+   45:       throw new ForbiddenException('You can submit only inspections assigned to your account.');
+   46:     }
+   47:     if (!['open', 'rejected'].includes(record.status)) {
+   48:       throw new BadRequestException('Only open or rejected inspections can be submitted.');
+   49:     }
+   50:     record.findings = dto.findings?.trim() || '';
+   51:     record.correctiveAction = dto.correctiveAction?.trim() || '';
+   52:     record.evidenceReference = dto.evidenceReference?.trim() || '';
+   53:     record.status = 'submitted';
+   54:     record.submittedAt = new Date();
+   55:     record.reviewNote = '';
+   56:     await record.save();
+   57:     return record;
+   58:   }
+   59:
+   60:   async review(id: string, dto: ReviewFieldInspectionDto, user: any) {
+   61:     if (!this.isOwner(user)) throw new ForbiddenException('Owner access is required to review inspections.');
+   62:     const record = await this.model.findById(id);
+   63:     if (!record) throw new NotFoundException('Field inspection not found.');
+   64:     if (record.status !== 'submitted') throw new BadRequestException('Only submitted inspections can be reviewed.');
+   65:     if (!dto.reviewNote.trim()) throw new BadRequestException('A review note is required.');
+   66:     record.status = dto.status;
+   67:     record.reviewNote = dto.reviewNote.trim();
+   68:     record.reviewedAt = new Date();
+   69:     record.reviewedBy = this.actor(user);
+   70:     await record.save();
+   71:     return record;
+   72:   }
+   73: }
+
+--- FILE: apps\api\src\field-inspections\field-inspections.module.ts ---
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { FieldInspectionsController } from './field-inspections.controller';
+    4: import { FieldInspectionsService } from './field-inspections.service';
+    5: import { FieldInspection, FieldInspectionSchema } from './field-inspection.schema';
+    6:
+    7: @Module({
+    8:   imports: [MongooseModule.forFeature([{ name: FieldInspection.name, schema: FieldInspectionSchema }])],
+    9:   controllers: [FieldInspectionsController],
+   10:   providers: [FieldInspectionsService],
+   11: })
+   12: export class FieldInspectionsModule {}
+
+--- FILE: apps\api\src\corrective-actions\dto.ts ---
+    1: import { IsDateString, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+    2: export class CreateCorrectiveActionDto {
+    3:  @IsString() @MaxLength(120) title!:string;
+    4:  @IsString() @MaxLength(1000) description!:string;
+    5:  @IsIn(['low','medium','high','critical']) priority!:'low'|'medium'|'high'|'critical';
+    6:  @IsString() @MaxLength(120) assignedTo!:string;
+    7:  @IsDateString() dueAt!:string;
+    8:  @IsOptional() @IsString() @MaxLength(100) farmBlock?:string;
+    9:  @IsOptional() @IsString() @MaxLength(120) locationLabel?:string;
+   10:  @IsOptional() @IsString() @MaxLength(80) sourceInspectionId?:string;
+   11: }
+   12: export class UpdateCorrectiveActionDto {
+   13:  @IsIn(['open','in_progress','submitted']) status!:'open'|'in_progress'|'submitted';
+   14:  @IsOptional() @IsString() @MaxLength(1000) completionNote?:string;
+   15: }
+   16: export class ReviewCorrectiveActionDto {
+   17:  @IsIn(['closed','in_progress']) status!:'closed'|'in_progress';
+   18:  @IsString() @MaxLength(500) reviewNote!:string;
+   19: }
+   20:
+   21:
+   22: /** Explicitly create a corrective action from a persisted field inspection. */
+   23: export class CreateFromInspectionDto {
+   24:  @IsIn(['low','medium','high','critical']) priority!: 'low'|'medium'|'high'|'critical';
+   25:  @IsString() @MaxLength(120) assignedTo!: string;
+   26:  @IsDateString() dueAt!: string;
+   27: }
+
+--- FILE: apps\api\src\corrective-actions\corrective-action.schema.ts ---
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    2: import { HydratedDocument } from 'mongoose';
+    3: export type CorrectiveActionDocument = HydratedDocument<CorrectiveAction>;
+    4: @Schema({ timestamps: true, collection: 'corrective_actions' })
+    5: export class CorrectiveAction {
+    6:  @Prop({required:true,trim:true,maxlength:120,index:true}) title!:string;
+    7:  @Prop({required:true,trim:true,maxlength:1000}) description!:string;
+    8:  @Prop({required:true,enum:['low','medium','high','critical'],default:'medium',index:true}) priority!:'low'|'medium'|'high'|'critical';
+    9:  @Prop({required:true,enum:['open','in_progress','submitted','closed'],default:'open',index:true}) status!:'open'|'in_progress'|'submitted'|'closed';
+   10:  @Prop({required:true,trim:true,maxlength:120,index:true}) assignedTo!:string;
+   11:  @Prop({trim:true,maxlength:100}) farmBlock?:string;
+   12:  @Prop({trim:true,maxlength:120}) locationLabel?:string;
+   13:  @Prop({trim:true,maxlength:80,index:true}) sourceInspectionId?:string;
+   14:  @Prop({trim:true,maxlength:1000}) completionNote?:string;
+   15:  @Prop({trim:true,maxlength:500}) reviewNote?:string;
+   16:  @Prop({required:true}) dueAt!:Date;
+   17:  @Prop() submittedAt?:Date;
+   18:  @Prop() closedAt?:Date;
+   19:  @Prop() closedBy?:string;
+   20:  @Prop({required:true}) createdBy!:string;
+   21: }
+   22: export const CorrectiveActionSchema=SchemaFactory.createForClass(CorrectiveAction);
+
+--- FILE: apps\api\src\corrective-actions\corrective-actions.controller.ts ---
+    1: import { Body, Controller, Get, Param, Post, Req } from '@nestjs/common';
+    2: import { CorrectiveActionsService } from './corrective-actions.service';
+    3: import { CreateCorrectiveActionDto, CreateFromInspectionDto, ReviewCorrectiveActionDto, UpdateCorrectiveActionDto } from './dto';
+    4: @Controller('corrective-actions')
+    5: export class CorrectiveActionsController {
+    6:  constructor(private readonly service:CorrectiveActionsService){}
+    7:  @Get() list(@Req() req:any){return this.service.list(req.user)}
+    8:  @Get('analytics') analytics(@Req() req:any){return this.service.analytics(req.user)}
+    9:  @Post() create(@Body() dto:CreateCorrectiveActionDto,@Req() req:any){return this.service.create(dto,req.user)}
+   10:  @Post('from-inspection/:inspectionId') createFromInspection(@Param('inspectionId') inspectionId:string,@Body() dto:CreateFromInspectionDto,@Req() req:any){return this.service.createFromInspection(inspectionId,dto,req.user)}
+   11:  @Post(':id/update') update(@Param('id') id:string,@Body() dto:UpdateCorrectiveActionDto,@Req() req:any){return this.service.update(id,dto,req.user)}
+   12:  @Post(':id/review') review(@Param('id') id:string,@Body() dto:ReviewCorrectiveActionDto,@Req() req:any){return this.service.review(id,dto,req.user)}
+   13: }
+
+--- FILE: apps\api\src\corrective-actions\corrective-actions.service.ts ---
+    1: import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+    2: import { InjectModel } from '@nestjs/mongoose';
+    3: import { Model } from 'mongoose';
+    4: import { CreateCorrectiveActionDto, CreateFromInspectionDto, ReviewCorrectiveActionDto, UpdateCorrectiveActionDto } from './dto';
+    5: import { FieldInspection, FieldInspectionDocument } from '../field-inspections/field-inspection.schema';
+    6: import { CorrectiveAction, CorrectiveActionDocument } from './corrective-action.schema';
+    7: @Injectable()
+    8: export class CorrectiveActionsService {
+    9:  constructor(@InjectModel(CorrectiveAction.name) private readonly model:Model<CorrectiveActionDocument>, @InjectModel(FieldInspection.name) private readonly inspections:Model<FieldInspectionDocument>){}
+   10:  private actor(u:any):string{return String(u?.email||u?.username||u?.sub||'')}
+   11:  private owner(u:any):boolean{const r=u?.roles||(u?.role?[u.role]:[]);return Array.isArray(r)&&r.includes('owner')}
+   12:  async create(d:CreateCorrectiveActionDto,u:any){
+   13:   const assignedTo=d.assignedTo.trim(); if(!assignedTo)throw new BadRequestException('Assigned worker is required.');
+   14:   const dueAt=new Date(d.dueAt);if(!Number.isFinite(dueAt.getTime()))throw new BadRequestException('Invalid due date.');
+   15:   return this.model.create({...d,title:d.title.trim(),description:d.description.trim(),assignedTo,dueAt,
+   16:    farmBlock:d.farmBlock?.trim()||undefined,locationLabel:d.locationLabel?.trim()||undefined,
+   17:    sourceInspectionId:d.sourceInspectionId?.trim()||undefined,createdBy:this.actor(u),status:'open'});
+   18:  }
+   19:  async createFromInspection(inspectionId:string,d:CreateFromInspectionDto,u:any){
+   20:   const inspection=await this.inspections.findById(inspectionId).lean() as any;
+   21:   if(!inspection)throw new NotFoundException('Field inspection not found.');
+   22:   if(!this.owner(u)&&String(inspection.assignedTo||'').toLowerCase()!==this.actor(u).toLowerCase())throw new ForbiddenException('You can create actions only from inspections assigned to your account.');
+   23:   if(!['submitted','verified','rejected'].includes(inspection.status))throw new BadRequestException('Inspection must be submitted, verified or rejected before an action can be created.');
+   24:   const assignedTo=String(d.assignedTo||'').trim();if(!assignedTo)throw new BadRequestException('Assigned worker is required.');
+   25:   const dueAt=new Date(d.dueAt);if(!Number.isFinite(dueAt.getTime()))throw new BadRequestException('Invalid due date.');
+   26:   const existing=await this.model.findOne({sourceInspectionId:String(inspection._id),status:{$ne:'closed'}}).lean();
+   27:   if(existing)throw new BadRequestException('An unresolved corrective action already exists for this inspection. Close it before creating a follow-up.');
+   28:   const findings=String(inspection.findings||'').trim();const recommendation=String(inspection.correctiveAction||'').trim();
+   29:   const title=('Follow-up: '+String(inspection.title||'Field inspection')).slice(0,120);
+   30:   const description=[findings?`Finding: ${findings}`:'',recommendation?`Recommended action: ${recommendation}`:'',!findings&&!recommendation?'Follow up on the inspection findings and document the corrective work.':''].filter(Boolean).join('\n').slice(0,1000);
+   31:   return this.model.create({title,description,priority:d.priority,assignedTo,dueAt,farmBlock:inspection.blockCode?.trim()||undefined,locationLabel:inspection.locationLabel?.trim()||undefined,sourceInspectionId:String(inspection._id),createdBy:this.actor(u),status:'open'});
+   32:  }
+   33:  async list(u:any){const q=this.owner(u)?{}:{assignedTo:this.actor(u)};const rs=await this.model.find(q).sort({dueAt:1}).limit(2000).lean();const now=Date.now();return rs.map((r:any)=>({...r,overdue:r.status!=='closed'&&new Date(r.dueAt).getTime()<now}))}
+   34:  async update(id:string,d:UpdateCorrectiveActionDto,u:any){
+   35:   const r=await this.model.findById(id);if(!r)throw new NotFoundException('Corrective action not found.');
+   36:   if(!this.owner(u)&&r.assignedTo.toLowerCase()!==this.actor(u).toLowerCase())throw new ForbiddenException('You can update only actions assigned to your account.');
+   37:   if(r.status==='closed')throw new BadRequestException('Closed actions cannot be edited.');
+   38:   if(d.status==='submitted'&&!d.completionNote?.trim())throw new BadRequestException('Add a completion note before submission.');
+   39:   r.status=d.status;if(d.completionNote!==undefined)r.completionNote=d.completionNote.trim();
+   40:   if(d.status==='submitted')r.submittedAt=new Date();if(d.status==='in_progress')r.reviewNote='';
+   41:   await r.save();return r;
+   42:  }
+   43:  async review(id:string,d:ReviewCorrectiveActionDto,u:any){
+   44:   if(!this.owner(u))throw new ForbiddenException('Owner access is required.');
+   45:   const r=await this.model.findById(id);if(!r)throw new NotFoundException('Corrective action not found.');
+   46:   if(r.status!=='submitted')throw new BadRequestException('Only submitted actions can be reviewed.');
+   47:   if(!d.reviewNote.trim())throw new BadRequestException('Review note is required.');
+   48:   r.status=d.status;r.reviewNote=d.reviewNote.trim();
+   49:   if(d.status==='closed'){r.closedAt=new Date();r.closedBy=this.actor(u)}else{r.closedAt=undefined;r.closedBy=undefined}
+   50:   await r.save();return r;
+   51:  }
+   52:  async analytics(u:any){
+   53:   const rs=await this.model.find(this.owner(u)?{}:{assignedTo:this.actor(u)}).limit(5000).lean() as any[];
+   54:   const status:any={open:0,in_progress:0,submitted:0,closed:0},priority:any={low:0,medium:0,high:0,critical:0},blocks:any={};
+   55:   let overdue=0,onTime=0,late=0;const now=Date.now();
+   56:   for(const r of rs){if(status[r.status]!==undefined)status[r.status]++;if(priority[r.priority]!==undefined)priority[r.priority]++;
+   57:    const b=r.farmBlock||r.locationLabel||'Unassigned location';blocks[b]=(blocks[b]||0)+1;
+   58:    if(r.status!=='closed'&&new Date(r.dueAt).getTime()<now)overdue++;
+   59:    if(r.status==='closed'&&r.closedAt){if(new Date(r.closedAt).getTime()<=new Date(r.dueAt).getTime())onTime++;else late++}
+   60:   }
+   61:   return {total:rs.length,byStatus:status,byPriority:priority,byBlock:blocks,overdue,closedOnTime:onTime,closedLate:late,
+   62:    completionRate:rs.length?Math.round(status.closed/rs.length*100):0,onTimeClosureRate:onTime+late?Math.round(onTime/(onTime+late)*100):null,generatedAt:new Date().toISOString()};
+   63:  }
+   64: }
+
+--- FILE: apps\api\src\corrective-actions\corrective-actions.module.ts ---
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { CorrectiveActionsController } from './corrective-actions.controller';
+    4: import { CorrectiveActionsService } from './corrective-actions.service';
+    5: import { CorrectiveAction, CorrectiveActionSchema } from './corrective-action.schema';
+    6: import { FieldInspection, FieldInspectionSchema } from '../field-inspections/field-inspection.schema';
+    7: @Module({imports:[MongooseModule.forFeature([{name:CorrectiveAction.name,schema:CorrectiveActionSchema},{name:FieldInspection.name,schema:FieldInspectionSchema}])],controllers:[CorrectiveActionsController],providers:[CorrectiveActionsService]})
+    8: export class CorrectiveActionsModule{}
+
+--- 3. ORGANISATION ACCESS IMPLEMENTATION ---
+
+--- FILE: apps\api\src\organizations\organization-access.service.ts ---
+    1: import {
+    2:   ForbiddenException,
+    3:   Injectable,
+    4:   NotFoundException,
+    5: } from '@nestjs/common';
+    6: import { InjectModel } from '@nestjs/mongoose';
+    7: import { Model, Types } from 'mongoose';
+    8: import { Organization, OrganizationDocument } from './organization.schema';
+    9: import {
+   10:   OrganizationMembership,
+   11:   OrganizationMembershipDocument,
+   12: } from './organization-membership.schema';
+   13: import { OrganizationContext } from './organization-context';
+   14:
+   15: @Injectable()
+   16: export class OrganizationAccessService {
+   17:   constructor(
+   18:     @InjectModel(Organization.name)
+   19:     private readonly organizations: Model<OrganizationDocument>,
+   20:     @InjectModel(OrganizationMembership.name)
+   21:     private readonly memberships: Model<OrganizationMembershipDocument>,
+   22:   ) {}
+   23:
+   24:   /**
+   25:    * Resolve a verified active organization context for a user.
+   26:    * The organization ID is only a selector: membership and organization status
+   27:    * are checked against the database on every call.
+   28:    */
+   29:   async resolveContext(userId: string, requestedOrganizationId: string): Promise<OrganizationContext> {
+   30:     if (!Types.ObjectId.isValid(userId) || !Types.ObjectId.isValid(requestedOrganizationId)) {
+   31:       throw new NotFoundException('Organization or membership not found');
+   32:     }
+   33:
+   34:     const organization = await this.organizations.findOne({
+   35:       _id: new Types.ObjectId(requestedOrganizationId),
+   36:       status: 'active',
+   37:     }).lean();
+   38:
+   39:     if (!organization) {
+   40:       throw new NotFoundException('Organization or membership not found');
+   41:     }
+   42:
+   43:     // Membership schema stores both references as strings, so query with the
+   44:     // canonical string IDs rather than BSON ObjectId values.
+   45:     const membership = await this.memberships.findOne({
+   46:       userId: String(userId),
+   47:       organizationId: String(requestedOrganizationId),
+   48:       status: 'active',
+   49:     }).lean();
+   50:
+   51:     if (!membership) {
+   52:       throw new ForbiddenException('No active membership for the selected organization');
+   53:     }
+   54:
+   55:     return {
+   56:       organizationId: String(organization._id),
+   57:       userId: String(userId),
+   58:       roles: Array.isArray((membership as any).roles)
+   59:         ? (membership as any).roles
+   60:         : (typeof (membership as any).role === 'string' && (membership as any).role
+   61:             ? [(membership as any).role]
+   62:             : []),
+   63:     };
+   64:   }
+   65:
+   66:   async listMyOrganizations(userId: string) {
+   67:     if (!Types.ObjectId.isValid(userId)) return [];
+   68:     const memberships = await this.memberships.find({
+   69:       userId: String(userId),
+   70:       status: 'active',
+   71:     }).lean();
+   72:
+   73:     const organizationIds = memberships
+   74:       .map((m: any) => String(m.organizationId))
+   75:       .filter((id: string) => Types.ObjectId.isValid(id));
+   76:     if (!organizationIds.length) return [];
+   77:
+   78:     const organizations = await this.organizations.find({
+   79:       _id: { $in: organizationIds.map((id: string) => new Types.ObjectId(id)) },
+   80:       status: 'active',
+   81:     }).lean();
+   82:
+   83:     const byId = new Map(organizations.map((o: any) => [String(o._id), o]));
+   84:     return memberships.flatMap((m: any) => {
+   85:       const org = byId.get(String(m.organizationId));
+   86:       return org ? [{
+   87:         organizationId: String(org._id),
+   88:         slug: org.slug,
+   89:         name: org.name,
+   90:         roles: Array.isArray(m.roles)
+   91:           ? m.roles
+   92:           : (typeof m.role === 'string' && m.role ? [m.role] : []),
+   93:       }] : [];
+   94:     });
+   95:   }
+   96: }
+
+--- FILE: apps\api\src\organizations\organization-context.ts ---
+    1: /**
+    2:  * Phase 86 â€” request-scoped organization context primitives.
+    3:  *
+    4:  * Security note:
+    5:  * These primitives do not themselves establish tenant isolation. They provide
+    6:  * a typed, fail-closed boundary for modules to adopt. Never trust an
+    7:  * organization ID supplied by a query string/body/header without resolving
+    8:  * the authenticated user's active membership server-side.
+    9:  */
+   10: export interface OrganizationContext {
+   11:   organizationId: string;
+   12:   userId: string;
+   13:   roles: string[];
+   14: }
+   15:
+   16: export const ORGANIZATION_CONTEXT_KEY = 'forestOS.organizationContext';
+   17:
+   18: export class OrganizationContextError extends Error {
+   19:   constructor(message = 'An active organization context is required') {
+   20:     super(message);
+   21:     this.name = 'OrganizationContextError';
+   22:   }
+   23: }
+   24:
+   25: export function requireOrganizationContext(
+   26:   context: OrganizationContext | undefined | null,
+   27: ): OrganizationContext {
+   28:   if (!context || !context.organizationId || !context.userId || !Array.isArray(context.roles)) {
+   29:     throw new OrganizationContextError();
+   30:   }
+   31:   return context;
+   32: }
+   33:
+   34: export function hasOrganizationRole(
+   35:   context: OrganizationContext,
+   36:   allowedRoles: string[],
+   37: ): boolean {
+   38:   return context.roles.some((role) => allowedRoles.includes(role));
+   39: }
+
+--- FILE: apps\api\src\organizations\organization-scope.ts ---
+    1: /**
+    2:  * Helpers for consistently applying organization scoping to Mongo queries.
+    3:  *
+    4:  * Adoption guidance:
+    5:  * - Use organizationFilter(context, filters) for reads and updates.
+    6:  * - Use organizationDocument(context, payload) for creates.
+    7:  * - Do not spread user-provided objects after organizationId; that could
+    8:  *   override the trusted tenant ID.
+    9:  * - These helpers are not a substitute for membership resolution or tests.
+   10:  */
+   11: import {
+   12:   OrganizationContext,
+   13:   requireOrganizationContext,
+   14: } from './organization-context';
+   15:
+   16: export type OrganizationFilter = Record<string, unknown> & { organizationId: string };
+   17:
+   18: export function organizationFilter(
+   19:   rawContext: OrganizationContext | undefined | null,
+   20:   filters: Record<string, unknown> = {},
+   21: ): OrganizationFilter {
+   22:   const context = requireOrganizationContext(rawContext);
+   23:   const { organizationId: _untrustedOrganizationId, ...safeFilters } = filters;
+   24:   return { ...safeFilters, organizationId: context.organizationId };
+   25: }
+   26:
+   27: export function organizationDocument<T extends Record<string, unknown>>(
+   28:   rawContext: OrganizationContext | undefined | null,
+   29:   payload: T,
+   30: ): T & { organizationId: string; createdBy: string } {
+   31:   const context = requireOrganizationContext(rawContext);
+   32:   const { organizationId: _untrustedOrganizationId, createdBy: _untrustedCreatedBy, ...safePayload } = payload;
+   33:   return {
+   34:     ...safePayload,
+   35:     organizationId: context.organizationId,
+   36:     createdBy: context.userId,
+   37:   } as T & { organizationId: string; createdBy: string };
+   38: }
+
+--- FILE: apps\api\src\organizations\organizations.module.ts ---
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { Organization, OrganizationSchema } from './organization.schema';
+    4: import { OrganizationMembership, OrganizationMembershipSchema } from './organization-membership.schema';
+    5: import { OrganizationAudit, OrganizationAuditSchema } from './organization-audit.schema';
+    6: import { User, UserSchema } from '../auth/user.schema';
+    7: import { OrganizationsController } from './organizations.controller';
+    8: import { OrganizationAccessController } from './organization-access.controller';
+    9: import { OrganizationsService } from './organizations.service';
+   10: import { OrganizationAccessService } from './organization-access.service';
+   11: import { OrganizationRegistryWorkerService } from './organization-registry-worker.service';
+   12:
+   13: @Module({
+   14:   imports: [
+   15:     MongooseModule.forFeature([
+   16:       { name: Organization.name, schema: OrganizationSchema },
+   17:       { name: OrganizationMembership.name, schema: OrganizationMembershipSchema },
+   18:       { name: OrganizationAudit.name, schema: OrganizationAuditSchema },
+   19:       { name: User.name, schema: UserSchema },
+   20:     ]),
+   21:   ],
+   22:   controllers: [OrganizationsController, OrganizationAccessController],
+   23:   providers: [OrganizationsService, OrganizationAccessService, OrganizationRegistryWorkerService],
+   24:   exports: [OrganizationAccessService, OrganizationRegistryWorkerService],
+   25: })
+   26: export class OrganizationsModule {}
+
+--- FILE: apps\api\src\organizations\organization-authorization.ts ---
+    1: import { ForbiddenException } from '@nestjs/common';
+    2: import {
+    3:   hasOrganizationRole,
+    4:   OrganizationContext,
+    5:   requireOrganizationContext,
+    6: } from './organization-context';
+    7:
+    8: export const FINANCE_ORGANIZATION_ROLES = [
+    9:   'owner',
+   10:   'admin',
+   11:   'finance',
+   12: ] as const;
+   13:
+   14: /**
+   15:  * Enforces finance access using the resolved active organization membership.
+   16:  * Global account roles must not be used as a substitute for tenant membership.
+   17:  */
+   18: export function requireFinanceOrganizationAccess(
+   19:   context: OrganizationContext,
+   20: ): OrganizationContext {
+   21:   const validContext = requireOrganizationContext(context);
+   22:
+   23:   if (!hasOrganizationRole(validContext, [...FINANCE_ORGANIZATION_ROLES])) {
+   24:     throw new ForbiddenException(
+   25:       'Your organization membership does not permit access to finance operations',
+   26:     );
+   27:   }
+   28:
+   29:   return validContext;
+   30: }
+
+--- 4. CONTROLLERS USING VERIFIED ORGANISATION CONTEXT ---
+Controllers calling resolveContext: 37
+
+--- FILE: apps\api\src\accounting\accounting.controller.ts ---
+    1: import { BadRequestException, Body, Controller, Get, Headers, Param, Post, Query, Req } from '@nestjs/common';
+    2: import { OrganizationAccessService } from '../organizations/organization-access.service';
+    3:
+    4: import { requireFinanceOrganizationAccess } from '../organizations/organization-authorization';
+    5: import { TrialBalanceService } from './trial-balance.service';
+    6: import { BackfillService } from './backfill.service';
+    7: import { FinancialReportsService } from './financial-reports.service';
+    8: import { PeriodsService } from './periods.service';
+    9: import { JournalEntriesService, ManualEntryInput } from './journal-entries.service';
+   10:
+   11: @Controller('accounting')
+   12: export class AccountingController {
+   13:   constructor(
+   14:     private readonly trialBalance: TrialBalanceService,
+   15:     private readonly backfill: BackfillService,
+   16:     private readonly reports: FinancialReportsService,
+   17:     private readonly periods: PeriodsService,
+   18:     private readonly journals: JournalEntriesService,
+   19:     private readonly organizationAccess: OrganizationAccessService,
+   20:   ) {}
+   21:
+   22:   private async context(req: any, organizationId?: string) {
+   23:     const userId = req.user?.sub || req.user?.userId || req.user?.id;
+   24:     if (!userId) throw new BadRequestException('Authenticated user ID is missing');
+   25:     if (!organizationId) throw new BadRequestException('Set X-Organization-Id to an organization you belong to');
+   26:     return requireFinanceOrganizationAccess(await this.organizationAccess.resolveContext(String(userId), organizationId));
+   27:   }
+   28:
+   29:   private actor(req: any): string {
+   30:     const user = req?.user || {};
+   31:     const identity = [user.email, user.username, user.sub].find(
+   32:       (value) => typeof value === 'string' && value.trim().length > 0,
+   33:     );
+   34:
+   35:     if (!identity) {
+   36:       throw new BadRequestException('Authenticated user identity is missing');
+   37:     }
+   38:
+   39:     return identity.trim().toLowerCase();
+   40:   }
+   41:
+   42:   // â”€â”€ Journal entries â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+   43:
+   44:   @Get('journal-entries')
+   45:   async listJournals(
+   46:     @Req() req: any,
+   47:     @Headers('x-organization-id') organizationId?: string,
+   48:     @Query('from') from?: string,
+   49:     @Query('to') to?: string,
+   50:   ) {
+   51:     return this.journals.list(
+   52:       await this.context(req, organizationId),
+   53:       from ? new Date(from) : undefined,
+   54:       to ? new Date(to + 'T23:59:59.999Z') : undefined,
+   55:     );
+   56:   }
+   57:
+   58:   @Get('journal-entries/:id')
+   59:   async getJournal(
+   60:     @Param('id') id: string,
+   61:     @Req() req: any,
+   62:     @Headers('x-organization-id') organizationId?: string,
+   63:   ) {
+   64:     return this.journals.detail(await this.context(req, organizationId), id);
+   65:   }
+   66:
+   67:   @Post('journal-entries')
+   68:   async createJournal(
+   69:     @Body() body: ManualEntryInput,
+   70:     @Req() req: any,
+   71:     @Headers('x-organization-id') organizationId?: string,
+   72:   ) {
+   73:     return this.journals.createManual(await this.context(req, organizationId), body, this.actor(req));
+   74:   }
+   75:
+   76:   @Post('journal-entries/:id/reverse')
+   77:   async reverseJournal(
+   78:     @Param('id') id: string,
+   79:     @Body() body: { reason: string },
+   80:     @Req() req: any,
+   81:     @Headers('x-organization-id') organizationId?: string,
+   82:   ) {
+   83:     return this.journals.reverse(await this.context(req, organizationId), id, body.reason, this.actor(req));
+   84:   }
+   85:
+   86:   // â”€â”€ Periods â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+   87:
+   88:   @Get('periods')
+   89:   async listPeriods(
+   90:     @Req() req: any,
+   91:     @Headers('x-organization-id') organizationId?: string,
+   92:   ) {
+   93:     return this.periods.list(await this.context(req, organizationId));
+   94:   }
+   95:
+   96:   @Post('periods/:year/:month/lock')
+   97:   async lockPeriod(
+   98:     @Param('year') year: string,
+   99:     @Param('month') month: string,
+  100:     @Req() req: any,
+  101:     @Headers('x-organization-id') organizationId?: string,
+  102:   ) {
+  103:     return this.periods.lockPeriod(
+  104:       await this.context(req, organizationId),
+  105:       Number(year),
+  106:       Number(month),
+  107:       this.actor(req),
+  108:     );
+  109:   }
+  110:
+  111:   @Post('periods/:id/reopen')
+  112:   async reopenPeriod(
+  113:     @Param('id') id: string,
+  114:     @Body() body: { reason: string },
+  115:     @Req() req: any,
+  116:     @Headers('x-organization-id') organizationId?: string,
+  117:   ) {
+  118:     return this.periods.reopenPeriod(
+  119:       await this.context(req, organizationId),
+  120:       id,
+  121:       body.reason,
+  122:       this.actor(req),
+  123:     );
+  124:   }
+  125:
+  126:   // â”€â”€ Reports â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  127:
+  128:   @Get('trial-balance')
+  129:   async getTrialBalance(
+  130:     @Req() req: any,
+  131:     @Headers('x-organization-id') organizationId?: string,
+  132:     @Query('from') from?: string,
+  133:     @Query('to') to?: string,
+  134:     @Query('businessLine') businessLine?: string,
+  135:   ) {
+  136:     if (!from || !to) {
+  137:       throw new BadRequestException('from and to query params required (YYYY-MM-DD)');
+  138:     }
+  139:     return this.trialBalance.generate(
+  140:       await this.context(req, organizationId),
+  141:       new Date(from),
+  142:       new Date(to + 'T23:59:59.999Z'),
+  143:       businessLine,
+  144:     );
+  145:   }
+  146:
+  147:   @Get('reports/profit-and-loss')
+  148:   async getProfitAndLoss(
+  149:     @Req() req: any,
+  150:     @Headers('x-organization-id') organizationId?: string,
+  151:     @Query('from') from?: string,
+  152:     @Query('to') to?: string,
+  153:     @Query('businessLine') businessLine?: string,
+  154:   ) {
+  155:     if (!from || !to) throw new BadRequestException('from and to query params required (YYYY-MM-DD)');
+  156:     return this.reports.profitAndLoss(
+  157:       await this.context(req, organizationId),
+  158:       new Date(from),
+  159:       new Date(to + 'T23:59:59.999Z'),
+  160:       businessLine,
+  161:     );
+  162:   }
+  163:
+  164:   @Get('reports/balance-sheet')
+  165:   async getBalanceSheet(
+  166:     @Req() req: any,
+  167:     @Headers('x-organization-id') organizationId?: string,
+  168:     @Query('asOf') asOf?: string,
+  169:     @Query('businessLine') businessLine?: string,
+  170:   ) {
+  171:     if (!asOf) throw new BadRequestException('asOf query param required (YYYY-MM-DD)');
+  172:     return this.reports.balanceSheet(
+  173:       await this.context(req, organizationId),
+  174:       new Date(asOf + 'T23:59:59.999Z'),
+  175:       businessLine,
+  176:     );
+  177:   }
+  178:
+  179:   @Get('reports/cash-flow')
+  180:   async getCashFlow(
+  181:     @Req() req: any,
+  182:     @Headers('x-organization-id') organizationId?: string,
+  183:     @Query('from') from?: string,
+  184:     @Query('to') to?: string,
+  185:   ) {
+  186:     if (!from || !to) throw new BadRequestException('from and to query params required (YYYY-MM-DD)');
+  187:     return this.reports.cashFlow(
+  188:       await this.context(req, organizationId),
+  189:       new Date(from),
+  190:       new Date(to + 'T23:59:59.999Z'),
+  191:     );
+  192:   }
+  193:
+  194:   // â”€â”€ Backfill â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  195:
+  196:   @Post('backfill')
+  197:   async runBackfill(
+  198:     @Req() req: any,
+  199:     @Headers('x-organization-id') organizationId?: string,
+  200:   ) {
+  201:     return this.backfill.backfill(await this.context(req, organizationId));
+  202:   }
+  203: }
+
+--- FILE: apps\api\src\apiary-actions\apiary-actions.controller.ts ---
+    1: import { BadRequestException, Body, Controller, Get, Headers, Param, Patch, Post, Query, Req } from '@nestjs/common';
+    2: import { OrganizationAccessService } from '../organizations/organization-access.service';
+    3: import { ApiaryActionsService } from './apiary-actions.service';
+    4:
+    5: @Controller('apiary-actions')
+    6: export class ApiaryActionsController {
+    7:   constructor(private readonly actions: ApiaryActionsService, private readonly organizationAccess: OrganizationAccessService) {}
+    8:
+    9:   private async context(req: any, organizationId?: string) {
+   10:     const userId = req.user?.sub || req.user?.userId || req.user?.id;
+   11:     if (!userId) throw new BadRequestException('Authenticated user ID is missing');
+   12:     if (!organizationId) throw new BadRequestException('Set X-Organization-Id to an organization you belong to');
+   13:     return this.organizationAccess.resolveContext(userId, organizationId);
+   14:   }
+   15:
+   16:   @Get()
+   17:   async list(@Req() req: any, @Headers('x-organization-id') organizationId?: string, @Query() query?: any) {
+   18:     return this.actions.list(await this.context(req, organizationId), query || {});
+   19:   }
+   20:
+   21:   @Get('summary')
+   22:   async summary(@Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+   23:     return this.actions.summary(await this.context(req, organizationId));
+   24:   }
+   25:
+   26:   @Get(':id/history')
+   27:   async history(@Param('id') id: string, @Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+   28:     return this.actions.history(id, await this.context(req, organizationId));
+   29:   }
+   30:
+   31:   @Post()
+   32:   async create(@Body() body: any, @Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+   33:     const context = await this.context(req, organizationId);
+   34:     return this.actions.create(body, context, req.user?.email || context.userId);
+   35:   }
+   36:
+   37:   @Patch(':id')
+   38:   async update(@Param('id') id: string, @Body() body: any, @Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+   39:     const context = await this.context(req, organizationId);
+   40:     return this.actions.update(id, body, context, req.user?.email || context.userId);
+   41:   }
+   42: }
+
+--- FILE: apps\api\src\apiary-intelligence\apiary-intelligence.controller.ts ---
+    1: import { BadRequestException, Controller, Get, Headers, Req } from '@nestjs/common';
+    2: import { OrganizationAccessService } from '../organizations/organization-access.service';
+    3: import { ApiaryIntelligenceService } from './apiary-intelligence.service';
+    4:
+    5: @Controller('apiary-intelligence')
+    6: export class ApiaryIntelligenceController {
+    7:   constructor(private readonly intelligence: ApiaryIntelligenceService, private readonly organizationAccess: OrganizationAccessService) {}
+    8:   private async context(req: any, organizationId?: string) {
+    9:     const userId = req.user?.sub || req.user?.userId || req.user?.id;
+   10:     if (!userId) throw new BadRequestException('Authenticated user ID is missing');
+   11:     if (!organizationId) throw new BadRequestException('Set X-Organization-Id to an organization you belong to');
+   12:     return this.organizationAccess.resolveContext(userId, organizationId);
+   13:   }
+   14:   @Get('dashboard')
+   15:   async dashboard(@Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+   16:     return this.intelligence.dashboard(await this.context(req, organizationId));
+   17:   }
+   18:   @Get('productivity')
+   19:   async productivity(@Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+   20:     return this.intelligence.productivity(await this.context(req, organizationId));
+   21:   }
+   22: }
+
+--- FILE: apps\api\src\apiary-operations\apiary-operations.controller.ts ---
+    1: import { BadRequestException, Body, Controller, Get, Headers, Post, Query, Req } from '@nestjs/common';
+    2: import { OrganizationAccessService } from '../organizations/organization-access.service';
+    3: import { ApiaryOperationsService } from './apiary-operations.service';
+    4:
+    5: @Controller('apiary-operations')
+    6: export class ApiaryOperationsController {
+    7:   constructor(
+    8:     private readonly operations: ApiaryOperationsService,
+    9:     private readonly organizationAccess: OrganizationAccessService,
+   10:   ) {}
+   11:
+   12:   private async context(req: any, organizationId?: string) {
+   13:     const userId = req.user?.sub || req.user?.userId || req.user?.id;
+   14:     if (!userId) throw new BadRequestException('Authenticated user ID is missing');
+   15:     if (!organizationId) throw new BadRequestException('Set X-Organization-Id to an organization you belong to');
+   16:     return this.organizationAccess.resolveContext(userId, organizationId);
+   17:   }
+   18:
+   19:   @Get('inspections')
+   20:   async listInspections(
+   21:     @Req() req: any,
+   22:     @Headers('x-organization-id') organizationId?: string,
+   23:     @Query('hiveId') hiveId?: string,
+   24:   ) {
+   25:     return this.operations.listInspections(await this.context(req, organizationId), hiveId);
+   26:   }
+   27:
+   28:   @Post('inspections')
+   29:   async createInspection(
+   30:     @Body() body: any,
+   31:     @Req() req: any,
+   32:     @Headers('x-organization-id') organizationId?: string,
+   33:   ) {
+   34:     const context = await this.context(req, organizationId);
+   35:     return this.operations.createInspection(body, context, req.user?.email || context.userId);
+   36:   }
+   37:
+   38:   @Get('harvests')
+   39:   async listHarvests(
+   40:     @Req() req: any,
+   41:     @Headers('x-organization-id') organizationId?: string,
+   42:     @Query('hiveId') hiveId?: string,
+   43:   ) {
+   44:     return this.operations.listHarvests(await this.context(req, organizationId), hiveId);
+   45:   }
+   46:
+   47:   @Post('harvests')
+   48:   async createHarvest(
+   49:     @Body() body: any,
+   50:     @Req() req: any,
+   51:     @Headers('x-organization-id') organizationId?: string,
+   52:   ) {
+   53:     const context = await this.context(req, organizationId);
+   54:     return this.operations.createHarvest(body, context, req.user?.email || context.userId);
+   55:   }
+   56:
+   57:   @Get('harvest-summary')
+   58:   async harvestSummary(@Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+   59:     return this.operations.summary(await this.context(req, organizationId));
+   60:   }
+   61: }
+
+--- 5. ALL TARGET REFERENCES ACROSS API SOURCE AND TESTS ---
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_db_baseline_20261204_182514\stage18_database_baseline.json:24: "corrective_actions",
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_db_baseline_20261204_182514\stage18_database_baseline.json:34: "field_inspections",
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\phase192-auth-guard-backup-20261104\corrective-actions\corrective-actions.controller.ts:3: import { CorrectiveActionsService } from './corrective-actions.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\phase192-auth-guard-backup-20261104\corrective-actions\corrective-actions.controller.ts:4: import { CreateCorrectiveActionDto, CreateFromInspectionDto, ReviewCorrectiveActionDto, UpdateCorrectiveActionDto } from './dto';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\phase192-auth-guard-backup-20261104\corrective-actions\corrective-actions.controller.ts:7: export class CorrectiveActionsController {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\phase192-auth-guard-backup-20261104\corrective-actions\corrective-actions.controller.ts:8: constructor(private readonly service:CorrectiveActionsService){}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\phase192-auth-guard-backup-20261104\corrective-actions\corrective-actions.controller.ts:11: @Post() create(@Body() dto:CreateCorrectiveActionDto,@Req() req:any){return this.service.create(dto,req.user)}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\phase192-auth-guard-backup-20261104\corrective-actions\corrective-actions.controller.ts:13: @Post(':id/update') update(@Param('id') id:string,@Body() dto:UpdateCorrectiveActionDto,@Req() req:any){return this.service.update(id,dto,req.user)}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\phase192-auth-guard-backup-20261104\corrective-actions\corrective-actions.controller.ts:14: @Post(':id/review') review(@Param('id') id:string,@Body() dto:ReviewCorrectiveActionDto,@Req() req:any){return this.service.review(id,dto,req.user)}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\phase192-auth-guard-backup-20261104\field-inspections\field-inspections.controller.ts:3: import { FieldInspectionsService } from './field-inspections.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\phase192-auth-guard-backup-20261104\field-inspections\field-inspections.controller.ts:4: import { CreateFieldInspectionDto, ReviewFieldInspectionDto, SubmitFieldInspectionDto } from './dto';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\phase192-auth-guard-backup-20261104\field-inspections\field-inspections.controller.ts:8: export class FieldInspectionsController {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\phase192-auth-guard-backup-20261104\field-inspections\field-inspections.controller.ts:9: constructor(private readonly service: FieldInspectionsService) {}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\phase192-auth-guard-backup-20261104\field-inspections\field-inspections.controller.ts:17: create(@Body() dto: CreateFieldInspectionDto, @Req() req: any) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\phase192-auth-guard-backup-20261104\field-inspections\field-inspections.controller.ts:22: submit(@Param('id') id: string, @Body() dto: SubmitFieldInspectionDto, @Req() req: any) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\phase192-auth-guard-backup-20261104\field-inspections\field-inspections.controller.ts:27: review(@Param('id') id: string, @Body() dto: ReviewFieldInspectionDto, @Req() req: any) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\app.module.ts:29: import { CorrectiveActionsModule } from './corrective-actions/corrective-actions.module';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\app.module.ts:30: import { FieldInspectionsModule } from './field-inspections/field-inspections.module';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\app.module.ts:43: CorrectiveActionsModule,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\app.module.ts:44: FieldInspectionsModule,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-action.schema.ts:3: export type CorrectiveActionDocument = HydratedDocument<CorrectiveAction>;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-action.schema.ts:4: @Schema({ timestamps: true, collection: 'corrective_actions' })
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-action.schema.ts:5: export class CorrectiveAction {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-action.schema.ts:22: export const CorrectiveActionSchema=SchemaFactory.createForClass(CorrectiveAction);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.controller.ts:2: import { CorrectiveActionsService } from './corrective-actions.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.controller.ts:3: import { CreateCorrectiveActionDto, CreateFromInspectionDto, ReviewCorrectiveActionDto, UpdateCorrectiveActionDto } from './dto';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.controller.ts:5: export class CorrectiveActionsController {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.controller.ts:6: constructor(private readonly service:CorrectiveActionsService){}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.controller.ts:9: @Post() create(@Body() dto:CreateCorrectiveActionDto,@Req() req:any){return this.service.create(dto,req.user)}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.controller.ts:11: @Post(':id/update') update(@Param('id') id:string,@Body() dto:UpdateCorrectiveActionDto,@Req() req:any){return this.service.update(id,dto,req.user)}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.controller.ts:12: @Post(':id/review') review(@Param('id') id:string,@Body() dto:ReviewCorrectiveActionDto,@Req() req:any){return this.service.review(id,dto,req.user)}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.module.ts:3: import { CorrectiveActionsController } from './corrective-actions.controller';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.module.ts:4: import { CorrectiveActionsService } from './corrective-actions.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.module.ts:5: import { CorrectiveAction, CorrectiveActionSchema } from './corrective-action.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.module.ts:6: import { FieldInspection, FieldInspectionSchema } from '../field-inspections/field-inspection.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.module.ts:7: @Module({imports:[MongooseModule.forFeature([{name:CorrectiveAction.name,schema:CorrectiveActionSchema},{name:FieldInspection.name,schema:FieldInspectionSchema}])],controllers:[CorrectiveActionsController],providers:[CorrectiveActionsService]})
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.module.ts:8: export class CorrectiveActionsModule{}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:4: import { CreateCorrectiveActionDto, CreateFromInspectionDto, ReviewCorrectiveActionDto, UpdateCorrectiveActionDto } from './dto';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:5: import { FieldInspection, FieldInspectionDocument } from '../field-inspections/field-inspection.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:6: import { CorrectiveAction, CorrectiveActionDocument } from './corrective-action.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:8: export class CorrectiveActionsService {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:9: constructor(@InjectModel(CorrectiveAction.name) private readonly model:Model<CorrectiveActionDocument>, @InjectModel(FieldInspection.name) private readonly inspections:Model<FieldInspectionDocument>){}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:12: async create(d:CreateCorrectiveActionDto,u:any){
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:28: const findings=String(inspection.findings||'').trim();const recommendation=String(inspection.correctiveAction||'').trim();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:34: async update(id:string,d:UpdateCorrectiveActionDto,u:any){
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:43: async review(id:string,d:ReviewCorrectiveActionDto,u:any){
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\dto.ts:2: export class CreateCorrectiveActionDto {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\dto.ts:12: export class UpdateCorrectiveActionDto {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\dto.ts:16: export class ReviewCorrectiveActionDto {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\dto.ts:4: export class CreateFieldInspectionDto {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\dto.ts:18: export class SubmitFieldInspectionDto {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\dto.ts:20: @IsOptional() @IsString() @MaxLength(1000) correctiveAction?: string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\dto.ts:24: export class ReviewFieldInspectionDto {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspection.schema.ts:4: export type FieldInspectionDocument = HydratedDocument<FieldInspection>;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspection.schema.ts:6: @Schema({ timestamps: true, collection: 'field_inspections' })
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspection.schema.ts:7: export class FieldInspection {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspection.schema.ts:42: correctiveAction?: string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspection.schema.ts:63: export const FieldInspectionSchema = SchemaFactory.createForClass(FieldInspection);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.controller.ts:2: import { FieldInspectionsService } from './field-inspections.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.controller.ts:3: import { CreateFieldInspectionDto, ReviewFieldInspectionDto, SubmitFieldInspectionDto } from './dto';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.controller.ts:6: export class FieldInspectionsController {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.controller.ts:7: constructor(private readonly service: FieldInspectionsService) {}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.controller.ts:15: create(@Body() dto: CreateFieldInspectionDto, @Req() req: any) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.controller.ts:20: submit(@Param('id') id: string, @Body() dto: SubmitFieldInspectionDto, @Req() req: any) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.controller.ts:25: review(@Param('id') id: string, @Body() dto: ReviewFieldInspectionDto, @Req() req: any) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.module.ts:3: import { FieldInspectionsController } from './field-inspections.controller';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.module.ts:4: import { FieldInspectionsService } from './field-inspections.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.module.ts:5: import { FieldInspection, FieldInspectionSchema } from './field-inspection.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.module.ts:8: imports: [MongooseModule.forFeature([{ name: FieldInspection.name, schema: FieldInspectionSchema }])],
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.module.ts:9: controllers: [FieldInspectionsController],
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.module.ts:10: providers: [FieldInspectionsService],
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.module.ts:12: export class FieldInspectionsModule {}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:4: import { CreateFieldInspectionDto, ReviewFieldInspectionDto, SubmitFieldInspectionDto } from './dto';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:5: import { FieldInspection, FieldInspectionDocument } from './field-inspection.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:8: export class FieldInspectionsService {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:9: constructor(@InjectModel(FieldInspection.name) private readonly model: Model<FieldInspectionDocument>) {}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:24: async create(dto: CreateFieldInspectionDto, user: any) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:41: async submit(id: string, dto: SubmitFieldInspectionDto, user: any) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:51: record.correctiveAction = dto.correctiveAction?.trim() || '';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:60: async review(id: string, dto: ReviewFieldInspectionDto, user: any) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\dto.ts:15: @IsOptional() @IsString() correctiveAction?:string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspection.schema.ts:49: correctiveAction?: string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspection.schema.ts:87: //  @Prop() correctiveAction?:string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.service.ts:92: !['status', 'findings', 'correctiveAction', 'photoReference'].includes(k),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.service.ts:160: //           !['status', 'findings', 'correctiveAction', 'photoReference'].includes(k),
+
+--- 6. TEST FILE INVENTORY ---
+Discovered test files: 73
+apps\api\backups\cashflow_controller_test_fix_20261204_214242\cashflow.controller.spec.ts
+apps\api\backups\phase199_19_1_30_111_20261203_034428\src\harvest\harvest.service.spec.ts
+apps\api\backups\phase199_19_1_30_129_20261203_041318\src\harvest\harvest.service.spec.ts
+apps\api\backups\phase199_19_1_30_132_20261204_122848\harvest.service.spec.ts
+apps\api\backups\r14e9m_f_heartbeat_20261210_071629\case-evidence.service.spec.ts
+apps\api\backups\r14e9m_g_r11c_notification_guard_20261210_075034\case-evidence.service.spec.ts
+apps\api\backups\r14e9m_g_r11_notification_guard_20261210_074743\case-evidence.service.spec.ts
+apps\api\backups\r14e9m_g_r17b_inflight_test_20261210_081743\case-evidence.service.spec.ts
+apps\api\backups\r14e9m_g_r17n_c_storage_tests_20261210_093018\case-evidence.controller.spec.ts
+apps\api\backups\r14e9m_g_r17n_c_storage_tests_20261210_093018\case-evidence.service.spec.ts
+apps\api\backups\r14e9m_g_r6_r2_heartbeat_tests_20261210_074110\case-evidence.service.spec.ts
+apps\api\backups\stage32i_h_r13f_encoding_20261207_074323\organization-registry-worker.service.spec.ts
+apps\api\backups\stage32i_h_r13f_encoding_20261207_074430\organization-registry-worker.service.spec.ts
+apps\api\backups\stage32i_h_r13f_encoding_20261207_074504\organization-registry-worker.service.spec.ts
+apps\api\backups\stage32i_h_r14c2c_20261208_031545\src\case-evidence\recovery-worker-context.spec.ts
+apps\api\backups\stage32i_h_r14c2d_r10a_20261208_065732\src\case-evidence\recovery-worker-context.spec.ts
+apps\api\backups\stage32i_h_r14d2_20261208_073008\src\case-evidence\case-evidence.controller.spec.ts
+apps\api\backups\stage32i_h_r14d2_20261208_073008\src\case-evidence\case-evidence.service.spec.ts
+apps\api\backups\stage32i_h_r14d4b_20261208_073525\src\case-evidence\case-evidence.controller.spec.ts
+apps\api\backups\stage32i_h_r14d4b_20261208_073525\src\case-evidence\case-evidence.service.spec.ts
+apps\api\backups\stage32i_h_r14d4e_20261208_073953\src\case-evidence\case-evidence.service.spec.ts
+apps\api\backups\stage32i_h_r14d4e_20261208_074001\src\case-evidence\case-evidence.service.spec.ts
+apps\api\backups\stage32i_h_r14d4e_r3_20261208_074747\src\case-evidence\case-evidence.service.spec.ts
+apps\api\backups\stage32i_h_r14d4e_retry_20261208_074505\src\case-evidence\case-evidence.service.spec.ts
+apps\api\backups\stage32i_h_r14d5b_20261208_083436\src\case-evidence\case-evidence.controller.spec.ts
+apps\api\backups\stage32i_h_r14d5b_20261208_083436\src\case-evidence\case-evidence.service.spec.ts
+apps\api\backups\stage32i_h_r14d5g2_20261209_060339\case-evidence.controller.spec.ts
+apps\api\backups\stage32i_h_r14d5i_20261209_060703\case-evidence.service.spec.ts
+apps\api\backups\stage32i_h_r14d5j_20261209_060819\case-evidence.service.spec.ts
+apps\api\backups\stage32i_h_r14e5_preimplementation_20261209_062312\src\case-evidence\case-evidence.controller.spec.ts
+apps\api\backups\stage32i_h_r14e5_preimplementation_20261209_062312\src\case-evidence\case-evidence.service.spec.ts
+apps\api\backups\stage32i_h_r14e8e_20261209_063133\case-evidence.service.spec.ts
+apps\api\backups\stage32i_h_r14e8g_20261209_063317\case-evidence.service.spec.ts
+apps\api\backups\stage32i_h_r14e8_20261209_062646\src\case-evidence\case-evidence.service.spec.ts
+apps\api\backups\stage32i_h_r14e9f_20261210_025357\case-evidence.service.spec.ts
+apps\api\backups\stage32i_h_r14e9k_c_r1_20261210_031451\case-evidence.service.spec.ts
+apps\api\backups\stage32i_h_r14e9l_d_20261210_065634\case-evidence.service.spec.ts
+apps\api\backups\wave1_case_create_test_fix_20261205_001829\financial-investigation-cases.service.spec.ts
+apps\api\backups\wave1_frozen_manifest_20261204_195912\files\src\statement-matching\statement-matching.controller.spec.ts
+apps\api\backups\wave1_frozen_manifest_20261204_195912\files\src\statement-matching\statement-matching.service.spec.ts
+apps\api\backups\wave1_investigation_test_uuid_fix_20261204_232905\financial-investigation.service.spec.ts
+apps\api\backups\wave1_statement_matching_test_adjustment_20261204_192553\statement-matching.service.spec.ts
+apps\api\src\accounting\accounting.controller.spec.ts
+apps\api\src\accounting\financial-reports.service.spec.ts
+apps\api\src\accounting\periods.service.spec.ts
+apps\api\src\accounting\posting.service.spec.ts
+apps\api\src\accounting\trial-balance.service.spec.ts
+apps\api\src\apiary\apiary-gl.service.spec.ts
+apps\api\src\case-evidence\case-evidence.controller.spec.ts
+apps\api\src\case-evidence\case-evidence.service.spec.ts
+apps\api\src\case-evidence\recovery-worker-context.spec.ts
+apps\api\src\cashflow\cashflow.controller.spec.ts
+apps\api\src\cashflow\cashflow.service.spec.ts
+apps\api\src\finance\finance.controller.spec.ts
+apps\api\src\financial-exceptions\financial-exceptions.controller.spec.ts
+apps\api\src\financial-exceptions\financial-exceptions.service.spec.ts
+apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.spec.ts
+apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts
+apps\api\src\financial-investigations\financial-investigation.controller.spec.ts
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts
+apps\api\src\harvest\harvest.controller.spec.ts
+apps\api\src\harvest\harvest.service.spec.ts
+apps\api\src\hives\hives.service.spec.ts
+apps\api\src\notification-policies\notification-policies.controller.spec.ts
+apps\api\src\notification-policies\notification-policies.service.spec.ts
+apps\api\src\organizations\organization-authorization.spec.ts
+apps\api\src\organizations\organization-registry-worker.service.spec.ts
+apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts
+apps\api\src\procurement\procurement.service.spec.ts
+apps\api\src\statement-matching\statement-matching.controller.spec.ts
+apps\api\src\statement-matching\statement-matching.service.spec.ts
+
+--- 7. TARGET-SPECIFIC TEST MATCHES ---
+No target-specific test references found.
+
+--- 8. JEST AND API TEST CONFIGURATION ---
+
+--- FILE: apps\api\package.json ---
+    1: {
+    2:   "name": "forestos-api",
+    3:   "version": "0.1.0",
+    4:   "private": true,
+    5:   "scripts": {
+    6:     "start:dev": "nest start --watch",
+    7:     "build": "nest build",
+    8:     "start:prod": "node dist/main",
+    9:     "test:phase112": "node ../../scripts/phase112-model-fixture-contract-tests.js",
+   10:     "test:phase113:preflight": "node ../../scripts/phase113-mongodb-runtime-preflight.js",
+   11:     "test:phase114:integrity": "node ../../scripts/phase114-fixture-integrity-audit.js",
+   12:     "test:phase114:contract": "node ../../scripts/phase114-fixture-integrity-contract-tests.js",
+   13:     "test:phase115:contract": "node ../../scripts/phase115-auth-membership-contract-tests.js",
+   14:     "test:phase115:live": "node ../../scripts/phase115-live-auth-membership-probe.js",
+   15:     "audit:phase116:tenant-routes": "node ../../scripts/phase116-tenant-route-audit.js",
+   16:     "test:phase116:contract": "node ../../scripts/phase116-tenant-route-audit-contract-tests.js",
+   17:     "audit:phase117:tenant-queries": "node ../../scripts/phase117-service-tenant-query-audit.js",
+   18:     "test:phase117:contract": "node ../../scripts/phase117-service-tenant-query-contract-tests.js",
+   19:     "audit:phase118:remediation-matrix": "node ../../scripts/phase118-route-service-remediation-matrix.js",
+   20:     "test:phase118:contract": "node ../../scripts/phase118-route-service-contract-tests.js",
+   21:     "test:phase119:live": "node ../../scripts/phase119-plantation-tenant-read-probe.js",
+   22:     "test:phase119:contract": "node ../../scripts/phase119-plantation-tenant-contract-tests.js",
+   23:     "audit:phase120:tenant-coverage": "node ../../scripts/phase120-critical-domain-tenant-coverage.js",
+   24:     "test:phase120:contract": "node ../../scripts/phase120-critical-domain-tenant-contract-tests.js",
+   25:     "audit:phase121:sales-inventory": "node ../../scripts/phase121-sales-inventory-remediation-readiness.js",
+   26:     "test:phase121:contract": "node ../../scripts/phase121-sales-inventory-contract-tests.js",
+   27:     "test:phase122:contract": "node ../../scripts/phase122-sales-inventory-tenant-contract-tests.js",
+   28:     "audit:phase122:tenant-remediation": "node ../../scripts/phase122-sales-inventory-tenant-contract-tests.js",
+   29:     "audit:phase123:legacy-tenant-data": "node ../../scripts/phase123-legacy-tenant-data-migration-audit.js",
+   30:     "test:phase123:contract": "node ../../scripts/phase123-legacy-tenant-data-migration-contract-tests.js",
+   31:     "dryrun:phase124:tenant-migration": "node ../../scripts/phase124-approved-tenant-migration-dry-run.js",
+   32:     "test:phase124:contract": "node ../../scripts/phase124-approved-tenant-migration-contract-tests.js",
+   33:     "audit:phase125:schema-index": "node ../../scripts/phase125-schema-index-readiness-audit.js",
+   34:     "test:phase125:contract": "node ../../scripts/phase125-schema-index-readiness-contract-tests.js",
+   35:     "audit:phase126:inventory-tenant": "node ../../scripts/phase126-inventory-control-tenant-ownership-audit.js",
+   36:     "test:phase126:contract": "node ../../scripts/phase126-inventory-control-tenant-contract-tests.js",
+   37:     "test:phase127:contract": "node ../../scripts/phase127-inventory-control-tenant-contract-tests.js",
+   38:     "audit:phase127:tenant-contract": "node ../../scripts/phase127-inventory-control-tenant-contract-tests.js",
+   39:     "test:phase128:contract": "node ../../scripts/phase128-inventory-migration-preflight-contract-tests.js",
+   40:     "preflight:phase128:inventory": "node ../../scripts/phase128-inventory-migration-preflight.js",
+   41:     "test:phase129:contract": "node ../../scripts/phase129-inventory-migration-rehearsal-contract-tests.js",
+   42:     "rehearse:phase129:inventory": "node ../../scripts/phase129-inventory-migration-rehearsal.js",
+   43:     "test:phase130:contract": "node ../../scripts/phase130-inventory-migration-execution-guard-contract-tests.js",
+   44:     "guard:phase130:inventory-migration": "node ../../scripts/phase130-inventory-migration-execution-guard.js",
+   45:     "test:phase131:contract": "node ../../scripts/phase131-inventory-migration-reconciliation-contract-tests.js",
+   46:     "reconcile:phase131:inventory": "node ../../scripts/phase131-inventory-migration-reconciliation.js",
+   47:     "test:phase132:contract": "node ../../scripts/phase132-inventory-migration-release-decision-contract-tests.js",
+   48:     "decision:phase132:inventory": "node ../../scripts/phase132-inventory-migration-release-decision.js",
+   49:     "test:phase133:contract": "node ../../scripts/phase133-post-change-verification-contract-tests.js",
+   50:     "verify:phase133:post-change": "node ../../scripts/phase133-post-change-verification.js",
+   51:     "test:phase134:contract": "node ../../scripts/phase134-incident-response-rollback-decision-contract-tests.js",
+   52:     "incident:phase134:review": "node ../../scripts/phase134-incident-response-rollback-decision.js",
+   53:     "test:phase135:contract": "node ../../scripts/phase135-incident-register-corrective-actions-contract-tests.js",
+   54:     "incidents:phase135:review": "node ../../scripts/phase135-incident-register-corrective-actions.js",
+   55:     "test:phase136:contract": "node ../../scripts/phase136-corrective-action-effectiveness-contract-tests.js",
+   56:     "improvement:phase136:review": "node ../../scripts/phase136-corrective-action-effectiveness.js",
+   57:     "test:phase137:contract": "node ../../scripts/phase137-improvement-action-plan-contract-tests.js",
+   58:     "improvement:phase137:plan": "node ../../scripts/phase137-improvement-action-plan.js",
+   59:     "test:phase138:contract": "node ../../scripts/phase138-management-kpi-analytics-contract-tests.js",
+   60:     "analytics:phase138:kpi": "node ../../scripts/phase138-management-kpi-analytics.js",
+   61:     "test:phase139:contract": "node ../../scripts/phase139-forestry-apiary-scorecards-contract-tests.js",
+   62:     "analytics:phase139:scorecards": "node ../../scripts/phase139-forestry-apiary-scorecards.js",
+   63:     "test:phase140:contract": "node ../../scripts/phase140-farm-operations-inspections-contract-tests.js",
+   64:     "operations:phase140:report": "node ../../scripts/phase140-farm-operations-inspections.js",
+   65:     "test:phase141:contract": "node ../../scripts/phase141-capa-management-contract-tests.js",
+   66:     "capa:phase141:report": "node ../../scripts/phase141-capa-management.js",
+   67:     "test:phase142:contract": "node ../../scripts/phase142-farm-task-execution-contract-tests.js",
+   68:     "tasks:phase142:report": "node ../../scripts/phase142-farm-task-execution.js",
+   69:     "test:phase143:contract": "node ../../scripts/phase143-supervisor-verification-evidence-contract-tests.js",
+   70:     "verification:phase143:report": "node ../../scripts/phase143-supervisor-verification-evidence.js",
+   71:     "test:phase144:contract": "node ../../scripts/phase144-recurring-failure-intelligence-contract-tests.js",
+   72:     "risk:phase144:report": "node ../../scripts/phase144-recurring-failure-intelligence.js",
+   73:     "test:phase145:contract": "node ../../scripts/phase145-unified-farm-operations-dashboard-contract-tests.js",
+   74:     "dashboard:phase145:report": "node ../../scripts/phase145-unified-farm-operations-dashboard.js",
+   75:     "test:phase146:contract": "node ../../scripts/phase146-automated-data-integration-pipeline-contract-tests.js",
+   76:     "integrate:phase146": "node ../../scripts/phase146-automated-data-integration-pipeline.js",
+   77:     "test:phase147:contract": "node ../../scripts/phase147-data-quality-reconciliation-engine-contract-tests.js",
+   78:     "reconcile:phase147": "node ../../scripts/phase147-data-quality-reconciliation-engine.js",
+   79:     "test:phase148:contract": "node ../../scripts/phase148-decision-action-intelligence-engine-contract-tests.js",
+   80:     "decide:phase148": "node ../../scripts/phase148-decision-action-intelligence-engine.js",
+   81:     "test:phase149:contract": "node ../../scripts/phase149-corrective-action-lifecycle-verification-engine-contract-tests.js",
+   82:     "capa:phase149": "node ../../scripts/phase149-corrective-action-lifecycle-verification-engine.js",
+   83:     "test:phase150:contract": "node ../../scripts/phase150-management-command-centre-contract-tests.js",
+   84:     "command:phase150": "node ../../scripts/phase150-management-command-centre.js",
+   85:     "test:phase151:contract": "node ../../scripts/phase151-live-operations-data-integration-gateway-contract-tests.js",
+   86:     "gateway:phase151": "node ../../scripts/phase151-live-operations-data-integration-gateway.js",
+   87:     "test:phase152:contract": "node ../../scripts/phase152-master-data-registry-idempotent-import-contract-tests.js",
+   88:     "registry:phase152": "node ../../scripts/phase152-master-data-registry-idempotent-import.js",
+   89:     "test:phase153:contract": "node ../../scripts/phase153-transactional-persistence-adapter-contract-tests.js",
+   90:     "store:phase153": "node ../../scripts/phase153-transactional-persistence-adapter.js",
+   91:     "test:phase154:contract": "node ../../scripts/phase154-mongodb-transactional-persistence-adapter-contract-tests.js",
+   92:     "adapter:phase154:help": "node -e \"console.log('See PHASE154_NOTES.md; inject Mongoose connection, record model, commit model, tenantId and batch into commitMongoBatch().')\"",
+   93:     "test:phase155:contract": "node ../../scripts/phase155-api-database-integration-contract-tests.js",
+   94:     "test:phase156:contract": "node ../../scripts/phase156-mongodb-reliability-contract-tests.js",
+   95:     "test:phase156:mongodb": "node ../../scripts/phase156-mongodb-integration-tests.js",
+   96:     "audit:phase157:api": "node ../../scripts/phase157-api-reliability-audit.js",
+   97:     "preflight:phase158:build-integration": "node ../../scripts/phase158-build-integration-preflight.js",
+   98:     "test:phase158:contract": "node ../../scripts/phase158-build-integration-preflight-contract-tests.js",
+   99:     "test:phase159:contract": "node ../../scripts/phase159-idempotent-retry-contract-tests.js",
+  100:     "verify:phase160:runtime": "node ../../scripts/phase160-runtime-verification.js",
+  101:     "test:phase160:contract": "node ../../scripts/phase160-runtime-verification-contract-tests.js",
+  102:     "test:phase161:contract": "node ../../scripts/phase161-tenant-isolation-probe-contract-tests.js",
+  103:     "probe:phase161:tenant-isolation": "node ../../scripts/phase161-live-tenant-isolation-probe.js",
+  104:     "test:phase162:contract": "node ../../scripts/phase162-live-api-smoke-contract-tests.js",
+  105:     "test:phase163:contract": "node ../../scripts/phase163-registry-batch-integration-contract-tests.js",
+  106:     "test:phase163:live": "node ../../scripts/phase163-registry-batch-integration-probe.js",
+  107:     "test:phase165:contract": "node ../../scripts/phase165-concurrency-recovery-contract-tests.js",
+  108:     "test:phase165:live": "node ../../scripts/phase165-concurrency-recovery-integration-tests.js",
+  109:     "test:phase166:contract": "node ../../scripts/phase166-transaction-fault-injection-contract-tests.js",
+  110:     "test:phase166:live": "node ../../scripts/phase166-transaction-fault-injection-integration-tests.js",
+  111:     "test:phase167:contract": "node ../../scripts/phase167-recovery-idempotency-contract-tests.js",
+  112:     "test:phase167:live": "node ../../scripts/phase167-recovery-idempotency-integration-tests.js",
+  113:     "release:phase168:gate": "node ../../scripts/phase168-production-release-gate.js",
+  114:     "test:phase168:contract": "node ../../scripts/phase168-production-release-gate-contract-tests.js",
+  115:     "test:phase169:contract": "node ../../scripts/phase169-security-tenant-isolation-contract-tests.js",
+  116:     "audit:phase169:security": "node ../../scripts/phase169-security-tenant-isolation-audit.js",
+  117:     "test:phase170:contract": "node ../../scripts/phase170-runtime-authorization-contract-tests.js",
+  118:     "probe:phase170:authorization": "node ../../scripts/phase170-runtime-authorization-probe.js",
+  119:     "test:phase171:contract": "node ../../scripts/phase171-security-remediation-contract-tests.js",
+  120:     "audit:phase171:security-readiness": "node ../../scripts/phase171-security-remediation-readiness.js",
+  121:     "audit:phase172:tenant-data-access": "node ../../scripts/phase172-tenant-data-access-audit.js",
+  122:     "test:phase172:contract": "node ../../scripts/phase172-tenant-data-access-contract-tests.js",
+  123:     "test:phase173:contract": "node ../../scripts/phase173-registry-tenant-scope-contract-tests.js",
+  124:     "audit:phase173:registry-tenant-scope": "node ../../scripts/phase173-registry-tenant-scope-audit.js",
+  125:     "test:phase174:contract": "node ../../scripts/phase174-live-registry-isolation-contract-tests.js",
+  126:     "test:phase174:live": "node ../../scripts/phase174-live-registry-isolation-probe.js",
+  127:     "test:phase175:contract": "node ../../scripts/phase175-cross-tenant-write-contract-tests.js",
+  128:     "test:phase175:live": "node ../../scripts/phase175-cross-tenant-write-protection-probe.js",
+  129:     "test:phase176:contract": "node ../../scripts/phase176-audit-trail-integrity-contract-tests.js",
+  130:     "audit:phase176:trail-integrity": "node ../../scripts/phase176-audit-trail-integrity-audit.js",
+  131:     "test:phase177:contract": "node ../../scripts/phase177-audit-tenant-migration-plan-contract-tests.js",
+  132:     "plan:phase177:audit-migration": "node ../../scripts/phase177-audit-tenant-migration-plan.js",
+  133:     "test:phase178:contract": "node ../../scripts/phase178-explicit-tenant-audit-context-contract-tests.js",
+  134:     "test:phase179:contract": "node ../../scripts/phase179-audit-writer-conversion-contract-tests.js",
+  135:     "audit:phase179:audit-writers": "node ../../scripts/phase179-audit-writer-coverage-audit.js",
+  136:     "test:phase180:contract": "node ../../scripts/phase180-audit-writer-migration-readiness-contract-tests.js",
+  137:     "audit:phase180:readiness": "node ../../scripts/phase180-audit-writer-migration-readiness.js",
+  138:     "test:phase181:contract": "node ../../scripts/phase181-audit-call-chain-trace-contract-tests.js",
+  139:     "audit:phase181:trace": "node ../../scripts/phase181-audit-call-chain-trace.js",
+  140:     "test:phase182:contract": "node ../../scripts/phase182-auth-guard-configuration-contract-tests.js",
+  141:     "audit:phase182:auth": "node ../../scripts/phase182-auth-guard-configuration-audit.js",
+  142:     "test:phase183:contract": "node ../../scripts/phase183-public-route-and-jwt-startup-gate-contract-tests.js",
+  143:     "audit:phase183:public-routes": "node ../../scripts/phase183-public-route-and-jwt-startup-gate.js",
+  144:     "test:phase184:contract": "node ../../scripts/phase184-jwt-startup-safety-contract-tests.js",
+  145:     "audit:phase184:jwt-startup": "node ../../scripts/phase184-jwt-startup-safety-audit.js",
+  146:     "test:phase185:contract": "node ../../scripts/phase185-auth-runtime-readiness-contract-tests.js",
+  147:     "audit:phase185:auth-runtime-readiness": "node ../../scripts/phase185-auth-runtime-readiness.js",
+  148:     "test:phase186:contract": "node ../../scripts/phase186-jwt-verification-consistency-contract-tests.js",
+  149:     "audit:phase186:jwt-consistency": "node ../../scripts/phase186-jwt-verification-consistency-audit.js",
+  150:     "test:phase187:contract": "node ../../scripts/phase187-jwt-runtime-contract-tests.js",
+  151:     "probe:phase187:jwt-contract": "node ../../scripts/phase187-jwt-runtime-contract-probe.js",
+  152:     "test:phase188:contract": "node ../../scripts/phase188-authentication-http-smoke-contract-tests.js",
+  153:     "preflight:phase188:runtime": "node ../../scripts/phase188-runtime-build-preflight.js",
+  154:     "test:phase188:http": "node ../../scripts/phase188-authentication-http-smoke.js",
+  155:     "preflight:phase189:build": "node ../../scripts/phase189-build-reproducibility-audit.js",
+  156:     "test:phase189:contract": "node ../../scripts/phase189-build-reproducibility-contract-tests.js",
+  157:     "bootstrap:phase190:lockfile": "node ../../scripts/phase190-lockfile-bootstrap.js",
+  158:     "audit:phase190:build": "node ../../scripts/phase190-build-lockfile-readiness.js",
+  159:     "test:phase190:contract": "node ../../scripts/phase190-build-lockfile-contract-tests.js",
+  160:     "preflight:phase191:build": "node ../../scripts/phase191-clean-install-build-gate.js preflight",
+  161:     "install:phase191:clean": "node ../../scripts/phase191-clean-install-build-gate.js install",
+  162:     "build:phase191:verified": "node ../../scripts/phase191-clean-install-build-gate.js build",
+  163:     "test:phase191:contract": "node ../../scripts/phase191-clean-install-build-contract-tests.js",
+  164:     "diagnose:phase192:dependencies": "node ../../scripts/phase192-dependency-recovery-diagnostics.js",
+  165:     "test:phase192:contract": "node ../../scripts/phase192-dependency-recovery-contract-tests.js",
+  166:     "recover:phase193:lockfile": "node ../../scripts/phase193-lockfile-recovery-gate.js --generate-lockfile",
+  167:     "preflight:phase193:lockfile": "node ../../scripts/phase193-lockfile-recovery-gate.js",
+  168:     "test:phase193:contract": "node ../../scripts/phase193-lockfile-recovery-contract-tests.js",
+  169:     "preflight:phase194:api": "node ../../scripts/phase194-api-build-recovery-orchestrator.js --preflight",
+  170:     "install:phase194:api": "node ../../scripts/phase194-api-build-recovery-orchestrator.js --install",
+  171:     "build:phase194:api": "node ../../scripts/phase194-api-build-recovery-orchestrator.js --build",
+  172:     "recover:phase194:api": "node ../../scripts/phase194-api-build-recovery-orchestrator.js --all",
+  173:     "test:phase194:contract": "node ../../scripts/phase194-api-build-recovery-contract-tests.js",
+  174:     "diagnose:phase195:registry": "node ../../scripts/phase195-registry-lockfile-recovery-diagnostics.js",
+  175:     "test:phase195:contract": "node ../../scripts/phase195-registry-lockfile-recovery-contract-tests.js",
+  176:     "preflight:phase196:lockfile": "node ../../scripts/phase196-local-lockfile-recovery.js",
+  177:     "recover:phase196:lockfile": "node ../../scripts/phase196-local-lockfile-recovery.js --recover",
+  178:     "test:phase196:contract": "node ../../scripts/phase196-local-lockfile-recovery-contract-tests.js",
+  179:     "preflight:phase197:lockfile": "node ../../scripts/phase197-trusted-lockfile-provenance-gate.js",
+  180:     "test:phase197:contract": "node ../../scripts/phase197-trusted-lockfile-provenance-contract-tests.js",
+  181:     "preflight:phase198:lockfile": "node ../../scripts/phase198-trusted-lockfile-intake.js",
+  182:     "inspect:phase198:lockfile": "node ../../scripts/phase198-trusted-lockfile-intake.js --candidate <path-to-trusted-package-lock.json>",
+  183:     "import:phase198:lockfile": "node ../../scripts/phase198-trusted-lockfile-intake.js --candidate <path-to-trusted-package-lock.json> --import",
+  184:     "test:phase198:contract": "node ../../scripts/phase198-trusted-lockfile-intake-contract-tests.js",
+  185:     "preflight:phase199:build": "node ../../scripts/phase199-build-evidence-gate.js",
+  186:     "build:phase199:verified": "node ../../scripts/phase199-build-evidence-gate.js --build",
+  187:     "test:phase199:contract": "node ../../scripts/phase199-build-evidence-gate-contract-tests.js",
+  188:     "audit:phase200:release-evidence": "node ../../scripts/phase200_release_evidence_bundle.js",
+  189:     "test:phase200:contract": "node ../../scripts/phase200_release_evidence_bundle_contract_tests.js",
+  190:     "preflight:phase201:build": "node ../../scripts/phase201_trusted_build_execution_gate.js",
+  191:     "install:phase201:verified": "node ../../scripts/phase201_trusted_build_execution_gate.js --install",
+  192:     "build:phase201:verified": "node ../../scripts/phase201_trusted_build_execution_gate.js --build",
+  193:     "test:phase201:contract": "node ../../scripts/phase201_trusted_build_execution_gate_contract_tests.js",
+  194:     "preflight:phase202:lockfile": "node ../../scripts/phase202_trusted_lockfile_acquisition_kit.js",
+  195:     "validate:phase202:lockfile": "node ../../scripts/phase202_trusted_lockfile_acquisition_kit.js --validate-candidate <path-to-package-lock.json>",
+  196:     "test:phase202:contract": "node ../../scripts/phase202_trusted_lockfile_acquisition_kit_contract_tests.js",
+  197:     "test:phase203:provenance": "node ../../scripts/phase203_lockfile_provenance_attestation_contract_tests.js",
+  198:     "audit:phase203:provenance": "node ../../scripts/phase203_lockfile_provenance_attestation.js",
+  199:     "audit:phase204:trusted-sources": "node ../../scripts/phase204_trusted_source_inventory.js",
+  200:     "test:phase204:contract": "node ../../scripts/phase204_trusted_source_inventory_contract_tests.js",
+  201:     "handoff:phase205:lockfile": "node ../../scripts/phase205_authoritative_lockfile_handoff.js",
+  202:     "test:phase205:contract": "node ../../scripts/phase205_authoritative_lockfile_handoff_contract_tests.js",
+  203:     "accept:phase206:lockfile": "node ../../scripts/phase206_lockfile_acceptance_gate.js",
+  204:     "test:phase206:contract": "node ../../scripts/phase206_lockfile_acceptance_gate_contract_tests.js",
+  205:     "preflight:phase207:build-recovery": "node ../../scripts/phase207_registry_build_recovery.js",
+  206:     "probe:phase207:registry": "node ../../scripts/phase207_registry_build_recovery.js --probe-registry",
+  207:     "install:phase207:clean": "node ../../scripts/phase207_registry_build_recovery.js --install",
+  208:     "build:phase207:api": "node ../../scripts/phase207_registry_build_recovery.js --build",
+  209:     "test:phase207:contract": "node ../../scripts/phase207_registry_build_recovery_contract_tests.js",
+  210:     "recover:phase208:ci-lockfile": "node ../../scripts/phase208_ci_lockfile_recovery_contract_tests.js",
+  211:     "test:phase208:contract": "node ../../scripts/phase208_ci_lockfile_recovery_contract_tests.js",
+  212:     "verify:phase209:ci-artifact": "node ../../scripts/phase209_ci_artifact_verifier.js",
+  213:     "test:phase209:contract": "node ../../scripts/phase209_ci_artifact_verifier_contract_tests.js",
+  214:     "test:phase210:contract": "node ../../scripts/phase210_verified_api_build_contract_tests.js",
+  215:     "workflow:phase210:readme": "echo See .github/workflows/forestos-api-verified-build.yml",
+  216:     "test:phase212:contract": "node ../../scripts/phase212_ci_build_outcome_evidence_contract_tests.js",
+  217:     "preflight:phase215:lockfile": "node ../../scripts/phase215_trusted_lockfile_recovery.js --root ../..",
+  218:     "seed:accounts": "ts-node scripts/seed-biological-asset-accounts.ts",
+  219:     "migrate:po-item-type": "ts-node src/procurement/scripts/migrate-po-item-type.ts",
+  220:     "backfill:biological-assets": "ts-node scripts/backfill-hive-biological-assets.ts",
+  221:     "backfill:is-cash": "ts-node scripts/backfill-is-cash.ts",
+  222:     "seed:apiary": "ts-node scripts/seed-apiary-data.ts",
+  223:     "test": "jest",
+  224:     "test:watch": "jest --watch",
+  225:     "test:cov": "jest --coverage"
+  226:   },
+  227:   "dependencies": {
+  228:     "@nestjs/common": "^10.4.15",
+  229:     "@nestjs/core": "^10.4.15",
+  230:     "@nestjs/jwt": "^10.2.0",
+  231:     "@nestjs/mongoose": "^10.1.0",
+  232:     "@nestjs/passport": "^10.0.3",
+  233:     "@nestjs/platform-express": "^10.4.15",
+  234:     "bcryptjs": "^2.4.3",
+  235:     "class-transformer": "^0.5.1",
+  236:     "class-validator": "^0.14.1",
+  237:     "dotenv": "^18.0.9",
+  238:     "mongoose": "^8.9.5",
+  239:     "multer": "^1.4.5-lts.2",
+  240:     "passport": "^0.7.0",
+  241:     "passport-jwt": "^4.0.1",
+  242:     "reflect-metadata": "^0.2.2",
+  243:     "rxjs": "^7.8.1"
+  244:   },
+  245:   "devDependencies": {
+  246:     "@nestjs/cli": "^10.4.9",
+  247:     "@nestjs/testing": "^10.4.22",
+  248:     "@types/bcryptjs": "^2.4.6",
+  249:     "@types/express": "^5.0.6",
+  250:     "@types/jest": "^29.5.14",
+  251:     "@types/multer": "^2.3.0",
+  252:     "@types/node": "^22.20.5",
+  253:     "@types/passport-jwt": "^4.0.1",
+  254:     "jest": "^29.7.0",
+  255:     "mongodb-memory-server": "^10.4.3",
+  256:     "mongodb-memory-server-core": "^10.4.3",
+  257:     "ts-jest": "^29.4.15",
+  258:     "ts-node": "^10.9.2",
+  259:     "typescript": "^5.7.2"
+  260:   },
+  261:   "jest": {
+  262:     "moduleFileExtensions": [
+  263:       "js",
+  264:       "json",
+  265:       "ts"
+  266:     ],
+  267:     "rootDir": "src",
+  268:     "testRegex": ".*\\.spec\\.ts$",
+  269:     "transform": {
+  270:       "^.+\\.(t|j)s$": [
+  271:         "ts-jest",
+  272:         {
+  273:           "tsconfig": "tsconfig.json"
+  274:         }
+  275:       ]
+  276:     },
+  277:     "globals": {
+  278:       "MONGOMS_SYSTEM_BINARY": "C:\\path\\to\\mongod.exe"
+  279:     },
+  280:     "testEnvironment": "node",
+  281:     "testTimeout": 60000
+  282:   },
+  283:   "workflow:phase212:build-evidence": "echo See .github/workflows/forestos-api-verified-build.yml and PHASE212_NOTES.md",
+  284:   "test:phase215:contract": "node ../../scripts/phase215_trusted_lockfile_recovery_contract_tests.js"
+  285: }
+
+--- FILE: apps\api\nest-cli.json ---
+    1: {"collection":"@nestjs/schematics","sourceRoot":"src"}
+
+--- FILE: apps\api\tsconfig.json ---
+    1: {
+    2:     "compilerOptions":  {
+    3:                             "module":  "commonjs",
+    4:                             "declaration":  true,
+    5:                             "esModuleInterop":  true,
+    6:                             "types":  [
+    7:                                           "node",
+    8:                                            "jest"
+    9:                                       ],
+   10:                             "removeComments":  true,
+   11:                             "emitDecoratorMetadata":  true,
+   12:                             "experimentalDecorators":  true,
+   13:                             "target":  "ES2022",
+   14:                             "sourceMap":  true,
+   15:                             "outDir":  "./dist",
+   16:                             "rootDir":  "./src",
+   17:                             "strict":  true,
+   18:                             "strictPropertyInitialization":  false,
+   19:                             "skipLibCheck":  true
+   20:                         },
+   21:   "include": [
+   22:     "src/**/*.ts"
+   23:   ],
+   24:     "exclude":  [
+   25:                     "phase192-auth-guard-backup-20261104",
+   26:                     "dist"
+   27:                 ]
+   28: }
+
+--- FILE: apps\api\tsconfig.json.phase192-backup ---
+    1: {"compilerOptions":{"module":"commonjs","declaration":true,"esModuleInterop": true,
+    2: "types": ["node"],"removeComments":true,"emitDecoratorMetadata":true,"experimentalDecorators":true,"target":"ES2022","sourceMap":true,"outDir":"./dist","strict": true,
+    3:     "strictPropertyInitialization": false,"skipLibCheck":true}}
+
+--- 9. MODULE REGISTRATION AND SHARED MODEL CONSUMERS ---
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\phase139_authorization_20261204_131739\src\maintenance\maintenance.module.ts:11: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\phase139_authorization_20261204_131739\src\procurement\procurement.module.ts:19: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\phase139_authorization_20261204_131739\src\registry-persistence\registry-persistence.module.ts:9: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\phase139_authorization_20261204_131739\src\workforce\workforce.module.ts:12: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\phase199.19.1.14-harvest\harvest.module.ts:8: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\stage32i_h_r13c_registry_provider_20261207_074127\organizations.module.ts:14: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\stage32i_h_r13f_encoding_20261207_074323\organizations.module.ts:15: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\stage32i_h_r13f_encoding_20261207_074430\organizations.module.ts:15: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\stage32i_h_r13f_encoding_20261207_074504\organizations.module.ts:15: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\stage32i_h_r14c2c_20261208_031545\src\case-evidence\case-evidence.module.ts:14: @Module({imports:[CommonModule,AuditModule,OrganizationsModule,MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\stage32i_h_r14c2d_r10a_20261208_065732\src\case-evidence\case-evidence.module.ts:14: @Module({imports:[CommonModule,AuditModule,OrganizationsModule,MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\stage32i_h_r14d2_20261208_073008\src\case-evidence\case-evidence.module.ts:14: @Module({imports:[CommonModule,AuditModule,OrganizationsModule,MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\stage32i_h_r14d4b_20261208_073525\src\case-evidence\case-evidence.module.ts:14: @Module({imports:[CommonModule,AuditModule,OrganizationsModule,MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\stage32i_h_r14e5_preimplementation_20261209_062312\src\case-evidence\case-evidence.module.ts:14: @Module({imports:[CommonModule,AuditModule,OrganizationsModule,MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_case_evidence_prepatch_20261204_231615\src\case-evidence\case-evidence.module.ts:11: @Module({imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_case_evidence_prepatch_20261205_004126\src\case-evidence\case-evidence.module.ts:11: @Module({imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_case_evidence_prepatch_20261205_004126\src\notification-policies\notification-policies.module.ts:9: imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_case_evidence_r12_baseline_20261207_073623\src\case-evidence\case-evidence.module.ts:14: @Module({imports:[CommonModule,AuditModule,OrganizationsModule,MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_case_evidence_r12_baseline_20261207_073623\src\organizations\organizations.module.ts:14: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_case_evidence_stage32i_implementation_prepatch_20261207_070833\case-evidence.module.ts:14: @Module({imports:[CommonModule,AuditModule,OrganizationsModule,MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_case_evidence_stage32i_install_20261207_064244\case-evidence.module.ts:11: @Module({imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_case_evidence_stage32i_prepatch_20261207_041208\case-evidence.module.ts:11: @Module({imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_cashflow_baseline_20261204_211144\src\cashflow\cashflow.module.ts:9: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_cashflow_prepatch_20261204_211634\src\cashflow\cashflow.module.ts:9: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_dependent_domains_20261204_181201\src\capital-allocation\capital-allocation.module.ts:9: @Module({imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_dependent_domains_20261204_181201\src\capital-spend-verification\capital-spend-verification.module.ts:9: @Module({imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_dependent_domains_20261204_181201\src\case-evidence\case-evidence.module.ts:11: @Module({imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_dependent_domains_20261204_181201\src\financial-action-centre\financial-action-centre.module.ts:10: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_dependent_domains_20261204_181201\src\financial-audit-trail\financial-audit-trail.module.ts:13: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_dependent_domains_20261204_181201\src\financial-control-performance\financial-control-performance.module.ts:8: imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_dependent_domains_20261204_181201\src\financial-control-report\financial-control-report.module.ts:12: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_dependent_domains_20261204_181201\src\financial-escalations\financial-escalations.module.ts:12: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_dependent_domains_20261204_181201\src\financial-investigation-cases\financial-investigation-cases.module.ts:7: @Module({ imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_dependent_domains_20261204_181201\src\financial-investigations\financial-investigation.module.ts:7: @Module({imports:[MongooseModule.forFeature([{name:FinancialInvestigation.name,schema:FinancialInvestigationSchema}]),AuditModule],controllers:[FinancialInvestigationController],providers:[FinancialInvestigationService]})
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_dependent_domains_20261204_181201\src\reinvestment-decision-engine\reinvestment-decision-engine.module.ts:8: imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_downstream_consumers_20261204_180537\src\financial-exceptions\financial-exceptions.module.ts:9: imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_downstream_consumers_20261204_180537\src\financial-governance\financial-governance.module.ts:11: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_downstream_consumers_20261204_180537\src\monthly-financial-close\monthly-financial-close.module.ts:13: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_financial_exceptions_prepatch_20261204_220000\financial-exceptions.module.ts:9: imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_financial_investigations_patch_20261204_232115\src\financial-investigations\financial-investigation.module.ts:7: @Module({imports:[MongooseModule.forFeature([{name:FinancialInvestigation.name,schema:FinancialInvestigationSchema}]),AuditModule],controllers:[FinancialInvestigationController],providers:[FinancialInvestigationService]})
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_financial_reconciliation_20261204_215117\financial-reconciliation.module.ts:9: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_financial_reconciliation_stage28d_prepatch_20261204_220224\financial-reconciliation.module.ts:9: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_frozen_manifest_20261204_195912\files\src\capital-allocation\capital-allocation.module.ts:9: @Module({imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_frozen_manifest_20261204_195912\files\src\capital-spend-verification\capital-spend-verification.module.ts:9: @Module({imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_frozen_manifest_20261204_195912\files\src\case-evidence\case-evidence.module.ts:11: @Module({imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_frozen_manifest_20261204_195912\files\src\cashflow\cashflow.module.ts:9: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_frozen_manifest_20261204_195912\files\src\financial-action-centre\financial-action-centre.module.ts:10: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_frozen_manifest_20261204_195912\files\src\financial-audit-trail\financial-audit-trail.module.ts:13: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_frozen_manifest_20261204_195912\files\src\financial-control-performance\financial-control-performance.module.ts:8: imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_frozen_manifest_20261204_195912\files\src\financial-control-report\financial-control-report.module.ts:12: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_frozen_manifest_20261204_195912\files\src\financial-escalations\financial-escalations.module.ts:12: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_frozen_manifest_20261204_195912\files\src\financial-evidence\financial-evidence.module.ts:7: @Module({ imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_frozen_manifest_20261204_195912\files\src\financial-exceptions\financial-exceptions.module.ts:9: imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_frozen_manifest_20261204_195912\files\src\financial-governance\financial-governance.module.ts:11: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_frozen_manifest_20261204_195912\files\src\financial-investigation-cases\financial-investigation-cases.module.ts:7: @Module({ imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_frozen_manifest_20261204_195912\files\src\financial-investigations\financial-investigation.module.ts:7: @Module({imports:[MongooseModule.forFeature([{name:FinancialInvestigation.name,schema:FinancialInvestigationSchema}]),AuditModule],controllers:[FinancialInvestigationController],providers:[FinancialInvestigationService]})
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_frozen_manifest_20261204_195912\files\src\financial-reconciliation\financial-reconciliation.module.ts:9: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_frozen_manifest_20261204_195912\files\src\monthly-financial-close\monthly-financial-close.module.ts:13: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_frozen_manifest_20261204_195912\files\src\reinvestment-decision-engine\reinvestment-decision-engine.module.ts:8: imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_frozen_manifest_20261204_195912\files\src\statement-matching\statement-matching.module.ts:20: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_investigations_prepatch_20261204_231433\src\financial-investigation-cases\financial-investigation-cases.module.ts:7: @Module({ imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_investigations_prepatch_20261204_231433\src\financial-investigations\financial-investigation.module.ts:7: @Module({imports:[MongooseModule.forFeature([{name:FinancialInvestigation.name,schema:FinancialInvestigationSchema}]),AuditModule],controllers:[FinancialInvestigationController],providers:[FinancialInvestigationService]})
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_investigation_cases_prepatch_20261204_234751\financial-investigation-cases.module.ts:7: @Module({ imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_notification_policies_partial_stage32h_20261205_005204\src\notification-policies\notification-policies.module.ts:10: imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_notification_policies_partial_stage32h_20261205_005305\src\notification-policies\notification-policies.module.ts:10: imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_notification_policies_prepatch_20261205_004725\src\notification-policies\notification-policies.module.ts:9: imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_notification_policies_stage32h_r4_20261205_010448\notification-policies.module.ts:10: imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_statement_matching_patch_20261204_184416\src\statement-matching\statement-matching.module.ts:11: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_subwave1_20261204_173637\src\financial-reconciliation\financial-reconciliation.module.ts:9: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_subwave1_20261204_173637\src\organizations\organizations.module.ts:14: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_subwave1_20261204_173637\src\statement-matching\statement-matching.module.ts:11: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_upstream_dependencies_20261204_181534\src\cashflow\cashflow.module.ts:9: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_upstream_dependencies_20261204_181534\src\financial-evidence\financial-evidence.module.ts:7: @Module({ imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.module.ts:24: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\financial-reports.service.spec.ts:34: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\periods.service.spec.ts:35: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.spec.ts:48: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\trial-balance.service.spec.ts:32: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\alert-center\alert-center.module.ts:12: imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary\apiary-gl.service.spec.ts:55: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.module.ts:12: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-intelligence\apiary-intelligence.module.ts:10: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-operations\apiary-operations.module.ts:11: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.module.ts:10: MongooseModule.forFeature([{ name: AuditEvent.name, schema: AuditEventSchema }]),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\auth\auth.module.ts:9: @Module({imports:[MongooseModule.forFeature([{name:User.name,schema:UserSchema}]),JwtModule.register({secret:resolveJwtSecret(process.env),signOptions:{expiresIn:'8h'}})],controllers:[AuthController],providers:[AuthGuard,{provide:APP_GUARD,useClass:AuthGuard}],exports:[JwtModule]})
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\backup-continuity\backup-continuity.module.ts:6: @Module({imports:[MongooseModule.forFeature([{name:BackupRecord.name,schema:BackupRecordSchema}])],controllers:[BackupContinuityController],providers:[BackupContinuityService]})
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets.module.ts:12: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.module.ts:9: @Module({imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.module.ts:9: @Module({imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.module.ts:14: @Module({imports:[CommonModule,AuditModule,OrganizationsModule,MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.module.ts:18: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.module.ts:15: imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.module.ts:7: @Module({imports:[MongooseModule.forFeature([{name:CorrectiveAction.name,schema:CorrectiveActionSchema},{name:FieldInspection.name,schema:FieldInspectionSchema}])],controllers:[CorrectiveActionsController],providers:[CorrectiveActionsService]})
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:9: constructor(@InjectModel(CorrectiveAction.name) private readonly model:Model<CorrectiveActionDocument>, @InjectModel(FieldInspection.name) private readonly inspections:Model<FieldInspectionDocument>){}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cost-intelligence\cost-intelligence.module.ts:9: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.module.ts:15: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.module.ts:42: //   imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.module.ts:11: @Module({imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\evidence\evidence.module.ts:11: MongooseModule.forFeature([{ name: Evidence.name, schema: EvidenceSchema }]),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\evidence\evidence.module.ts:22: // @Module({imports:[MongooseModule.forFeature([{name:Evidence.name,schema:EvidenceSchema}]),AuditModule],controllers:[EvidenceController],providers:[EvidenceService]}) export class EvidenceModule{}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\farm-map\farm-map.module.ts:7: imports:[MongooseModule.forFeature([{name:FarmMapFeature.name,schema:FarmMapFeatureSchema}])],
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.module.ts:12: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.module.ts:8: imports: [MongooseModule.forFeature([{ name: FieldInspection.name, schema: FieldInspectionSchema }])],
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:9: constructor(@InjectModel(FieldInspection.name) private readonly model: Model<FieldInspectionDocument>) {}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-logs\field-logs.module.ts:2: @Module({imports:[MongooseModule.forFeature([{name:FieldLog.name,schema:FieldLogSchema}])],controllers:[FieldLogsController],providers:[FieldLogsService]}) export class FieldLogsModule{}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-navigation\field-navigation.module.ts:8: imports: [MongooseModule.forFeature([{ name: FieldNavigationRecord.name, schema: FieldNavigationSchema }])],
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-verification\field-verification.module.ts:6: @Module({imports:[MongooseModule.forFeature([{name:FieldVerification.name,schema:FieldVerificationSchema}])],controllers:[FieldVerificationController],providers:[FieldVerificationService],exports:[FieldVerificationService]})
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.module.ts:10: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.module.ts:12: MongooseModule.forFeature([{ name: FinanceTransaction.name, schema: FinanceTransactionSchema }]),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-action-centre\financial-action-centre.module.ts:10: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-audit-trail\financial-audit-trail.module.ts:13: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-control-performance\financial-control-performance.module.ts:8: imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-control-report\financial-control-report.module.ts:12: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-escalations\financial-escalations.module.ts:12: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-evidence\financial-evidence.module.ts:7: @Module({ imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.module.ts:24: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-governance\financial-governance.module.ts:11: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.module.ts:18: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.module.ts:14: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.module.ts:15: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reports\financial-reports.module.ts:8: imports: [MongooseModule.forFeature([{ name: FinanceTransaction.name, schema: FinanceTransactionSchema }])],
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\growth\growth.module.ts:3: @Module({imports:[MongooseModule.forFeature([{name:GrowthSample.name,schema:GrowthSampleSchema},{name:Plantation.name,schema:PlantationSchema}]),OrganizationsModule],controllers:[GrowthController],providers:[GrowthService]}) export class GrowthModule{}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.module.ts:18: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest-intake\harvest-intake.module.ts:12: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\hives\hives.module.ts:11: MongooseModule.forFeature([{ name: Hive.name, schema: HiveSchema }]),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\hives\hives.service.spec.ts:49: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.module.ts:11: MongooseModule.forFeature([{ name: Inspection.name, schema: InspectionSchema }]),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.module.ts:26: // @Module({imports:[MongooseModule.forFeature([{name:Inspection.name,schema:InspectionSchema}]),AuditModule],controllers:[InspectionsController],providers:[InspectionsService]})
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.module.ts:8: @Module({imports:[MongooseModule.forFeature([{name:WorkflowEvent.name,schema:WorkflowEventSchema}]),InventoryControlModule,OrganizationsModule],controllers:[IntegrationWorkflowsController],providers:[IntegrationWorkflowsService]})
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory\inventory.module.ts:2: @Module({imports:[MongooseModule.forFeature([{name:InventoryItem.name,schema:InventoryItemSchema}]),OrganizationsModule],controllers:[InventoryController],providers:[InventoryService]}) export class InventoryModule{}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory-control\inventory-control.module.ts:12: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\investment\investment.module.ts:9: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\maintenance\maintenance.module.ts:12: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\management-intelligence\management-intelligence.module.ts:11: @Module({imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:13: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.module.ts:10: imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\nursery\nursery.module.ts:13: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.module.ts:15: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\performance-intelligence\performance-intelligence.module.ts:11: imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\performance-strategy\performance-strategy.module.ts:6: @Module({imports:[MongooseModule.forFeature([{name:PerformanceTarget.name,schema:PerformanceTargetSchema},{name:PerformanceUpdate.name,schema:PerformanceUpdateSchema}])],controllers:[PerformanceStrategyController],providers:[PerformanceStrategyService]})
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\photo-evidence\photo-evidence.module.ts:6: @Module({imports:[MongooseModule.forFeature([{name:PhotoEvidence.name,schema:PhotoEvidenceSchema}])],controllers:[PhotoEvidenceController],providers:[PhotoEvidenceService],exports:[PhotoEvidenceService]})
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\plantations\plantations.module.ts:1: import {OrganizationsModule} from '../organizations/organizations.module';import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {Plantation,PlantationSchema} from './plantation.schema';import {PlantationsController} from './plantations.controller';import {PlantationsService} from './plantations.service';import {AuditModule} from '../audit/audit.module';import {GrowthSample,GrowthSampleSchema} from '../growth/growth.schema';@Module({imports:[MongooseModule.forFeature([{name:Plantation.name,schema:PlantationSchema},{name:GrowthSample.name,schema:GrowthSampleSchema}]),AuditModule,OrganizationsModule],controllers:[PlantationsController],providers:[PlantationsService]}) export class PlantationsModule{}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.module.ts:20: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.service.spec.ts:50: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\regeneration\regeneration.module.ts:13: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\registry-persistence\registry-persistence.module.ts:10: imports: [OrganizationsModule, MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.module.ts:8: imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\risk-management\risk-management.module.ts:8: imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\sales\sales.module.ts:2: @Module({imports:[MongooseModule.forFeature([{name:SalesOrder.name,schema:SalesOrderSchema}]),OrganizationsModule],controllers:[SalesController],providers:[SalesService]}) export class SalesModule{}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\standard-operating-procedures\standard-operating-procedures.module.ts:10: imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.module.ts:20: MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.module.ts:10: MongooseModule.forFeature([{ name: FieldTask.name, schema: FieldTaskSchema }]),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.module.ts:19: // @Module({imports:[MongooseModule.forFeature([{name:FieldTask.name,schema:FieldTaskSchema}])],controllers:[TasksController],providers:[TasksService]}) export class TasksModule{}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\video-evidence\video-evidence.module.ts:10: MongooseModule.forFeature([{ name: VideoEvidence.name, schema: VideoEvidenceSchema }]),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.module.ts:13: MongooseModule.forFeature([
+
+--- 10. FINAL GIT STATUS ---
+
+
+
+========== STAGE 4BE-10I COMPLETE ==========
+Audit log: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\audit-logs\stage4be-10i-design-verification-20261210-124257.txt
+**********************
+Windows PowerShell transcript end
+End time: 20261210124322
+**********************

@@ -1,0 +1,277 @@
+STAGE 32D - NOTIFICATION POLICIES FULL SOURCE REVIEW
+Generated: 2026-12-05T00:38:00.9466785+01:00
+API root: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api
+READ ONLY - NO SOURCE OR DATABASE CHANGES
+
+========== DIRECTORY INVENTORY ==========
+notification-policies.controller.ts | 1047 bytes | SHA256 3A530E72810700F01175E47254621E03F42E6C11FACCBD99BB298915944D831D
+notification-policies.module.ts | 974 bytes | SHA256 A9F98B358A656D15AA28FCDFF416F614A26AF8DA2E268EAA17CB9C9A05400A25
+notification-policies.service.ts | 8062 bytes | SHA256 FAA6424CE6DEF1B6DA7C3031111B98BE0E808177B0422ABE9ECD19B376C45726
+notification-policy.schema.ts | 1253 bytes | SHA256 C54AFB8464BC72C5ABB1D659ECF6932DDAC522D425D6DA374900E7B5A8295076
+notification-policy-event.schema.ts | 760 bytes | SHA256 6241C38FD218B4DCFA2EEDCDBEF18FDFDFD932FE5C878368EC7D47D9899B93A8
+
+========== TARGET SOURCE FILES ==========
+
+================================================================================================
+FILE: src/notification-policies/notification-policies.controller.ts
+================================================================================================
+SHA256: 3A530E72810700F01175E47254621E03F42E6C11FACCBD99BB298915944D831D
+LINE COUNT: 15
+
+    1: import {Body,Controller,Get,Param,Patch,Post,Query,Req} from '@nestjs/common';
+    2: import {Roles} from '../auth/roles.decorator';
+    3: import {NotificationPoliciesService} from './notification-policies.service';
+    4: @Controller('notification-policies')
+    5: @Roles('owner')
+    6: export class NotificationPoliciesController{
+    7:  constructor(private service:NotificationPoliciesService){}
+    8: 
+    9:  @Post('evaluate') evaluate(@Body() body:any,@Req() req:any){return this.service.evaluate(this.actor(req),true)}
+   10:  @Get() list(){return this.service.list()}
+   11:  @Post() create(@Body() body:any,@Req() req:any){return this.service.create(body,this.actor(req))}
+   12:  @Patch(':policyKey') update(@Param('policyKey') key:string,@Body() body:any,@Req() req:any){return this.service.update(key,body,this.actor(req))}
+   13:  @Get(':policyKey/history') history(@Param('policyKey') key:string,@Query('limit') limit?:string){return this.service.history(key,limit===undefined?100:Number(limit))}
+   14:  private actor(req:any){const u=req.user||{};return String(u.email||u.username||u.sub||'unknown').toLowerCase()}
+   15: }
+
+================================================================================================
+FILE: src/notification-policies/notification-policies.module.ts
+================================================================================================
+SHA256: A9F98B358A656D15AA28FCDFF416F614A26AF8DA2E268EAA17CB9C9A05400A25
+LINE COUNT: 17
+
+    1: import {Module} from '@nestjs/common';
+    2: import {MongooseModule} from '@nestjs/mongoose';
+    3: import {NotificationPolicy,NotificationPolicySchema} from './notification-policy.schema';
+    4: import {NotificationPolicyEvent,NotificationPolicyEventSchema} from './notification-policy-event.schema';
+    5: import {NotificationPoliciesController} from './notification-policies.controller';
+    6: import {NotificationPoliciesService} from './notification-policies.service';
+    7: import {EvidenceRecoveryIncident,EvidenceRecoveryIncidentSchema} from '../case-evidence/evidence-recovery-incident.schema';
+    8: @Module({
+    9:  imports:[MongooseModule.forFeature([
+   10:   {name:NotificationPolicy.name,schema:NotificationPolicySchema},
+   11:   {name:NotificationPolicyEvent.name,schema:NotificationPolicyEventSchema},
+   12:   {name:EvidenceRecoveryIncident.name,schema:EvidenceRecoveryIncidentSchema}
+   13:  ])],
+   14:  controllers:[NotificationPoliciesController],
+   15:  providers:[NotificationPoliciesService]
+   16: })
+   17: export class NotificationPoliciesModule{}
+
+================================================================================================
+FILE: src/notification-policies/notification-policies.service.ts
+================================================================================================
+SHA256: FAA6424CE6DEF1B6DA7C3031111B98BE0E808177B0422ABE9ECD19B376C45726
+LINE COUNT: 98
+
+    1: import {BadRequestException,ConflictException,Injectable,NotFoundException} from '@nestjs/common';
+    2: import {InjectModel} from '@nestjs/mongoose';
+    3: import {Model} from 'mongoose';
+    4: import {NotificationPolicy} from './notification-policy.schema';
+    5: import {NotificationPolicyEvent} from './notification-policy-event.schema';
+    6: import {EvidenceRecoveryIncident} from '../case-evidence/evidence-recovery-incident.schema';
+    7: 
+    8: const allowedSeverities=['critical','high','medium','low'];
+    9: const allowedChannels=['webhook','internal_log'];
+   10: @Injectable()
+   11: export class NotificationPoliciesService {
+   12:  constructor(
+   13:   @InjectModel(NotificationPolicy.name) private policies:Model<NotificationPolicy>,
+   14:   @InjectModel(NotificationPolicyEvent.name) private events:Model<NotificationPolicyEvent>,
+   15:   @InjectModel(EvidenceRecoveryIncident.name) private incidents:Model<EvidenceRecoveryIncident>,
+   16:  ){}
+   17:  private clean(body:any, partial=false){
+   18:   if(!body||typeof body!=='object'||Array.isArray(body))throw new BadRequestException('A policy object is required');
+   19:   const out:any={};
+   20:   if(!partial||body.name!==undefined){const v=String(body.name||'').trim();if(!v||v.length>120)throw new BadRequestException('name is required and must be at most 120 characters');out.name=v;}
+   21:   if(!partial||body.description!==undefined){const v=String(body.description||'').trim();if(!v||v.length>500)throw new BadRequestException('description is required and must be at most 500 characters');out.description=v;}
+   22:   if(!partial||body.severity!==undefined){if(!allowedSeverities.includes(body.severity))throw new BadRequestException('severity must be critical, high, medium, or low');out.severity=body.severity;}
+   23:   for(const [key,min,max,def] of [['dueSoonDays',1,30,1],['overdueRepeatHours',1,720,24],['approvalWaitingHours',1,720,24]] as any[]){
+   24:    if(!partial||body[key]!==undefined){const v=Number(body[key]??def);if(!Number.isInteger(v)||v<min||v>max)throw new BadRequestException(`${key} must be an integer between ${min} and ${max}`);out[key]=v;}
+   25:   }
+   26:   if(!partial||body.enabled!==undefined){if(body.enabled!==undefined&&typeof body.enabled!=='boolean')throw new BadRequestException('enabled must be boolean');out.enabled=body.enabled??true;}
+   27:   if(!partial||body.recipients!==undefined){
+   28:    const raw=body.recipients??[];if(!Array.isArray(raw)||raw.length>50)throw new BadRequestException('recipients must be an array with at most 50 entries');
+   29:    const vals=raw.map((x:any)=>String(x).trim().slice(0,160)).filter(Boolean);
+   30:    if(vals.some((x:string)=>/[\r\n]/.test(x)))throw new BadRequestException('recipients cannot contain line breaks');
+   31:    out.recipients=[...new Set(vals)];
+   32:   }
+   33:   if(!partial||body.channels!==undefined){
+   34:    const raw=body.channels??['internal_log'];if(!Array.isArray(raw)||raw.length===0||raw.some((x:any)=>!allowedChannels.includes(x)))throw new BadRequestException('channels must contain webhook and/or internal_log');
+   35:    out.channels=[...new Set(raw)];
+   36:   }
+   37:   return out;
+   38:  }
+   39:  async list(){
+   40:   const rows=await this.policies.find({}).sort({severity:1,policyKey:1}).lean();
+   41:   return {items:rows,total:rows.length,notice:'Policies are configuration records. The escalation evaluator must explicitly consume them before they affect delivery.'};
+   42:  }
+   43:  async create(body:any,actor:string){
+   44:   const policyKey=String(body?.policyKey||'').trim().toLowerCase();
+   45:   if(!/^[a-z0-9][a-z0-9_-]{2,63}$/.test(policyKey))throw new BadRequestException('policyKey must be 3â€“64 lowercase letters, numbers, underscores, or hyphens');
+   46:   const reason=String(body?.reason||'').trim();if(reason.length<10||reason.length>1000)throw new BadRequestException('A change reason of 10â€“1000 characters is required');
+   47:   const data=this.clean(body);
+   48:   try{
+   49:    const doc=await this.policies.create({...data,policyKey,recordVersion:1,updatedBy:actor});
+   50:    await this.events.create({policyKey,actor,action:'created',reason,before:null,after:this.snapshot(doc),newVersion:1});
+   51:    return doc.toObject();
+   52:   }catch(e:any){if(e?.code===11000)throw new ConflictException('A policy with this key already exists');throw e;}
+   53:  }
+   54:  async update(policyKey:string,body:any,actor:string){
+   55:   const key=String(policyKey||'').trim().toLowerCase();const reason=String(body?.reason||'').trim();
+   56:   if(reason.length<10||reason.length>1000)throw new BadRequestException('A change reason of 10â€“1000 characters is required');
+   57:   const expected=Number(body?.expectedVersion);if(!Number.isInteger(expected)||expected<1)throw new BadRequestException('expectedVersion is required for optimistic concurrency');
+   58:   const before:any=await this.policies.findOne({policyKey:key}).lean();if(!before)throw new NotFoundException('Notification policy not found');
+   59:   if(before.recordVersion!==expected)throw new ConflictException('Policy changed since it was loaded; refresh and try again');
+   60:   const patch=this.clean(body,true);if(!Object.keys(patch).length)throw new BadRequestException('No policy fields to update');
+   61:   const after:any=await this.policies.findOneAndUpdate({policyKey:key,recordVersion:expected},{$set:{...patch,updatedBy:actor},$inc:{recordVersion:1}},{new:true,runValidators:true}).lean();
+   62:   if(!after)throw new ConflictException('Policy changed concurrently; refresh and try again');
+   63:   const action=patch.enabled===true?'enabled':patch.enabled===false?'disabled':'updated';
+   64:   await this.events.create({policyKey:key,actor,action,reason,before:this.snapshot(before),after:this.snapshot(after),previousVersion:expected,newVersion:after.recordVersion});
+   65:   return after;
+   66:  }
+   67:  async history(policyKey:string,limit=100){
+   68:   const key=String(policyKey||'').trim().toLowerCase();const n=Math.max(1,Math.min(500,Math.floor(Number(limit)||100)));
+   69:   return this.events.find({policyKey:key}).sort({createdAt:-1}).limit(n).lean();
+   70:  }
+   71: 
+   72:  async evaluate(actor='system:policy-evaluator',dryRun=true){
+   73:   const policies:any[]=await this.policies.find({enabled:true}).sort({severity:1,policyKey:1}).lean();
+   74:   const now=new Date();
+   75:   const openIncidents:any[]=await this.incidents.find({status:{$ne:'closed'}}).sort({dueDate:1,updatedAt:1}).limit(2000).lean();
+   76:   const results:any[]=[];
+   77:   for(const incident of openIncidents){
+   78:    const due=incident.dueDate?new Date(incident.dueDate):null;
+   79:    const daysOverdue=due&&due<now?Math.floor((now.getTime()-due.getTime())/86400000):0;
+   80:    const daysUntilDue=due&&due>=now?Math.ceil((due.getTime()-now.getTime())/86400000):null;
+   81:    const candidates=policies.filter(p=>p.severity===incident.severity);
+   82:    const matching=candidates.find(p=>{
+   83:     if(incident.status==='awaiting_approval'){
+   84:      const updated=incident.updatedAt?new Date(incident.updatedAt):new Date(incident.createdAt||now);
+   85:      return (now.getTime()-updated.getTime())>=Number(p.approvalWaitingHours||24)*3600000;
+   86:     }
+   87:     if(daysOverdue>0)return daysOverdue*24>=Number(p.overdueRepeatHours||24);
+   88:     if(daysUntilDue!==null)return daysUntilDue<=Number(p.dueSoonDays||1);
+   89:     return !String(incident.assignedTo||'').trim() && ['critical','high'].includes(incident.severity);
+   90:    });
+   91:    if(!matching)continue;
+   92:    results.push({incidentId:String(incident._id),incidentCode:incident.incidentCode,severity:incident.severity,status:incident.status,policyKey:matching.policyKey,policyVersion:matching.recordVersion,recipients:matching.recipients||[],channels:matching.channels||['internal_log'],dueDate:incident.dueDate||null,daysOverdue,reason:incident.status==='awaiting_approval'?'approval_waiting':daysOverdue>0?'overdue':daysUntilDue!==null?'due_soon':'unassigned'});
+   93:   }
+   94:   return {evaluatedAt:now.toISOString(),actor,dryRun:true,mode:'preview_only',policiesEvaluated:policies.length,incidentsScanned:openIncidents.length,scanTruncated:openIncidents.length===2000,matches:results.length,results,notice:'This evaluation previews policy matches. It does not enqueue or send notifications.'};
+   95:  }
+   96: 
+   97:  private snapshot(v:any){if(!v)return null;const o:any={};for(const k of ['policyKey','name','description','severity','enabled','dueSoonDays','overdueRepeatHours','approvalWaitingHours','recipients','channels','recordVersion','updatedBy'])o[k]=v[k];return o;}
+   98: }
+
+================================================================================================
+FILE: src/notification-policies/notification-policy.schema.ts
+================================================================================================
+SHA256: C54AFB8464BC72C5ABB1D659ECF6932DDAC522D425D6DA374900E7B5A8295076
+LINE COUNT: 21
+
+    1: import {Prop,Schema,SchemaFactory} from '@nestjs/mongoose';
+    2: import {HydratedDocument} from 'mongoose';
+    3: 
+    4: @Schema({timestamps:true,versionKey:false})
+    5: export class NotificationPolicy {
+    6:  @Prop({required:true,unique:true,trim:true,lowercase:true}) policyKey!:string;
+    7:  @Prop({required:true,trim:true,maxlength:120}) name!:string;
+    8:  @Prop({required:true,trim:true,maxlength:500}) description!:string;
+    9:  @Prop({required:true,enum:['critical','high','medium','low']}) severity!:string;
+   10:  @Prop({type:Boolean,default:true}) enabled!:boolean;
+   11:  @Prop({type:Number,default:1,min:1,max:30}) dueSoonDays!:number;
+   12:  @Prop({type:Number,default:24,min:1,max:720}) overdueRepeatHours!:number;
+   13:  @Prop({type:Number,default:24,min:1,max:720}) approvalWaitingHours!:number;
+   14:  @Prop({type:[String],default:[]}) recipients!:string[];
+   15:  @Prop({type:[String],enum:['webhook','internal_log'],default:['internal_log']}) channels!:string[];
+   16:  @Prop({type:Number,default:1,min:1,max:100000}) recordVersion!:number;
+   17:  @Prop({required:true,trim:true}) updatedBy!:string;
+   18: }
+   19: export type NotificationPolicyDocument=HydratedDocument<NotificationPolicy>;
+   20: export const NotificationPolicySchema=SchemaFactory.createForClass(NotificationPolicy);
+   21: NotificationPolicySchema.index({severity:1,enabled:1});
+
+================================================================================================
+FILE: src/notification-policies/notification-policy-event.schema.ts
+================================================================================================
+SHA256: 6241C38FD218B4DCFA2EEDCDBEF18FDFDFD932FE5C878368EC7D47D9899B93A8
+LINE COUNT: 14
+
+    1: import {Prop,Schema,SchemaFactory} from '@nestjs/mongoose';
+    2: @Schema({timestamps:true,versionKey:false})
+    3: export class NotificationPolicyEvent {
+    4:  @Prop({required:true,index:true}) policyKey!:string;
+    5:  @Prop({required:true,trim:true}) actor!:string;
+    6:  @Prop({required:true,enum:['created','updated','enabled','disabled']}) action!:string;
+    7:  @Prop({required:true,trim:true,maxlength:1000}) reason!:string;
+    8:  @Prop({type:Object}) before?:Record<string,unknown>;
+    9:  @Prop({type:Object}) after?:Record<string,unknown>;
+   10:  @Prop({type:Number}) previousVersion?:number;
+   11:  @Prop({type:Number}) newVersion?:number;
+   12: }
+   13: export const NotificationPolicyEventSchema=SchemaFactory.createForClass(NotificationPolicyEvent);
+   14: NotificationPolicyEventSchema.index({policyKey:1,createdAt:-1});
+
+========== RELATED TEST INVENTORY ==========
+No notification-policies specs found in the domain directory.
+
+========== RELATED CONSUMER SEARCH ==========
+
+SEARCH ROOT: src/notification-policies
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.module.ts:3: import {NotificationPolicy,NotificationPolicySchema} from './notification-policy.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.module.ts:4: import {NotificationPolicyEvent,NotificationPolicyEventSchema} from './notification-policy-event.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.module.ts:7: import {EvidenceRecoveryIncident,EvidenceRecoveryIncidentSchema} from '../case-evidence/evidence-recovery-incident.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.module.ts:10: {name:NotificationPolicy.name,schema:NotificationPolicySchema},
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.module.ts:11: {name:NotificationPolicyEvent.name,schema:NotificationPolicyEventSchema},
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.module.ts:12: {name:EvidenceRecoveryIncident.name,schema:EvidenceRecoveryIncidentSchema}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.service.ts:4: import {NotificationPolicy} from './notification-policy.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.service.ts:5: import {NotificationPolicyEvent} from './notification-policy-event.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.service.ts:6: import {EvidenceRecoveryIncident} from '../case-evidence/evidence-recovery-incident.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.service.ts:13: @InjectModel(NotificationPolicy.name) private policies:Model<NotificationPolicy>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.service.ts:14: @InjectModel(NotificationPolicyEvent.name) private events:Model<NotificationPolicyEvent>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.service.ts:15: @InjectModel(EvidenceRecoveryIncident.name) private incidents:Model<EvidenceRecoveryIncident>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.service.ts:40: const rows=await this.policies.find({}).sort({severity:1,policyKey:1}).lean();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.service.ts:61: const after:any=await this.policies.findOneAndUpdate({policyKey:key,recordVersion:expected},{$set:{...patch,updatedBy:actor},$inc:{recordVersion:1}},{new:true,runValidators:true}).lean();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.service.ts:75: const openIncidents:any[]=await this.incidents.find({status:{$ne:'closed'}}).sort({dueDate:1,updatedAt:1}).limit(2000).lean();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policy-event.schema.ts:3: export class NotificationPolicyEvent {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policy-event.schema.ts:13: export const NotificationPolicyEventSchema=SchemaFactory.createForClass(NotificationPolicyEvent);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policy-event.schema.ts:14: NotificationPolicyEventSchema.index({policyKey:1,createdAt:-1});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policy.schema.ts:5: export class NotificationPolicy {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policy.schema.ts:19: export type NotificationPolicyDocument=HydratedDocument<NotificationPolicy>;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policy.schema.ts:20: export const NotificationPolicySchema=SchemaFactory.createForClass(NotificationPolicy);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policy.schema.ts:21: NotificationPolicySchema.index({severity:1,enabled:1});
+
+SEARCH ROOT: src/case-evidence
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.module.ts:5: import {EvidenceRecoveryIncident,EvidenceRecoveryIncidentSchema} from './evidence-recovery-incident.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.module.ts:14: {name:EvidenceRecoveryIncident.name,schema:EvidenceRecoveryIncidentSchema},
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:10: import {EvidenceRecoveryIncident} from './evidence-recovery-incident.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:18: constructor(@InjectModel(CaseEvidence.name) private evidence:Model<CaseEvidence>,@InjectModel(CaseEvidenceEvent.name) private events:Model<CaseEvidenceEvent>,@InjectModel(FinancialInvestigationCase.name) private cases:Model<FinancialInvestigationCase>,@InjectModel(EvidenceRecoveryIncident.name) private incidents:Model<EvidenceRecoveryIncident>,@InjectModel(RecoveryEscalationEvent.name) private escalationEvents:Model<RecoveryEscalationEvent>,@InjectModel(RecoverySchedulerState.name) private schedulerState:Model<RecoverySchedulerState>){}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:29: const state=await this.schedulerState.findById('recovery-escalation-evaluator').lean();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:35: try{claimed=await this.schedulerState.findOneAndUpdate({_id:'recovery-escalation-evaluator',$or:[{leaseUntil:{$lte:now}},{leaseUntil:{$exists:false}}]},{$set:{ownerToken:this.schedulerInstance,leaseUntil},$setOnInsert:{runCount:0}},{upsert:true,new:true,setDefaultsOnInsert:true}).lean()}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:41: await this.schedulerState.updateOne({_id:'recovery-escalation-evaluator',ownerToken:this.schedulerInstance},{$set:{lastRunAt:new Date(),lastStatus:'success',lastError:null,leaseUntil:new Date(0)},$inc:{runCount:1}});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:44: await this.schedulerState.updateOne({_id:'recovery-escalation-evaluator',ownerToken:this.schedulerInstance},{$set:{lastRunAt:new Date(),lastStatus:'failed',lastError:message,leaseUntil:new Date(0)},$inc:{runCount:1}});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:58: const c=await this.cases.findById(caseId).lean();if(!c)throw new NotFoundException('Investigation case not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:78: const r=await this.evidence.findById(id);if(!r)throw new NotFoundException('Evidence not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:132: const current:any=await this.escalationEvents.findById(id).lean();if(!current)throw new NotFoundException('Notification event not found.');if(current.deliveryStatus!=='failed')throw new ConflictException('Only failed notifications can be manually replayed.');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:133: const now=new Date();const updated:any=await this.escalationEvents.findOneAndUpdate({_id:id,deliveryStatus:'failed'},{$set:{deliveryStatus:'queued',nextAttemptAt:now,lastReplayReason:why,lastReplayedBy:actor,lastReplayedAt:now},$inc:{manualReplayCount:1}},{new:true}).lean();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:159: const claim=await this.escalationEvents.findOneAndUpdate({_id:item._id,deliveryStatus:{$in:['queued','failed']},attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:new Date()}},{nextAttemptAt:{$exists:false}}]},{$set:{deliveryStatus:'queued',providerName:'webhook',lastError:undefined,nextAttemptAt:new Date(Date.now()+60000)},$inc:{attemptCount:1}},{new:true}).lean();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:168: await this.escalationEvents.updateOne({_id:claim._id,deliveryStatus:'queued'},{$set:{deliveryStatus:'sent',deliveredAt:new Date(),lastError:undefined,nextAttemptAt:undefined,channel:'webhook'}});sent++;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:171: await this.escalationEvents.updateOne({_id:claim._id,deliveryStatus:'queued'},{$set:{deliveryStatus:'failed',lastError:message,nextAttemptAt:attempts<maxAttempts?new Date(Date.now()+retryDelay*60000):undefined,providerName:'webhook'}});failed++;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:185: const incidents:any[]=await this.incidents.find({status:{$ne:'closed'}}).sort({dueDate:1,updatedAt:1}).limit(1000).lean();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:219: const incidents:any[]=await this.incidents.find({status:{$ne:'closed'}}).sort({dueDate:1,updatedAt:1}).limit(1000).lean();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:244: if(dto.caseId&&!await this.cases.findById(dto.caseId).lean())throw new NotFoundException('Linked investigation case not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:245: if(dto.evidenceId&&!await this.evidence.findById(dto.evidenceId).lean())throw new NotFoundException('Linked evidence record not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:250: const r:any=await this.incidents.findById(id);if(!r)throw new NotFoundException('Recovery incident not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:269: const r:any=await this.incidents.findById(id);if(!r)throw new NotFoundException('Recovery incident not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:278: const r:any=await this.incidents.findById(id);if(!r)throw new NotFoundException('Recovery incident not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:298: const records=await this.evidence.find({}).select('_id evidenceCode storedFileName sha256 sizeBytes status').limit(5001).lean();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:323: const rec:any=await this.evidence.findById(item.evidenceId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:331: const rec:any=await this.evidence.findById(item.evidenceId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:343: if(!await this.cases.findById(caseId).lean())throw new NotFoundException('Investigation case not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:347: const evidence=await this.evidence.findById(id).lean();if(!evidence)throw new NotFoundException('Evidence not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:352: const r=await this.evidence.findById(id);if(!r)throw new NotFoundException('Evidence not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:359: const r=await this.evidence.findById(id);if(!r)throw new NotFoundException('Evidence not found');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\evidence-recovery-incident.schema.ts:3: export class EvidenceRecoveryIncident {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\evidence-recovery-incident.schema.ts:23: export const EvidenceRecoveryIncidentSchema=SchemaFactory.createForClass(EvidenceRecoveryIncident);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\evidence-recovery-incident.schema.ts:24: EvidenceRecoveryIncidentSchema.index({status:1,severity:1,dueDate:1});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\evidence-recovery-incident.schema.ts:25: EvidenceRecoveryIncidentSchema.index({caseId:1,evidenceId:1});

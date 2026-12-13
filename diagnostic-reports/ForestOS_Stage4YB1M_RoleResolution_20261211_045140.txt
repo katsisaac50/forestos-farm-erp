@@ -1,0 +1,762 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261211045140
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\katon\AppData\Local\Programs\Microsoft VS Code\fd90a6deb0\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 12800
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+
+========== Stage4YB1M : ORGANISATION ROLE RESOLUTION ==========
+READ ONLY - NO SOURCE OR DATABASE CHANGES
+
+========== apps\api\src\organizations\organization-access.service.ts ==========
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import { Organization, OrganizationDocument } from './organization.schema';
+import {
+  OrganizationMembership,
+  OrganizationMembershipDocument,
+} from './organization-membership.schema';
+import { OrganizationContext } from './organization-context';
+
+@Injectable()
+export class OrganizationAccessService {
+  constructor(
+    @InjectModel(Organization.name)
+    private readonly organizations: Model<OrganizationDocument>,
+    @InjectModel(OrganizationMembership.name)
+    private readonly memberships: Model<OrganizationMembershipDocument>,
+  ) {}
+
+  /**
+   * Resolve a verified active organization context for a user.
+   * The organization ID is only a selector: membership and organization status
+   * are checked against the database on every call.
+   */
+  async resolveContext(userId: string, requestedOrganizationId: string): Promise<OrganizationContext> {
+    if (!Types.ObjectId.isValid(userId) || !Types.ObjectId.isValid(requestedOrganizationId)) {
+      throw new NotFoundException('Organization or membership not found');
+    }
+
+    const organization = await this.organizations.findOne({
+      _id: new Types.ObjectId(requestedOrganizationId),
+      status: 'active',
+    }).lean();
+
+    if (!organization) {
+      throw new NotFoundException('Organization or membership not found');
+    }
+
+    // Membership schema stores both references as strings, so query with the
+    // canonical string IDs rather than BSON ObjectId values.
+    const membership = await this.memberships.findOne({
+      userId: String(userId),
+      organizationId: String(requestedOrganizationId),
+      status: 'active',
+    }).lean();
+
+    if (!membership) {
+      throw new ForbiddenException('No active membership for the selected organization');
+    }
+
+    return {
+      organizationId: String(organization._id),
+      userId: String(userId),
+      roles: Array.isArray((membership as any).roles)
+        ? (membership as any).roles
+        : (typeof (membership as any).role === 'string' && (membership as any).role
+            ? [(membership as any).role]
+            : []),
+    };
+  }
+
+  async listMyOrganizations(userId: string) {
+    if (!Types.ObjectId.isValid(userId)) return [];
+    const memberships = await this.memberships.find({
+      userId: String(userId),
+      status: 'active',
+    }).lean();
+
+    const organizationIds = memberships
+      .map((m: any) => String(m.organizationId))
+      .filter((id: string) => Types.ObjectId.isValid(id));
+    if (!organizationIds.length) return [];
+
+    const organizations = await this.organizations.find({
+      _id: { $in: organizationIds.map((id: string) => new Types.ObjectId(id)) },
+      status: 'active',
+    }).lean();
+
+    const byId = new Map(organizations.map((o: any) => [String(o._id), o]));
+    return memberships.flatMap((m: any) => {
+      const org = byId.get(String(m.organizationId));
+      return org ? [{
+        organizationId: String(org._id),
+        slug: org.slug,
+        name: org.name,
+        roles: Array.isArray(m.roles)
+          ? m.roles
+          : (typeof m.role === 'string' && m.role ? [m.role] : []),
+      }] : [];
+    });
+  }
+}
+
+========== apps\api\src\organizations\organizations.service.ts ==========
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import { Organization } from './organization.schema';
+import { OrganizationMembership } from './organization-membership.schema';
+import { OrganizationAudit } from './organization-audit.schema';
+import { User } from '../auth/user.schema';
+
+@Injectable()
+export class OrganizationsService {
+  constructor(
+    @InjectModel(Organization.name) private orgs: Model<Organization>,
+    @InjectModel(OrganizationMembership.name) private memberships: Model<OrganizationMembership>,
+    @InjectModel(OrganizationAudit.name) private audit: Model<OrganizationAudit>,
+    @InjectModel(User.name) private users: Model<User>,
+  ) {}
+
+  async list() {
+    const items = await this.orgs.find({}).sort({ createdAt: -1 }).limit(500).lean();
+    return {
+      items,
+      total: items.length,
+      limit: 500,
+      note: 'Registry view only; listing does not grant access to organization data.',
+    };
+  }
+
+  async create(b: any, actor: string) {
+    const slug = String(b?.slug || '').trim().toLowerCase();
+    const name = String(b?.name || '').trim();
+    const reason = String(b?.reason || '').trim();
+    const currency = String(b?.baseCurrency || 'UGX').trim().toUpperCase();
+    const timezone = String(b?.timezone || 'Africa/Kampala').trim();
+
+    if (!/^[a-z0-9][a-z0-9-]{2,62}$/.test(slug))
+      throw new BadRequestException('slug must be 3â€“63 lowercase letters, numbers, or hyphens');
+    if (!name || name.length > 160)
+      throw new BadRequestException('name is required (max 160 characters)');
+    if (reason.length < 10 || reason.length > 1000)
+      throw new BadRequestException('reason must contain 10â€“1000 characters');
+    if (!/^[A-Z]{3}$/.test(currency))
+      throw new BadRequestException('baseCurrency must be a 3-letter currency code');
+
+    try {
+      const d = await this.orgs.create({
+        slug,
+        name,
+        status: 'active',
+        baseCurrency: currency,
+        timezone,
+        country: String(b?.country || 'Uganda').trim().slice(0, 80),
+        createdBy: actor,
+        recordVersion: 1,
+      });
+      await this.audit.create({
+        organizationId: String(d._id),
+        actor,
+        action: 'organization_created',
+        reason,
+        details: { slug, name, currency, timezone },
+      });
+      return {
+        organization: d.toObject(),
+        note: 'No membership is granted automatically; a separate authorized membership grant is required.',
+      };
+    } catch (e: any) {
+      if (e?.code === 11000) throw new ConflictException('Organization slug already exists');
+      throw e;
+    }
+  }
+
+  async addMembership(b: any, actor: string) {
+    const organizationId = String(b?.organizationId || '').trim();
+    const userIdRaw = String(b?.userId || '').trim().toLowerCase();
+    const role = String(b?.role || '');
+    const reason = String(b?.reason || '').trim();
+
+    if (!organizationId || !userIdRaw)
+      throw new BadRequestException('organizationId and userId are required');
+
+    // NEW: validate the userId is a valid Mongo ObjectId
+    if (!Types.ObjectId.isValid(userIdRaw)) {
+      throw new BadRequestException(
+        'userId must be a valid 24-character Mongo ObjectId (not an email address)',
+      );
+    }
+
+    if (!['owner', 'admin', 'manager', 'field_worker', 'finance', 'viewer'].includes(role))
+      throw new BadRequestException('Unsupported membership role');
+    if (reason.length < 10 || reason.length > 1000)
+      throw new BadRequestException('reason must contain 10â€“1000 characters');
+
+    // NEW: verify the organization exists and is active
+    const org = await this.orgs.findById(organizationId).lean();
+    if (!org) throw new NotFoundException('Organization not found');
+    if (org.status !== 'active')
+      throw new ConflictException('Organization is suspended');
+
+    // NEW: verify the target user actually exists
+    const targetUser = await this.users.findById(userIdRaw).select('_id email active').lean();
+    if (!targetUser) {
+      throw new NotFoundException('User not found. Create the user account first via /api/auth/users.');
+    }
+    if (!targetUser.active) {
+      throw new ConflictException('User account is deactivated.');
+    }
+
+    try {
+      const m = await this.memberships.create({
+        organizationId,
+        userId: userIdRaw,
+        role,
+        status: 'active',
+        addedBy: actor,
+      });
+      await this.audit.create({
+        organizationId,
+        actor,
+        action: 'membership_added',
+        reason,
+        details: { userId: userIdRaw, role, membershipId: String(m._id) },
+      });
+      return m.toObject();
+    } catch (e: any) {
+      if (e?.code === 11000) throw new ConflictException('Membership already exists');
+      throw e;
+    }
+  }
+
+  async membershipsFor(id: string) {
+    if (!(await this.orgs.findById(id).lean()))
+      throw new NotFoundException('Organization not found');
+    const items = await this.memberships
+      .find({ organizationId: id })
+      .sort({ createdAt: -1 })
+      .limit(1000)
+      .lean();
+    return { organizationId: id, items, total: items.length };
+  }
+
+  async history(id: string, limit = 100) {
+    if (!(await this.orgs.findById(id).lean()))
+      throw new NotFoundException('Organization not found');
+    return this.audit
+      .find({ organizationId: id })
+      .sort({ createdAt: -1 })
+      .limit(Math.max(1, Math.min(500, Math.floor(Number(limit) || 100))))
+      .lean();
+  }
+}
+
+========== apps\api\src\organizations\organization.schema.ts ==========
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
+
+@Schema({ timestamps: true, versionKey: false })
+export class Organization {
+  @Prop({
+    required: true,
+    trim: true,
+    lowercase: true,
+    match: /^[a-z0-9][a-z0-9-]{2,62}$/,
+  })
+  slug!: string;
+
+  @Prop({ required: true, trim: true, maxlength: 160 })
+  name!: string;
+
+  @Prop({ type: String, enum: ['active', 'suspended'], default: 'active' })
+  status!: string;
+
+  @Prop({ type: String, trim: true, maxlength: 3, default: 'UGX' })
+  baseCurrency!: string;
+
+  @Prop({ type: String, trim: true, maxlength: 100, default: 'Africa/Kampala' })
+  timezone!: string;
+
+  @Prop({ type: String, trim: true, maxlength: 80 })
+  country?: string;
+
+  @Prop({ required: true, trim: true, maxlength: 120 })
+  createdBy!: string;
+
+  @Prop({ type: Number, default: 1 })
+  recordVersion!: number;
+}
+
+export type OrganizationDocument = HydratedDocument<Organization>;
+
+export const OrganizationSchema = SchemaFactory.createForClass(Organization);
+
+OrganizationSchema.index({ slug: 1 }, { unique: true });
+OrganizationSchema.index({ status: 1, createdAt: -1 });
+
+
+
+
+// import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+// import { HydratedDocument } from 'mongoose';
+
+// export type OrganizationDocument = HydratedDocument<Organization>;
+
+// @Schema({ timestamps: true, versionKey: false })
+// export class Organization {
+//   @Prop({
+//     required: true,
+//     unique: true,
+//     trim: true,
+//     lowercase: true,
+//     match: /^[a-z0-9][a-z0-9-]{2,62}$/,
+//   })
+//   slug!: string;
+
+//   @Prop({ required: true, trim: true, maxlength: 160 })
+//   name!: string;
+
+//   @Prop({ type: String, enum: ['active', 'suspended'], default: 'active' })
+//   status!: string;
+
+//   @Prop({ type: String, trim: true, maxlength: 3, default: 'UGX' })
+//   baseCurrency!: string;
+
+//   @Prop({ type: String, trim: true, maxlength: 100, default: 'Africa/Kampala' })
+//   timezone!: string;
+
+//   @Prop({ type: String, trim: true, maxlength: 80 })
+//   country?: string;
+
+//   @Prop({ required: true, trim: true, maxlength: 120 })
+//   createdBy!: string;
+
+//   @Prop({ type: Number, default: 1 })
+//   recordVersion!: number;
+// }
+
+// export const OrganizationSchema = SchemaFactory.createForClass(Organization);
+
+// OrganizationSchema.index({ slug: 1 }, { unique: true });
+// OrganizationSchema.index({ status: 1, createdAt: -1 });
+
+========== apps\api\src\organizations\organization-membership.schema.ts ==========
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
+
+export type OrganizationMembershipDocument =
+  HydratedDocument<OrganizationMembership>;
+
+@Schema({ timestamps: true, versionKey: false })
+export class OrganizationMembership {
+  @Prop({ required: true, index: true, trim: true, lowercase: true })
+  userId!: string;
+
+  @Prop({ required: true, index: true, trim: true })
+  organizationId!: string;
+
+  @Prop({
+    required: true,
+    enum: ['owner', 'admin', 'manager', 'field_worker', 'finance', 'viewer'],
+  })
+  role!: string;
+
+  @Prop({ type: String, enum: ['active', 'suspended'], default: 'active' })
+  status!: string;
+
+  @Prop({ required: true, trim: true })
+  addedBy!: string;
+}
+
+export const OrganizationMembershipSchema =
+  SchemaFactory.createForClass(OrganizationMembership);
+
+OrganizationMembershipSchema.index(
+  { userId: 1, organizationId: 1 },
+  { unique: true },
+);
+
+OrganizationMembershipSchema.index({ organizationId: 1, status: 1, role: 1 });
+
+--- ROLE DEFINITIONS AND MEMBERSHIP MAPPING ---
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.controller.ts:38
+      context: await this.access.resolveContext(userId, requestedOrganizationId),
+      note: 'Context is verified for this response; domain endpoints must explicitly enforce it.',     };   }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:10
+  OrganizationMembership,
+  OrganizationMembershipDocument, } from './organization-membership.schema'; import { OrganizationContext } from './organization-context';
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:11
+  OrganizationMembershipDocument,
+} from './organization-membership.schema'; import { OrganizationContext } from './organization-context';
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:12
+} from './organization-membership.schema';
+import { OrganizationContext } from './organization-context';  @Injectable()
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:20
+    @InjectModel(OrganizationMembership.name)
+    private readonly memberships: Model<OrganizationMembershipDocument>,   ) {}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:21
+    private readonly memberships: Model<OrganizationMembershipDocument>,
+  ) {}    /**
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:26
+   * The organization ID is only a selector: membership and organization status
+   * are checked against the database on every call.    */   async resolveContext(userId: string, requestedOrganizationId: string): Promise<OrganizationContext> {
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:29
+  async resolveContext(userId: string, requestedOrganizationId: string): Promise<OrganizationContext> {
+    if (!Types.ObjectId.isValid(userId) || !Types.ObjectId.isValid(requestedOrganizationId)) {       throw new NotFoundException('Organization or membership not found');     }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:31
+      throw new NotFoundException('Organization or membership not found');
+    }      const organization = await this.organizations.findOne({
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:40
+      throw new NotFoundException('Organization or membership not found');
+    }      // Membership schema stores both references as strings, so query with the
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:43
+    // Membership schema stores both references as strings, so query with the
+    // canonical string IDs rather than BSON ObjectId values.     const membership = await this.memberships.findOne({       userId: String(userId),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:45
+    const membership = await this.memberships.findOne({
+      userId: String(userId),       organizationId: String(requestedOrganizationId),       status: 'active',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:51
+    if (!membership) {
+      throw new ForbiddenException('No active membership for the selected organization');     }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:52
+      throw new ForbiddenException('No active membership for the selected organization');
+    }      return {
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:58
+      roles: Array.isArray((membership as any).roles)
+        ? (membership as any).roles         : (typeof (membership as any).role === 'string' && (membership as any).role             ? [(membership as any).role]
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:59
+        ? (membership as any).roles
+        : (typeof (membership as any).role === 'string' && (membership as any).role             ? [(membership as any).role]             : []),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:60
+        : (typeof (membership as any).role === 'string' && (membership as any).role
+            ? [(membership as any).role]             : []),     };
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:61
+            ? [(membership as any).role]
+            : []),     };   }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:68
+    const memberships = await this.memberships.find({
+      userId: String(userId),       status: 'active',     }).lean();
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:73
+    const organizationIds = memberships
+      .map((m: any) => String(m.organizationId))       .filter((id: string) => Types.ObjectId.isValid(id));     if (!organizationIds.length) return [];
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:84
+    return memberships.flatMap((m: any) => {
+      const org = byId.get(String(m.organizationId));       return org ? [{         organizationId: String(org._id),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:90
+        roles: Array.isArray(m.roles)
+          ? m.roles           : (typeof m.role === 'string' && m.role ? [m.role] : []),       }] : [];
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-audit.schema.ts:6
+ @Prop({required:true,enum:['organization_created','membership_added']}) action!:string;
+ @Prop({required:true,trim:true,maxlength:1000}) reason!:string;  @Prop({type:Object}) details?:Record<string,unknown>; }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-authorization.spec.ts:12
+    roles: [],
+  } as OrganizationContext;    it.each(['owner', 'admin', 'finance'])(
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-authorization.spec.ts:15
+  it.each(['owner', 'admin', 'finance'])(
+    'allows the %s organization role',     (role) => {       const context = { ...baseContext, roles: [role] };
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-authorization.spec.ts:18
+      const context = { ...baseContext, roles: [role] };
+       expect(requireFinanceOrganizationAccess(context)).toBe(context);     },
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-authorization.spec.ts:24
+  it.each(['manager', 'field_worker', 'viewer', 'unknown_role'])(
+    'denies the %s organization role',     (role) => {       const context = { ...baseContext, roles: [role] };
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-authorization.spec.ts:27
+      const context = { ...baseContext, roles: [role] };
+       expect(() => requireFinanceOrganizationAccess(context))         .toThrow(ForbiddenException);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-authorization.spec.ts:34
+  it('denies an empty membership role list', () => {
+    const context = { ...baseContext, roles: [] };      expect(() => requireFinanceOrganizationAccess(context))
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-authorization.spec.ts:35
+    const context = { ...baseContext, roles: [] };
+     expect(() => requireFinanceOrganizationAccess(context))       .toThrow(ForbiddenException);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-authorization.spec.ts:43
+      'owner',
+      'admin',       'finance',     ]);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-authorization.spec.ts:44
+      'admin',
+      'finance',     ]);   });
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-authorization.ts:9
+  'owner',
+  'admin',   'finance', ] as const;
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-authorization.ts:10
+  'admin',
+  'finance', ] as const;
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-authorization.ts:15
+ * Enforces finance access using the resolved active organization membership.
+ * Global account roles must not be used as a substitute for tenant membership.  */ export function requireFinanceOrganizationAccess(
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-authorization.ts:16
+ * Global account roles must not be used as a substitute for tenant membership.
+ */ export function requireFinanceOrganizationAccess(   context: OrganizationContext,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-authorization.ts:25
+      'Your organization membership does not permit access to finance operations',
+    );   }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-context.ts:8
+ * the authenticated user's active membership server-side.
+ */ export interface OrganizationContext {   organizationId: string;
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-context.ts:13
+  roles: string[];
+}  export const ORGANIZATION_CONTEXT_KEY = 'forestOS.organizationContext';
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-context.ts:36
+  allowedRoles: string[],
+): boolean {   return context.roles.some((role) => allowedRoles.includes(role)); }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-membership.schema.ts:4
+export type OrganizationMembershipDocument =
+  HydratedDocument<OrganizationMembership>;  @Schema({ timestamps: true, versionKey: false })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-membership.schema.ts:5
+  HydratedDocument<OrganizationMembership>;
+ @Schema({ timestamps: true, versionKey: false }) export class OrganizationMembership {
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-membership.schema.ts:8
+export class OrganizationMembership {
+  @Prop({ required: true, index: true, trim: true, lowercase: true })   userId!: string;
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-membership.schema.ts:17
+    enum: ['owner', 'admin', 'manager', 'field_worker', 'finance', 'viewer'],
+  })   role!: string;
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-membership.schema.ts:28
+export const OrganizationMembershipSchema =
+  SchemaFactory.createForClass(OrganizationMembership);  OrganizationMembershipSchema.index(
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-membership.schema.ts:29
+  SchemaFactory.createForClass(OrganizationMembership);
+ OrganizationMembershipSchema.index(   { userId: 1, organizationId: 1 },
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-membership.schema.ts:31
+OrganizationMembershipSchema.index(
+  { userId: 1, organizationId: 1 },   { unique: true }, );
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-membership.schema.ts:36
+OrganizationMembershipSchema.index({ organizationId: 1, status: 1, role: 1 });
+
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-scope.ts:9
+ * - These helpers are not a substitute for membership resolution or tests.
+ */ import {   OrganizationContext,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.controller.ts:2
+@Controller('organizations') @Roles('owner')
+export class OrganizationsController{  constructor(private service:OrganizationsService){}  @Get() list(){return this.service.list()}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.controller.ts:7
+ @Post('memberships') add(@Body() b:any,@Req() req:any){return this.service.addMembership(b,this.actor(req))}
+ @Get(':id/memberships') memberships(@Param('id') id:string){return this.service.membershipsFor(id)}  @Get(':id/audit') audit(@Param('id') id:string,@Query('limit') limit?:string){return this.service.history(id,limit===undefined?100:Number(limit))}  private actor(req:any){const u=req.user||{};return String(u.sub||u.email||u.username||'unknown').toLowerCase()}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.controller.ts:8
+ @Get(':id/memberships') memberships(@Param('id') id:string){return this.service.membershipsFor(id)}
+ @Get(':id/audit') audit(@Param('id') id:string,@Query('limit') limit?:string){return this.service.history(id,limit===undefined?100:Number(limit))}  private actor(req:any){const u=req.user||{};return String(u.sub||u.email||u.username||'unknown').toLowerCase()} }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.module.ts:4
+import { OrganizationMembership, OrganizationMembershipSchema } from './organization-membership.schema';
+import { OrganizationAudit, OrganizationAuditSchema } from './organization-audit.schema'; import { User, UserSchema } from '../auth/user.schema'; import { OrganizationsController } from './organizations.controller';
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.module.ts:17
+      { name: OrganizationMembership.name, schema: OrganizationMembershipSchema },
+      { name: OrganizationAudit.name, schema: OrganizationAuditSchema },       { name: User.name, schema: UserSchema },     ]),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:5
+import { OrganizationMembership } from './organization-membership.schema';
+import { OrganizationAudit } from './organization-audit.schema'; import { User } from '../auth/user.schema';
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:13
+    @InjectModel(OrganizationMembership.name) private memberships: Model<OrganizationMembership>,
+    @InjectModel(OrganizationAudit.name) private audit: Model<OrganizationAudit>,     @InjectModel(User.name) private users: Model<User>,   ) {}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:64
+        note: 'No membership is granted automatically; a separate authorized membership grant is required.',
+      };     } catch (e: any) {       if (e?.code === 11000) throw new ConflictException('Organization slug already exists');
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:72
+  async addMembership(b: any, actor: string) {
+    const organizationId = String(b?.organizationId || '').trim();     const userIdRaw = String(b?.userId || '').trim().toLowerCase();     const role = String(b?.role || '');
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:88
+    if (!['owner', 'admin', 'manager', 'field_worker', 'finance', 'viewer'].includes(role))
+      throw new BadRequestException('Unsupported membership role');     if (reason.length < 10 || reason.length > 1000)       throw new BadRequestException('reason must contain 10–1000 characters');
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:89
+      throw new BadRequestException('Unsupported membership role');
+    if (reason.length < 10 || reason.length > 1000)       throw new BadRequestException('reason must contain 10–1000 characters');
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:109
+      const m = await this.memberships.create({
+        organizationId,         userId: userIdRaw,         role,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:119
+        action: 'membership_added',
+        reason,         details: { userId: userIdRaw, role, membershipId: String(m._id) },       });
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:121
+        details: { userId: userIdRaw, role, membershipId: String(m._id) },
+      });       return m.toObject();     } catch (e: any) {
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:125
+      if (e?.code === 11000) throw new ConflictException('Membership already exists');
+      throw e;     }   }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:130
+  async membershipsFor(id: string) {
+    if (!(await this.orgs.findById(id).lean()))       throw new NotFoundException('Organization not found');     const items = await this.memberships
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:133
+    const items = await this.memberships
+      .find({ organizationId: id })       .sort({ createdAt: -1 })       .limit(1000)
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:15
+      email: 'owner@example.com',
+      role: 'owner',     },   };
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:16
+      role: 'owner',
+    },   };
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:23
+    roles: ['owner'],
+  };    const makeService = (names: string[]) =>
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:33
+    resolveContext: jest.fn().mockResolvedValue(context),
+  });    async function verifyEndpointMatrix(
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:51
+      expect(access.resolveContext).toHaveBeenCalledTimes(1);
+      expect(access.resolveContext).toHaveBeenCalledWith(         userId,         requestedOrgId,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:52
+      expect(access.resolveContext).toHaveBeenCalledWith(
+        userId,         requestedOrgId,       );
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:89
+    it('resolves membership for all 12 operations and forwards the canonical organization ID', async () => {
+      const body = { name: 'Test' };       const endpoints = [         { name: 'dashboard', serviceMethod: 'dashboard', organizationArgumentIndex: 0, invoke: () => controller.dashboard(req, requestedOrgId) },
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:111
+      expect(access.resolveContext).not.toHaveBeenCalled();
+      expect(service.dashboard).not.toHaveBeenCalled();     });
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:115
+    it('does not call the service when membership is rejected', async () => {
+      access.resolveContext.mockRejectedValue(new ForbiddenException());        await expect(controller.createOrder({}, req, requestedOrgId)).rejects.toThrow(ForbiddenException);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:116
+      access.resolveContext.mockRejectedValue(new ForbiddenException());
+       await expect(controller.createOrder({}, req, requestedOrgId)).rejects.toThrow(ForbiddenException);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:144
+    it('resolves membership for all 8 operations and forwards the canonical organization ID', async () => {
+      const body = { name: 'Test' };       const endpoints = [         { name: 'dashboard', serviceMethod: 'dashboard', organizationArgumentIndex: 0, invoke: () => controller.dashboard(req, requestedOrgId) },
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:162
+      expect(access.resolveContext).not.toHaveBeenCalled();
+      expect(service.listWorkers).not.toHaveBeenCalled();     });
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:166
+    it('does not call the service when membership is rejected', async () => {
+      access.resolveContext.mockRejectedValue(new ForbiddenException());        await expect(controller.createTask({}, req, requestedOrgId)).rejects.toThrow(ForbiddenException);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:167
+      access.resolveContext.mockRejectedValue(new ForbiddenException());
+       await expect(controller.createTask({}, req, requestedOrgId)).rejects.toThrow(ForbiddenException);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:197
+    it('resolves membership for all 10 operations and forwards the canonical organization ID', async () => {
+      const body = { name: 'Test' };       const endpoints = [         { name: 'dashboard', serviceMethod: 'dashboard', organizationArgumentIndex: 0, invoke: () => controller.dashboard(req, requestedOrgId) },
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:217
+      expect(access.resolveContext).not.toHaveBeenCalled();
+      expect(service.listParts).not.toHaveBeenCalled();     });
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:221
+    it('does not call the service when membership is rejected', async () => {
+      access.resolveContext.mockRejectedValue(new ForbiddenException());        await expect(controller.createAsset({}, req, requestedOrgId)).rejects.toThrow(ForbiddenException);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:222
+      access.resolveContext.mockRejectedValue(new ForbiddenException());
+       await expect(controller.createAsset({}, req, requestedOrgId)).rejects.toThrow(ForbiddenException);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:241
+    it('resolves active membership and forwards the canonical organization ID', async () => {
+      const body: any = { batchId: 'batch-1' };        await controller.commit(req, requestedOrgId, body);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:246
+      expect(access.resolveContext).toHaveBeenCalledWith(userId, requestedOrgId);
+      expect(service.commit).toHaveBeenCalledWith(canonicalOrgId, body);     });
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:252
+      expect(access.resolveContext).not.toHaveBeenCalled();
+      expect(service.commit).not.toHaveBeenCalled();     });
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:256
+    it('does not commit when membership is rejected', async () => {
+      access.resolveContext.mockRejectedValue(new ForbiddenException());        await expect(controller.commit(req, requestedOrgId, {} as any)).rejects.toThrow(ForbiddenException);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts:257
+      access.resolveContext.mockRejectedValue(new ForbiddenException());
+       await expect(controller.commit(req, requestedOrgId, {} as any)).rejects.toThrow(ForbiddenException);
+
+========== Stage4YB1M COMPLETED ==========
+**********************
+Windows PowerShell transcript end
+End time: 20261211045140
+**********************

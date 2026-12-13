@@ -1,0 +1,618 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261212034852
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\katon\AppData\Local\Programs\Microsoft VS Code\fd90a6deb0\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 15164
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+]633;D;0]633;A]633;P;Cwd=C:\x5cUsers\x5ckaton\x5cDownloads\x5cForestOS_Phase13_Workforce_Labour_ProductivityPS C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity> ]633;B
+]633;D]633;A]633;P;Cwd=C:\x5cUsers\x5ckaton\x5cDownloads\x5cForestOS_Phase13_Workforce_Labour_ProductivityPS C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity> ]633;B
+PS>try {
+    Write-Host "`n========== H18-R6-R14 FINAL REVIEW ==========" -ForegroundColor Cyan
+
+    Write-Host "`n--- 1. GIT STATUS (ALL EXISTING WORK) ---" -ForegroundColor Yellow
+    git status --short
+
+    Write-Host "`n--- 2. TRACKED FILE CHANGE SUMMARY ---" -ForegroundColor Yellow
+    git diff --stat
+
+    Write-Host "`n--- 3. GIT WHITESPACE / PATCH CHECK ---" -ForegroundColor Yellow
+    git diff --check
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "Git diff --check reported errors."
+    }
+
+    Write-Host "Tracked diff whitespace check passed." -ForegroundColor Green
+
+    Write-Host "`n--- 4. INVESTMENT IMPLEMENTATION DIFF ---" -ForegroundColor Yellow
+
+    git diff -- `
+        apps/api/src/investment/investment.schema.ts `
+        apps/api/src/investment/investment.service.ts `
+        apps/api/src/investment/investment.controller.ts `
+        apps/api/src/investment/investment.module.ts
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "Unable to inspect Investment implementation diff."
+    }
+
+    Write-Host "`n--- 5. NEW INVESTMENT SERVICE TEST ---" -ForegroundColor Yellow
+
+    $ServiceTest = Join-Path $Api "src\investment\investment.service.spec.ts"
+
+    if (-not (Test-Path -LiteralPath $ServiceTest -PathType Leaf)) {
+        throw "Investment service test file missing."
+    }
+
+    Get-Content -LiteralPath $ServiceTest
+
+    Write-Host "`n--- 6. NEW INVESTMENT CONTROLLER TEST ---" -ForegroundColor Yellow
+
+    $ControllerTest = Join-Path $Api "src\investment\investment.controller.spec.ts"
+
+    if (-not (Test-Path -LiteralPath $ControllerTest -PathType Leaf)) {
+        throw "Investment controller test file missing."
+    }
+
+    Get-Content -LiteralPath $ControllerTest
+
+    Write-Host "`n--- 7. INVESTMENT-RELATED UNTRACKED FILES ---" -ForegroundColor Yellow
+
+    git ls-files --others --exclude-standard -- `
+        apps/api/src/investment `
+        reports
+
+    Write-Host "`nH18-R6-R14 REVIEW CAPTURE COMPLETED" -ForegroundColor Green
+    Write-Host "Review report: $Report" -ForegroundColor Cyan
+}
+finally {
+    Stop-Transcript | Out-Null
+}
+
+========== H18-R6-R14 FINAL REVIEW ==========
+
+--- 1. GIT STATUS (ALL EXISTING WORK) ---
+
+
+--- 2. TRACKED FILE CHANGE SUMMARY ---
+
+
+--- 3. GIT WHITESPACE / PATCH CHECK ---
+
+Tracked diff whitespace check passed.
+
+--- 4. INVESTMENT IMPLEMENTATION DIFF ---
+
+
+--- 5. NEW INVESTMENT SERVICE TEST ---
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { InvestmentService } from './investment.service';
+import { OrganizationContext } from '../organizations/organization-context';
+
+describe('InvestmentService tenant isolation', () => {
+  const orgA = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+  const orgB = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+
+  const ctx = {
+    organizationId: orgA,
+    userId: '111111111111111111111111',
+    roles: ['owner'],
+  } as OrganizationContext;
+
+  const user = { email: ' OWNER@EXAMPLE.COM ' };
+
+  let scenarios: any;
+  let decisions: any;
+  let audit: any;
+  let service: InvestmentService;
+
+  const query = (value: any) => {
+    const q: any = {
+      sort: jest.fn(() => q),
+      lean: jest.fn().mockResolvedValue(value),
+    };
+    return q;
+  };
+
+  beforeEach(() => {
+    scenarios = {
+      find: jest.fn(),
+      findOne: jest.fn(),
+      create: jest.fn(),
+    };
+
+    decisions = {
+      find: jest.fn(),
+      findOne: jest.fn(),
+      create: jest.fn(),
+    };
+
+    audit = {
+      recordForTenant: jest.fn().mockResolvedValue(undefined),
+    };
+
+    service = new InvestmentService(scenarios, decisions, audit);
+  });
+
+  it('scopes dashboard scenario and decision reads to the active organization', async () => {
+    const scenarioRows = [
+      {
+        _id: 'scenario-a',
+        organizationId: orgA,
+        status: 'approved',
+        horizonYears: 1,
+        initialInvestmentUgx: 100,
+        annualOperatingCostUgx: 10,
+        annualRevenueUgx: 200,
+      },
+    ];
+    const decisionRows = [{ _id: 'decision-a', organizationId: orgA }];
+
+    const scenarioQuery = query(scenarioRows);
+    const decisionQuery = query(decisionRows);
+
+    scenarios.find.mockReturnValue(scenarioQuery);
+    decisions.find.mockReturnValue(decisionQuery);
+
+    const result = await service.dashboard(ctx);
+
+    expect(scenarios.find).toHaveBeenCalledWith({ organizationId: orgA });
+    expect(decisions.find).toHaveBeenCalledWith({ organizationId: orgA });
+    expect(result.scenarios).toHaveLength(1);
+    expect(result.decisions).toBe(decisionRows);
+    expect(result.summary.scenarioCount).toBe(1);
+    expect(result.summary.approvedScenarioCount).toBe(1);
+  });
+
+  it('scopes scenario listing and preserves the investment calculation outputs', async () => {
+    const rows = [{
+      _id: 'scenario-a',
+      organizationId: orgA,
+      horizonYears: 2,
+      initialInvestmentUgx: 1000,
+      annualOperatingCostUgx: 300,
+      annualRevenueUgx: 800,
+      annualRevenueGrowthPct: 0,
+      annualCostGrowthPct: 0,
+      discountRatePct: 10,
+      contingencyPct: 10,
+      residualValueUgx: 0,
+    }];
+
+    const q = query(rows);
+    scenarios.find.mockReturnValue(q);
+
+    const result = await service.listScenarios(ctx);
+
+    expect(scenarios.find).toHaveBeenCalledWith({ organizationId: orgA });
+    expect(result).toHaveLength(1);
+
+    const analysis = result[0].analysis;
+    expect(analysis.years).toBe(2);
+    expect(analysis.initialInvestmentWithContingencyUgx).toBe(1100);
+    expect(analysis.totalRevenueIncludingResidualUgx).toBe(1600);
+    expect(analysis.totalOperatingCostsUgx).toBe(600);
+    expect(analysis.totalCostsIncludingInitialUgx).toBe(1700);
+    expect(analysis.cumulativeNetCashflowUgx).toBe(-100);
+    expect(analysis.npvUgx).toBe(-232);
+    expect(analysis.paybackYear).toBeNull();
+    expect(analysis.discountedBenefitCostRatio).toBe(0.857);
+  });
+
+  it('creates a scenario using trusted tenant and authenticated actor values', async () => {
+    const row: any = {
+      _id: 'scenario-new',
+      scenarioCode: 'EUC-001',
+      businessLine: 'eucalyptus',
+      toObject: () => ({
+        _id: 'scenario-new',
+        scenarioCode: 'EUC-001',
+        organizationId: orgA,
+      }),
+    };
+
+    scenarios.findOne.mockReturnValue(query(null));
+    scenarios.create.mockResolvedValue(row);
+
+    await service.createScenario({
+      scenarioCode: ' EUC-001 ',
+      name: 'Eucalyptus expansion',
+      businessLine: 'eucalyptus',
+      startDate: '2027-01-01',
+      horizonYears: 5,
+      initialInvestmentUgx: 1000000,
+      annualOperatingCostUgx: 100000,
+      annualRevenueUgx: 300000,
+      annualRevenueGrowthPct: 5,
+      annualCostGrowthPct: 3,
+      discountRatePct: 10,
+      contingencyPct: 10,
+      organizationId: orgB,
+      createdBy: 'attacker@example.com',
+    }, user, ctx);
+
+    expect(scenarios.findOne).toHaveBeenCalledWith({
+      scenarioCode: 'EUC-001',
+      organizationId: orgA,
+    });
+
+    expect(scenarios.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        scenarioCode: 'EUC-001',
+        organizationId: orgA,
+        createdBy: 'owner@example.com',
+        status: 'draft',
+      }),
+    );
+
+    const created = scenarios.create.mock.calls[0][0];
+    expect(created.organizationId).not.toBe(orgB);
+    expect(created.createdBy).not.toBe('attacker@example.com');
+
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      { tenantId: orgA, actorEmail: 'owner@example.com' },
+      'created',
+      'investment_scenario',
+      'scenario-new',
+      expect.any(String),
+      { businessLine: 'eucalyptus' },
+    );
+  });
+
+  it('rejects a duplicate scenario code within the active organization', async () => {
+    scenarios.findOne.mockReturnValue(query({ _id: 'existing' }));
+
+    await expect(service.createScenario({
+      scenarioCode: 'EUC-001',
+      name: 'Duplicate',
+      businessLine: 'eucalyptus',
+      startDate: '2027-01-01',
+      horizonYears: 5,
+      initialInvestmentUgx: 1000,
+      annualOperatingCostUgx: 100,
+      annualRevenueUgx: 200,
+      annualRevenueGrowthPct: 0,
+      annualCostGrowthPct: 0,
+      discountRatePct: 0,
+      contingencyPct: 0,
+    }, user, ctx)).rejects.toThrow(BadRequestException);
+
+    expect(scenarios.create).not.toHaveBeenCalled();
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });
+
+  it('returns not found when updating a scenario outside the active organization', async () => {
+    scenarios.findOne.mockResolvedValue(null);
+
+    await expect(service.updateStatus(
+      'foreign-scenario',
+      { status: 'approved' },
+      user,
+      ctx,
+    )).rejects.toThrow(NotFoundException);
+
+    expect(scenarios.findOne).toHaveBeenCalledWith({
+      _id: 'foreign-scenario',
+      organizationId: orgA,
+    });
+
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });
+
+  it('updates status only after finding the scenario inside the active organization', async () => {
+    const row: any = {
+      _id: 'scenario-a',
+      scenarioCode: 'EUC-001',
+      status: 'draft',
+      save: jest.fn().mockResolvedValue(undefined),
+      toObject: () => ({
+        _id: 'scenario-a',
+        scenarioCode: 'EUC-001',
+        status: 'reviewed',
+      }),
+    };
+
+    scenarios.findOne.mockResolvedValue(row);
+
+    const result = await service.updateStatus(
+      'scenario-a',
+      { status: 'reviewed' },
+      user,
+      ctx,
+    );
+
+    expect(scenarios.findOne).toHaveBeenCalledWith({
+      _id: 'scenario-a',
+      organizationId: orgA,
+    });
+    expect(row.status).toBe('reviewed');
+    expect(row.save).toHaveBeenCalledTimes(1);
+    expect(result.status).toBe('reviewed');
+
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      { tenantId: orgA, actorEmail: 'owner@example.com' },
+      'updated',
+      'investment_scenario',
+      'scenario-a',
+      expect.any(String),
+    );
+  });
+
+  it('rejects a decision referencing a scenario in another organization', async () => {
+    scenarios.findOne.mockReturnValue(query(null));
+
+    await expect(service.createDecision({
+      decisionCode: 'DEC-001',
+      scenarioId: 'foreign-scenario',
+      decisionDate: '2026-12-12',
+      decision: 'approved',
+      rationale: 'Test decision',
+    }, user, ctx)).rejects.toThrow(BadRequestException);
+
+    expect(scenarios.findOne).toHaveBeenCalledWith({
+      _id: 'foreign-scenario',
+      organizationId: orgA,
+    });
+
+    expect(decisions.create).not.toHaveBeenCalled();
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });
+
+  it('creates a decision with the trusted organization and actor identity', async () => {
+    const scenarioQuery = query({
+      _id: 'scenario-a',
+      organizationId: orgA,
+    });
+
+    const duplicateQuery = query(null);
+
+    scenarios.findOne.mockReturnValue(scenarioQuery);
+    decisions.findOne.mockReturnValue(duplicateQuery);
+
+    const row = {
+      _id: 'decision-new',
+      decisionCode: 'DEC-001',
+      organizationId: orgA,
+      scenarioId: 'scenario-a',
+      decision: 'approved',
+    };
+
+    decisions.create.mockResolvedValue(row);
+
+    await service.createDecision({
+      decisionCode: ' DEC-001 ',
+      scenarioId: 'scenario-a',
+      decisionDate: '2026-12-12',
+      decision: 'approved',
+      rationale: 'Investment review completed',
+      organizationId: orgB,
+      recordedBy: 'attacker@example.com',
+    }, user, ctx);
+
+    expect(decisions.findOne).toHaveBeenCalledWith({
+      decisionCode: 'DEC-001',
+      organizationId: orgA,
+    });
+
+    expect(decisions.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        decisionCode: 'DEC-001',
+        organizationId: orgA,
+        scenarioId: 'scenario-a',
+        recordedBy: 'owner@example.com',
+      }),
+    );
+
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      { tenantId: orgA, actorEmail: 'owner@example.com' },
+      'created',
+      'investment_decision',
+      'decision-new',
+      expect.any(String),
+      { scenarioId: 'scenario-a', decision: 'approved' },
+    );
+  });
+
+  it('fails closed when organization context is missing', async () => {
+    await expect(
+      service.listScenarios(undefined as any),
+    ).rejects.toThrow();
+
+    expect(scenarios.find).not.toHaveBeenCalled();
+  });
+
+  it('rejects writes when the authenticated actor email is missing', async () => {
+    await expect(service.createScenario({
+      scenarioCode: 'EUC-002',
+      name: 'Test',
+      businessLine: 'eucalyptus',
+      startDate: '2027-01-01',
+      horizonYears: 1,
+      initialInvestmentUgx: 100,
+      annualOperatingCostUgx: 10,
+      annualRevenueUgx: 20,
+      annualRevenueGrowthPct: 0,
+      annualCostGrowthPct: 0,
+      discountRatePct: 0,
+      contingencyPct: 0,
+    }, {}, ctx)).rejects.toThrow(BadRequestException);
+
+    expect(scenarios.create).not.toHaveBeenCalled();
+  });
+});
+
+--- 6. NEW INVESTMENT CONTROLLER TEST ---
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { InvestmentController } from './investment.controller';
+
+describe('InvestmentController finance authorization', () => {
+  const orgId = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+  const userId = '111111111111111111111111';
+
+  const context = {
+    organizationId: orgId,
+    userId,
+    roles: ['owner'],
+  };
+
+  let controller: InvestmentController;
+  let service: any;
+  let organizationAccess: any;
+
+  const req = {
+    user: {
+      sub: userId,
+      email: 'owner@example.com',
+    },
+  };
+
+  beforeEach(() => {
+    service = {
+      dashboard: jest.fn().mockResolvedValue({}),
+      listScenarios: jest.fn().mockResolvedValue([]),
+      createScenario: jest.fn().mockResolvedValue({}),
+      updateStatus: jest.fn().mockResolvedValue({}),
+      createDecision: jest.fn().mockResolvedValue({}),
+    };
+
+    organizationAccess = {
+      resolveContext: jest.fn().mockResolvedValue(context),
+    };
+
+    controller = new InvestmentController(service, organizationAccess);
+  });
+
+  it('resolves active membership and forwards the canonical context for dashboard access', async () => {
+    await controller.dashboard(req, orgId);
+
+    expect(organizationAccess.resolveContext).toHaveBeenCalledWith(
+      userId,
+      orgId,
+    );
+
+    expect(service.dashboard).toHaveBeenCalledWith(context);
+  });
+
+  it.each(['owner', 'admin', 'finance'])(
+    'allows the %s organization role',
+    async (role) => {
+      const roleContext = { ...context, roles: [role] };
+      organizationAccess.resolveContext.mockResolvedValue(roleContext);
+
+      await controller.dashboard(req, orgId);
+
+      expect(service.dashboard).toHaveBeenCalledWith(roleContext);
+    },
+  );
+
+  it.each(['manager', 'field_worker', 'viewer', 'unknown_role'])(
+    'denies the %s organization role before service access',
+    async (role) => {
+      organizationAccess.resolveContext.mockResolvedValue({
+        ...context,
+        roles: [role],
+      });
+
+      await expect(
+        controller.dashboard(req, orgId),
+      ).rejects.toThrow(ForbiddenException);
+
+      expect(service.dashboard).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rejects a missing organization header before membership lookup', async () => {
+    await expect(
+      controller.dashboard(req, undefined),
+    ).rejects.toThrow(BadRequestException);
+
+    expect(organizationAccess.resolveContext).not.toHaveBeenCalled();
+    expect(service.dashboard).not.toHaveBeenCalled();
+  });
+
+  it('rejects a missing authenticated user ID', async () => {
+    await expect(
+      controller.dashboard({ user: {} }, orgId),
+    ).rejects.toThrow(BadRequestException);
+
+    expect(organizationAccess.resolveContext).not.toHaveBeenCalled();
+    expect(service.dashboard).not.toHaveBeenCalled();
+  });
+
+  it('does not call the service when membership resolution fails', async () => {
+    organizationAccess.resolveContext.mockRejectedValue(
+      new ForbiddenException(),
+    );
+
+    await expect(
+      controller.scenarios(req, orgId),
+    ).rejects.toThrow(ForbiddenException);
+
+    expect(service.listScenarios).not.toHaveBeenCalled();
+  });
+
+  it('forwards the authenticated user and trusted context to scenario creation', async () => {
+    const body = {
+      scenarioCode: 'EUC-001',
+      organizationId: 'bbbbbbbbbbbbbbbbbbbbbbbb',
+    };
+
+    await controller.createScenario(body, req, orgId);
+
+    expect(service.createScenario).toHaveBeenCalledWith(
+      body,
+      req.user,
+      context,
+    );
+  });
+
+  it('forwards the trusted context to status updates', async () => {
+    const body = { status: 'approved' };
+
+    await controller.updateStatus('scenario-a', body, req, orgId);
+
+    expect(service.updateStatus).toHaveBeenCalledWith(
+      'scenario-a',
+      body,
+      req.user,
+      context,
+    );
+  });
+
+  it('forwards the trusted context to decision creation', async () => {
+    const body = {
+      decisionCode: 'DEC-001',
+      organizationId: 'bbbbbbbbbbbbbbbbbbbbbbbb',
+    };
+
+    await controller.createDecision(body, req, orgId);
+
+    expect(service.createDecision).toHaveBeenCalledWith(
+      body,
+      req.user,
+      context,
+    );
+  });
+});
+
+--- 7. INVESTMENT-RELATED UNTRACKED FILES ---
+
+
+H18-R6-R14 REVIEW CAPTURE COMPLETED
+Review report: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\reports\H18-R6-R14_FINAL_REVIEW_20261212_034852.txt
+**********************
+Windows PowerShell transcript end
+End time: 20261212034858
+**********************

@@ -1,0 +1,447 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261212015226
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\katon\AppData\Local\Programs\Microsoft VS Code\fd90a6deb0\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 15164
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+Transcript started, output file is C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\reports\ForestOS_Stage4BE-11F5-H6_20261212_015226.txt
+
+========== STAGE 4BE-11F5-H6 ==========
+Read-only service permission regression audit
+
+========== FILE: apps/api/src/field-inspections/field-inspections.service.ts ==========
+
+--- Lines 1-15 ---
+    1: import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+    2: import { InjectModel } from '@nestjs/mongoose';
+    3: import { Model, Types, ClientSession } from 'mongoose';
+    4: import { CreateFieldInspectionDto, ReviewFieldInspectionDto, SubmitFieldInspectionDto } from './dto';
+    5: import { FieldInspection, FieldInspectionDocument } from './field-inspection.schema';
+    6: import { OrganizationContext, requireOrganizationContext, hasOrganizationRole } from '../organizations/organization-context';
+    7: import { organizationDocument, organizationFilter } from '../organizations/organization-scope';
+    8: import { AuditService } from '../audit/audit.service';
+    9: import { UnitOfWork } from '../common/unit-of-work';
+   10:
+   11: @Injectable()
+   12: export class FieldInspectionsService {
+   13:   constructor(
+   14:     @InjectModel(FieldInspection.name) private readonly model: Model<FieldInspectionDocument>,
+   15:     private readonly audit: AuditService,
+
+--- Lines 23-80 ---
+   23:   private assertCoords(lat: number, lon: number) {
+   24:     if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) {
+   25:       throw new BadRequestException('Coordinates are outside valid latitude/longitude ranges.');
+   26:     }
+   27:   }
+   28:   private isOwner(context: OrganizationContext) { return hasOrganizationRole(context, ['owner']); }
+   29:   async create(dto: CreateFieldInspectionDto, user: any, rawContext: OrganizationContext) {
+   30:     const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+   31:     this.assertCoords(dto.latitude, dto.longitude);
+   32:     const assignedTo = dto.assignedTo.trim(); if (!assignedTo) throw new BadRequestException('Assigned worker is required.');
+   33:     return this.uow.run(async (session: ClientSession) => {
+   34:       const payload = organizationDocument(context, {
+   35:         ...dto, title: dto.title.trim(), assignedTo, locationLabel: dto.locationLabel.trim(),
+   36:         blockCode: dto.blockCode?.trim() || undefined, checklistSummary: dto.checklistSummary?.trim() || undefined,
+   37:         createdBy: actorEmail, status: 'open',
+   38:       } as Record<string, unknown>);
+   39:       const [row] = await this.model.create([payload], { session });
+   40:       await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'created', 'field_inspection', String(row._id), `Created field inspection ${row.title}`, { organizationId: context.organizationId }, session);
+   41:       return row;
+   42:     });
+   43:   }
+   44:   async list(rawContext: OrganizationContext, user: any) {
+   45:     const context = requireOrganizationContext(rawContext);
+   46:     const query = this.isOwner(context) ? {} : { assignedTo: this.actor(user) };
+   47:     return this.model.find(organizationFilter(context, query)).sort({ createdAt: -1 }).limit(1000).lean();
+   48:   }
+   49:   async submit(id: string, dto: SubmitFieldInspectionDto, user: any, rawContext: OrganizationContext) {
+   50:     const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+   51:     if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid field inspection id.');
+   52:     return this.uow.run(async (session: ClientSession) => {
+   53:       const record = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+   54:       if (!record) throw new NotFoundException('Field inspection not found.');
+   55:       if (!this.isOwner(context) && record.assignedTo.toLowerCase() !== actorEmail.toLowerCase()) throw new ForbiddenException('You can submit only inspections assigned to your account.');
+   56:       if (!['open','rejected'].includes(record.status)) throw new BadRequestException('Only open or rejected inspections can be submitted.');
+   57:       record.findings = dto.findings?.trim() || ''; record.correctiveAction = dto.correctiveAction?.trim() || '';
+   58:       record.evidenceReference = dto.evidenceReference?.trim() || ''; record.status = 'submitted';
+   59:       record.submittedAt = new Date(); record.reviewNote = '';
+   60:       await record.save({ session });
+   61:       await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'submitted', 'field_inspection', String(record._id), `Submitted field inspection ${record.title}`, { organizationId: context.organizationId }, session);
+   62:       return record;
+   63:     });
+   64:   }
+   65:   async review(id: string, dto: ReviewFieldInspectionDto, user: any, rawContext: OrganizationContext) {
+   66:     const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+   67:     if (!this.isOwner(context)) throw new ForbiddenException('Organisation owner access is required to review inspections.');
+   68:     if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid field inspection id.');
+   69:     return this.uow.run(async (session: ClientSession) => {
+   70:       const record = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+   71:       if (!record) throw new NotFoundException('Field inspection not found.');
+   72:       if (record.status !== 'submitted') throw new BadRequestException('Only submitted inspections can be reviewed.');
+   73:       if (!dto.reviewNote.trim()) throw new BadRequestException('A review note is required.');
+   74:       record.status = dto.status; record.reviewNote = dto.reviewNote.trim(); record.reviewedAt = new Date(); record.reviewedBy = actorEmail;
+   75:       await record.save({ session });
+   76:       await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'reviewed', 'field_inspection', String(record._id), `Reviewed field inspection ${record.title}`, { organizationId: context.organizationId, status: dto.status }, session);
+   77:       return record;
+   78:     });
+   79:   }
+   80: }
+
+========== FILE: apps/api/src/field-inspections/field-inspections.service.spec.ts ==========
+
+--- Lines 3-38 ---
+    3:
+    4: describe('FieldInspectionsService tenant scoping', () => {
+    5:   const session: any = {};
+    6:   const audit: any = { recordForTenant: jest.fn().mockResolvedValue(undefined) };
+    7:   const uow: any = { run: jest.fn(async (work: any) => work(session)) };
+    8:   const model: any = { find: jest.fn(), findOne: jest.fn() };
+    9:   const context: any = { organizationId: '64b000000000000000000001', userId: '64b000000000000000000010', roles: ['owner'] };
+   10:   const user = { email: 'owner@example.test', roles: ['viewer'] };
+   11:   let service: FieldInspectionsService;
+   12:   beforeEach(() => { jest.clearAllMocks(); service = new FieldInspectionsService(model, audit, uow); });
+   13:
+   14:   it('scopes manager listing to the trusted organisation despite JWT role claims', async () => {
+   15:     const chain: any = { sort: jest.fn().mockReturnThis(), limit: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue([]) };
+   16:     model.find.mockReturnValue(chain);
+   17:     await service.list(context, user);
+   18:     expect(model.find).toHaveBeenCalledWith(expect.objectContaining({ organizationId: context.organizationId }));
+   19:   });
+   20:   it('scopes worker listing by both organisation and assigned identity', async () => {
+   21:     const chain: any = { sort: jest.fn().mockReturnThis(), limit: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue([]) };
+   22:     model.find.mockReturnValue(chain);
+   23:     await service.list({ ...context, roles: ['field_worker'] }, { email: 'worker@example.test', roles: ['owner'] });
+   24:     expect(model.find).toHaveBeenCalledWith(expect.objectContaining({ organizationId: context.organizationId, assignedTo: 'worker@example.test' }));
+   25:   });
+   26:   it('uses organisation-scoped findOne rather than findById for submit', async () => {
+   27:     const chain: any = { session: jest.fn().mockResolvedValue(null) };
+   28:     model.findOne.mockReturnValue(chain);
+   29:     await expect(service.submit('64b000000000000000000099', {}, user, context)).rejects.toBeInstanceOf(NotFoundException);
+   30:     expect(model.findOne).toHaveBeenCalledWith(expect.objectContaining({ organizationId: context.organizationId, _id: '64b000000000000000000099' }));
+   31:     expect((model as any).findById).toBeUndefined();
+   32:   });
+   33: });
+   34:
+   35:
+   36: // STAGE4BE_11F5_E_FIELD_WRITE_TESTS
+   37: describe('FieldInspectionsService tenant write and audit transaction', () => {
+   38:   const session: any = { id: 'field-session' };
+
+--- Lines 52-81 ---
+   52:   });
+   53:
+   54:   it('stamps trusted organisation and creator on a new inspection and audits in the same session', async () => {
+   55:     const dto: any = {
+   56:       title: ' Block inspection ', activityType: 'eucalyptus', inspectionType: 'routine',
+   57:       assignedTo: 'worker@example.test', locationLabel: 'North block',
+   58:       latitude: 0.4, longitude: 32.5, organizationId: '64b000000000000000000099',
+   59:       createdBy: 'attacker-controlled',
+   60:     };
+   61:     await service.create(dto, user, context);
+   62:     expect(model.create).toHaveBeenCalledTimes(1);
+   63:     const [documents, options] = model.create.mock.calls[0];
+   64:     expect(Array.isArray(documents)).toBe(true);
+   65:     expect(documents[0]).toMatchObject({
+   66:       organizationId: context.organizationId,
+   67:       createdBy: context.userId,
+   68:       title: 'Block inspection',
+   69:       assignedTo: 'worker@example.test',
+   70:       status: 'open',
+   71:     });
+   72:     expect(documents[0].organizationId).not.toBe(dto.organizationId);
+   73:     expect(documents[0].createdBy).not.toBe(dto.createdBy);
+   74:     expect(options.session).toBe(session);
+   75:     expect(audit.recordForTenant).toHaveBeenCalledWith(
+   76:       expect.objectContaining({ tenantId: context.organizationId, actorEmail: user.email }),
+   77:       'created', 'field_inspection', saved._id,
+   78:       expect.any(String), expect.objectContaining({ organizationId: context.organizationId }), session,
+   79:     );
+   80:   });
+   81: });
+
+========== FILE: apps/api/src/corrective-actions/corrective-actions.service.ts ==========
+
+--- Lines 1-16 ---
+    1: import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+    2: import { InjectModel } from '@nestjs/mongoose';
+    3: import { ClientSession, Model, Types } from 'mongoose';
+    4: import { CreateCorrectiveActionDto, CreateFromInspectionDto, ReviewCorrectiveActionDto, UpdateCorrectiveActionDto } from './dto';
+    5: import { FieldInspection, FieldInspectionDocument } from '../field-inspections/field-inspection.schema';
+    6: import { CorrectiveAction, CorrectiveActionDocument } from './corrective-action.schema';
+    7: import { OrganizationContext, requireOrganizationContext, hasOrganizationRole } from '../organizations/organization-context';
+    8: import { organizationDocument, organizationFilter } from '../organizations/organization-scope';
+    9: import { AuditService } from '../audit/audit.service';
+   10: import { UnitOfWork } from '../common/unit-of-work';
+   11:
+   12: @Injectable()
+   13: export class CorrectiveActionsService {
+   14:   constructor(
+   15:     @InjectModel(CorrectiveAction.name) private readonly model: Model<CorrectiveActionDocument>,
+   16:     @InjectModel(FieldInspection.name) private readonly inspections: Model<FieldInspectionDocument>,
+
+--- Lines 20-123 ---
+   20:   private actor(user: any): string {
+   21:     const email = typeof user?.email === 'string' ? user.email.trim().toLowerCase() : '';
+   22:     if (!email) throw new BadRequestException('Authenticated actor email is required');
+   23:     return email;
+   24:   }
+   25:   private isOwner(context: OrganizationContext) { return hasOrganizationRole(context, ['owner']); }
+   26:   private async createRecord(data: Record<string, unknown>, context: OrganizationContext, actorEmail: string, session: ClientSession) {
+   27:     const payload = organizationDocument(context, { ...data, createdBy: actorEmail } as Record<string, unknown>);
+   28:     const [row] = await this.model.create([payload], { session });
+   29:     await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'created', 'corrective_action', String(row._id), `Created corrective action ${row.title}`, { organizationId: context.organizationId, sourceInspectionId: row.sourceInspectionId || null }, session);
+   30:     return row;
+   31:   }
+   32:   async create(dto: CreateCorrectiveActionDto, user: any, rawContext: OrganizationContext) {
+   33:     const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+   34:     const assignedTo = dto.assignedTo.trim(); if (!assignedTo) throw new BadRequestException('Assigned worker is required.');
+   35:     const dueAt = new Date(dto.dueAt); if (!Number.isFinite(dueAt.getTime())) throw new BadRequestException('Invalid due date.');
+   36:     return this.uow.run(async (session) => {
+   37:       if (dto.sourceInspectionId) {
+   38:         if (!Types.ObjectId.isValid(dto.sourceInspectionId)) throw new BadRequestException('Invalid source inspection id.');
+   39:         const source = await this.inspections.findOne(organizationFilter(context, { _id: dto.sourceInspectionId })).session(session).lean();
+   40:         if (!source) throw new NotFoundException('Source inspection not found in this organisation.');
+   41:       }
+   42:       return this.createRecord({
+   43:         title: dto.title.trim(), description: dto.description.trim(), priority: dto.priority, assignedTo, dueAt,
+   44:         farmBlock: dto.farmBlock?.trim() || undefined, locationLabel: dto.locationLabel?.trim() || undefined,
+   45:         sourceInspectionId: dto.sourceInspectionId?.trim() || undefined, status: 'open',
+   46:       }, context, actorEmail, session);
+   47:     });
+   48:   }
+   49:   async createFromInspection(inspectionId: string, dto: CreateFromInspectionDto, user: any, rawContext: OrganizationContext) {
+   50:     const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+   51:     if (!Types.ObjectId.isValid(inspectionId)) throw new BadRequestException('Invalid field inspection id.');
+   52:     const assignedTo = String(dto.assignedTo || '').trim(); if (!assignedTo) throw new BadRequestException('Assigned worker is required.');
+   53:     const dueAt = new Date(dto.dueAt); if (!Number.isFinite(dueAt.getTime())) throw new BadRequestException('Invalid due date.');
+   54:     return this.uow.run(async (session) => {
+   55:       const inspection: any = await this.inspections.findOne(organizationFilter(context, { _id: inspectionId })).session(session).lean();
+   56:       if (!inspection) throw new NotFoundException('Field inspection not found.');
+   57:       if (!['submitted','verified','rejected'].includes(inspection.status)) throw new BadRequestException('Inspection must be submitted, verified or rejected before an action can be created.');
+   58:       const existing = await this.model.findOne(organizationFilter(context, { sourceInspectionId: String(inspection._id), status: { $ne: 'closed' } })).session(session).lean();
+   59:       if (existing) throw new BadRequestException('An unresolved corrective action already exists for this inspection. Close it before creating a follow-up.');
+   60:       const findings = String(inspection.findings || '').trim(); const recommendation = String(inspection.correctiveAction || '').trim();
+   61:       const title = ('Follow-up: ' + String(inspection.title || 'Field inspection')).slice(0,120);
+   62:       const description = [findings ? `Finding: ${findings}` : '', recommendation ? `Recommended action: ${recommendation}` : '', !findings && !recommendation ? 'Follow up on the inspection findings and document the corrective work.' : ''].filter(Boolean).join('\n').slice(0,1000);
+   63:       return this.createRecord({ title, description, priority: dto.priority, assignedTo, dueAt, farmBlock: inspection.blockCode?.trim() || undefined, locationLabel: inspection.locationLabel?.trim() || undefined, sourceInspectionId: String(inspection._id), status: 'open' }, context, actorEmail, session);
+   64:     });
+   65:   }
+   66:   async list(user: any, rawContext: OrganizationContext) {
+   67:     const context = requireOrganizationContext(rawContext);
+   68:     const q = this.isOwner(context) ? {} : { assignedTo: this.actor(user) };
+   69:     const rows = await this.model.find(organizationFilter(context, q)).sort({ dueAt: 1 }).limit(2000).lean();
+   70:     const now = Date.now(); return rows.map((r: any) => ({ ...r, overdue: r.status !== 'closed' && new Date(r.dueAt).getTime() < now }));
+   71:   }
+   72:   async update(id: string, dto: UpdateCorrectiveActionDto, user: any, rawContext: OrganizationContext) {
+   73:     const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+   74:     if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid corrective action id.');
+   75:     return this.uow.run(async (session) => {
+   76:       const row = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+   77:       if (!row) throw new NotFoundException('Corrective action not found.');
+   78:       if (!this.isOwner(context) && row.assignedTo.toLowerCase() !== actorEmail.toLowerCase()) throw new ForbiddenException('You can update only actions assigned to your account.');
+   79:       if (row.status === 'closed') throw new BadRequestException('Closed actions cannot be edited.');
+   80:       if (dto.status === 'submitted' && !dto.completionNote?.trim()) throw new BadRequestException('Add a completion note before submission.');
+   81:       row.status = dto.status; if (dto.completionNote !== undefined) row.completionNote = dto.completionNote.trim();
+   82:       if (dto.status === 'submitted') row.submittedAt = new Date(); if (dto.status === 'in_progress') row.reviewNote = '';
+   83:       await row.save({ session });
+   84:       await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'updated', 'corrective_action', String(row._id), `Updated corrective action ${row.title}`, { organizationId: context.organizationId, status: dto.status }, session);
+   85:       return row;
+   86:     });
+   87:   }
+   88:   async review(id: string, dto: ReviewCorrectiveActionDto, user: any, rawContext: OrganizationContext) {
+   89:     const context = requireOrganizationContext(rawContext); const actorEmail = this.actor(user);
+   90:     if (!this.isOwner(context)) throw new ForbiddenException('Organisation owner access is required.');
+   91:     if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid corrective action id.');
+   92:     return this.uow.run(async (session) => {
+   93:       const row = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+   94:       if (!row) throw new NotFoundException('Corrective action not found.');
+   95:       if (row.status !== 'submitted') throw new BadRequestException('Only submitted actions can be reviewed.');
+   96:       if (!dto.reviewNote.trim()) throw new BadRequestException('Review note is required.');
+   97:       row.status = dto.status; row.reviewNote = dto.reviewNote.trim();
+   98:       if (dto.status === 'closed') { row.closedAt = new Date(); row.closedBy = actorEmail; }
+   99:       else { row.closedAt = undefined; row.closedBy = undefined; }
+  100:       await row.save({ session });
+  101:       await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'reviewed', 'corrective_action', String(row._id), `Reviewed corrective action ${row.title}`, { organizationId: context.organizationId, status: dto.status }, session);
+  102:       return row;
+  103:     });
+  104:   }
+  105:   async analytics(user: any, rawContext: OrganizationContext) {
+  106:     const context = requireOrganizationContext(rawContext);
+  107:     const q = this.isOwner(context) ? {} : { assignedTo: this.actor(user) };
+  108:     const rows = await this.model.find(organizationFilter(context, q)).limit(5000).lean() as any[];
+  109:     const status: any = { open: 0, in_progress: 0, submitted: 0, closed: 0 };
+  110:     const priority: any = { low: 0, medium: 0, high: 0, critical: 0 }; const blocks: any = {};
+  111:     let overdue = 0, onTime = 0, late = 0; const now = Date.now();
+  112:     for (const row of rows) {
+  113:       if (status[row.status] !== undefined) status[row.status]++;
+  114:       if (priority[row.priority] !== undefined) priority[row.priority]++;
+  115:       const block = row.farmBlock || row.locationLabel || 'Unassigned location'; blocks[block] = (blocks[block] || 0) + 1;
+  116:       if (row.status !== 'closed' && new Date(row.dueAt).getTime() < now) overdue++;
+  117:       if (row.status === 'closed' && row.closedAt) { if (new Date(row.closedAt).getTime() <= new Date(row.dueAt).getTime()) onTime++; else late++; }
+  118:     }
+  119:     return { total: rows.length, byStatus: status, byPriority: priority, byBlock: blocks, overdue, closedOnTime: onTime, closedLate: late,
+  120:       completionRate: rows.length ? Math.round(status.closed / rows.length * 100) : 0,
+  121:       onTimeClosureRate: onTime + late ? Math.round(onTime / (onTime + late) * 100) : null, generatedAt: new Date().toISOString() };
+  122:   }
+  123: }
+
+========== FILE: apps/api/src/corrective-actions/corrective-actions.service.spec.ts ==========
+
+--- Lines 3-133 ---
+    3:
+    4: describe('CorrectiveActionsService tenant scoping', () => {
+    5:   const session: any = {};
+    6:   const audit: any = { recordForTenant: jest.fn().mockResolvedValue(undefined) };
+    7:   const uow: any = { run: jest.fn(async (work: any) => work(session)) };
+    8:   const model: any = { find: jest.fn(), findOne: jest.fn() };
+    9:   const inspections: any = { findOne: jest.fn() };
+   10:   const manager = { email: 'manager@example.test', roles: ['viewer'] };
+   11:   const context: any = { organizationId: '64b000000000000000000001', userId: '64b000000000000000000010', roles: ['manager'] };
+   12:   let service: CorrectiveActionsService;
+   13:   beforeEach(() => { jest.clearAllMocks(); service = new CorrectiveActionsService(model, inspections, audit, uow); });
+   14:
+   15:   it('scopes list query to trusted organisation', async () => {
+   16:     const chain: any = { sort: jest.fn().mockReturnThis(), limit: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue([]) };
+   17:     model.find.mockReturnValue(chain);
+   18:     await service.list(manager, context);
+   19:     expect(model.find).toHaveBeenCalledWith(expect.objectContaining({ organizationId: context.organizationId, assignedTo: manager.email }));
+   20:   });
+   21:   it('scopes analytics query to trusted organisation', async () => {
+   22:     const chain: any = { limit: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue([]) };
+   23:     model.find.mockReturnValue(chain);
+   24:     const result = await service.analytics(manager, context);
+   25:     expect(model.find).toHaveBeenCalledWith(expect.objectContaining({ organizationId: context.organizationId, assignedTo: manager.email }));
+   26:     expect(result).toMatchObject({ total: 0, byStatus: { open: 0, in_progress: 0, submitted: 0, closed: 0 }, overdue: 0 });
+   27:   });
+   28:   it('does not find a source inspection outside the active organisation', async () => {
+   29:     const chain: any = { session: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue(null) };
+   30:     inspections.findOne.mockReturnValue(chain);
+   31:     await expect(service.createFromInspection('64b000000000000000000099', { priority: 'high', assignedTo: 'worker@example.test', dueAt: '2026-12-20T00:00:00.000Z' }, manager, context))
+   32:       .rejects.toBeInstanceOf(NotFoundException);
+   33:     expect(inspections.findOne).toHaveBeenCalledWith(expect.objectContaining({ organizationId: context.organizationId, _id: '64b000000000000000000099' }));
+   34:     expect(model.create).toBeUndefined();
+   35:   });
+   36: });
+   37:
+   38:
+   39: // STAGE4BE_11F5_E_ACTION_WRITE_TESTS
+   40: describe('CorrectiveActionsService tenant writes and transaction boundaries', () => {
+   41:   const session: any = { id: 'action-session' };
+   42:   const saved = { _id: '64b000000000000000000099', title: 'Fence repair', sourceInspectionId: '64b000000000000000000088' };
+   43:   const audit: any = { recordForTenant: jest.fn().mockResolvedValue(undefined) };
+   44:   const uow: any = { run: jest.fn(async (work: any) => work(session)) };
+   45:   const model: any = { create: jest.fn().mockResolvedValue([saved]), findOne: jest.fn() };
+   46:   const inspections: any = { findOne: jest.fn() };
+   47:   const context: any = { organizationId: '64b000000000000000000001', userId: '64b000000000000000000010', roles: ['manager'] };
+   48:   const user = { email: 'manager@example.test' };
+   49:   let service: CorrectiveActionsService;
+   50:   beforeEach(() => {
+   51:     jest.clearAllMocks();
+   52:     model.create.mockResolvedValue([saved]);
+   53:     audit.recordForTenant.mockResolvedValue(undefined);
+   54:     uow.run.mockImplementation(async (work: any) => work(session));
+   55:     service = new CorrectiveActionsService(model, inspections, audit, uow);
+   56:   });
+   57:
+   58:   it('stamps trusted organisation and creator on a direct corrective action and audits atomically', async () => {
+   59:     const dto: any = {
+   60:       title: ' Fence repair ', description: ' Repair north fence ', priority: 'high',
+   61:       assignedTo: 'worker@example.test', dueAt: '2026-12-20T00:00:00.000Z',
+   62:       organizationId: '64b000000000000000000099', createdBy: 'attacker-controlled',
+   63:     };
+   64:     await service.create(dto, user, context);
+   65:     const [documents, options] = model.create.mock.calls[0];
+   66:     expect(documents[0]).toMatchObject({
+   67:       organizationId: context.organizationId, createdBy: context.userId,
+   68:       title: 'Fence repair', description: 'Repair north fence',
+   69:       assignedTo: 'worker@example.test', status: 'open',
+   70:     });
+   71:     expect(documents[0].organizationId).not.toBe(dto.organizationId);
+   72:     expect(documents[0].createdBy).not.toBe(dto.createdBy);
+   73:     expect(options.session).toBe(session);
+   74:     expect(audit.recordForTenant).toHaveBeenCalledWith(
+   75:       expect.objectContaining({ tenantId: context.organizationId, actorEmail: user.email }),
+   76:       'created', 'corrective_action', saved._id,
+   77:       expect.any(String), expect.objectContaining({ organizationId: context.organizationId }), session,
+   78:     );
+   79:   });
+   80:
+   81:   it('scopes unresolved duplicate detection to the active organisation and shares the transaction session', async () => {
+   82:     const inspection = {
+   83:       _id: '64b000000000000000000088', title: 'Inspection 88', status: 'submitted',
+   84:       assignedTo: user.email, findings: 'Loose fence', correctiveAction: 'Repair fence',
+   85:       blockCode: 'B-01', locationLabel: 'North block',
+   86:     };
+   87:     const sourceQuery: any = { session: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue(inspection) };
+   88:     const duplicateQuery: any = { session: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue(null) };
+   89:     inspections.findOne.mockReturnValue(sourceQuery);
+   90:     model.findOne.mockReturnValue(duplicateQuery);
+   91:     model.create.mockResolvedValue([saved]);
+   92:
+   93:     await service.createFromInspection(
+   94:       inspection._id,
+   95:       { priority: 'high', assignedTo: 'worker@example.test', dueAt: '2026-12-20T00:00:00.000Z' } as any,
+   96:       user, context,
+   97:     );
+   98:
+   99:     expect(inspections.findOne).toHaveBeenCalledWith(expect.objectContaining({
+  100:       _id: inspection._id, organizationId: context.organizationId,
+  101:     }));
+  102:     expect(sourceQuery.session).toHaveBeenCalledWith(session);
+  103:     expect(model.findOne).toHaveBeenCalledWith(expect.objectContaining({
+  104:       sourceInspectionId: inspection._id, organizationId: context.organizationId,
+  105:       status: { $ne: 'closed' },
+  106:     }));
+  107:     expect(duplicateQuery.session).toHaveBeenCalledWith(session);
+  108:     const [documents, options] = model.create.mock.calls[0];
+  109:     expect(documents[0]).toMatchObject({
+  110:       organizationId: context.organizationId, createdBy: context.userId,
+  111:       sourceInspectionId: inspection._id, status: 'open',
+  112:     });
+  113:     expect(options.session).toBe(session);
+  114:     expect(audit.recordForTenant).toHaveBeenCalledWith(
+  115:       expect.objectContaining({ tenantId: context.organizationId, actorEmail: user.email }),
+  116:       'created', 'corrective_action', saved._id,
+  117:       expect.any(String), expect.objectContaining({ organizationId: context.organizationId, sourceInspectionId: inspection._id }), session,
+  118:     );
+  119:   });
+  120:
+  121:   it('returns not found for an update ID outside the active organisation', async () => {
+  122:     const scopedQuery: any = { session: jest.fn().mockResolvedValue(null) };
+  123:     model.findOne.mockReturnValue(scopedQuery);
+  124:     await expect(service.update(
+  125:       '64b000000000000000000099', { status: 'in_progress' } as any, user, context,
+  126:     )).rejects.toBeInstanceOf(NotFoundException);
+  127:     expect(model.findOne).toHaveBeenCalledWith(expect.objectContaining({
+  128:       _id: '64b000000000000000000099', organizationId: context.organizationId,
+  129:     }));
+  130:     expect(model.findById).toBeUndefined();
+  131:     expect(audit.recordForTenant).not.toHaveBeenCalled();
+  132:   });
+  133: });
+
+========== GIT CHECK ==========
+
+
+
+[PASS] Read-only inspection completed.
+No source files were modified.
+No files were staged or committed.
+Report: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\reports\ForestOS_Stage4BE-11F5-H6_20261212_015226.txt
+**********************
+Windows PowerShell transcript end
+End time: 20261212015227
+**********************

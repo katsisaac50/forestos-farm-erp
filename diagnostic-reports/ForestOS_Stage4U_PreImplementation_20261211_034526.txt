@@ -1,0 +1,2099 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261211034526
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\katon\AppData\Local\Programs\Microsoft VS Code\fd90a6deb0\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 12800
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+
+========== STAGE 4U: PRE-IMPLEMENTATION RECONNAISSANCE ==========
+Repository: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity
+
+--- 1. Existing sequence and counter implementations ---
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.schema.ts:116
+    @Prop() memo?: string;
+    @Prop() businessLine?: string;
+>>   @Prop() counterparty?: string;
+    @Prop() createdAt!: Date;
+    @Prop() updatedAt!: Date;
+  }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\finance-gl-adapter.service.ts:53
+            memo: txn.description,
+            businessLine: txn.businessLine,
+>>           counterparty: txn.counterparty,
+          },
+          {
+            accountCode: cashAccount,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\finance-gl-adapter.service.ts:76
+            memo: txn.description,
+            businessLine: txn.businessLine,
+>>           counterparty: txn.counterparty,
+          },
+        ];
+      }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\journal-entries.service.ts:35
+      memo?: string;
+      businessLine?: string;
+>>     counterparty?: string;
+    }>;
+  };
+
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\journal-entries.service.ts:162
+            memo: l.memo,
+            businessLine: l.businessLine,
+>>           counterparty: l.counterparty,
+          };
+        }),
+      };
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\journal-entries.service.ts:256
+        memo: `Reversal: ${l.memo ?? original.description}`,
+        businessLine: l.businessLine,
+>>       counterparty: l.counterparty,
+      }));
+
+      const sourceId = `${original._id}:reversal:${Date.now()}`;
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.ts:27
+    memo?: string;
+    businessLine?: string;
+>>   counterparty?: string;
+  };
+
+  export type PostEntryInput = {
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.ts:139
+          memo: line.memo,
+          businessLine: line.businessLine,
+>>         counterparty: line.counterparty,
+        })),
+        { session },
+      );
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.ts:289
+      const year = date.getUTCFullYear();
+      const sequence: any = await this.sequences
+>>       .findOneAndUpdate(
+          organizationFilter(context, { year }),
+          { $inc: { lastNumber: 1 } },
+          { new: true, upsert: true, setDefaultsOnInsert: true, session },
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.service.ts:48
+    const values:any={policyKey:'default',updatedBy:user.email};
+    for(const f of fields){const n=Number(dto[f]);if(!Number.isFinite(n)||n<0)throw new BadRequestException(`${f} must be a non-negative amount.`);values[f]=n;}
+>>   const row=await this.policies.findOneAndUpdate({policyKey:'default'},{$set:values},{new:true,upsert:true,runValidators:true});
+    await this.audit.record(user.email,'updated','capital_allocation_policy',String(row._id),'Updated reserve and capital allocation budgets');
+    return row;
+   }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:81
+
+     const netSpendUgx = grossOriginalsUgx - validReversalTotalUgx;
+>>    const storedCounterUgx = Number(proposal.verifiedSpendUgx || 0);
+     const counterVarianceUgx = storedCounterUgx - netSpendUgx;
+     const approvedAmountUgx = Number(proposal.amountUgx || 0);
+     if (netSpendUgx < 0) proposalFindings.push({
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:82
+     const netSpendUgx = grossOriginalsUgx - validReversalTotalUgx;
+     const storedCounterUgx = Number(proposal.verifiedSpendUgx || 0);
+>>    const counterVarianceUgx = storedCounterUgx - netSpendUgx;
+     const approvedAmountUgx = Number(proposal.amountUgx || 0);
+     if (netSpendUgx < 0) proposalFindings.push({
+      code: 'NEGATIVE_NET_SPEND', severity: 'critical',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:92
+      message: 'Calculated net spend exceeds the approved proposal amount.',
+     });
+>>    if (storedCounterUgx !== netSpendUgx) proposalFindings.push({
+      code: 'COUNTER_VARIANCE', severity: 'high',
+      message: 'Stored commitment counter differs from calculated net spend.',
+     });
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:93
+     });
+     if (storedCounterUgx !== netSpendUgx) proposalFindings.push({
+>>     code: 'COUNTER_VARIANCE', severity: 'high',
+      message: 'Stored commitment counter differs from calculated net spend.',
+     });
+     for (const spend of linked) {
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:94
+     if (storedCounterUgx !== netSpendUgx) proposalFindings.push({
+      code: 'COUNTER_VARIANCE', severity: 'high',
+>>     message: 'Stored commitment counter differs from calculated net spend.',
+     });
+     for (const spend of linked) {
+      if (!boundedProposals.some((p) => String(p._id) === String(spend.proposalId))) {
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:115
+      netSpendUgx,
+      remainingApprovedAmountUgx: approvedAmountUgx - netSpendUgx,
+>>     storedCommitmentCounterUgx: storedCounterUgx,
+      counterVarianceUgx,
+      findings: proposalFindings,
+     });
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:116
+      remainingApprovedAmountUgx: approvedAmountUgx - netSpendUgx,
+      storedCommitmentCounterUgx: storedCounterUgx,
+>>     counterVarianceUgx,
+      findings: proposalFindings,
+     });
+    }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:133
+       netSpendUgx: null,
+       remainingApprovedAmountUgx: null,
+>>      storedCommitmentCounterUgx: null,
+       counterVarianceUgx: null,
+       findings: [{
+        code: 'ORPHAN_PROPOSAL_LINK',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:134
+       remainingApprovedAmountUgx: null,
+       storedCommitmentCounterUgx: null,
+>>      counterVarianceUgx: null,
+       findings: [{
+        code: 'ORPHAN_PROPOSAL_LINK',
+        severity: 'high',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:200
+     if(!['approved','executed'].includes(proposal.status))throw new BadRequestException('Linked proposal is no longer approved or executed.');
+
+>>    // Backfill the counter once for older proposal documents. Conditional update means concurrent
+     // first-time initialisers race safely: only one can set a missing counter.
+     const priorRows:any[]=await this.spends.find({proposalId:row.proposalId,status:'verified'}).select({amountUgx:1}).lean();
+     const legacyTotal=priorRows.reduce((n,s)=>n+Number(s.amountUgx||0),0);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:201
+
+     // Backfill the counter once for older proposal documents. Conditional update means concurrent
+>>    // first-time initialisers race safely: only one can set a missing counter.
+     const priorRows:any[]=await this.spends.find({proposalId:row.proposalId,status:'verified'}).select({amountUgx:1}).lean();
+     const legacyTotal=priorRows.reduce((n,s)=>n+Number(s.amountUgx||0),0);
+     await this.proposals.updateOne(
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:210
+
+     // Atomic conditional increment: MongoDB evaluates the remaining-commitment predicate and
+>>    // increments the counter in one document update, so concurrent verifications cannot both
+     // spend the same remaining amount.
+     const reserved:any=await this.proposals.findOneAndUpdate(
+      {_id:proposal._id,$expr:{$lte:[{$add:[{$ifNull:['$verifiedSpendUgx',0]},Number(row.amountUgx)]},'$amountUgx']}},
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:212
+     // increments the counter in one document update, so concurrent verifications cannot both
+     // spend the same remaining amount.
+>>    const reserved:any=await this.proposals.findOneAndUpdate(
+      {_id:proposal._id,$expr:{$lte:[{$add:[{$ifNull:['$verifiedSpendUgx',0]},Number(row.amountUgx)]},'$amountUgx']}},
+      {$inc:{verifiedSpendUgx:Number(row.amountUgx)}},
+      {new:true},
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:274
+    if(!proposal)throw new NotFoundException('Linked capital proposal not found.');
+    // A reversal is a separate, traceable record. It does not mutate the original verified row.
+>>   // Counter decrement is conditional and cannot make the counter negative.
+    const decremented:any=await this.proposals.findOneAndUpdate(
+     {_id:proposal._id,verifiedSpendUgx:{$gte:Number(original.amountUgx)}},
+     {$inc:{verifiedSpendUgx:-Number(original.amountUgx)}},
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:275
+    // A reversal is a separate, traceable record. It does not mutate the original verified row.
+    // Counter decrement is conditional and cannot make the counter negative.
+>>   const decremented:any=await this.proposals.findOneAndUpdate(
+     {_id:proposal._id,verifiedSpendUgx:{$gte:Number(original.amountUgx)}},
+     {$inc:{verifiedSpendUgx:-Number(original.amountUgx)}},
+     {new:true},
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:280
+     {new:true},
+    ).lean();
+>>   if(!decremented)throw new ConflictException('Verified spend counter is missing or inconsistent. Reconcile the counter before recording this reversal.');
+    let reversal:any;
+    try {
+     reversal=await this.spends.create({spendCode:reversalCode,proposalId:String(proposal._id),proposalCode:original.proposalCode,businessLine:original.businessLine,amountUgx:Number(original.amountUgx),spendDate,supplierOrRecipient:`REVERSAL: ${original.supplierOrRecipient}`,evidenceReference,status:'rejected',recordedBy:user.email,reviewedBy:user.email,reviewNote:`Reversal of ${original.spendCode}: ${reason}`,reviewedAt:new Date(),correctionState:'reversed',correctionOfSpendId:String(original._id),correctionReason:reason});
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:287
+     await this.evidenceEvents.create({spendRecordId:String(original._id),eventType:'reversal_recorded',actor:user.email,reason,previousValue:JSON.stringify({status:original.status,amountUgx:original.amountUgx}),newValue:JSON.stringify({reversalCode,amountUgx:original.amountUgx}),relatedSpendRecordId:String(reversal._id),isFinancialReversal:true});
+     await this.audit.record(user.email,'created','capital_spend_reversal',String(reversal._id),`Recorded reversal ${reversalCode} for verified spend ${original.spendCode}`);
+>>    return {original:original.toObject(),reversal:reversal.toObject(),warning:'Counter update and record creation are separate operations; reconcile if an error occurs during this workflow.'};
+    } catch (error) {
+     // Attempt to restore counter if the separate record creation/save failed.
+     await this.proposals.updateOne({_id:proposal._id},{$inc:{verifiedSpendUgx:Number(original.amountUgx)}});
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:289
+     return {original:original.toObject(),reversal:reversal.toObject(),warning:'Counter update and record creation are separate operations; reconcile if an error occurs during this workflow.'};
+    } catch (error) {
+>>    // Attempt to restore counter if the separate record creation/save failed.
+     await this.proposals.updateOne({_id:proposal._id},{$inc:{verifiedSpendUgx:Number(original.amountUgx)}});
+     throw error;
+    }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:78
+        find: jest.fn(),
+        findOne: jest.fn(),
+>>       findOneAndUpdate: jest.fn(),
+        updateOne: jest.fn(),
+        countDocuments: jest.fn(),
+      };
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:447
+
+      expect(escalationEvents.find).not.toHaveBeenCalled();
+>>     expect(escalationEvents.findOneAndUpdate).not.toHaveBeenCalled();
+      expect(escalationEvents.updateOne).not.toHaveBeenCalled();
+    });
+
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:466
+
+      expect(escalationEvents.find).not.toHaveBeenCalled();
+>>     expect(escalationEvents.findOneAndUpdate).not.toHaveBeenCalled();
+      expect(escalationEvents.updateOne).not.toHaveBeenCalled();
+    });
+
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:489
+
+      escalationEvents.find.mockReturnValue(queryResult([candidate]));
+>>     escalationEvents.findOneAndUpdate.mockReturnValue(leanResult(claimed));
+
+      const fetchMock = jest.spyOn(globalThis, 'fetch');
+      let guardCalls = 0;
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:510
+
+      expect(guardCalls).toBe(3);
+>>     expect(escalationEvents.findOneAndUpdate).toHaveBeenCalledTimes(1);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(escalationEvents.updateOne).not.toHaveBeenCalled();
+    });
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:533
+
+      escalationEvents.find.mockReturnValue(queryResult([candidate]));
+>>     escalationEvents.findOneAndUpdate.mockReturnValue(leanResult(claimed));
+
+      let leaseLost = false;
+      let guardCalls = 0;
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:563
+
+      expect(guardCalls).toBe(5);
+>>     expect(escalationEvents.findOneAndUpdate).toHaveBeenCalledTimes(1);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(escalationEvents.updateOne).not.toHaveBeenCalled();
+    });
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:586
+
+      escalationEvents.find.mockReturnValue(queryResult([candidate]));
+>>     escalationEvents.findOneAndUpdate.mockReturnValue(leanResult(claimed));
+      escalationEvents.updateOne.mockResolvedValue({ modifiedCount: 1 });
+
+      const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:607
+      );
+
+>>     const claimCall = escalationEvents.findOneAndUpdate.mock.calls[0];
+      expect(claimCall[0]).toEqual(
+        expect.objectContaining({
+          organizationId,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:675
+
+      escalationEvents.find.mockReturnValue(queryResult([candidate]));
+>>     escalationEvents.findOneAndUpdate.mockReturnValue(leanResult(claimed));
+      escalationEvents.updateOne.mockResolvedValue({ modifiedCount: 0 });
+
+      const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:692
+
+      const generatedClaimToken =
+>>       escalationEvents.findOneAndUpdate.mock.calls[0][1].$set.claimToken;
+
+      expect(generatedClaimToken).toEqual(expect.any(String));
+      expect(generatedClaimToken).not.toBe('claim-token-stale');
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:728
+
+      escalationEvents.find.mockReturnValue(queryResult([candidate]));
+>>     escalationEvents.findOneAndUpdate.mockReturnValue(
+        leanResult({
+          ...candidate,
+          deliveryStatus: 'queued',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:747
+      );
+
+>>     expect(escalationEvents.findOneAndUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          organizationId,
+          _id: 'event-retry',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:884
+      const ownerOrganization = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+
+>>     schedulerState.findOneAndUpdate = jest.fn().mockImplementation(
+        (filter: any, update: any) => {
+          const ownerToken = filter.ownerToken || update.$set.ownerToken;
+          return leanResult({ ownerToken });
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:902
+
+      expect(result).toEqual({ status: 'success' });
+>>     expect(schedulerState.findOneAndUpdate).toHaveBeenCalledTimes(2);
+
+      const claimCall = schedulerState.findOneAndUpdate.mock.calls[0];
+      const completionCall = schedulerState.findOneAndUpdate.mock.calls[1];
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:904
+      expect(schedulerState.findOneAndUpdate).toHaveBeenCalledTimes(2);
+
+>>     const claimCall = schedulerState.findOneAndUpdate.mock.calls[0];
+      const completionCall = schedulerState.findOneAndUpdate.mock.calls[1];
+
+      expect(claimCall[0]).toEqual(expect.objectContaining({
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:905
+
+      const claimCall = schedulerState.findOneAndUpdate.mock.calls[0];
+>>     const completionCall = schedulerState.findOneAndUpdate.mock.calls[1];
+
+      expect(claimCall[0]).toEqual(expect.objectContaining({
+        _id: `recovery-escalation-evaluator:${ownerOrganization}`,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:933
+
+    it('skips a tenant when another worker already holds its lease', async () => {
+>>     schedulerState.findOneAndUpdate = jest.fn().mockImplementation(() => {
+        const error: any = new Error('Duplicate lease key');
+        error.code = 11000;
+        throw error;
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:953
+      });
+      expect(evaluation).not.toHaveBeenCalled();
+>>     expect(schedulerState.findOneAndUpdate).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not complete a lease after ownership has been lost', async () => {
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:959
+      let calls = 0;
+
+>>     schedulerState.findOneAndUpdate = jest.fn().mockImplementation(
+        (filter: any, update: any) => {
+          calls++;
+          if (calls === 1) {
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:984
+      });
+
+>>     expect(schedulerState.findOneAndUpdate).toHaveBeenCalledTimes(2);
+      expect(schedulerState.findOneAndUpdate.mock.calls[1][0].ownerToken)
+        .toBe(schedulerState.findOneAndUpdate.mock.calls[0][1].$set.ownerToken);
+    });
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:985
+
+      expect(schedulerState.findOneAndUpdate).toHaveBeenCalledTimes(2);
+>>     expect(schedulerState.findOneAndUpdate.mock.calls[1][0].ownerToken)
+        .toBe(schedulerState.findOneAndUpdate.mock.calls[0][1].$set.ownerToken);
+    });
+
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:986
+      expect(schedulerState.findOneAndUpdate).toHaveBeenCalledTimes(2);
+      expect(schedulerState.findOneAndUpdate.mock.calls[1][0].ownerToken)
+>>       .toBe(schedulerState.findOneAndUpdate.mock.calls[0][1].$set.ownerToken);
+    });
+
+    it('records a tenant-specific failure and releases only its owned lease', async () => {
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:992
+      const ownerOrganization = 'cccccccccccccccccccccccc';
+
+>>     schedulerState.findOneAndUpdate = jest.fn().mockImplementation(
+        (filter: any, update: any) => {
+          const ownerToken = filter.ownerToken || update.$set.ownerToken;
+          return leanResult({ ownerToken });
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:1006
+      ).rejects.toThrow('Evaluation failed safely');
+
+>>     expect(schedulerState.findOneAndUpdate).toHaveBeenCalledTimes(2);
+
+      const failureCall = schedulerState.findOneAndUpdate.mock.calls[1];
+
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:1008
+      expect(schedulerState.findOneAndUpdate).toHaveBeenCalledTimes(2);
+
+>>     const failureCall = schedulerState.findOneAndUpdate.mock.calls[1];
+
+      expect(failureCall[0]).toEqual(expect.objectContaining({
+        _id: `recovery-escalation-evaluator:${ownerOrganization}`,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:1046
+
+        try {
+>>         schedulerState.findOneAndUpdate = jest.fn()
+            .mockImplementation((filter: any, update: any) => {
+              const ownerToken = filter.ownerToken || update.$set.ownerToken;
+              return leanResult({ ownerToken });
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:1080
+          expect(result).toEqual({ status: 'success' });
+          expect(notifications).toHaveBeenCalledTimes(1);
+>>         expect(schedulerState.findOneAndUpdate).toHaveBeenCalledTimes(3);
+
+          const claimCall = schedulerState.findOneAndUpdate.mock.calls[0];
+          const renewalCall = schedulerState.findOneAndUpdate.mock.calls[1];
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:1082
+          expect(schedulerState.findOneAndUpdate).toHaveBeenCalledTimes(3);
+
+>>         const claimCall = schedulerState.findOneAndUpdate.mock.calls[0];
+          const renewalCall = schedulerState.findOneAndUpdate.mock.calls[1];
+          const completionCall = schedulerState.findOneAndUpdate.mock.calls[2];
+          const ownerToken = claimCall[1].$set.ownerToken;
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:1083
+
+          const claimCall = schedulerState.findOneAndUpdate.mock.calls[0];
+>>         const renewalCall = schedulerState.findOneAndUpdate.mock.calls[1];
+          const completionCall = schedulerState.findOneAndUpdate.mock.calls[2];
+          const ownerToken = claimCall[1].$set.ownerToken;
+
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:1084
+          const claimCall = schedulerState.findOneAndUpdate.mock.calls[0];
+          const renewalCall = schedulerState.findOneAndUpdate.mock.calls[1];
+>>         const completionCall = schedulerState.findOneAndUpdate.mock.calls[2];
+          const ownerToken = claimCall[1].$set.ownerToken;
+
+          expect(renewalCall[0]).toEqual({
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:1133
+
+        try {
+>>         schedulerState.findOneAndUpdate = jest.fn()
+            .mockImplementation((filter: any, update: any) => {
+              const callNumber = schedulerState.findOneAndUpdate.mock.calls.length;
+
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:1135
+          schedulerState.findOneAndUpdate = jest.fn()
+            .mockImplementation((filter: any, update: any) => {
+>>             const callNumber = schedulerState.findOneAndUpdate.mock.calls.length;
+
+              if (callNumber === 1) {
+                return leanResult({ ownerToken: update.$set.ownerToken });
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:1175
+
+          expect(notifications).not.toHaveBeenCalled();
+>>         expect(schedulerState.findOneAndUpdate).toHaveBeenCalledTimes(3);
+
+          const claimCall = schedulerState.findOneAndUpdate.mock.calls[0];
+          const renewalCall = schedulerState.findOneAndUpdate.mock.calls[1];
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:1177
+          expect(schedulerState.findOneAndUpdate).toHaveBeenCalledTimes(3);
+
+>>         const claimCall = schedulerState.findOneAndUpdate.mock.calls[0];
+          const renewalCall = schedulerState.findOneAndUpdate.mock.calls[1];
+          const failureCall = schedulerState.findOneAndUpdate.mock.calls[2];
+          const ownerToken = claimCall[1].$set.ownerToken;
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:1178
+
+          const claimCall = schedulerState.findOneAndUpdate.mock.calls[0];
+>>         const renewalCall = schedulerState.findOneAndUpdate.mock.calls[1];
+          const failureCall = schedulerState.findOneAndUpdate.mock.calls[2];
+          const ownerToken = claimCall[1].$set.ownerToken;
+
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts:1179
+          const claimCall = schedulerState.findOneAndUpdate.mock.calls[0];
+          const renewalCall = schedulerState.findOneAndUpdate.mock.calls[1];
+>>         const failureCall = schedulerState.findOneAndUpdate.mock.calls[2];
+          const ownerToken = claimCall[1].$set.ownerToken;
+
+          expect(renewalCall[0]).toEqual(expect.objectContaining({
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:119
+   ):Promise<boolean>{
+    const now=new Date();
+>>   const renewed=await this.schedulerState.findOneAndUpdate(
+     {
+      _id:stateId,
+      organizationId,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:141
+    let claim:any;
+    try{
+>>    claim=await this.schedulerState.findOneAndUpdate(
+      {
+       _id:stateId,
+       organizationId:context.organizationId,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:209
+     assertLeaseOwned();
+
+>>    const completed=await this.schedulerState.findOneAndUpdate(
+      {_id:stateId,organizationId:context.organizationId,ownerToken},
+      {
+       $set:{lastRunAt:new Date(),lastStatus:'success',leaseUntil:new Date(0)},
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:224
+     await stopHeartbeat();
+     try{
+>>     await this.schedulerState.findOneAndUpdate(
+       {_id:stateId,organizationId:context.organizationId,ownerToken},
+       {
+        $set:{
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:339
+    const why=String(reason||'').trim();if(why.length<10)throw new BadRequestException('A replay reason of at least 10 characters is required.');if(why.length>500)throw new BadRequestException('Replay reason must be 500 characters or fewer.');
+    const current:any=await this.escalationEvents.findOne(organizationFilter(context,{_id:id})).lean();if(!current)throw new NotFoundException('Notification event not found.');if(current.deliveryStatus!=='failed')throw new ConflictException('Only failed notifications can be manually replayed.');
+>>   const now=new Date();const updated:any=await this.escalationEvents.findOneAndUpdate(organizationFilter(context,{_id:id,deliveryStatus:'failed'}),{$set:{deliveryStatus:'queued',nextAttemptAt:now,claimToken:undefined,claimUntil:undefined,lastReplayReason:why,lastReplayedBy:actor,lastReplayedAt:now},$inc:{manualReplayCount:1}},{new:true}).lean();
+    if(!updated)throw new ConflictException('Notification status changed during replay; refresh and review the event.');
+    return {ok:true,eventId:String(updated._id),incidentCode:updated.incidentCode,status:updated.deliveryStatus,manualReplayCount:updated.manualReplayCount,replayedBy:actor,replayedAt:now,reason:why,note:'Queued for delivery; this action does not itself send the notification. Provider acceptance and recipient delivery are distinct.'};
+   }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:387
+      ]
+     });
+>>    const claim:any=await this.escalationEvents.findOneAndUpdate(
+      claimFilter,
+      {$set:{deliveryStatus:'queued',providerName:'webhook',claimToken,claimUntil},$unset:{lastError:1},$inc:{attemptCount:1}},
+      {new:true}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:439
+      $or:[{claimUntil:{$lte:new Date()}},{claimUntil:null}]
+     });
+>>    const updated=await this.escalationEvents.findOneAndUpdate(
+      filter,
+      {$set:{deliveryStatus:'queued',nextAttemptAt:new Date()},$unset:{claimToken:1,claimUntil:1}},
+      {new:true}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\evidence-storage.service.ts:70
+      };
+      try {
+>>       const updated = await this.captures.findOneAndUpdate(
+          organizationFilter(context, {
+            _id: capture._id,
+            $expr: { $lt: [{ $size: { $ifNull: ['$evidenceManifest', []] } }, 10] },
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-logs\field-logs.service.ts:7
+   async create(dto:CreateFieldLogDto){
+    try {
+>>    return await this.model.findOneAndUpdate(
+      {logId:dto.logId},
+      {$setOnInsert:dto},
+      {upsert:true,new:true,runValidators:true}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\dto.ts:11
+   @IsNumber() @Min(0) amountUgx!: number;
+   @IsOptional() @IsIn(['Cash','Mobile money','Bank','Other']) paymentMethod?: string;
+>>  @IsOptional() @IsString() counterparty?: string;
+   @IsOptional() @IsString() receiptReference?: string;
+   @IsOptional() reconciled?: boolean;
+   @IsOptional() @IsString() notes?: string;
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.schema.ts:15
+    @Prop({ required: true, min: 0 }) amountUgx!: number;
+    @Prop({ enum: ['Cash', 'Mobile money', 'Bank', 'Other'], default: 'Cash' }) paymentMethod!: string;
+>>   @Prop() counterparty?: string;
+    @Prop() receiptReference?: string;
+    @Prop({ default: false }) reconciled!: boolean;
+    @Prop() notes?: string;
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.service.ts:108
+            `Cannot edit ${glLockedAttempted.join(', ')} on a posted transaction. ` +
+              `Void and recreate, or post a reversing entry. ` +
+>>             `Only 'reconciled', 'notes', 'counterparty', 'receiptReference' may be edited after posting.`,
+          );
+        }
+      }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.service.ts:113
+      }
+
+>>     const after = await this.model.findOneAndUpdate(
+        organizationFilter(context, { _id: id }),
+        safeUpdate,
+        { new: true, runValidators: true },
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.service.ts:159
+        amountUgx: value.amountUgx,
+        paymentMethod: value.paymentMethod,
+>>       counterparty: value.counterparty,
+        receiptReference: value.receiptReference,
+        reconciled: value.reconciled,
+        notes: value.notes,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reports\financial-reports.service.ts:82
+          reconciled: Boolean(r.reconciled),
+          receiptReference: r.receiptReference || '',
+>>         counterparty: r.counterparty || '',
+        })),
+        notes: [
+          'This report reads existing finance ledger records; it does not create or duplicate transactions.',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:36
+        find: jest.fn(),
+        findOne: jest.fn(),
+>>       findOneAndUpdate: jest.fn(),
+        create: jest.fn(),
+      };
+      quotes = {
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:175
+      const row = { _id: 'plan-1', planName: 'Updated plan' };
+      const q = query(row);
+>>     plans.findOneAndUpdate.mockReturnValue(q);
+
+      await expect(service.updatePlan('plan-1', {
+        planName: 'Updated plan',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:185
+      expect(uow.run).toHaveBeenCalledTimes(1);
+
+>>     expect(plans.findOneAndUpdate).toHaveBeenCalledWith(
+        { _id: 'plan-1', organizationId: orgA },
+        { planName: 'Updated plan' },
+        { new: true, runValidators: true, session },
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:203
+
+    it('returns not found when updating a plan outside the active organisation', async () => {
+>>     plans.findOneAndUpdate.mockReturnValue(query(null));
+
+      await expect(service.updatePlan('foreign-plan', {
+        planName: 'Attempted update',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:211
+      expect(uow.run).toHaveBeenCalledTimes(1);
+
+>>     expect(plans.findOneAndUpdate).toHaveBeenCalledWith(
+        { _id: 'foreign-plan', organizationId: orgA },
+        { planName: 'Attempted update' },
+        { new: true, runValidators: true, session },
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:222
+    it('propagates plan update audit failure so the transaction cannot commit the update alone', async () => {
+      const row = { _id: 'plan-1', planName: 'Updated plan' };
+>>     plans.findOneAndUpdate.mockReturnValue(query(row));
+
+      audit.recordForTenant.mockRejectedValue(
+        new Error('Simulated audit failure'),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:234
+      expect(uow.run).toHaveBeenCalledTimes(1);
+
+>>     expect(plans.findOneAndUpdate).toHaveBeenCalledWith(
+        { _id: 'plan-1', organizationId: orgA },
+        { planName: 'Updated plan' },
+        { new: true, runValidators: true, session },
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.ts:118
+
+      return this.uow.run(async (session: ClientSession) => {
+>>       const row: any = await this.plans.findOneAndUpdate(
+          organizationFilter(context, { _id: id }),
+          safeDto,
+          { new: true, runValidators: true, session },
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\hives\hives.service.ts:127
+
+        const after: any = await this.model
+>>         .findOneAndUpdate(organizationFilter(context, { _id: id }), safeDto, {
+            new: true,
+            runValidators: true,
+            session,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\hives\hives.service.ts:183
+
+        const updated: any = await this.model
+>>         .findOneAndUpdate(
+            organizationFilter(context, { _id: id, disposedAt: { $exists: false } }),
+            {
+              $set: {
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.service.ts:243
+      }
+
+>>     const claimed = await this.events.findOneAndUpdate(
+        organizationFilter(context, {
+          _id: id,
+          status: { $in: ['pending', 'failed'] },
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.service.ts:300
+        }
+
+>>       const updated = await this.events.findOneAndUpdate(
+          organizationFilter(context, {
+            _id: id,
+            status: 'processing',
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.service.ts:365
+      }
+
+>>     const updated = await this.events.findOneAndUpdate(
+        organizationFilter(context, {
+          _id: id,
+          status: event.status,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory\inventory.service.ts:8
+   findAll(rawContext:OrganizationContext){const c=requireOrganizationContext(rawContext);return this.model.find(organizationFilter(c)).sort({name:1}).limit(500).lean();}
+   create(dto:CreateInventoryDto,rawContext:OrganizationContext){const c=requireOrganizationContext(rawContext);return this.model.create(organizationDocument(c,dto as unknown as Record<string,unknown>));}
+>>  async update(id:string,dto:Partial<CreateInventoryDto>,rawContext:OrganizationContext){const c=requireOrganizationContext(rawContext);const safe:any={...dto};delete safe.organizationId;delete safe.createdBy;const x=await this.model.findOneAndUpdate(organizationFilter(c,{_id:id}),safe,{new:true,runValidators:true}).lean();if(!x)throw new NotFoundException('Inventory item not found');return x;}
+  }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.service.spec.ts:27
+        create: jest.fn(),
+        updateOne: jest.fn(),
+>>       findOneAndUpdate: jest.fn(),
+      };
+
+      service = new NotificationPoliciesService(
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.service.spec.ts:137
+      expect(incidents.create).not.toHaveBeenCalled();
+      expect(incidents.updateOne).not.toHaveBeenCalled();
+>>     expect(incidents.findOneAndUpdate).not.toHaveBeenCalled();
+    });
+  });
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.service.ts:63
+    if(before.recordVersion!==expected)throw new ConflictException('Policy changed since it was loaded; refresh and try again');
+    const patch=this.clean(body,true);if(!Object.keys(patch).length)throw new BadRequestException('No policy fields to update');
+>>   const after:any=await this.policies.findOneAndUpdate({policyKey:key,recordVersion:expected},{$set:{...patch,updatedBy:actor},$inc:{recordVersion:1}},{new:true,runValidators:true}).lean();
+    if(!after)throw new ConflictException('Policy changed concurrently; refresh and try again');
+    const action=patch.enabled===true?'enabled':patch.enabled===false?'disabled':'updated';
+    await this.events.create({policyKey:key,actor,action,reason,before:this.snapshot(before),after:this.snapshot(after),previousVersion:expected,newVersion:after.recordVersion});
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\plantations\plantations.service.ts:52
+      delete safeDto.organizationId;
+      delete safeDto.createdBy;
+>>     const x: any = await this.model.findOneAndUpdate(
+        organizationFilter(context, { _id: id }),
+        safeDto,
+        { new: true, runValidators: true },
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\regeneration\regeneration.service.ts:44
+    async updatePlan(id: string, dto: any, user: any, rawContext: OrganizationContext) {
+      const context = requireOrganizationContext(rawContext);
+>>     const row: any = await this.plans.findOneAndUpdate(
+        { _id: id, organizationId: context.organizationId },
+        dto,
+        { new: true, runValidators: true },
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\sales\sales.service.ts:8
+   findAll(rawContext:OrganizationContext){const c=requireOrganizationContext(rawContext);return this.model.find(organizationFilter(c)).sort({orderDate:-1}).limit(500).lean();}
+   create(dto:CreateSalesDto,rawContext:OrganizationContext){const c=requireOrganizationContext(rawContext);return this.model.create(organizationDocument(c,dto as unknown as Record<string,unknown>));}
+>>  async update(id:string,dto:Partial<CreateSalesDto>,rawContext:OrganizationContext){const c=requireOrganizationContext(rawContext);const safe:any={...dto};delete safe.organizationId;delete safe.createdBy;const x=await this.model.findOneAndUpdate(organizationFilter(c,{_id:id}),safe,{new:true,runValidators:true}).lean();if(!x)throw new NotFoundException('Sales order not found');return x;}
+  }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\standard-operating-procedures\standard-operating-procedures.service.ts:31
+    for(const seed of templateSeeds){
+     const checklist=seed.checklist.map((x:any)=>({code:x[0],label:x[1],required:x[2],guidance:x[3]}));
+>>    const row=await this.templates.findOneAndUpdate({sopCode:seed.sopCode},{$setOnInsert:{...seed,checklist,status:'active',createdBy:actor}},{upsert:true,new:true,setDefaultsOnInsert:true});
+     result.push(row);
+    }
+    return {message:'Default SOPs are present. Existing templates were not overwritten.',templates:result};
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.ts:48
+
+      const updated = await this.model
+>>       .findOneAndUpdate(
+          organizationFilter(context, { _id: id }),
+          safeUpdate,
+          { new: true, runValidators: true },
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:86
+
+    async updateTask(id: string, dto: any, user: any, organizationId: string) {
+>>     const row: any = await this.tasks.findOneAndUpdate(
+        { _id: id, organizationId },
+        dto,
+        { new: true, runValidators: true },
+
+--- 2. Existing sequence/counter schema candidates ---
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\journal-sequence.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\alert-center\alert.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-operations\apiary-operation.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\auth\user.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\backup-continuity\backup-record.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\spend-evidence-event.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence-event.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\evidence-recovery-incident.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\recovery-escalation-event.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\recovery-scheduler-state.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-action.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cost-intelligence\cost-intelligence.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\evidence\evidence.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\farm-map\farm-map.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\evidence-access-event.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspection.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-logs\field-log.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-navigation\field-navigation.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-verification\field-verification.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-action-centre\financial-action.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-audit-trail\financial-audit-trail.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-control-performance\financial-control-performance.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-escalations\financial-escalations.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-evidence\financial-evidence.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-case-event.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-case.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\growth\growth.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest-intake\harvest-intake.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\hives\hive.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspection.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\workflow-event.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory\inventory.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory-control\inventory-control.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\investment\investment.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\maintenance\maintenance.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\monthly-financial-close\monthly-close-version.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\monthly-financial-close\monthly-financial-close.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policy-event.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policy.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\nursery\nursery.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-audit.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-membership.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-registry-worker.service.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-registry-worker.service.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\performance-strategy\performance.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\photo-evidence\photo-evidence.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\plantations\plantation.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\regeneration\regeneration.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\registry-persistence\registry-commit.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\registry-persistence\registry-persistence.controller.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\registry-persistence\registry-persistence.module.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\registry-persistence\registry-persistence.service.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\registry-persistence\registry-record.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\risk-management\risk.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\sales\sales.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\standard-operating-procedures\sop.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\video-evidence\video-evidence.schema.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.schema.ts
+
+--- 3. Management task and operational task schemas ---
+
+========== FILE: apps\api\src\tasks\tasks.schema.ts ==========
+Lines: 78
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    2: import { HydratedDocument } from 'mongoose';
+    3:
+    4: export type FieldTaskDocument = HydratedDocument<FieldTask>;
+    5:
+    6: @Schema({ timestamps: true })
+    7: export class FieldTask {
+    8:   @Prop({ required: true, index: true })
+    9:   organizationId!: string;
+   10:
+   11:   @Prop({ required: true, trim: true })
+   12:   taskId!: string;
+   13:
+   14:   @Prop({ required: true, trim: true })
+   15:   title!: string;
+   16:
+   17:   @Prop({
+   18:     required: true,
+   19:     enum: ['Forestry', 'Beekeeping', 'Finance', 'Sales', 'Admin', 'Compliance'],
+   20:   })
+   21:   workstream!: string;
+   22:
+   23:   @Prop({ required: true, trim: true })
+   24:   responsiblePerson!: string;
+   25:
+   26:   @Prop({ required: true })
+   27:   dueDate!: Date;
+   28:
+   29:   @Prop({ enum: ['High', 'Medium', 'Low'], default: 'Medium' })
+   30:   priority!: string;
+   31:
+   32:   @Prop({
+   33:     enum: ['Not started', 'In progress', 'Blocked', 'Completed', 'Cancelled'],
+   34:     default: 'Not started',
+   35:   })
+   36:   status!: string;
+   37:
+   38:   @Prop()
+   39:   completedDate?: Date;
+   40:
+   41:   @Prop({ min: 0, default: 0 })
+   42:   budgetUgx!: number;
+   43:
+   44:   @Prop({ min: 0, default: 0 })
+   45:   actualCostUgx!: number;
+   46:
+   47:   @Prop()
+   48:   evidenceReference?: string;
+   49:
+   50:   @Prop()
+   51:   notes?: string;
+   52: }
+   53:
+   54: export const FieldTaskSchema = SchemaFactory.createForClass(FieldTask);
+   55:
+   56: // Scope uniqueness to the org â€” two farms can both have a task called TASK-001.
+   57: FieldTaskSchema.index(
+   58:   { organizationId: 1, taskId: 1 },
+   59:   { unique: true, name: 'uniq_task_id_per_org' },
+   60: );
+   61:
+   62: FieldTaskSchema.index({ organizationId: 1, status: 1 });
+   63: FieldTaskSchema.index({ organizationId: 1, dueDate: 1 });
+   64:
+   65:
+   66:
+   67:
+   68: // import {Prop,Schema,SchemaFactory} from '@nestjs/mongoose';
+   69: // @Schema({timestamps:true}) export class FieldTask {
+   70: //  @Prop({required:true,unique:true,trim:true}) taskId!:string; @Prop({required:true,trim:true}) title!:string;
+   71: //  @Prop({required:true,enum:['Forestry','Beekeeping','Finance','Sales','Admin','Compliance']}) workstream!:string;
+   72: //  @Prop({required:true,trim:true}) responsiblePerson!:string; @Prop({required:true}) dueDate!:Date;
+   73: //  @Prop({enum:['High','Medium','Low'],default:'Medium'}) priority!:string;
+   74: //  @Prop({enum:['Not started','In progress','Blocked','Completed','Cancelled'],default:'Not started'}) status!:string;
+   75: //  @Prop() completedDate?:Date; @Prop({min:0,default:0}) budgetUgx!:number; @Prop({min:0,default:0}) actualCostUgx!:number;
+   76: //  @Prop() evidenceReference?:string; @Prop() notes?:string;
+   77: // }
+   78: // export const FieldTaskSchema=SchemaFactory.createForClass(FieldTask);
+
+========== FILE: apps\api\src\field-workforce\field-workforce.schema.ts ==========
+Lines: 54
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    2:
+    3: @Schema({ timestamps: true })
+    4: export class FieldWorker {
+    5:   @Prop({ required: true, index: true }) organizationId!: string;
+    6:   @Prop({ required: true, trim: true }) workerId!: string;
+    7:   @Prop({ required: true, trim: true, maxlength: 120 }) displayName!: string;
+    8:   @Prop({ trim: true, lowercase: true }) email?: string;
+    9:   @Prop({ trim: true }) phone?: string;
+   10:   @Prop({ enum: ['Active', 'Inactive'], default: 'Active' }) status!: string;
+   11:   @Prop({ trim: true }) skills?: string;
+   12:   @Prop({ required: true }) createdBy!: string;
+   13:   @Prop({ required: true }) updatedBy!: string;
+   14: }
+   15: export const FieldWorkerSchema = SchemaFactory.createForClass(FieldWorker);
+   16: FieldWorkerSchema.index({ organizationId: 1, workerId: 1 }, { unique: true });
+   17: FieldWorkerSchema.index({ organizationId: 1, status: 1, displayName: 1 });
+   18:
+   19: @Schema({ timestamps: true })
+   20: export class FieldTask {
+   21:   @Prop({ required: true, index: true }) organizationId!: string;
+   22:   @Prop({ required: true, trim: true }) taskId!: string;
+   23:   @Prop({ required: true, trim: true, maxlength: 180 }) title!: string;
+   24:   @Prop({ trim: true, maxlength: 4000 }) description?: string;
+   25:   @Prop({ enum: ['Low', 'Medium', 'High', 'Critical'], default: 'Medium' }) priority!: string;
+   26:   @Prop({ enum: ['Assigned', 'Accepted', 'In progress', 'Blocked', 'Submitted', 'Approved', 'Rejected', 'Cancelled'], default: 'Assigned' }) status!: string;
+   27:   @Prop({ required: true, index: true }) workerId!: string;
+   28:   @Prop({ trim: true }) apiaryActionId?: string;
+   29:   @Prop() dueDate?: Date;
+   30:   @Prop() startedAt?: Date;
+   31:   @Prop() submittedAt?: Date;
+   32:   @Prop() reviewedAt?: Date;
+   33:   @Prop({ trim: true, maxlength: 2000 }) completionNotes?: string;
+   34:   @Prop({ type: [String], default: [] }) evidenceReferences!: string[];
+   35:   @Prop({ trim: true, maxlength: 1000 }) reviewNotes?: string;
+   36:   @Prop({ required: true }) createdBy!: string;
+   37:   @Prop({ required: true }) updatedBy!: string;
+   38: }
+   39: export const FieldTaskSchema = SchemaFactory.createForClass(FieldTask);
+   40: FieldTaskSchema.index({ organizationId: 1, taskId: 1 }, { unique: true });
+   41: FieldTaskSchema.index({ organizationId: 1, workerId: 1, status: 1, dueDate: 1 });
+   42: FieldTaskSchema.index({ organizationId: 1, apiaryActionId: 1 });
+   43:
+   44: @Schema({ timestamps: true })
+   45: export class FieldTaskEvent {
+   46:   @Prop({ required: true, index: true }) organizationId!: string;
+   47:   @Prop({ required: true, index: true }) taskId!: string;
+   48:   @Prop({ required: true }) eventType!: string;
+   49:   @Prop({ required: true }) actorId!: string;
+   50:   @Prop({ type: Object }) details?: Record<string, unknown>;
+   51:   @Prop({ trim: true, maxlength: 1000 }) note?: string;
+   52: }
+   53: export const FieldTaskEventSchema = SchemaFactory.createForClass(FieldTaskEvent);
+   54: FieldTaskEventSchema.index({ organizationId: 1, taskId: 1, createdAt: -1 });
+
+--- 4. Dashboard model registration and service ---
+
+========== FILE: apps\api\src\dashboard\dashboard.module.ts ==========
+Lines: 53
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { FinanceTransaction, FinanceTransactionSchema } from '../finance/finance.schema';
+    4: import { SalesOrder, SalesOrderSchema } from '../sales/sales.schema';
+    5: import { InventoryItem, InventoryItemSchema } from '../inventory/inventory.schema';
+    6: import { FieldTask, FieldTaskSchema } from '../tasks/tasks.schema';
+    7: import { Inspection, InspectionSchema } from '../inspections/inspection.schema';
+    8: import { Evidence, EvidenceSchema } from '../evidence/evidence.schema';
+    9: import { DashboardController } from './dashboard.controller';
+   10: import { DashboardService } from './dashboard.service';
+   11: import { OrganizationsModule } from '../organizations/organizations.module';
+   12:
+   13: @Module({
+   14:   imports: [
+   15:     MongooseModule.forFeature([
+   16:       { name: FinanceTransaction.name, schema: FinanceTransactionSchema },
+   17:       { name: SalesOrder.name, schema: SalesOrderSchema },
+   18:       { name: InventoryItem.name, schema: InventoryItemSchema },
+   19:       { name: FieldTask.name, schema: FieldTaskSchema },
+   20:       { name: Inspection.name, schema: InspectionSchema },
+   21:       { name: Evidence.name, schema: EvidenceSchema },
+   22:     ]),
+   23:     OrganizationsModule,
+   24:   ],
+   25:   controllers: [DashboardController],
+   26:   providers: [DashboardService],
+   27: })
+   28: export class DashboardModule {}
+   29:
+   30:
+   31: // import { Module } from '@nestjs/common';
+   32: // import { MongooseModule } from '@nestjs/mongoose';
+   33: // import { FinanceTransaction, FinanceTransactionSchema } from '../finance/finance.schema';
+   34: // import { SalesOrder, SalesOrderSchema } from '../sales/sales.schema';
+   35: // import { InventoryItem, InventoryItemSchema } from '../inventory/inventory.schema';
+   36: // import { FieldTask, FieldTaskSchema } from '../tasks/tasks.schema';
+   37: // import { Inspection, InspectionSchema } from '../inspections/inspection.schema';
+   38: // import { Evidence, EvidenceSchema } from '../evidence/evidence.schema';
+   39: // import { DashboardController } from './dashboard.controller';
+   40: // import { DashboardService } from './dashboard.service';
+   41: // @Module({
+   42: //   imports: [MongooseModule.forFeature([
+   43: //     { name: FinanceTransaction.name, schema: FinanceTransactionSchema },
+   44: //     { name: SalesOrder.name, schema: SalesOrderSchema },
+   45: //     { name: InventoryItem.name, schema: InventoryItemSchema },
+   46: //     { name: FieldTask.name, schema: FieldTaskSchema },
+   47: //     { name: Inspection.name, schema: InspectionSchema },
+   48: //     { name: Evidence.name, schema: EvidenceSchema },
+   49: //   ])],
+   50: //   controllers: [DashboardController],
+   51: //   providers: [DashboardService],
+   52: // })
+   53: // export class DashboardModule {}
+
+========== FILE: apps\api\src\dashboard\dashboard.service.ts ==========
+Lines: 189
+    1: import { Injectable } from '@nestjs/common';
+    2: import { InjectModel } from '@nestjs/mongoose';
+    3: import { Model } from 'mongoose';
+    4: import { FinanceTransaction } from '../finance/finance.schema';
+    5: import { SalesOrder } from '../sales/sales.schema';
+    6: import { InventoryItem } from '../inventory/inventory.schema';
+    7: import { FieldTask } from '../tasks/tasks.schema';
+    8: import { Inspection } from '../inspections/inspection.schema';
+    9: import { Evidence } from '../evidence/evidence.schema';
+   10: import {
+   11:   OrganizationContext,
+   12:   requireOrganizationContext,
+   13: } from '../organizations/organization-context';
+   14: import { organizationFilter } from '../organizations/organization-scope';
+   15:
+   16: @Injectable()
+   17: export class DashboardService {
+   18:   constructor(
+   19:     @InjectModel(FinanceTransaction.name) private finance: Model<FinanceTransaction>,
+   20:     @InjectModel(SalesOrder.name) private sales: Model<SalesOrder>,
+   21:     @InjectModel(InventoryItem.name) private inventory: Model<InventoryItem>,
+   22:     @InjectModel(FieldTask.name) private tasks: Model<FieldTask>,
+   23:     @InjectModel(Inspection.name) private inspections: Model<Inspection>,
+   24:     @InjectModel(Evidence.name) private evidence: Model<Evidence>,
+   25:   ) {}
+   26:
+   27:   async summary(rawContext: OrganizationContext) {
+   28:     const context = requireOrganizationContext(rawContext);
+   29:     const filter = organizationFilter(context);
+   30:
+   31:     console.log('org filter:', JSON.stringify(filter));
+   32:
+   33:     const [transactions, orders, items, tasks, inspections, evidenceCount] = await Promise.all([
+   34:       // Scoped â€” these schemas already have organizationId
+   35:       this.finance.find(filter).lean(),
+   36:       this.sales.find(filter).lean(),
+   37:       this.inventory.find(filter).lean(),
+   38:
+   39:       // âš ï¸ TEMPORARY â€” these schemas do not yet have organizationId.
+   40:       // After adding the field + backfilling + scoping their services,
+   41:       // change these three lines to use `filter`:
+   42:       //   this.tasks.find(filter).lean(),
+   43:       //   this.inspections.find(filter).lean(),
+   44:       //   this.evidence.countDocuments(filter),
+   45:       this.tasks.find().lean(),
+   46:       this.inspections.find().lean(),
+   47:       this.evidence.countDocuments(filter),
+   48:     ]);
+   49:
+   50:     const income = transactions.filter(x => x.direction === 'Income').reduce((s, x) => s + Number(x.amountUgx || 0), 0);
+   51:     const expenses = transactions.filter(x => x.direction === 'Expense').reduce((s, x) => s + Number(x.amountUgx || 0), 0);
+   52:     const transfers = transactions.filter(x => x.direction === 'Transfer').reduce((s, x) => s + Number(x.amountUgx || 0), 0);
+   53:     const salesValue = orders.filter(x => x.status !== 'Cancelled').reduce((s, x) => s + Number(x.quantity || 0) * Number(x.unitPriceUgx || 0), 0);
+   54:     const salesPaid = orders.filter(x => x.status !== 'Cancelled').reduce((s, x) => s + Number(x.amountPaidUgx || 0), 0);
+   55:     const outstanding = Math.max(0, salesValue - salesPaid);
+   56:     const lowStock = items.filter(x => Number(x.openingStock || 0) + Number(x.received || 0) - Number(x.used || 0) <= Number(x.reorderLevel || 0)).length;
+   57:     const openTasks = tasks.filter(x => !['Completed', 'Cancelled'].includes(x.status)).length;
+   58:     const overdueTasks = tasks.filter(x => !['Completed', 'Cancelled'].includes(x.status) && x.dueDate && new Date(x.dueDate) < new Date()).length;
+   59:     const today = new Date(); today.setHours(0, 0, 0, 0);
+   60:     const sevenDays = new Date(today); sevenDays.setDate(sevenDays.getDate() + 7);
+   61:     const openInspections = inspections.filter((x: any) => x.status !== 'Completed');
+   62:     const overdueInspections = openInspections.filter((x: any) => new Date(x.dueDate) < today);
+   63:     const dueSoonInspections = openInspections.filter((x: any) => new Date(x.dueDate) >= today && new Date(x.dueDate) <= sevenDays);
+   64:     const highRiskInspections = openInspections.filter((x: any) => ['High', 'Critical'].includes(x.priority));
+   65:     const monthly: Record<string, { incomeUgx: number; expensesUgx: number; netUgx: number }> = {};
+   66:     for (const tx of transactions as any[]) {
+   67:       const date = new Date(tx.date); if (Number.isNaN(date.getTime())) continue;
+   68:       const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+   69:       if (!monthly[key]) monthly[key] = { incomeUgx: 0, expensesUgx: 0, netUgx: 0 };
+   70:       if (tx.direction === 'Income') monthly[key].incomeUgx += Number(tx.amountUgx || 0);
+   71:       if (tx.direction === 'Expense') monthly[key].expensesUgx += Number(tx.amountUgx || 0);
+   72:     }
+   73:     Object.values(monthly).forEach(v => v.netUgx = v.incomeUgx - v.expensesUgx);
+   74:     const byLine: Record<string, { income: number; expenses: number; net: number }> = {};
+   75:     for (const tx of transactions) {
+   76:       const line = tx.businessLine || 'Unclassified';
+   77:       if (!byLine[line]) byLine[line] = { income: 0, expenses: 0, net: 0 };
+   78:       if (tx.direction === 'Income') byLine[line].income += Number(tx.amountUgx || 0);
+   79:       if (tx.direction === 'Expense') byLine[line].expenses += Number(tx.amountUgx || 0);
+   80:     }
+   81:     Object.values(byLine).forEach(v => v.net = v.income - v.expenses);
+   82:     return {
+   83:       generatedAt: new Date().toISOString(),
+   84:       finance: { recordedIncomeUgx: income, recordedExpensesUgx: expenses, operatingNetUgx: income - expenses, transfersUgx: transfers },
+   85:       sales: { orderValueUgx: salesValue, amountPaidUgx: salesPaid, outstandingUgx: outstanding, orderCount: orders.length },
+   86:       operations: { inventoryItems: items.length, lowStockItems: lowStock, openTasks, overdueTasks },
+   87:       inspections: { total: inspections.length, open: openInspections.length, overdue: overdueInspections.length, dueWithin7Days: dueSoonInspections.length, highOrCriticalOpen: highRiskInspections.length, evidenceCount },
+   88:       monthlyFinancialTrend: Object.entries(monthly).sort(([a], [b]) => a.localeCompare(b)).slice(-12).map(([month, values]) => ({ month, ...values })),
+   89:       attentionItems: [
+   90:         ...overdueInspections.slice(0, 10).map((x: any) => ({ type: 'Overdue inspection', priority: 'High', title: x.title, siteOrBlock: x.siteOrBlock, dueDate: x.dueDate, status: x.status })),
+   91:         ...highRiskInspections.slice(0, 10).map((x: any) => ({ type: 'High-risk inspection', priority: x.priority, title: x.title, siteOrBlock: x.siteOrBlock, dueDate: x.dueDate, status: x.status })),
+   92:         ...tasks.filter((x: any) => !['Completed', 'Cancelled'].includes(x.status) && x.dueDate && new Date(x.dueDate) < today).slice(0, 10).map((x: any) => ({ type: 'Overdue task', priority: 'Medium', title: x.title || x.taskName || 'Field task', siteOrBlock: x.siteOrBlock || '', dueDate: x.dueDate, status: x.status })),
+   93:       ].slice(0, 20),
+   94:       performanceByBusinessLine: byLine,
+   95:       warnings: [
+   96:         'Cash balance is not calculated from transactions alone until opening balances and transfers are reconciled.',
+   97:         'Sales order value and finance income are separate views; do not add them together.',
+   98:         'This dashboard summarizes recorded data and may be incomplete if transactions are missing.',
+   99:       ],
+  100:     };
+  101:   }
+  102: }
+  103:
+  104:
+  105:
+  106:
+  107:
+  108: // import { Injectable } from '@nestjs/common';
+  109: // import { InjectModel } from '@nestjs/mongoose';
+  110: // import { Model } from 'mongoose';
+  111: // import { FinanceTransaction } from '../finance/finance.schema';
+  112: // import { SalesOrder } from '../sales/sales.schema';
+  113: // import { InventoryItem } from '../inventory/inventory.schema';
+  114: // import { FieldTask } from '../tasks/tasks.schema';
+  115: // import { Inspection } from '../inspections/inspection.schema';
+  116: // import { Evidence } from '../evidence/evidence.schema';
+  117:
+  118: // @Injectable()
+  119: // export class DashboardService {
+  120: //   constructor(
+  121: //     @InjectModel(FinanceTransaction.name) private finance: Model<FinanceTransaction>,
+  122: //     @InjectModel(SalesOrder.name) private sales: Model<SalesOrder>,
+  123: //     @InjectModel(InventoryItem.name) private inventory: Model<InventoryItem>,
+  124: //     @InjectModel(FieldTask.name) private tasks: Model<FieldTask>,
+  125: //     @InjectModel(Inspection.name) private inspections: Model<Inspection>,
+  126: //     @InjectModel(Evidence.name) private evidence: Model<Evidence>,
+  127: //   ) {}
+  128: //   async summary() {
+  129: //     const [transactions, orders, items, tasks, inspections, evidenceCount] = await Promise.all([
+  130: //       this.finance.find().lean(),
+  131: //       this.sales.find().lean(),
+  132: //       this.inventory.find().lean(),
+  133: //       this.tasks.find().lean(),
+  134: //       this.inspections.find().lean(),
+  135: //       this.evidence.countDocuments(),
+  136: //     ]);
+  137: //     const income = transactions.filter(x => x.direction === 'Income').reduce((s,x) => s + Number(x.amountUgx || 0), 0);
+  138: //     const expenses = transactions.filter(x => x.direction === 'Expense').reduce((s,x) => s + Number(x.amountUgx || 0), 0);
+  139: //     const transfers = transactions.filter(x => x.direction === 'Transfer').reduce((s,x) => s + Number(x.amountUgx || 0), 0);
+  140: //     const salesValue = orders.filter(x => x.status !== 'Cancelled').reduce((s,x) => s + Number(x.quantity || 0) * Number(x.unitPriceUgx || 0), 0);
+  141: //     const salesPaid = orders.filter(x => x.status !== 'Cancelled').reduce((s,x) => s + Number(x.amountPaidUgx || 0), 0);
+  142: //     const outstanding = Math.max(0, salesValue - salesPaid);
+  143: //     const lowStock = items.filter(x => Number(x.openingStock || 0) + Number(x.received || 0) - Number(x.used || 0) <= Number(x.reorderLevel || 0)).length;
+  144: //     const openTasks = tasks.filter(x => !['Completed','Cancelled'].includes(x.status)).length;
+  145: //     const overdueTasks = tasks.filter(x => !['Completed','Cancelled'].includes(x.status) && x.dueDate && new Date(x.dueDate) < new Date()).length;
+  146: //     const today=new Date(); today.setHours(0,0,0,0);
+  147: //     const sevenDays=new Date(today); sevenDays.setDate(sevenDays.getDate()+7);
+  148: //     const openInspections=inspections.filter((x:any)=>x.status!=='Completed');
+  149: //     const overdueInspections=openInspections.filter((x:any)=>new Date(x.dueDate)<today);
+  150: //     const dueSoonInspections=openInspections.filter((x:any)=>new Date(x.dueDate)>=today&&new Date(x.dueDate)<=sevenDays);
+  151: //     const highRiskInspections=openInspections.filter((x:any)=>['High','Critical'].includes(x.priority));
+  152: //     const monthly:Record<string,{incomeUgx:number;expensesUgx:number;netUgx:number}>={};
+  153: //     for(const tx of transactions as any[]){
+  154: //       const date=new Date(tx.date); if(Number.isNaN(date.getTime())) continue;
+  155: //       const key=`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}`;
+  156: //       if(!monthly[key])monthly[key]={incomeUgx:0,expensesUgx:0,netUgx:0};
+  157: //       if(tx.direction==='Income')monthly[key].incomeUgx+=Number(tx.amountUgx||0);
+  158: //       if(tx.direction==='Expense')monthly[key].expensesUgx+=Number(tx.amountUgx||0);
+  159: //     }
+  160: //     Object.values(monthly).forEach(v=>v.netUgx=v.incomeUgx-v.expensesUgx);
+  161: //     const byLine: Record<string,{income:number;expenses:number;net:number}> = {};
+  162: //     for (const tx of transactions) {
+  163: //       const line = tx.businessLine || 'Unclassified';
+  164: //       if (!byLine[line]) byLine[line] = {income:0,expenses:0,net:0};
+  165: //       if (tx.direction === 'Income') byLine[line].income += Number(tx.amountUgx || 0);
+  166: //       if (tx.direction === 'Expense') byLine[line].expenses += Number(tx.amountUgx || 0);
+  167: //     }
+  168: //     Object.values(byLine).forEach(v => v.net = v.income - v.expenses);
+  169: //     return {
+  170: //       generatedAt: new Date().toISOString(),
+  171: //       finance: { recordedIncomeUgx: income, recordedExpensesUgx: expenses, operatingNetUgx: income - expenses, transfersUgx: transfers },
+  172: //       sales: { orderValueUgx: salesValue, amountPaidUgx: salesPaid, outstandingUgx: outstanding, orderCount: orders.length },
+  173: //       operations: { inventoryItems: items.length, lowStockItems: lowStock, openTasks, overdueTasks },
+  174: //       inspections: { total: inspections.length, open: openInspections.length, overdue: overdueInspections.length, dueWithin7Days: dueSoonInspections.length, highOrCriticalOpen: highRiskInspections.length, evidenceCount },
+  175: //       monthlyFinancialTrend: Object.entries(monthly).sort(([a],[b])=>a.localeCompare(b)).slice(-12).map(([month,values])=>({month,...values})),
+  176: //       attentionItems: [
+  177: //         ...overdueInspections.slice(0,10).map((x:any)=>({type:'Overdue inspection',priority:'High',title:x.title,siteOrBlock:x.siteOrBlock,dueDate:x.dueDate,status:x.status})),
+  178: //         ...highRiskInspections.slice(0,10).map((x:any)=>({type:'High-risk inspection',priority:x.priority,title:x.title,siteOrBlock:x.siteOrBlock,dueDate:x.dueDate,status:x.status})),
+  179: //         ...tasks.filter((x:any)=>!['Completed','Cancelled'].includes(x.status)&&x.dueDate&&new Date(x.dueDate)<today).slice(0,10).map((x:any)=>({type:'Overdue task',priority:'Medium',title:x.title||x.taskName||'Field task',siteOrBlock:x.siteOrBlock||'',dueDate:x.dueDate,status:x.status}))
+  180: //       ].slice(0,20),
+  181: //       performanceByBusinessLine: byLine,
+  182: //       warnings: [
+  183: //         'Cash balance is not calculated from transactions alone until opening balances and transfers are reconciled.',
+  184: //         'Sales order value and finance income are separate views; do not add them together.',
+  185: //         'This dashboard summarizes recorded data and may be incomplete if transactions are missing.',
+  186: //       ],
+  187: //     };
+  188: //   }
+  189: // }
+
+--- 5. Existing worker service and task module ---
+
+========== FILE: apps\api\src\workforce\workforce.service.ts ==========
+Lines: 204
+    1: import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+    2: import { InjectModel } from '@nestjs/mongoose';
+    3: import { Model } from 'mongoose';
+    4: import { FarmWorker, FarmWorkerDocument, LabourTask, LabourTaskDocument, LabourEntry, LabourEntryDocument } from './workforce.schema';
+    5: import { WorkforceGlService } from './workforce-gl.service';
+    6: import { AuditService } from '../audit/audit.service';
+    7: import { OrganizationContext } from '../organizations/organization-context';
+    8:
+    9: @Injectable()
+   10: export class WorkforceService {
+   11:   private readonly logger = new Logger(WorkforceService.name);
+   12:
+   13:   constructor(
+   14:     @InjectModel(FarmWorker.name) private workers: Model<FarmWorkerDocument>,
+   15:     @InjectModel(LabourTask.name) private tasks: Model<LabourTaskDocument>,
+   16:     @InjectModel(LabourEntry.name) private entries: Model<LabourEntryDocument>,
+   17:     private readonly gl: WorkforceGlService,
+   18:     private readonly audit: AuditService,
+   19:   ) {}
+   20:
+   21:   async createWorker(dto: any, user: any, organizationId: string) {
+   22:     if (!organizationId) throw new BadRequestException('X-Organization-Id required');
+   23:     if (!dto.workerCode || !dto.displayName || !dto.workerType)
+   24:       throw new BadRequestException('Worker code, display name and worker type are required.');
+   25:     if (dto.defaultDailyRateUgx !== undefined && Number(dto.defaultDailyRateUgx) < 0)
+   26:       throw new BadRequestException('Daily rate cannot be negative.');
+   27:     if (await this.workers.findOne({ organizationId, workerCode: dto.workerCode }).lean())
+   28:       throw new BadRequestException('Worker code already exists.');
+   29:
+   30:     const row: any = await this.workers.create({
+   31:       ...dto,
+   32:       organizationId,
+   33:       defaultDailyRateUgx:
+   34:         dto.defaultDailyRateUgx === '' || dto.defaultDailyRateUgx == null
+   35:           ? undefined
+   36:           : Number(dto.defaultDailyRateUgx),
+   37:       createdBy: user.email,
+   38:     });
+   39:
+   40:     await this.audit.record(
+   41:       user.email,
+   42:       'created',
+   43:       'farm_worker',
+   44:       String(row._id),
+   45:       `Created worker record ${row.workerCode}`,
+   46:     );
+   47:     return row;
+   48:   }
+   49:
+   50:   listWorkers(organizationId: string) {
+   51:     return this.workers.find({ organizationId }).lean();
+   52:   }
+   53:
+   54:   listTasks(organizationId: string) {
+   55:     return this.tasks.find({ organizationId }).sort({ plannedDate: -1 }).lean();
+   56:   }
+   57:
+   58:   async createTask(dto: any, user: any, organizationId: string) {
+   59:     if (!organizationId) throw new BadRequestException('X-Organization-Id required');
+   60:     if (!dto.taskCode || !dto.title || !dto.activity || !dto.plannedDate)
+   61:       throw new BadRequestException('Task code, title, activity and planned date are required.');
+   62:     if (await this.tasks.findOne({ organizationId, taskCode: dto.taskCode }).lean())
+   63:       throw new BadRequestException('Task code already exists.');
+   64:
+   65:     const row: any = await this.tasks.create({
+   66:       ...dto,
+   67:       organizationId,
+   68:       targetQuantity:
+   69:         dto.targetQuantity === '' || dto.targetQuantity == null
+   70:           ? undefined
+   71:           : Number(dto.targetQuantity),
+   72:       createdBy: user.email,
+   73:     });
+   74:
+   75:     await this.audit.record(
+   76:       user.email,
+   77:       'created',
+   78:       'labour_task',
+   79:       String(row._id),
+   80:       `Created labour task ${row.taskCode}`,
+   81:     );
+   82:     return row;
+   83:   }
+   84:
+   85:   async updateTask(id: string, dto: any, user: any, organizationId: string) {
+   86:     const row: any = await this.tasks.findOneAndUpdate(
+   87:       { _id: id, organizationId },
+   88:       dto,
+   89:       { new: true, runValidators: true },
+   90:     ).lean();
+   91:     if (!row) throw new NotFoundException('Labour task not found.');
+   92:
+   93:     await this.audit.record(
+   94:       user.email,
+   95:       'updated',
+   96:       'labour_task',
+   97:       String(row._id),
+   98:       `Updated labour task ${row.taskCode}`,
+   99:       { fields: Object.keys(dto) },
+  100:     );
+  101:     return row;
+  102:   }
+  103:
+  104:   listEntries(organizationId: string, taskId?: string) {
+  105:     return this.entries
+  106:       .find(taskId ? { organizationId, taskId } : { organizationId })
+  107:       .sort({ workDate: -1 })
+  108:       .lean();
+  109:   }
+  110:
+  111:   async createEntry(dto: any, user: any, organizationId: string) {
+  112:     if (!organizationId) throw new BadRequestException('X-Organization-Id required');
+  113:     if (!dto.taskId || !dto.workerCode || !dto.workDate ||
+  114:         dto.hoursWorked === undefined || dto.outputQuantity === undefined || dto.labourCostUgx === undefined)
+  115:       throw new BadRequestException('Task, worker, date, hours, output and labour cost are required.');
+  116:
+  117:     const task = await this.tasks.findOne({ _id: dto.taskId, organizationId }).lean();
+  118:     if (!task) throw new NotFoundException('Labour task not found.');
+  119:     if (!await this.workers.findOne({ organizationId, workerCode: dto.workerCode }).lean())
+  120:       throw new NotFoundException('Worker code not found.');
+  121:
+  122:     const hours = Number(dto.hoursWorked), output = Number(dto.outputQuantity), cost = Number(dto.labourCostUgx);
+  123:     if (![hours, output, cost].every(Number.isFinite) || hours < 0 || output < 0 || cost < 0)
+  124:       throw new BadRequestException('Hours, output and labour cost must be non-negative numbers.');
+  125:
+  126:     const row: any = await this.entries.create({
+  127:       ...dto,
+  128:       organizationId,
+  129:       hoursWorked: hours,
+  130:       outputQuantity: output,
+  131:       labourCostUgx: cost,
+  132:       recordedBy: user.email,
+  133:     });
+  134:
+  135:     // Post to GL
+  136:     try {
+  137:       const context: OrganizationContext = { organizationId, userId: user.email, roles: [] };
+  138:       await this.gl.postLabourEntry(context, row.toObject(), task);
+  139:     } catch (e: any) {
+  140:       if (e?.status === 400 && /locked period/i.test(e.message)) {
+  141:         await this.entries.findByIdAndDelete(row._id);
+  142:         throw e;
+  143:       }
+  144:       this.logger.error(`GL post failed for labour entry ${row._id}: ${e.message}`, e.stack);
+  145:     }
+  146:
+  147:     // Audit AFTER GL so we only log successful end-to-end operations
+  148:     await this.audit.record(
+  149:       user.email,
+  150:       'created',
+  151:       'labour_entry',
+  152:       String(row._id),
+  153:       `Recorded labour output for ${dto.workerCode}`,
+  154:       { taskId: dto.taskId, hoursWorked: hours, outputQuantity: output, labourCostUgx: cost },
+  155:     );
+  156:     return row;
+  157:   }
+  158:
+  159:   async dashboard(organizationId: string) {
+  160:     const [workers, tasks, entries]: any = await Promise.all([
+  161:       this.workers.find({ organizationId }).lean(),
+  162:       this.tasks.find({ organizationId }).lean(),
+  163:       this.entries.find({ organizationId }).lean(),
+  164:     ]);
+  165:     const byTask = tasks.map((t: any) => {
+  166:       const te = entries.filter((e: any) => String(e.taskId) === String(t._id));
+  167:       const hours = te.reduce((s: number, e: any) => s + Number(e.hoursWorked || 0), 0);
+  168:       const output = te.reduce((s: number, e: any) => s + Number(e.outputQuantity || 0), 0);
+  169:       const costs = te.reduce((s: number, e: any) => s + Number(e.labourCostUgx || 0), 0);
+  170:       const units = [...new Set(te.map((e: any) => e.outputUnit).filter(Boolean))];
+  171:       return {
+  172:         ...t, recordedHours: hours, recordedOutput: output, recordedLabourCostUgx: costs,
+  173:         outputUnits: units,
+  174:         costPerOutputUnit: output > 0 && units.length <= 1 ? costs / output : null,
+  175:         entryCount: te.length,
+  176:       };
+  177:     });
+  178:     const totalHours = entries.reduce((s: number, e: any) => s + Number(e.hoursWorked || 0), 0);
+  179:     const totalOutput = entries.reduce((s: number, e: any) => s + Number(e.outputQuantity || 0), 0);
+  180:     const totalCost = entries.reduce((s: number, e: any) => s + Number(e.labourCostUgx || 0), 0);
+  181:     return {
+  182:       generatedAt: new Date().toISOString(),
+  183:       totals: {
+  184:         workers: workers.length,
+  185:         activeWorkers: workers.filter((w: any) => w.status === 'active').length,
+  186:         tasks: tasks.length,
+  187:         openTasks: tasks.filter((t: any) => !['verified','cancelled'].includes(t.status)).length,
+  188:         submittedTasks: tasks.filter((t: any) => t.status === 'submitted').length,
+  189:         verifiedTasks: tasks.filter((t: any) => t.status === 'verified').length,
+  190:         recordedHours: totalHours,
+  191:         recordedOutput: totalOutput,
+  192:         recordedLabourCostUgx: totalCost,
+  193:         averageCostPerOutputUnit: totalOutput > 0 ? totalCost / totalOutput : null,
+  194:       },
+  195:       tasks: byTask,
+  196:       notes: [
+  197:         'Output quantities should only be compared when activity, unit, quality standard and conditions are comparable.',
+  198:         'Cost per output unit uses recorded labour cost and recorded output; it is not a full farm production cost.',
+  199:         'Labour entries post Dr Expense / Cr Cash on creation.',
+  200:         'Worker records contain personal contact information; restrict access and collect only what is necessary.',
+  201:       ],
+  202:     };
+  203:   }
+  204: }
+
+========== FILE: apps\api\src\tasks\tasks.module.ts ==========
+Lines: 19
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { FieldTask, FieldTaskSchema } from './tasks.schema';
+    4: import { TasksController } from './tasks.controller';
+    5: import { TasksService } from './tasks.service';
+    6: import { OrganizationsModule } from '../organizations/organizations.module';
+    7:
+    8: @Module({
+    9:   imports: [
+   10:     MongooseModule.forFeature([{ name: FieldTask.name, schema: FieldTaskSchema }]),
+   11:     OrganizationsModule,
+   12:   ],
+   13:   controllers: [TasksController],
+   14:   providers: [TasksService],
+   15: })
+   16: export class TasksModule {}
+   17:
+   18: // import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {FieldTask,FieldTaskSchema} from './tasks.schema';import {TasksController} from './tasks.controller';import {TasksService} from './tasks.service';
+   19: // @Module({imports:[MongooseModule.forFeature([{name:FieldTask.name,schema:FieldTaskSchema}])],controllers:[TasksController],providers:[TasksService]}) export class TasksModule{}
+
+========== FILE: apps\api\src\tasks\tasks.service.ts ==========
+Lines: 60
+    1: import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+    2: import { InjectModel } from '@nestjs/mongoose';
+    3: import { Model, Types } from 'mongoose';
+    4: import { FieldTask } from './tasks.schema';
+    5: import { CreateTaskDto } from './dto';
+    6: import {
+    7:   OrganizationContext,
+    8:   requireOrganizationContext,
+    9: } from '../organizations/organization-context';
+   10: import {
+   11:   organizationDocument,
+   12:   organizationFilter,
+   13: } from '../organizations/organization-scope';
+   14:
+   15: @Injectable()
+   16: export class TasksService {
+   17:   constructor(
+   18:     @InjectModel(FieldTask.name) private model: Model<FieldTask>,
+   19:   ) {}
+   20:
+   21:   findAll(rawContext: OrganizationContext) {
+   22:     const context = requireOrganizationContext(rawContext);
+   23:     return this.model
+   24:       .find(organizationFilter(context))
+   25:       .sort({ dueDate: 1 })
+   26:       .limit(500)
+   27:       .lean();
+   28:   }
+   29:
+   30:   create(dto: CreateTaskDto, rawContext: OrganizationContext) {
+   31:     const context = requireOrganizationContext(rawContext);
+   32:     const payload = organizationDocument(context, dto as unknown as Record<string, unknown>);
+   33:     return this.model.create(payload);
+   34:   }
+   35:
+   36:   async update(
+   37:     id: string,
+   38:     dto: Partial<CreateTaskDto>,
+   39:     rawContext: OrganizationContext,
+   40:   ) {
+   41:     const context = requireOrganizationContext(rawContext);
+   42:     if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid task id');
+   43:
+   44:     const safeUpdate: Record<string, unknown> = { ...dto };
+   45:     delete (safeUpdate as any).organizationId;
+   46:
+   47:     const updated = await this.model
+   48:       .findOneAndUpdate(
+   49:         organizationFilter(context, { _id: id }),
+   50:         safeUpdate,
+   51:         { new: true, runValidators: true },
+   52:       )
+   53:       .lean();
+   54:     if (!updated) throw new NotFoundException('Task not found');
+   55:     return updated;
+   56:   }
+   57: }
+   58:
+   59: // import {Injectable,NotFoundException} from '@nestjs/common';import {InjectModel} from '@nestjs/mongoose';import {Model} from 'mongoose';import {FieldTask} from './tasks.schema';import {CreateTaskDto} from './dto';
+   60: // @Injectable() export class TasksService {constructor(@InjectModel(FieldTask.name) private model:Model<FieldTask>){} findAll(){return this.model.find().sort({dueDate:1}).limit(500).lean();} create(dto:CreateTaskDto){return this.model.create(dto);} async update(id:string,dto:Partial<CreateTaskDto>){const x=await this.model.findByIdAndUpdate(id,dto,{new:true,runValidators:true}).lean();if(!x)throw new NotFoundException('Task not found');return x;}}
+
+========== FILE: apps\api\src\tasks\dto.ts ==========
+Lines: 9
+    1: import {IsDateString,IsIn,IsNumber,IsOptional,IsString,Min} from 'class-validator';
+    2: export class CreateTaskDto {
+    3:  @IsString() taskId!:string; @IsString() title!:string; @IsIn(['Forestry','Beekeeping','Finance','Sales','Admin','Compliance']) workstream!:string;
+    4:  @IsString() responsiblePerson!:string; @IsDateString() dueDate!:string;
+    5:  @IsOptional() @IsIn(['High','Medium','Low']) priority?:string;
+    6:  @IsOptional() @IsIn(['Not started','In progress','Blocked','Completed','Cancelled']) status?:string;
+    7:  @IsOptional() @IsDateString() completedDate?:string; @IsOptional() @IsNumber() @Min(0) budgetUgx?:number;
+    8:  @IsOptional() @IsNumber() @Min(0) actualCostUgx?:number; @IsOptional() @IsString() evidenceReference?:string; @IsOptional() @IsString() notes?:string;
+    9: }
+
+--- 6. Operational module registrations ---
+
+========== FILE: apps\api\src\field-workforce\field-workforce.module.ts ==========
+Lines: 19
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { OrganizationsModule } from '../organizations/organizations.module';
+    4: import { ApiaryAction, ApiaryActionSchema } from '../apiary-actions/apiary-actions.schema';
+    5: import { FieldWorker, FieldWorkerSchema, FieldTask, FieldTaskSchema, FieldTaskEvent, FieldTaskEventSchema } from './field-workforce.schema';
+    6: import { FieldWorkforceController } from './field-workforce.controller';
+    7: import { FieldWorkforceService } from './field-workforce.service';
+    8:
+    9: @Module({
+   10:   imports: [MongooseModule.forFeature([
+   11:     { name: FieldWorker.name, schema: FieldWorkerSchema },
+   12:     { name: FieldTask.name, schema: FieldTaskSchema },
+   13:     { name: FieldTaskEvent.name, schema: FieldTaskEventSchema },
+   14:     { name: ApiaryAction.name, schema: ApiaryActionSchema },
+   15:   ]), OrganizationsModule],
+   16:   controllers: [FieldWorkforceController],
+   17:   providers: [FieldWorkforceService],
+   18: })
+   19: export class FieldWorkforceModule {}
+
+========== FILE: apps\api\src\field-capture\field-capture.module.ts ==========
+Lines: 20
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { OrganizationsModule } from '../organizations/organizations.module';
+    4: import { FieldTask, FieldTaskSchema } from '../field-workforce/field-workforce.schema';
+    5: import { FieldCapture, FieldCaptureSchema } from './field-capture.schema';
+    6: import { FieldCaptureController } from './field-capture.controller';
+    7: import { FieldCaptureService } from './field-capture.service';
+    8: import { EvidenceStorageService } from './evidence-storage.service';
+    9: import { EvidenceAccessEvent, EvidenceAccessEventSchema } from './evidence-access-event.schema';
+   10:
+   11: @Module({
+   12:   imports: [MongooseModule.forFeature([
+   13:     { name: FieldCapture.name, schema: FieldCaptureSchema },
+   14:     { name: FieldTask.name, schema: FieldTaskSchema },
+   15:     { name: EvidenceAccessEvent.name, schema: EvidenceAccessEventSchema },
+   16:   ]), OrganizationsModule],
+   17:   controllers: [FieldCaptureController],
+   18:   providers: [FieldCaptureService, EvidenceStorageService],
+   19: })
+   20: export class FieldCaptureModule {}
+
+--- 7. Existing tests relevant to tasks and workforce ---
+
+--- 8. API package scripts and dependency versions ---
+
+Scripts:
+
+
+start:dev                             : nest start --watch
+build                                 : nest build
+start:prod                            : node dist/main
+test:phase112                         : node ../../scripts/phase112-model-fixture-contract-tests.js
+test:phase113:preflight               : node ../../scripts/phase113-mongodb-runtime-preflight.js
+test:phase114:integrity               : node ../../scripts/phase114-fixture-integrity-audit.js
+test:phase114:contract                : node ../../scripts/phase114-fixture-integrity-contract-tests.js
+test:phase115:contract                : node ../../scripts/phase115-auth-membership-contract-tests.js
+test:phase115:live                    : node ../../scripts/phase115-live-auth-membership-probe.js
+audit:phase116:tenant-routes          : node ../../scripts/phase116-tenant-route-audit.js
+test:phase116:contract                : node ../../scripts/phase116-tenant-route-audit-contract-tests.js
+audit:phase117:tenant-queries         : node ../../scripts/phase117-service-tenant-query-audit.js
+test:phase117:contract                : node ../../scripts/phase117-service-tenant-query-contract-tests.js
+audit:phase118:remediation-matrix     : node ../../scripts/phase118-route-service-remediation-matrix.js
+test:phase118:contract                : node ../../scripts/phase118-route-service-contract-tests.js
+test:phase119:live                    : node ../../scripts/phase119-plantation-tenant-read-probe.js
+test:phase119:contract                : node ../../scripts/phase119-plantation-tenant-contract-tests.js
+audit:phase120:tenant-coverage        : node ../../scripts/phase120-critical-domain-tenant-coverage.js
+test:phase120:contract                : node ../../scripts/phase120-critical-domain-tenant-contract-tests.js
+audit:phase121:sales-inventory        : node ../../scripts/phase121-sales-inventory-remediation-readiness.js
+test:phase121:contract                : node ../../scripts/phase121-sales-inventory-contract-tests.js
+test:phase122:contract                : node ../../scripts/phase122-sales-inventory-tenant-contract-tests.js
+audit:phase122:tenant-remediation     : node ../../scripts/phase122-sales-inventory-tenant-contract-tests.js
+audit:phase123:legacy-tenant-data     : node ../../scripts/phase123-legacy-tenant-data-migration-audit.js
+test:phase123:contract                : node ../../scripts/phase123-legacy-tenant-data-migration-contract-tests.js
+dryrun:phase124:tenant-migration      : node ../../scripts/phase124-approved-tenant-migration-dry-run.js
+test:phase124:contract                : node ../../scripts/phase124-approved-tenant-migration-contract-tests.js
+audit:phase125:schema-index           : node ../../scripts/phase125-schema-index-readiness-audit.js
+test:phase125:contract                : node ../../scripts/phase125-schema-index-readiness-contract-tests.js
+audit:phase126:inventory-tenant       : node ../../scripts/phase126-inventory-control-tenant-ownership-audit.js
+test:phase126:contract                : node ../../scripts/phase126-inventory-control-tenant-contract-tests.js
+test:phase127:contract                : node ../../scripts/phase127-inventory-control-tenant-contract-tests.js
+audit:phase127:tenant-contract        : node ../../scripts/phase127-inventory-control-tenant-contract-tests.js
+test:phase128:contract                : node ../../scripts/phase128-inventory-migration-preflight-contract-tests.js
+preflight:phase128:inventory          : node ../../scripts/phase128-inventory-migration-preflight.js
+test:phase129:contract                : node ../../scripts/phase129-inventory-migration-rehearsal-contract-tests.js
+rehearse:phase129:inventory           : node ../../scripts/phase129-inventory-migration-rehearsal.js
+test:phase130:contract                : node ../../scripts/phase130-inventory-migration-execution-guard-contract-tests.js
+guard:phase130:inventory-migration    : node ../../scripts/phase130-inventory-migration-execution-guard.js
+test:phase131:contract                : node ../../scripts/phase131-inventory-migration-reconciliation-contract-tests.js
+reconcile:phase131:inventory          : node ../../scripts/phase131-inventory-migration-reconciliation.js
+test:phase132:contract                : node ../../scripts/phase132-inventory-migration-release-decision-contract-tests.js
+decision:phase132:inventory           : node ../../scripts/phase132-inventory-migration-release-decision.js
+test:phase133:contract                : node ../../scripts/phase133-post-change-verification-contract-tests.js
+verify:phase133:post-change           : node ../../scripts/phase133-post-change-verification.js
+test:phase134:contract                : node ../../scripts/phase134-incident-response-rollback-decision-contract-tests.js
+incident:phase134:review              : node ../../scripts/phase134-incident-response-rollback-decision.js
+test:phase135:contract                : node ../../scripts/phase135-incident-register-corrective-actions-contract-tests.js
+incidents:phase135:review             : node ../../scripts/phase135-incident-register-corrective-actions.js
+test:phase136:contract                : node ../../scripts/phase136-corrective-action-effectiveness-contract-tests.js
+improvement:phase136:review           : node ../../scripts/phase136-corrective-action-effectiveness.js
+test:phase137:contract                : node ../../scripts/phase137-improvement-action-plan-contract-tests.js
+improvement:phase137:plan             : node ../../scripts/phase137-improvement-action-plan.js
+test:phase138:contract                : node ../../scripts/phase138-management-kpi-analytics-contract-tests.js
+analytics:phase138:kpi                : node ../../scripts/phase138-management-kpi-analytics.js
+test:phase139:contract                : node ../../scripts/phase139-forestry-apiary-scorecards-contract-tests.js
+analytics:phase139:scorecards         : node ../../scripts/phase139-forestry-apiary-scorecards.js
+test:phase140:contract                : node ../../scripts/phase140-farm-operations-inspections-contract-tests.js
+operations:phase140:report            : node ../../scripts/phase140-farm-operations-inspections.js
+test:phase141:contract                : node ../../scripts/phase141-capa-management-contract-tests.js
+capa:phase141:report                  : node ../../scripts/phase141-capa-management.js
+test:phase142:contract                : node ../../scripts/phase142-farm-task-execution-contract-tests.js
+tasks:phase142:report                 : node ../../scripts/phase142-farm-task-execution.js
+test:phase143:contract                : node ../../scripts/phase143-supervisor-verification-evidence-contract-tests.js
+verification:phase143:report          : node ../../scripts/phase143-supervisor-verification-evidence.js
+test:phase144:contract                : node ../../scripts/phase144-recurring-failure-intelligence-contract-tests.js
+risk:phase144:report                  : node ../../scripts/phase144-recurring-failure-intelligence.js
+test:phase145:contract                : node ../../scripts/phase145-unified-farm-operations-dashboard-contract-tests.js
+dashboard:phase145:report             : node ../../scripts/phase145-unified-farm-operations-dashboard.js
+test:phase146:contract                : node ../../scripts/phase146-automated-data-integration-pipeline-contract-tests.js
+integrate:phase146                    : node ../../scripts/phase146-automated-data-integration-pipeline.js
+test:phase147:contract                : node ../../scripts/phase147-data-quality-reconciliation-engine-contract-tests.js
+reconcile:phase147                    : node ../../scripts/phase147-data-quality-reconciliation-engine.js
+test:phase148:contract                : node ../../scripts/phase148-decision-action-intelligence-engine-contract-tests.js
+decide:phase148                       : node ../../scripts/phase148-decision-action-intelligence-engine.js
+test:phase149:contract                : node ../../scripts/phase149-corrective-action-lifecycle-verification-engine-contract-tests.js
+capa:phase149                         : node ../../scripts/phase149-corrective-action-lifecycle-verification-engine.js
+test:phase150:contract                : node ../../scripts/phase150-management-command-centre-contract-tests.js
+command:phase150                      : node ../../scripts/phase150-management-command-centre.js
+test:phase151:contract                : node ../../scripts/phase151-live-operations-data-integration-gateway-contract-tests.js
+gateway:phase151                      : node ../../scripts/phase151-live-operations-data-integration-gateway.js
+test:phase152:contract                : node ../../scripts/phase152-master-data-registry-idempotent-import-contract-tests.js
+registry:phase152                     : node ../../scripts/phase152-master-data-registry-idempotent-import.js
+test:phase153:contract                : node ../../scripts/phase153-transactional-persistence-adapter-contract-tests.js
+store:phase153                        : node ../../scripts/phase153-transactional-persistence-adapter.js
+test:phase154:contract                : node ../../scripts/phase154-mongodb-transactional-persistence-adapter-contract-tests.js
+adapter:phase154:help                 : node -e "console.log('See PHASE154_NOTES.md; inject Mongoose connection, record model, commit model, tenantId and batch into commitMongoBatch().')"
+test:phase155:contract                : node ../../scripts/phase155-api-database-integration-contract-tests.js
+test:phase156:contract                : node ../../scripts/phase156-mongodb-reliability-contract-tests.js
+test:phase156:mongodb                 : node ../../scripts/phase156-mongodb-integration-tests.js
+audit:phase157:api                    : node ../../scripts/phase157-api-reliability-audit.js
+preflight:phase158:build-integration  : node ../../scripts/phase158-build-integration-preflight.js
+test:phase158:contract                : node ../../scripts/phase158-build-integration-preflight-contract-tests.js
+test:phase159:contract                : node ../../scripts/phase159-idempotent-retry-contract-tests.js
+verify:phase160:runtime               : node ../../scripts/phase160-runtime-verification.js
+test:phase160:contract                : node ../../scripts/phase160-runtime-verification-contract-tests.js
+test:phase161:contract                : node ../../scripts/phase161-tenant-isolation-probe-contract-tests.js
+probe:phase161:tenant-isolation       : node ../../scripts/phase161-live-tenant-isolation-probe.js
+test:phase162:contract                : node ../../scripts/phase162-live-api-smoke-contract-tests.js
+test:phase163:contract                : node ../../scripts/phase163-registry-batch-integration-contract-tests.js
+test:phase163:live                    : node ../../scripts/phase163-registry-batch-integration-probe.js
+test:phase165:contract                : node ../../scripts/phase165-concurrency-recovery-contract-tests.js
+test:phase165:live                    : node ../../scripts/phase165-concurrency-recovery-integration-tests.js
+test:phase166:contract                : node ../../scripts/phase166-transaction-fault-injection-contract-tests.js
+test:phase166:live                    : node ../../scripts/phase166-transaction-fault-injection-integration-tests.js
+test:phase167:contract                : node ../../scripts/phase167-recovery-idempotency-contract-tests.js
+test:phase167:live                    : node ../../scripts/phase167-recovery-idempotency-integration-tests.js
+release:phase168:gate                 : node ../../scripts/phase168-production-release-gate.js
+test:phase168:contract                : node ../../scripts/phase168-production-release-gate-contract-tests.js
+test:phase169:contract                : node ../../scripts/phase169-security-tenant-isolation-contract-tests.js
+audit:phase169:security               : node ../../scripts/phase169-security-tenant-isolation-audit.js
+test:phase170:contract                : node ../../scripts/phase170-runtime-authorization-contract-tests.js
+probe:phase170:authorization          : node ../../scripts/phase170-runtime-authorization-probe.js
+test:phase171:contract                : node ../../scripts/phase171-security-remediation-contract-tests.js
+audit:phase171:security-readiness     : node ../../scripts/phase171-security-remediation-readiness.js
+audit:phase172:tenant-data-access     : node ../../scripts/phase172-tenant-data-access-audit.js
+test:phase172:contract                : node ../../scripts/phase172-tenant-data-access-contract-tests.js
+test:phase173:contract                : node ../../scripts/phase173-registry-tenant-scope-contract-tests.js
+audit:phase173:registry-tenant-scope  : node ../../scripts/phase173-registry-tenant-scope-audit.js
+test:phase174:contract                : node ../../scripts/phase174-live-registry-isolation-contract-tests.js
+test:phase174:live                    : node ../../scripts/phase174-live-registry-isolation-probe.js
+test:phase175:contract                : node ../../scripts/phase175-cross-tenant-write-contract-tests.js
+test:phase175:live                    : node ../../scripts/phase175-cross-tenant-write-protection-probe.js
+test:phase176:contract                : node ../../scripts/phase176-audit-trail-integrity-contract-tests.js
+audit:phase176:trail-integrity        : node ../../scripts/phase176-audit-trail-integrity-audit.js
+test:phase177:contract                : node ../../scripts/phase177-audit-tenant-migration-plan-contract-tests.js
+plan:phase177:audit-migration         : node ../../scripts/phase177-audit-tenant-migration-plan.js
+test:phase178:contract                : node ../../scripts/phase178-explicit-tenant-audit-context-contract-tests.js
+test:phase179:contract                : node ../../scripts/phase179-audit-writer-conversion-contract-tests.js
+audit:phase179:audit-writers          : node ../../scripts/phase179-audit-writer-coverage-audit.js
+test:phase180:contract                : node ../../scripts/phase180-audit-writer-migration-readiness-contract-tests.js
+audit:phase180:readiness              : node ../../scripts/phase180-audit-writer-migration-readiness.js
+test:phase181:contract                : node ../../scripts/phase181-audit-call-chain-trace-contract-tests.js
+audit:phase181:trace                  : node ../../scripts/phase181-audit-call-chain-trace.js
+test:phase182:contract                : node ../../scripts/phase182-auth-guard-configuration-contract-tests.js
+audit:phase182:auth                   : node ../../scripts/phase182-auth-guard-configuration-audit.js
+test:phase183:contract                : node ../../scripts/phase183-public-route-and-jwt-startup-gate-contract-tests.js
+audit:phase183:public-routes          : node ../../scripts/phase183-public-route-and-jwt-startup-gate.js
+test:phase184:contract                : node ../../scripts/phase184-jwt-startup-safety-contract-tests.js
+audit:phase184:jwt-startup            : node ../../scripts/phase184-jwt-startup-safety-audit.js
+test:phase185:contract                : node ../../scripts/phase185-auth-runtime-readiness-contract-tests.js
+audit:phase185:auth-runtime-readiness : node ../../scripts/phase185-auth-runtime-readiness.js
+test:phase186:contract                : node ../../scripts/phase186-jwt-verification-consistency-contract-tests.js
+audit:phase186:jwt-consistency        : node ../../scripts/phase186-jwt-verification-consistency-audit.js
+test:phase187:contract                : node ../../scripts/phase187-jwt-runtime-contract-tests.js
+probe:phase187:jwt-contract           : node ../../scripts/phase187-jwt-runtime-contract-probe.js
+test:phase188:contract                : node ../../scripts/phase188-authentication-http-smoke-contract-tests.js
+preflight:phase188:runtime            : node ../../scripts/phase188-runtime-build-preflight.js
+test:phase188:http                    : node ../../scripts/phase188-authentication-http-smoke.js
+preflight:phase189:build              : node ../../scripts/phase189-build-reproducibility-audit.js
+test:phase189:contract                : node ../../scripts/phase189-build-reproducibility-contract-tests.js
+bootstrap:phase190:lockfile           : node ../../scripts/phase190-lockfile-bootstrap.js
+audit:phase190:build                  : node ../../scripts/phase190-build-lockfile-readiness.js
+test:phase190:contract                : node ../../scripts/phase190-build-lockfile-contract-tests.js
+preflight:phase191:build              : node ../../scripts/phase191-clean-install-build-gate.js preflight
+install:phase191:clean                : node ../../scripts/phase191-clean-install-build-gate.js install
+build:phase191:verified               : node ../../scripts/phase191-clean-install-build-gate.js build
+test:phase191:contract                : node ../../scripts/phase191-clean-install-build-contract-tests.js
+diagnose:phase192:dependencies        : node ../../scripts/phase192-dependency-recovery-diagnostics.js
+test:phase192:contract                : node ../../scripts/phase192-dependency-recovery-contract-tests.js
+recover:phase193:lockfile             : node ../../scripts/phase193-lockfile-recovery-gate.js --generate-lockfile
+preflight:phase193:lockfile           : node ../../scripts/phase193-lockfile-recovery-gate.js
+test:phase193:contract                : node ../../scripts/phase193-lockfile-recovery-contract-tests.js
+preflight:phase194:api                : node ../../scripts/phase194-api-build-recovery-orchestrator.js --preflight
+install:phase194:api                  : node ../../scripts/phase194-api-build-recovery-orchestrator.js --install
+build:phase194:api                    : node ../../scripts/phase194-api-build-recovery-orchestrator.js --build
+recover:phase194:api                  : node ../../scripts/phase194-api-build-recovery-orchestrator.js --all
+test:phase194:contract                : node ../../scripts/phase194-api-build-recovery-contract-tests.js
+diagnose:phase195:registry            : node ../../scripts/phase195-registry-lockfile-recovery-diagnostics.js
+test:phase195:contract                : node ../../scripts/phase195-registry-lockfile-recovery-contract-tests.js
+preflight:phase196:lockfile           : node ../../scripts/phase196-local-lockfile-recovery.js
+recover:phase196:lockfile             : node ../../scripts/phase196-local-lockfile-recovery.js --recover
+test:phase196:contract                : node ../../scripts/phase196-local-lockfile-recovery-contract-tests.js
+preflight:phase197:lockfile           : node ../../scripts/phase197-trusted-lockfile-provenance-gate.js
+test:phase197:contract                : node ../../scripts/phase197-trusted-lockfile-provenance-contract-tests.js
+preflight:phase198:lockfile           : node ../../scripts/phase198-trusted-lockfile-intake.js
+inspect:phase198:lockfile             : node ../../scripts/phase198-trusted-lockfile-intake.js --candidate <path-to-trusted-package-lock.json>
+import:phase198:lockfile              : node ../../scripts/phase198-trusted-lockfile-intake.js --candidate <path-to-trusted-package-lock.json> --import
+test:phase198:contract                : node ../../scripts/phase198-trusted-lockfile-intake-contract-tests.js
+preflight:phase199:build              : node ../../scripts/phase199-build-evidence-gate.js
+build:phase199:verified               : node ../../scripts/phase199-build-evidence-gate.js --build
+test:phase199:contract                : node ../../scripts/phase199-build-evidence-gate-contract-tests.js
+audit:phase200:release-evidence       : node ../../scripts/phase200_release_evidence_bundle.js
+test:phase200:contract                : node ../../scripts/phase200_release_evidence_bundle_contract_tests.js
+preflight:phase201:build              : node ../../scripts/phase201_trusted_build_execution_gate.js
+install:phase201:verified             : node ../../scripts/phase201_trusted_build_execution_gate.js --install
+build:phase201:verified               : node ../../scripts/phase201_trusted_build_execution_gate.js --build
+test:phase201:contract                : node ../../scripts/phase201_trusted_build_execution_gate_contract_tests.js
+preflight:phase202:lockfile           : node ../../scripts/phase202_trusted_lockfile_acquisition_kit.js
+validate:phase202:lockfile            : node ../../scripts/phase202_trusted_lockfile_acquisition_kit.js --validate-candidate <path-to-package-lock.json>
+test:phase202:contract                : node ../../scripts/phase202_trusted_lockfile_acquisition_kit_contract_tests.js
+test:phase203:provenance              : node ../../scripts/phase203_lockfile_provenance_attestation_contract_tests.js
+audit:phase203:provenance             : node ../../scripts/phase203_lockfile_provenance_attestation.js
+audit:phase204:trusted-sources        : node ../../scripts/phase204_trusted_source_inventory.js
+test:phase204:contract                : node ../../scripts/phase204_trusted_source_inventory_contract_tests.js
+handoff:phase205:lockfile             : node ../../scripts/phase205_authoritative_lockfile_handoff.js
+test:phase205:contract                : node ../../scripts/phase205_authoritative_lockfile_handoff_contract_tests.js
+accept:phase206:lockfile              : node ../../scripts/phase206_lockfile_acceptance_gate.js
+test:phase206:contract                : node ../../scripts/phase206_lockfile_acceptance_gate_contract_tests.js
+preflight:phase207:build-recovery     : node ../../scripts/phase207_registry_build_recovery.js
+probe:phase207:registry               : node ../../scripts/phase207_registry_build_recovery.js --probe-registry
+install:phase207:clean                : node ../../scripts/phase207_registry_build_recovery.js --install
+build:phase207:api                    : node ../../scripts/phase207_registry_build_recovery.js --build
+test:phase207:contract                : node ../../scripts/phase207_registry_build_recovery_contract_tests.js
+recover:phase208:ci-lockfile          : node ../../scripts/phase208_ci_lockfile_recovery_contract_tests.js
+test:phase208:contract                : node ../../scripts/phase208_ci_lockfile_recovery_contract_tests.js
+verify:phase209:ci-artifact           : node ../../scripts/phase209_ci_artifact_verifier.js
+test:phase209:contract                : node ../../scripts/phase209_ci_artifact_verifier_contract_tests.js
+test:phase210:contract                : node ../../scripts/phase210_verified_api_build_contract_tests.js
+workflow:phase210:readme              : echo See .github/workflows/forestos-api-verified-build.yml
+test:phase212:contract                : node ../../scripts/phase212_ci_build_outcome_evidence_contract_tests.js
+preflight:phase215:lockfile           : node ../../scripts/phase215_trusted_lockfile_recovery.js --root ../..
+seed:accounts                         : ts-node scripts/seed-biological-asset-accounts.ts
+migrate:po-item-type                  : ts-node src/procurement/scripts/migrate-po-item-type.ts
+backfill:biological-assets            : ts-node scripts/backfill-hive-biological-assets.ts
+backfill:is-cash                      : ts-node scripts/backfill-is-cash.ts
+seed:apiary                           : ts-node scripts/seed-apiary-data.ts
+test                                  : jest
+test:watch                            : jest --watch
+test:cov                              : jest --coverage
+
+
+
+
+Relevant dependencies:
+@nestjs/mongoose = ^10.1.0
+mongoose = ^8.9.5
+class-validator = ^0.14.1
+class-transformer = ^0.5.1
+
+--- 9. Frontend task page request and payload contracts ---
+
+  apps\web\src\app\(app)\tasks\page.tsx:1:'use client';
+  apps\web\src\app\(app)\tasks\page.tsx:2:import Link from 'next/link';
+> apps\web\src\app\(app)\tasks\page.tsx:3:import { useEffect, useState } from 'react';
+> apps\web\src\app\(app)\tasks\page.tsx:4:import { getData, postData, patchData } from '@/lib/api';
+  apps\web\src\app\(app)\tasks\page.tsx:5:import {
+  apps\web\src\app\(app)\tasks\page.tsx:6:  MetricCard,
+  apps\web\src\app\(app)\tasks\page.tsx:7:  Segmented,
+  apps\web\src\app\(app)\tasks\page.tsx:8:  Badge,
+  apps\web\src\app\(app)\tasks\page.tsx:9:  FormSection,
+  apps\web\src\app\(app)\tasks\page.tsx:23:
+  apps\web\src\app\(app)\tasks\page.tsx:24:type Task = {
+  apps\web\src\app\(app)\tasks\page.tsx:25:  _id: string;
+> apps\web\src\app\(app)\tasks\page.tsx:26:  taskId: string;
+  apps\web\src\app\(app)\tasks\page.tsx:27:  organizationId: string;
+  apps\web\src\app\(app)\tasks\page.tsx:28:  title: string;
+  apps\web\src\app\(app)\tasks\page.tsx:29:  workstream: string;
+> apps\web\src\app\(app)\tasks\page.tsx:30:  responsiblePerson: string;
+  apps\web\src\app\(app)\tasks\page.tsx:31:  dueDate: string;
+  apps\web\src\app\(app)\tasks\page.tsx:32:  priority: string;
+  apps\web\src\app\(app)\tasks\page.tsx:33:  status: string;
+  apps\web\src\app\(app)\tasks\page.tsx:34:  budgetUgx: number;
+  apps\web\src\app\(app)\tasks\page.tsx:35:  actualCostUgx: number;
+  apps\web\src\app\(app)\tasks\page.tsx:39:  updatedAt: string;
+  apps\web\src\app\(app)\tasks\page.tsx:40:};
+  apps\web\src\app\(app)\tasks\page.tsx:41:
+> apps\web\src\app\(app)\tasks\page.tsx:42:type FormState = {
+> apps\web\src\app\(app)\tasks\page.tsx:43:  taskId: string;
+  apps\web\src\app\(app)\tasks\page.tsx:44:  title: string;
+  apps\web\src\app\(app)\tasks\page.tsx:45:  workstream: string;
+> apps\web\src\app\(app)\tasks\page.tsx:46:  responsiblePerson: string;
+  apps\web\src\app\(app)\tasks\page.tsx:47:  dueDate: string;
+  apps\web\src\app\(app)\tasks\page.tsx:48:  priority: string;
+  apps\web\src\app\(app)\tasks\page.tsx:49:  status: string;
+  apps\web\src\app\(app)\tasks\page.tsx:50:  budgetUgx: string;
+  apps\web\src\app\(app)\tasks\page.tsx:51:  actualCostUgx: string;
+  apps\web\src\app\(app)\tasks\page.tsx:65:const PRIORITIES = ['High', 'Medium', 'Low'];
+  apps\web\src\app\(app)\tasks\page.tsx:66:const STATUSES = ['Not started', 'In progress', 'Blocked', 'Completed', 'Cancelled'];
+  apps\web\src\app\(app)\tasks\page.tsx:67:
+> apps\web\src\app\(app)\tasks\page.tsx:68:const blank = (): FormState => ({
+> apps\web\src\app\(app)\tasks\page.tsx:69:  taskId: '',
+  apps\web\src\app\(app)\tasks\page.tsx:70:  title: '',
+  apps\web\src\app\(app)\tasks\page.tsx:71:  workstream: 'Forestry',
+> apps\web\src\app\(app)\tasks\page.tsx:72:  responsiblePerson: '',
+  apps\web\src\app\(app)\tasks\page.tsx:73:  dueDate: new Date().toISOString().slice(0, 10),
+  apps\web\src\app\(app)\tasks\page.tsx:74:  priority: 'Medium',
+  apps\web\src\app\(app)\tasks\page.tsx:75:  status: 'Not started',
+  apps\web\src\app\(app)\tasks\page.tsx:76:  budgetUgx: '0',
+  apps\web\src\app\(app)\tasks\page.tsx:77:  actualCostUgx: '0',
+  apps\web\src\app\(app)\tasks\page.tsx:118:  const [rows, setRows] = useState<Task[]>([]);
+  apps\web\src\app\(app)\tasks\page.tsx:119:  const [error, setError] = useState('');
+  apps\web\src\app\(app)\tasks\page.tsx:120:  const [notice, setNotice] = useState('');
+> apps\web\src\app\(app)\tasks\page.tsx:121:  const [form, setForm] = useState<FormState>(blank());
+> apps\web\src\app\(app)\tasks\page.tsx:122:  const [formOpen, setFormOpen] = useState(false);
+  apps\web\src\app\(app)\tasks\page.tsx:123:  const [busy, setBusy] = useState(false);
+  apps\web\src\app\(app)\tasks\page.tsx:124:  const [filter, setFilter] = useState<'all' | 'open' | 'overdue' | 'completed' | 'blocked'>('all');
+  apps\web\src\app\(app)\tasks\page.tsx:125:  const [workstreamFilter, setWorkstreamFilter] = useState<'all' | string>('all');
+  apps\web\src\app\(app)\tasks\page.tsx:126:  const [sort, setSort] = useState<SortKey>('dueDate');
+  apps\web\src\app\(app)\tasks\page.tsx:127:  const [editing, setEditing] = useState<string | null>(null);
+  apps\web\src\app\(app)\tasks\page.tsx:132:    notes: '',
+  apps\web\src\app\(app)\tasks\page.tsx:133:  });
+  apps\web\src\app\(app)\tasks\page.tsx:134:
+> apps\web\src\app\(app)\tasks\page.tsx:135:  async function load() {
+  apps\web\src\app\(app)\tasks\page.tsx:136:    try {
+> apps\web\src\app\(app)\tasks\page.tsx:137:      setRows(await getData<Task[]>('/tasks'));
+  apps\web\src\app\(app)\tasks\page.tsx:138:      setError('');
+  apps\web\src\app\(app)\tasks\page.tsx:139:    } catch (e) {
+  apps\web\src\app\(app)\tasks\page.tsx:140:      setError(e instanceof Error ? e.message : 'API unavailable');
+  apps\web\src\app\(app)\tasks\page.tsx:141:    }
+  apps\web\src\app\(app)\tasks\page.tsx:142:  }
+  apps\web\src\app\(app)\tasks\page.tsx:143:
+> apps\web\src\app\(app)\tasks\page.tsx:144:  useEffect(() => {
+  apps\web\src\app\(app)\tasks\page.tsx:145:    void load();
+  apps\web\src\app\(app)\tasks\page.tsx:146:  }, []);
+  apps\web\src\app\(app)\tasks\page.tsx:147:
+> apps\web\src\app\(app)\tasks\page.tsx:148:  async function save(e: React.FormEvent) {
+  apps\web\src\app\(app)\tasks\page.tsx:149:    e.preventDefault();
+  apps\web\src\app\(app)\tasks\page.tsx:150:    setError('');
+  apps\web\src\app\(app)\tasks\page.tsx:151:    setNotice('');
+  apps\web\src\app\(app)\tasks\page.tsx:152:    setBusy(true);
+  apps\web\src\app\(app)\tasks\page.tsx:153:    try {
+> apps\web\src\app\(app)\tasks\page.tsx:154:      await postData('/tasks', {
+> apps\web\src\app\(app)\tasks\page.tsx:155:        taskId: form.taskId.trim(),
+  apps\web\src\app\(app)\tasks\page.tsx:156:        title: form.title.trim(),
+  apps\web\src\app\(app)\tasks\page.tsx:157:        workstream: form.workstream,
+> apps\web\src\app\(app)\tasks\page.tsx:158:        responsiblePerson: form.responsiblePerson.trim(),
+  apps\web\src\app\(app)\tasks\page.tsx:159:        dueDate: form.dueDate,
+  apps\web\src\app\(app)\tasks\page.tsx:160:        priority: form.priority,
+  apps\web\src\app\(app)\tasks\page.tsx:161:        status: form.status,
+  apps\web\src\app\(app)\tasks\page.tsx:162:        budgetUgx: Number(form.budgetUgx),
+  apps\web\src\app\(app)\tasks\page.tsx:163:        actualCostUgx: Number(form.actualCostUgx),
+  apps\web\src\app\(app)\tasks\page.tsx:164:        notes: form.notes.trim() || undefined,
+  apps\web\src\app\(app)\tasks\page.tsx:165:      });
+  apps\web\src\app\(app)\tasks\page.tsx:166:      setNotice('Task created.');
+> apps\web\src\app\(app)\tasks\page.tsx:167:      setForm(blank());
+> apps\web\src\app\(app)\tasks\page.tsx:168:      setFormOpen(false);
+  apps\web\src\app\(app)\tasks\page.tsx:169:      await load();
+  apps\web\src\app\(app)\tasks\page.tsx:170:      setTimeout(() => setNotice(''), 4000);
+  apps\web\src\app\(app)\tasks\page.tsx:171:    } catch (e) {
+  apps\web\src\app\(app)\tasks\page.tsx:172:      setError(e instanceof Error ? e.message : 'Save failed');
+  apps\web\src\app\(app)\tasks\page.tsx:173:    } finally {
+  apps\web\src\app\(app)\tasks\page.tsx:190:    setEditState({ status: '', priority: '', actualCostUgx: '', notes: '' });
+  apps\web\src\app\(app)\tasks\page.tsx:191:  }
+  apps\web\src\app\(app)\tasks\page.tsx:192:
+> apps\web\src\app\(app)\tasks\page.tsx:193:  async function saveEdit(id: string) {
+  apps\web\src\app\(app)\tasks\page.tsx:194:    try {
+> apps\web\src\app\(app)\tasks\page.tsx:195:      await patchData(`/tasks/${id}`, {
+  apps\web\src\app\(app)\tasks\page.tsx:196:        status: editState.status,
+  apps\web\src\app\(app)\tasks\page.tsx:197:        priority: editState.priority,
+  apps\web\src\app\(app)\tasks\page.tsx:198:        actualCostUgx: Number(editState.actualCostUgx),
+  apps\web\src\app\(app)\tasks\page.tsx:199:        notes: editState.notes.trim() || undefined,
+  apps\web\src\app\(app)\tasks\page.tsx:200:      });
+  apps\web\src\app\(app)\tasks\page.tsx:209:
+  apps\web\src\app\(app)\tasks\page.tsx:210:  async function quickStatus(x: Task, status: string) {
+  apps\web\src\app\(app)\tasks\page.tsx:211:    try {
+> apps\web\src\app\(app)\tasks\page.tsx:212:      await patchData(`/tasks/${x._id}`, { status });
+  apps\web\src\app\(app)\tasks\page.tsx:213:      setNotice(`Task marked ${status.toLowerCase()}.`);
+  apps\web\src\app\(app)\tasks\page.tsx:214:      await load();
+  apps\web\src\app\(app)\tasks\page.tsx:215:      setTimeout(() => setNotice(''), 4000);
+  apps\web\src\app\(app)\tasks\page.tsx:216:    } catch (e) {
+  apps\web\src\app\(app)\tasks\page.tsx:217:      setError(e instanceof Error ? e.message : 'Update failed');
+  apps\web\src\app\(app)\tasks\page.tsx:218:    }
+  apps\web\src\app\(app)\tasks\page.tsx:219:  }
+  apps\web\src\app\(app)\tasks\page.tsx:220:
+> apps\web\src\app\(app)\tasks\page.tsx:221:  function update<K extends keyof FormState>(key: K, value: FormState[K]) {
+> apps\web\src\app\(app)\tasks\page.tsx:222:    setForm(prev => ({ ...prev, [key]: value }));
+  apps\web\src\app\(app)\tasks\page.tsx:223:  }
+  apps\web\src\app\(app)\tasks\page.tsx:224:
+  apps\web\src\app\(app)\tasks\page.tsx:225:  const openCount = rows.filter(
+  apps\web\src\app\(app)\tasks\page.tsx:226:    r => r.status !== 'Completed' && r.status !== 'Cancelled'
+  apps\web\src\app\(app)\tasks\page.tsx:227:  ).length;
+  apps\web\src\app\(app)\tasks\page.tsx:311:        <CollapsibleSection
+  apps\web\src\app\(app)\tasks\page.tsx:312:          title="Create task"
+  apps\web\src\app\(app)\tasks\page.tsx:313:          open={formOpen}
+> apps\web\src\app\(app)\tasks\page.tsx:314:          onToggle={() => setFormOpen(o => !o)}
+  apps\web\src\app\(app)\tasks\page.tsx:315:          actionLabel="+ New task"
+  apps\web\src\app\(app)\tasks\page.tsx:316:        >
+  apps\web\src\app\(app)\tasks\page.tsx:317:          <form onSubmit={save}>
+  apps\web\src\app\(app)\tasks\page.tsx:318:            <FormSection title="Identification">
+  apps\web\src\app\(app)\tasks\page.tsx:319:              <label>
+  apps\web\src\app\(app)\tasks\page.tsx:320:                Task ID *
+  apps\web\src\app\(app)\tasks\page.tsx:321:                <input
+> apps\web\src\app\(app)\tasks\page.tsx:322:                  value={form.taskId}
+> apps\web\src\app\(app)\tasks\page.tsx:323:                  onChange={e => update('taskId', e.target.value)}
+  apps\web\src\app\(app)\tasks\page.tsx:324:                  placeholder="TK-001"
+  apps\web\src\app\(app)\tasks\page.tsx:325:                  required
+  apps\web\src\app\(app)\tasks\page.tsx:326:                />
+  apps\web\src\app\(app)\tasks\page.tsx:327:              </label>
+  apps\web\src\app\(app)\tasks\page.tsx:328:              <label>
+  apps\web\src\app\(app)\tasks\page.tsx:343:              <label>
+  apps\web\src\app\(app)\tasks\page.tsx:344:                Responsible person *
+  apps\web\src\app\(app)\tasks\page.tsx:345:                <input
+> apps\web\src\app\(app)\tasks\page.tsx:346:                  value={form.responsiblePerson}
+> apps\web\src\app\(app)\tasks\page.tsx:347:                  onChange={e => update('responsiblePerson', e.target.value)}
+  apps\web\src\app\(app)\tasks\page.tsx:348:                  placeholder="Field crew lead"
+  apps\web\src\app\(app)\tasks\page.tsx:349:                  required
+  apps\web\src\app\(app)\tasks\page.tsx:350:                />
+  apps\web\src\app\(app)\tasks\page.tsx:351:              </label>
+  apps\web\src\app\(app)\tasks\page.tsx:352:            </FormSection>
+  apps\web\src\app\(app)\tasks\page.tsx:414:                className="btn"
+  apps\web\src\app\(app)\tasks\page.tsx:415:                type="button"
+  apps\web\src\app\(app)\tasks\page.tsx:416:                onClick={() => {
+> apps\web\src\app\(app)\tasks\page.tsx:417:                  setFormOpen(false);
+  apps\web\src\app\(app)\tasks\page.tsx:418:                  setError('');
+  apps\web\src\app\(app)\tasks\page.tsx:419:                }}
+  apps\web\src\app\(app)\tasks\page.tsx:420:                disabled={busy}
+  apps\web\src\app\(app)\tasks\page.tsx:421:              >
+  apps\web\src\app\(app)\tasks\page.tsx:422:                Cancel
+  apps\web\src\app\(app)\tasks\page.tsx:521:                      >
+  apps\web\src\app\(app)\tasks\page.tsx:522:                        <td style={tdLeft}>
+  apps\web\src\app\(app)\tasks\page.tsx:523:                          <div style={{ fontWeight: 500 }}>{x.title}</div>
+> apps\web\src\app\(app)\tasks\page.tsx:524:                          <div style={{ ...mono, color: '#6b7280', fontSize: 12 }}>{x.taskId}</div>
+  apps\web\src\app\(app)\tasks\page.tsx:525:                        </td>
+  apps\web\src\app\(app)\tasks\page.tsx:526:                        <td style={tdLeft}>{x.workstream}</td>
+> apps\web\src\app\(app)\tasks\page.tsx:527:                        <td style={tdLeft}>{x.responsiblePerson}</td>
+  apps\web\src\app\(app)\tasks\page.tsx:528:                        <td style={{ ...tdLeft, whiteSpace: 'nowrap' }}>
+  apps\web\src\app\(app)\tasks\page.tsx:529:                          <span style={{ color: overdue ? '#b91c1c' : undefined, fontWeight: overdue ? 600 : undefined }}>
+  apps\web\src\app\(app)\tasks\page.tsx:530:                            {x.dueDate?.slice(0, 10)}
+  apps\web\src\app\(app)\tasks\page.tsx:531:                          </span>
+  apps\web\src\app\(app)\tasks\page.tsx:532:                          {overdue && (
+
+--- 10. Current Git status ---
+
+
+--- Existing diff summary ---
+
+
+--- 11. Repository safeguards ---
+No source files modified by this stage.
+No database writes performed.
+No Git operations that change history performed.
+
+========== STAGE 4U COMPLETE ==========
+**********************
+Windows PowerShell transcript end
+End time: 20261211034536
+**********************

@@ -1,0 +1,2476 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261212022449
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\katon\AppData\Local\Programs\Microsoft VS Code\fd90a6deb0\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 15164
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+Transcript started, output file is C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\reports\ForestOS_Stage4BE-11F5-H14_FINANCIAL_SOURCE_COLLECTION_AUDIT_20261212_022449.txt
+
+========== STAGE 4BE-11F5-H14 ==========
+FINANCIAL SOURCE COLLECTION AND WORKFLOW AUDIT
+
+Branch: main
+HEAD: 4357f2e84a7d23c64a1adc8520c17846e05dd3b7
+
+========== LATEST COMMIT IDENTITY ==========
+
+
+========== LATEST COMMIT FILES ==========
+
+
+========== WORKING TREE STATUS ==========
+
+
+============================================================
+MODULE: apps/api/src/capital-allocation
+============================================================
+TypeScript files: 4
+
+------------------------------------------------------------
+FILE: apps\api\src\capital-allocation\capital-allocation.controller.ts
+SHA256: E46E9B01EEF1A0BEC18FC0C257C0960D615B00DBABFC86488F1776D876569F3C
+------------------------------------------------------------
+    1: import { Body, Controller, Get, Param, Patch, Post, Req } from '@nestjs/common';
+    2: import { Roles } from '../auth/roles.decorator';
+    3: import { CapitalAllocationService } from './capital-allocation.service';
+    4: @Controller('capital-allocation')
+    5: @Roles('owner')
+    6: export class CapitalAllocationController {
+    7:  constructor(private service:CapitalAllocationService){}
+    8:  @Get() dashboard(){return this.service.dashboard();}
+    9:  @Post('policy') savePolicy(@Body() body:any,@Req() req:any){return this.service.savePolicy(body,req.user);}
+   10:  @Post('proposals') createProposal(@Body() body:any,@Req() req:any){return this.service.createProposal(body,req.user);}
+   11:  @Patch('proposals/:id/review') review(@Param('id') id:string,@Body() body:any,@Req() req:any){return this.service.review(id,body,req.user);}
+   12: }
+
+------------------------------------------------------------
+FILE: apps\api\src\capital-allocation\capital-allocation.module.ts
+SHA256: 09B071EC325F25F777B8892F41D3C165EE067022053CE2E3515A3409437D5335
+------------------------------------------------------------
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { AuditModule } from '../audit/audit.module';
+    4: import { CashPosition,CashPositionSchema,CashflowPlan,CashflowPlanSchema,CapitalDecision,CapitalDecisionSchema } from '../cashflow/cashflow.schema';
+    5: import { FinancialEscalation,FinancialEscalationSchema } from '../financial-escalations/financial-escalations.schema';
+    6: import { CapitalAllocationPolicy,CapitalAllocationPolicySchema,CapitalAllocationProposal,CapitalAllocationProposalSchema } from './capital-allocation.schema';
+    7: import { CapitalAllocationController } from './capital-allocation.controller';
+    8: import { CapitalAllocationService } from './capital-allocation.service';
+    9: @Module({imports:[MongooseModule.forFeature([
+   10:  {name:CapitalAllocationPolicy.name,schema:CapitalAllocationPolicySchema},
+   11:  {name:CapitalAllocationProposal.name,schema:CapitalAllocationProposalSchema},
+   12:  {name:CashPosition.name,schema:CashPositionSchema},
+   13:  {name:CashflowPlan.name,schema:CashflowPlanSchema},
+   14:  {name:CapitalDecision.name,schema:CapitalDecisionSchema},
+   15:  {name:FinancialEscalation.name,schema:FinancialEscalationSchema},
+   16: ]),AuditModule],controllers:[CapitalAllocationController],providers:[CapitalAllocationService]})
+   17: export class CapitalAllocationModule {}
+
+------------------------------------------------------------
+FILE: apps\api\src\capital-allocation\capital-allocation.schema.ts
+SHA256: 1A25A6394F87953ED271B774ED27A5D6DABFE66C4337570DD27ABAD2F9ADDB5E
+------------------------------------------------------------
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    2: import { HydratedDocument } from 'mongoose';
+    3: @Schema({timestamps:true})
+    4: export class CapitalAllocationPolicy {
+    5:  @Prop({required:true,unique:true,default:'default'}) policyKey!:string;
+    6:  @Prop({required:true,min:0}) minimumOperatingReserveUgx!:number;
+    7:  @Prop({required:true,min:0}) eucalyptusBudgetUgx!:number;
+    8:  @Prop({required:true,min:0}) beekeepingBudgetUgx!:number;
+    9:  @Prop({required:true,min:0}) infrastructureBudgetUgx!:number;
+   10:  @Prop({required:true,min:0}) otherBudgetUgx!:number;
+   11:  @Prop({required:true}) updatedBy!:string;
+   12: }
+   13: export type CapitalAllocationPolicyDocument=HydratedDocument<CapitalAllocationPolicy>;
+   14: export const CapitalAllocationPolicySchema=SchemaFactory.createForClass(CapitalAllocationPolicy);
+   15: @Schema({timestamps:true})
+   16: export class CapitalAllocationProposal {
+   17:  @Prop({required:true,unique:true,trim:true}) proposalCode!:string;
+   18:  @Prop({required:true,trim:true}) title!:string;
+   19:  @Prop({required:true,enum:['eucalyptus','beekeeping','infrastructure','other']}) businessLine!:string;
+   20:  @Prop({required:true,min:0}) amountUgx!:number;
+   21:  @Prop({required:true}) purpose!:string;
+   22:  @Prop({required:true}) evidenceReference!:string;
+   23:  @Prop({required:true,min:0,default:0}) verifiedSpendUgx!:number;
+   24:  @Prop({required:true,enum:['proposed','approved','rejected','deferred','executed'],default:'proposed'}) status!:string;
+   25:  @Prop({required:true}) createdBy!:string;
+   26:  @Prop() reviewedBy?:string;
+   27:  @Prop() reviewNote?:string;
+   28:  @Prop() reviewedAt?:Date;
+   29: }
+   30: export type CapitalAllocationProposalDocument=HydratedDocument<CapitalAllocationProposal>;
+   31: export const CapitalAllocationProposalSchema=SchemaFactory.createForClass(CapitalAllocationProposal);
+   32: CapitalAllocationProposalSchema.index({businessLine:1,status:1});
+
+------------------------------------------------------------
+FILE: apps\api\src\capital-allocation\capital-allocation.service.ts
+SHA256: 0AEFEE929682DA2B96C2262069BC33B1597077C08057EE03E030D20019255960
+------------------------------------------------------------
+    1: import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+    2: import { InjectModel } from '@nestjs/mongoose';
+    3: import { Model } from 'mongoose';
+    4: import { AuditService } from '../audit/audit.service';
+    5: import { CashPosition, CashflowPlan, CapitalDecision } from '../cashflow/cashflow.schema';
+    6: import { CapitalAllocationPolicy, CapitalAllocationProposal } from './capital-allocation.schema';
+    7: import { FinancialEscalation } from '../financial-escalations/financial-escalations.schema';
+    8: @Injectable()
+    9: export class CapitalAllocationService {
+   10:  constructor(
+   11:   @InjectModel(CapitalAllocationPolicy.name) private policies:Model<CapitalAllocationPolicy>,
+   12:   @InjectModel(CapitalAllocationProposal.name) private proposals:Model<CapitalAllocationProposal>,
+   13:   @InjectModel(CashPosition.name) private positions:Model<CashPosition>,
+   14:   @InjectModel(CashflowPlan.name) private plans:Model<CashflowPlan>,
+   15:   @InjectModel(CapitalDecision.name) private decisions:Model<CapitalDecision>,
+   16:   @InjectModel(FinancialEscalation.name) private escalations:Model<FinancialEscalation>,
+   17:   private audit:AuditService,
+   18:  ){}
+   19:  async dashboard(){
+   20:   const [policy,rows,positions,plans,decisions,escalations]=await Promise.all([
+   21:    this.policies.findOne({policyKey:'default'}).lean(),
+   22:    this.proposals.find().sort({createdAt:-1}).limit(500).lean(),
+   23:    this.positions.find().sort({asOfDate:-1,createdAt:-1}).limit(1).lean(),
+   24:    this.plans.find().sort({periodStart:1}).limit(1000).lean(),
+   25:    this.decisions.find().sort({decisionDate:-1}).limit(1000).lean(),
+   26:    this.escalations.find({status:{$ne:'Resolved'}}).limit(1000).lean(),
+   27:   ]);
+   28:   const p:any=policy||{minimumOperatingReserveUgx:0,eucalyptusBudgetUgx:0,beekeepingBudgetUgx:0,infrastructureBudgetUgx:0,otherBudgetUgx:0};
+   29:   const cash:any=positions[0]||null;
+   30:   const now=new Date().toISOString().slice(0,10);
+   31:   const activePlans=(plans as any[]).filter(x=>!['cancelled','completed'].includes(x.status)&&(!x.periodEnd||x.periodEnd>=now));
+   32:   const sum=(category:string)=>activePlans.filter(x=>x.category===category).reduce((s,x)=>s+Math.max(0,Number(x.plannedAmountUgx)||0),0);
+   33:   const committed=(decisions as any[]).filter(x=>['approved','executed'].includes(x.status)).reduce((s,x)=>s+Math.max(0,Number(x.proposedAmountUgx)||0),0);
+   34:   const plannedIn=sum('inflow'),plannedOut=sum('outflow'),plannedReserve=sum('reserve'),plannedInvest=sum('investment');
+   35:   const currentCash=cash?Math.max(0,Number(cash.openingCashUgx)||0):null;
+   36:   const indicative=Math.max(0,(currentCash??0)+plannedIn-plannedOut-Math.max(Number(p.minimumOperatingReserveUgx)||0,plannedReserve)-committed-plannedInvest);
+   37:   const open=(escalations as any[]);
+   38:   const approvedByLine:Record<string,number>={eucalyptus:0,beekeeping:0,infrastructure:0,other:0};
+   39:   for(const x of rows as any[]) if(['approved','executed'].includes(x.status)) approvedByLine[x.businessLine]=(approvedByLine[x.businessLine]||0)+Number(x.amountUgx||0);
+   40:   const budgetByLine:Record<string,number>={eucalyptus:Number(p.eucalyptusBudgetUgx)||0,beekeeping:Number(p.beekeepingBudgetUgx)||0,infrastructure:Number(p.infrastructureBudgetUgx)||0,other:Number(p.otherBudgetUgx)||0};
+   41:   const budgets=Object.keys(budgetByLine).map(k=>({businessLine:k,budgetUgx:budgetByLine[k],approvedOrExecutedUgx:approvedByLine[k]||0,remainingUgx:Math.max(0,budgetByLine[k]-(approvedByLine[k]||0)),overBudget:(approvedByLine[k]||0)>budgetByLine[k]}));
+   42:   return {policy:p,cashSnapshot:cash?{asOfDate:cash.asOfDate,amountUgx:currentCash,note:cash.note}:null,summary:{plannedInflowsUgx:plannedIn,plannedOutflowsUgx:plannedOut,plannedReservesUgx:plannedReserve,plannedInvestmentsUgx:plannedInvest,approvedCapitalCommitmentsUgx:committed,openEscalations:open.length,criticalEscalations:open.filter(x=>x.priority==='Critical').length,overdueEscalations:open.filter(x=>x.dueDate&&new Date(x.dueDate)<new Date()).length,indicativeUnallocatedCashUgx:cash?indicative:null},budgets,proposals:rows,warnings:[!policy?'No reserve or business-line budget policy has been saved. Configure one before using budget checks.':null,!cash?'No cash snapshot exists; capital proposals cannot be checked against recorded cash.':null,open.some(x=>x.priority==='Critical')?'Critical financial escalations remain open. Review before approving discretionary capital.':null,plans.length>=1000||decisions.length>=1000||escalations.length>=1000||rows.length>=500?'At least one source query reached its record limit; totals may be incomplete.':null].filter(Boolean)};
+   43:  }
+   44:  async savePolicy(dto:any,user:any){
+   45:   const fields=['minimumOperatingReserveUgx','eucalyptusBudgetUgx','beekeepingBudgetUgx','infrastructureBudgetUgx','otherBudgetUgx'];
+   46:   const values:any={policyKey:'default',updatedBy:user.email};
+   47:   for(const f of fields){const n=Number(dto[f]);if(!Number.isFinite(n)||n<0)throw new BadRequestException(`${f} must be a non-negative amount.`);values[f]=n;}
+   48:   const row=await this.policies.findOneAndUpdate({policyKey:'default'},{$set:values},{new:true,upsert:true,runValidators:true});
+   49:   await this.audit.record(user.email,'updated','capital_allocation_policy',String(row._id),'Updated reserve and capital allocation budgets');
+   50:   return row;
+   51:  }
+   52:  async createProposal(dto:any,user:any){
+   53:   if(!dto.proposalCode?.trim()||!dto.title?.trim()||!dto.purpose?.trim()||!dto.evidenceReference?.trim())throw new BadRequestException('Proposal code, title, purpose and evidence reference are required.');
+   54:   const amount=Number(dto.amountUgx);if(!Number.isFinite(amount)||amount<=0)throw new BadRequestException('Proposal amount must be greater than zero.');
+   55:   if(!['eucalyptus','beekeeping','infrastructure','other'].includes(dto.businessLine))throw new BadRequestException('Select a valid business line.');
+   56:   if(await this.proposals.findOne({proposalCode:dto.proposalCode.trim()}).lean())throw new BadRequestException('Proposal code already exists.');
+   57:   const row=await this.proposals.create({...dto,proposalCode:dto.proposalCode.trim(),amountUgx:amount,status:'proposed',createdBy:user.email});
+   58:   await this.audit.record(user.email,'created','capital_allocation_proposal',String(row._id),`Created capital proposal ${row.proposalCode}`);
+   59:   return row;
+   60:  }
+   61:  async review(id:string,dto:any,user:any){
+   62:   const row:any=await this.proposals.findById(id);if(!row)throw new NotFoundException('Capital proposal not found.');
+   63:   if(!['approved','rejected','deferred','executed'].includes(dto.status))throw new BadRequestException('Invalid review status.');
+   64:   if(!dto.reviewNote?.trim())throw new BadRequestException('A review note is required.');
+   65:   if(dto.status==='approved'||dto.status==='executed'){
+   66:    const d=await this.dashboard();
+   67:    if(!d.cashSnapshot)throw new BadRequestException('Cannot approve without a recorded cash snapshot.');
+   68:    if(d.summary.criticalEscalations>0||d.summary.overdueEscalations>0)throw new BadRequestException('Resolve or formally review critical/overdue financial escalations before approving.');
+   69:    const budget=d.budgets.find((x:any)=>x.businessLine===row.businessLine);
+   70:    if(!budget||Number(row.amountUgx)>budget.remainingUgx)throw new BadRequestException('Proposal exceeds the remaining business-line budget.');
+   71:    if(Number(row.amountUgx)>Number(d.summary.indicativeUnallocatedCashUgx||0))throw new BadRequestException('Proposal exceeds indicative unallocated cash after reserves and commitments.');
+   72:   }
+   73:   row.status=dto.status;row.reviewedBy=user.email;row.reviewNote=dto.reviewNote.trim();row.reviewedAt=new Date();await row.save();
+   74:   await this.audit.record(user.email,'updated','capital_allocation_proposal',String(row._id),`Capital proposal ${row.proposalCode} status set to ${row.status}`);
+   75:   return row;
+   76:  }
+   77: }
+
+============================================================
+MODULE: apps/api/src/financial-investigations
+============================================================
+TypeScript files: 7
+
+------------------------------------------------------------
+FILE: apps\api\src\financial-investigations\dto.ts
+SHA256: 300DF8DF3FF8029D6BF9C7AA96E715A38A6EAA4ED4905941029D0BC3FE25058C
+------------------------------------------------------------
+    1: import { IsDateString, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+    2:
+    3: export class CreateFinancialInvestigationDto {
+    4:   @Matches(/^\d{4}-(0[1-9]|1[0-2])$/)
+    5:   month!: string;
+    6:
+    7:   @IsIn(['Missing receipt', 'Possible duplicate', 'Unmatched statement row', 'Reconciliation difference', 'Other'])
+    8:   exceptionType!: string;
+    9:
+   10:   @IsString()
+   11:   @MinLength(1)
+   12:   @MaxLength(160)
+   13:   sourceReference!: string;
+   14:
+   15:   @IsString()
+   16:   @MinLength(3)
+   17:   @MaxLength(160)
+   18:   title!: string;
+   19:
+   20:   @IsString()
+   21:   @MinLength(3)
+   22:   @MaxLength(3000)
+   23:   description!: string;
+   24:
+   25:   @IsIn(['Low', 'Medium', 'High'])
+   26:   priority!: string;
+   27:
+   28:   @IsString()
+   29:   @MinLength(1)
+   30:   @MaxLength(160)
+   31:   assignedTo!: string;
+   32:
+   33:   @IsDateString()
+   34:   dueDate!: string;
+   35:
+   36:   @IsOptional()
+   37:   @IsString()
+   38:   @MaxLength(1000)
+   39:   evidenceReference?: string;
+   40: }
+   41:
+   42: export class UpdateFinancialInvestigationDto {
+   43:   @IsOptional()
+   44:   @IsIn(['Low', 'Medium', 'High'])
+   45:   priority?: string;
+   46:
+   47:   @IsOptional()
+   48:   @IsIn(['Open', 'Under investigation', 'Awaiting evidence', 'Resolved', 'Closed - reviewed'])
+   49:   status?: string;
+   50:
+   51:   @IsOptional()
+   52:   @IsString()
+   53:   @MaxLength(160)
+   54:   assignedTo?: string;
+   55:
+   56:   @IsOptional()
+   57:   @IsDateString()
+   58:   dueDate?: string;
+   59:
+   60:   @IsOptional()
+   61:   @IsString()
+   62:   @MaxLength(1000)
+   63:   evidenceReference?: string;
+   64:
+   65:   @IsOptional()
+   66:   @IsString()
+   67:   @MaxLength(3000)
+   68:   resolutionNote?: string;
+   69:
+   70:   @IsOptional()
+   71:   @IsString()
+   72:   @MaxLength(3000)
+   73:   reviewNote?: string;
+   74: }
+
+------------------------------------------------------------
+FILE: apps\api\src\financial-investigations\financial-investigation.controller.spec.ts
+SHA256: AF2C57501B57594147CEF89CB6964D5960B01E9D85287ADE16D3488F14B1C5F8
+------------------------------------------------------------
+    1: import { BadRequestException, ForbiddenException } from '@nestjs/common';
+    2: import { FinancialInvestigationController } from './financial-investigation.controller';
+    3:
+    4: describe('FinancialInvestigationController tenant boundary', () => {
+    5:   const orgId = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+    6:   const userId = '111111111111111111111111';
+    7:
+    8:   const context = {
+    9:     organizationId: orgId,
+   10:     userId,
+   11:     roles: ['owner'],
+   12:   };
+   13:
+   14:   let controller: FinancialInvestigationController;
+   15:   let service: any;
+   16:   let organizationAccess: any;
+   17:
+   18:   beforeEach(() => {
+   19:     service = {
+   20:       list: jest.fn().mockResolvedValue([]),
+   21:       create: jest.fn().mockResolvedValue({ investigationId: 'INV-1' }),
+   22:       update: jest.fn().mockResolvedValue({ investigationId: 'INV-1' }),
+   23:     };
+   24:
+   25:     organizationAccess = {
+   26:       resolveContext: jest.fn().mockResolvedValue(context),
+   27:     };
+   28:
+   29:     controller = new FinancialInvestigationController(
+   30:       service,
+   31:       organizationAccess,
+   32:     );
+   33:   });
+   34:
+   35:   it('resolves membership and passes canonical context for list', async () => {
+   36:     const req = { user: { sub: userId, email: 'owner@example.com' } };
+   37:
+   38:     await controller.list('2026-11', 'Open', req, orgId);
+   39:
+   40:     expect(organizationAccess.resolveContext).toHaveBeenCalledWith(userId, orgId);
+   41:     expect(service.list).toHaveBeenCalledWith('2026-11', 'Open', context);
+   42:   });
+   43:
+   44:   it('resolves membership and passes the authenticated actor for create', async () => {
+   45:     const req = { user: { sub: userId, email: ' OWNER@EXAMPLE.COM ' } };
+   46:     const dto = { title: 'Review missing receipt' };
+   47:
+   48:     await controller.create(dto as any, req, orgId);
+   49:
+   50:     expect(organizationAccess.resolveContext).toHaveBeenCalledWith(userId, orgId);
+   51:     expect(service.create).toHaveBeenCalledWith(
+   52:       dto,
+   53:       'owner@example.com',
+   54:       context,
+   55:     );
+   56:   });
+   57:
+   58:   it('resolves membership and passes the authenticated actor for update', async () => {
+   59:     const req = { user: { sub: userId, email: ' OWNER@EXAMPLE.COM ' } };
+   60:     const dto = { status: 'Under investigation' };
+   61:
+   62:     await controller.update('INV-1', dto as any, req, orgId);
+   63:
+   64:     expect(organizationAccess.resolveContext).toHaveBeenCalledWith(userId, orgId);
+   65:     expect(service.update).toHaveBeenCalledWith(
+   66:       'INV-1',
+   67:       dto,
+   68:       'owner@example.com',
+   69:       context,
+   70:     );
+   71:   });
+   72:
+   73:   it.each([
+   74:     ['userId', { userId }],
+   75:     ['id', { id: userId }],
+   76:   ])('accepts the authenticated identity fallback %s', async (_label, identity) => {
+   77:     const req = { user: { ...identity, email: 'owner@example.com' } };
+   78:
+   79:     await controller.list(undefined, undefined, req, orgId);
+   80:
+   81:     expect(organizationAccess.resolveContext).toHaveBeenCalledWith(userId, orgId);
+   82:   });
+   83:
+   84:   it('rejects a missing authenticated user ID before service access', async () => {
+   85:     await expect(
+   86:       controller.list(undefined, undefined, { user: {} }, orgId),
+   87:     ).rejects.toThrow('Authenticated user ID is missing');
+   88:
+   89:     expect(organizationAccess.resolveContext).not.toHaveBeenCalled();
+   90:     expect(service.list).not.toHaveBeenCalled();
+   91:   });
+   92:
+   93:   it('rejects a missing organization header before service access', async () => {
+   94:     await expect(
+   95:       controller.list(undefined, undefined, { user: { sub: userId } }, undefined),
+   96:     ).rejects.toThrow('Set X-Organization-Id');
+   97:
+   98:     expect(organizationAccess.resolveContext).not.toHaveBeenCalled();
+   99:     expect(service.list).not.toHaveBeenCalled();
+  100:   });
+  101:
+  102:   it.each([
+  103:     ['username', { sub: userId, username: '  FIELD.OPERATOR  ' }, 'field.operator'],
+  104:     ['subject ID', { sub: '  USER-123  ' }, 'user-123'],
+  105:   ])('uses the authenticated %s when email is unavailable', async (_label, identity, expected) => {
+  106:     await controller.create(
+  107:       {} as any,
+  108:       { user: identity },
+  109:       orgId,
+  110:     );
+  111:
+  112:     expect(service.create).toHaveBeenCalledWith({}, expected, context);
+  113:   });
+  114:
+  115:   it('rejects actor creation when email, username and subject ID are all missing', async () => {
+  116:     await expect(
+  117:       controller.create({} as any, { user: { userId } }, orgId),
+  118:     ).rejects.toThrow('Authenticated user identity is missing');
+  119:
+  120:     expect(service.create).not.toHaveBeenCalled();
+  121:   });
+  122:
+  123:   it('propagates membership rejection without calling the service', async () => {
+  124:     organizationAccess.resolveContext.mockRejectedValue(
+  125:       new BadRequestException('Membership is inactive'),
+  126:     );
+  127:
+  128:     await expect(
+  129:       controller.list(undefined, undefined, { user: { sub: userId } }, orgId),
+  130:     ).rejects.toThrow('Membership is inactive');
+  131:
+  132:     expect(service.list).not.toHaveBeenCalled();
+  133:   });
+  134:
+  135:   // STAGE4AD_ROLE_DENIAL_TEST
+  136:   it.each(['manager', 'field_worker', 'viewer', 'unknown_role'])(
+  137:     'denies the %s organization role before investigation service access',
+  138:     async (role) => {
+  139:       organizationAccess.resolveContext.mockResolvedValue({
+  140:         ...context,
+  141:         roles: [role],
+  142:       });
+  143:
+  144:       await expect(
+  145:         controller.list(undefined, undefined, { user: { sub: userId } }, orgId),
+  146:       ).rejects.toThrow(ForbiddenException);
+  147:
+  148:       expect(service.list).not.toHaveBeenCalled();
+  149:     },
+  150:   );
+  151: });
+
+------------------------------------------------------------
+FILE: apps\api\src\financial-investigations\financial-investigation.controller.ts
+SHA256: 65D9D5296F0825CEE4E01D394CC4A8C08FB75E7C3114BB8C851B7B73D7FB1B06
+------------------------------------------------------------
+    1: import {
+    2:   BadRequestException,
+    3:   Body,
+    4:   Controller,
+    5:   Get,
+    6:   Headers,
+    7:   Param,
+    8:   Patch,
+    9:   Post,
+   10:   Query,
+   11:   Req,
+   12: } from '@nestjs/common';
+   13: import { OrganizationAccessService } from '../organizations/organization-access.service';
+   14: import { requireFinanceOrganizationAccess } from '../organizations/organization-authorization';
+   15: import { FinancialInvestigationService } from './financial-investigation.service';
+   16: import {
+   17:   CreateFinancialInvestigationDto,
+   18:   UpdateFinancialInvestigationDto,
+   19: } from './dto';
+   20:
+   21: @Controller('financial-investigations')
+   22: export class FinancialInvestigationController {
+   23:   constructor(
+   24:     private readonly service: FinancialInvestigationService,
+   25:     private readonly organizationAccess: OrganizationAccessService,
+   26:   ) {}
+   27:
+   28:   private async context(req: any, organizationId?: string) {
+   29:     const userId = req.user?.sub || req.user?.userId || req.user?.id;
+   30:
+   31:     if (!userId) {
+   32:       throw new BadRequestException('Authenticated user ID is missing');
+   33:     }
+   34:
+   35:     if (!organizationId) {
+   36:       throw new BadRequestException(
+   37:         'Set X-Organization-Id to an organization you belong to',
+   38:       );
+   39:     }
+   40:
+   41:     return requireFinanceOrganizationAccess(await this.organizationAccess.resolveContext(
+   42:       String(userId),
+   43:       organizationId,
+   44:     ));
+   45:   }
+   46:
+   47:   private actorIdentity(req: any): string {
+   48:     const user = req?.user || {};
+   49:     const identity = [user.email, user.username, user.sub].find(
+   50:       (value) => typeof value === 'string' && value.trim().length > 0,
+   51:     );
+   52:
+   53:     if (!identity) {
+   54:       throw new BadRequestException('Authenticated user identity is missing');
+   55:     }
+   56:
+   57:     return identity.trim().toLowerCase();
+   58:   }
+   59:
+   60:   @Get()
+   61:   async list(
+   62:     @Query('month') month?: string,
+   63:     @Query('status') status?: string,
+   64:     @Req() req?: any,
+   65:     @Headers('x-organization-id') organizationId?: string,
+   66:   ) {
+   67:     return this.service.list(
+   68:       month,
+   69:       status,
+   70:       await this.context(req, organizationId),
+   71:     );
+   72:   }
+   73:
+   74:   @Post()
+   75:   async create(
+   76:     @Body() dto: CreateFinancialInvestigationDto,
+   77:     @Req() req: any,
+   78:     @Headers('x-organization-id') organizationId?: string,
+   79:   ) {
+   80:     const context = await this.context(req, organizationId);
+   81:     return this.service.create(dto, this.actorIdentity(req), context);
+   82:   }
+   83:
+   84:   @Patch(':id')
+   85:   async update(
+   86:     @Param('id') id: string,
+   87:     @Body() dto: UpdateFinancialInvestigationDto,
+   88:     @Req() req: any,
+   89:     @Headers('x-organization-id') organizationId?: string,
+   90:   ) {
+   91:     const context = await this.context(req, organizationId);
+   92:     return this.service.update(id, dto, this.actorIdentity(req), context);
+   93:   }
+   94: }
+
+------------------------------------------------------------
+FILE: apps\api\src\financial-investigations\financial-investigation.module.ts
+SHA256: 9A392E629D6E487C124001F0CA8A2846FA1D61295C7B5CB29982E7F54AF0B015
+------------------------------------------------------------
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { AuditModule } from '../audit/audit.module';
+    4: import { OrganizationsModule } from '../organizations/organizations.module';
+    5: import {
+    6:   FinancialInvestigation,
+    7:   FinancialInvestigationSchema,
+    8: } from './financial-investigation.schema';
+    9: import { FinancialInvestigationController } from './financial-investigation.controller';
+   10: import { FinancialInvestigationService } from './financial-investigation.service';
+   11:
+   12: @Module({
+   13:   imports: [
+   14:     MongooseModule.forFeature([
+   15:       {
+   16:         name: FinancialInvestigation.name,
+   17:         schema: FinancialInvestigationSchema,
+   18:       },
+   19:     ]),
+   20:     AuditModule,
+   21:     OrganizationsModule,
+   22:   ],
+   23:   controllers: [FinancialInvestigationController],
+   24:   providers: [FinancialInvestigationService],
+   25: })
+   26: export class FinancialInvestigationModule {}
+
+------------------------------------------------------------
+FILE: apps\api\src\financial-investigations\financial-investigation.schema.ts
+SHA256: B531BEF2FCD6F9F3F65B03243C428DC3EDFD7D0A15906791587333EA80AC200F
+------------------------------------------------------------
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    2:
+    3: @Schema({ timestamps: true })
+    4: export class FinancialInvestigation {
+    5:   @Prop({ required: true, index: true })
+    6:   organizationId!: string;
+    7:
+    8:   @Prop({ required: true, unique: true, index: true })
+    9:   investigationId!: string;
+   10:
+   11:   @Prop({ required: true, index: true })
+   12:   month!: string;
+   13:
+   14:   @Prop({
+   15:     required: true,
+   16:     enum: [
+   17:       'Missing receipt',
+   18:       'Possible duplicate',
+   19:       'Unmatched statement row',
+   20:       'Reconciliation difference',
+   21:       'Other',
+   22:     ],
+   23:   })
+   24:   exceptionType!: string;
+   25:
+   26:   @Prop({ required: true })
+   27:   sourceReference!: string;
+   28:
+   29:   @Prop({ required: true })
+   30:   title!: string;
+   31:
+   32:   @Prop({ required: true })
+   33:   description!: string;
+   34:
+   35:   @Prop({ required: true, enum: ['Low', 'Medium', 'High'] })
+   36:   priority!: string;
+   37:
+   38:   @Prop({
+   39:     required: true,
+   40:     enum: [
+   41:       'Open',
+   42:       'Under investigation',
+   43:       'Awaiting evidence',
+   44:       'Resolved',
+   45:       'Closed - reviewed',
+   46:     ],
+   47:   })
+   48:   status!: string;
+   49:
+   50:   @Prop({ required: true })
+   51:   assignedTo!: string;
+   52:
+   53:   @Prop({ required: true })
+   54:   dueDate!: Date;
+   55:
+   56:   @Prop()
+   57:   evidenceReference?: string;
+   58:
+   59:   @Prop()
+   60:   resolutionNote?: string;
+   61:
+   62:   @Prop()
+   63:   resolvedBy?: string;
+   64:
+   65:   @Prop()
+   66:   resolvedAt?: Date;
+   67:
+   68:   @Prop()
+   69:   reviewedBy?: string;
+   70:
+   71:   @Prop()
+   72:   reviewedAt?: Date;
+   73:
+   74:   @Prop({ type: [Object], default: [] })
+   75:   history!: Record<string, unknown>[];
+   76: }
+   77:
+   78: export const FinancialInvestigationSchema =
+   79:   SchemaFactory.createForClass(FinancialInvestigation);
+   80:
+   81: // Preserve the existing global investigationId unique constraint.
+   82: // Tenant-aware indexes support organization-scoped access.
+   83: FinancialInvestigationSchema.index({
+   84:   organizationId: 1,
+   85:   investigationId: 1,
+   86: });
+   87:
+   88: FinancialInvestigationSchema.index({
+   89:   organizationId: 1,
+   90:   status: 1,
+   91:   dueDate: 1,
+   92: });
+   93:
+   94: FinancialInvestigationSchema.index({
+   95:   organizationId: 1,
+   96:   month: 1,
+   97:   createdAt: -1,
+   98: });
+   99:
+  100: // Retain legacy indexes pending a separately approved index migration.
+  101: FinancialInvestigationSchema.index({ status: 1, dueDate: 1 });
+  102: FinancialInvestigationSchema.index({ month: 1, createdAt: -1 });
+
+------------------------------------------------------------
+FILE: apps\api\src\financial-investigations\financial-investigation.service.spec.ts
+SHA256: 8E25EA23DEBF579CA015F1E8DDC82E52444B64B4EF16DC0AC113CF64B350A4E7
+------------------------------------------------------------
+    1: import { BadRequestException, NotFoundException } from '@nestjs/common';
+    2: import { FinancialInvestigationService } from './financial-investigation.service';
+    3: import { OrganizationContext } from '../organizations/organization-context';
+    4:
+    5: describe('FinancialInvestigationService tenant isolation', () => {
+    6:   const orgA = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+    7:   const orgB = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+    8:   const investigationId = 'INV-2026-001';
+    9:
+   10:   const context = {
+   11:     organizationId: orgA,
+   12:     userId: '111111111111111111111111',
+   13:     roles: ['owner'],
+   14:   } as OrganizationContext;
+   15:
+   16:   const actor = ' OWNER@EXAMPLE.COM ';
+   17:
+   18:   let model: any;
+   19:   let audit: any;
+   20:   let uow: any;
+   21:   let session: any;
+   22:   let service: FinancialInvestigationService;
+   23:
+   24:   const validCreateDto = () => ({
+   25:     month: '2026-11',
+   26:     exceptionType: 'Missing receipt',
+   27:     sourceReference: 'TX-001',
+   28:     title: 'Review missing receipt',
+   29:     description: 'Investigate the missing supporting receipt.',
+   30:     priority: 'High',
+   31:     assignedTo: 'finance@example.com',
+   32:     dueDate: '2026-12-20T00:00:00.000Z',
+   33:     evidenceReference: 'DOC-001',
+   34:   });
+   35:
+   36:   const makeDocument = (values: any) => {
+   37:     const document: any = {
+   38:       ...values,
+   39:       save: jest.fn().mockResolvedValue(undefined),
+   40:       toObject: jest.fn(() => {
+   41:         const { save, toObject, ...plain } = document;
+   42:         return { ...plain, history: [...(plain.history || [])] };
+   43:       }),
+   44:     };
+   45:     return document;
+   46:   };
+   47:
+   48:   beforeEach(() => {
+   49:     model = {
+   50:       find: jest.fn(),
+   51:       findOne: jest.fn(),
+   52:       create: jest.fn(),
+   53:     };
+   54:
+   55:     audit = {
+   56:       recordForTenant: jest.fn().mockResolvedValue(undefined),
+   57:     };
+   58:
+   59:     session = {};
+   60:
+   61:     uow = {
+   62:       run: jest.fn(async (work: any) => work(session)),
+   63:     };
+   64:
+   65:     service = new FinancialInvestigationService(model, audit, uow);
+   66:   });
+   67:
+   68:   it('requires a valid organization context before listing', async () => {
+   69:     await expect(
+   70:       service.list(undefined, undefined, undefined as any),
+   71:     ).rejects.toThrow();
+   72:
+   73:     expect(model.find).not.toHaveBeenCalled();
+   74:   });
+   75:
+   76:   it('scopes list filters to the resolved organization', async () => {
+   77:     const rows = [{ investigationId }];
+   78:     const query: any = {
+   79:       sort: jest.fn().mockReturnThis(),
+   80:       limit: jest.fn().mockReturnThis(),
+   81:       lean: jest.fn().mockResolvedValue(rows),
+   82:     };
+   83:     model.find.mockReturnValue(query);
+   84:
+   85:     await expect(service.list('2026-11', 'Open', context)).resolves.toBe(rows);
+   86:
+   87:     expect(model.find).toHaveBeenCalledWith({
+   88:       organizationId: orgA,
+   89:       month: '2026-11',
+   90:       status: 'Open',
+   91:     });
+   92:     expect(query.sort).toHaveBeenCalledWith({
+   93:       dueDate: 1,
+   94:       createdAt: -1,
+   95:     });
+   96:     expect(query.limit).toHaveBeenCalledWith(500);
+   97:   });
+   98:
+   99:   it('rejects invalid month filters without querying the database', async () => {
+  100:     await expect(
+  101:       service.list('2026-13', undefined, context),
+  102:     ).rejects.toThrow('month must use YYYY-MM format');
+  103:
+  104:     expect(model.find).not.toHaveBeenCalled();
+  105:   });
+  106:
+  107:   it('creates a tenant-owned investigation and tenant audit in one session', async () => {
+  108:     const created = makeDocument({
+  109:       _id: 'mongo-id-1',
+  110:       investigationId,
+  111:       organizationId: orgA,
+  112:       title: 'Review missing receipt',
+  113:       month: '2026-11',
+  114:       status: 'Open',
+  115:       history: [],
+  116:     });
+  117:
+  118:     model.create.mockResolvedValue([created]);
+  119:
+  120:     const dto: any = {
+  121:       ...validCreateDto(),
+  122:       organizationId: orgB,
+  123:       tenantId: orgB,
+  124:       investigationId: 'SPOOFED-ID',
+  125:       status: 'Closed - reviewed',
+  126:       history: [{ action: 'SPOOFED' }],
+  127:       createdBy: 'attacker@example.com',
+  128:     };
+  129:
+  130:     await service.create(dto, actor, context);
+  131:
+  132:     expect(uow.run).toHaveBeenCalledTimes(1);
+  133:     expect(model.create).toHaveBeenCalledTimes(1);
+  134:
+  135:     const [documents, options] = model.create.mock.calls[0];
+  136:     expect(options).toEqual({ session });
+  137:     expect(documents[0]).toMatchObject({
+  138:       organizationId: orgA,
+  139:       status: 'Open',
+  140:       month: '2026-11',
+  141:       exceptionType: 'Missing receipt',
+  142:       title: 'Review missing receipt',
+  143:     });
+  144:     expect(documents[0].investigationId).toMatch(
+  145:       /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+  146:     );
+  147:     expect(documents[0].tenantId).toBeUndefined();
+  148:     expect(documents[0].history).toHaveLength(1);
+  149:     expect(documents[0].history[0]).toMatchObject({
+  150:       actor: 'owner@example.com',
+  151:       action: 'CREATED',
+  152:     });
+  153:
+  154:     expect(audit.recordForTenant).toHaveBeenCalledWith(
+  155:       {
+  156:         tenantId: orgA,
+  157:         actorEmail: 'owner@example.com',
+  158:       },
+  159:       'created',
+  160:       'FinancialInvestigation',
+  161:       investigationId,
+  162:       expect.stringContaining('Opened investigation'),
+  163:       expect.objectContaining({ organizationId: orgA }),
+  164:       session,
+  165:     );
+  166:   });
+  167:
+  168:   it('rejects invalid create month before opening a transaction', async () => {
+  169:     const dto = { ...validCreateDto(), month: '2026-00' };
+  170:
+  171:     await expect(service.create(dto as any, actor, context))
+  172:       .rejects.toThrow('month must use YYYY-MM format');
+  173:
+  174:     expect(uow.run).not.toHaveBeenCalled();
+  175:     expect(model.create).not.toHaveBeenCalled();
+  176:   });
+  177:
+  178:   it('rejects missing actor email before writing', async () => {
+  179:     await expect(
+  180:       service.create(validCreateDto() as any, ' ', context),
+  181:     ).rejects.toThrow('Authenticated user email is missing');
+  182:
+  183:     expect(uow.run).not.toHaveBeenCalled();
+  184:   });
+  185:
+  186:   it('rejects an invalid due date before writing', async () => {
+  187:     const dto = { ...validCreateDto(), dueDate: 'not-a-date' };
+  188:
+  189:     await expect(service.create(dto as any, actor, context))
+  190:       .rejects.toThrow('Invalid due date');
+  191:
+  192:     expect(uow.run).not.toHaveBeenCalled();
+  193:   });
+  194:
+  195:   it('scopes investigation updates by organization and investigation ID', async () => {
+  196:     const investigation = makeDocument({
+  197:       investigationId,
+  198:       organizationId: orgA,
+  199:       title: 'Review missing receipt',
+  200:       status: 'Open',
+  201:       priority: 'High',
+  202:       assignedTo: 'finance@example.com',
+  203:       dueDate: new Date('2026-12-20T00:00:00.000Z'),
+  204:       history: [],
+  205:     });
+  206:
+  207:     const query = {
+  208:       session: jest.fn().mockResolvedValue(investigation),
+  209:     };
+  210:     model.findOne.mockReturnValue(query);
+  211:
+  212:     await service.update(
+  213:       investigationId,
+  214:       { priority: 'Medium' } as any,
+  215:       actor,
+  216:       context,
+  217:     );
+  218:
+  219:     expect(model.findOne).toHaveBeenCalledWith({
+  220:       organizationId: orgA,
+  221:       investigationId,
+  222:     });
+  223:     expect(query.session).toHaveBeenCalledWith(session);
+  224:     expect(investigation.save).toHaveBeenCalledWith({ session });
+  225:     expect(investigation.priority).toBe('Medium');
+  226:     expect(investigation.history).toHaveLength(1);
+  227:     expect(audit.recordForTenant).toHaveBeenCalledWith(
+  228:       expect.objectContaining({
+  229:         tenantId: orgA,
+  230:         actorEmail: 'owner@example.com',
+  231:       }),
+  232:       'updated',
+  233:       'FinancialInvestigation',
+  234:       investigationId,
+  235:       expect.any(String),
+  236:       expect.objectContaining({ organizationId: orgA }),
+  237:       session,
+  238:     );
+  239:   });
+  240:
+  241:   it('rejects updates when the investigation is not in the active organization', async () => {
+  242:     model.findOne.mockReturnValue({
+  243:       session: jest.fn().mockResolvedValue(null),
+  244:     });
+  245:
+  246:     await expect(
+  247:       service.update(investigationId, { priority: 'Low' } as any, actor, context),
+  248:     ).rejects.toThrow(NotFoundException);
+  249:
+  250:     expect(audit.recordForTenant).not.toHaveBeenCalled();
+  251:   });
+  252:
+  253:   it('requires a resolution note before marking an investigation resolved', async () => {
+  254:     const investigation = makeDocument({
+  255:       investigationId,
+  256:       organizationId: orgA,
+  257:       title: 'Review missing receipt',
+  258:       status: 'Open',
+  259:       priority: 'High',
+  260:       history: [],
+  261:     });
+  262:
+  263:     model.findOne.mockReturnValue({
+  264:       session: jest.fn().mockResolvedValue(investigation),
+  265:     });
+  266:
+  267:     await expect(
+  268:       service.update(
+  269:         investigationId,
+  270:         { status: 'Resolved' } as any,
+  271:         actor,
+  272:         context,
+  273:       ),
+  274:     ).rejects.toThrow('A resolution note is required before marking resolved');
+  275:
+  276:     expect(investigation.save).not.toHaveBeenCalled();
+  277:     expect(audit.recordForTenant).not.toHaveBeenCalled();
+  278:   });
+  279:
+  280:   it('requires a review note before closing an investigation', async () => {
+  281:     const investigation = makeDocument({
+  282:       investigationId,
+  283:       organizationId: orgA,
+  284:       title: 'Review missing receipt',
+  285:       status: 'Resolved',
+  286:       priority: 'High',
+  287:       resolutionNote: 'Receipt verified',
+  288:       history: [],
+  289:     });
+  290:
+  291:     model.findOne.mockReturnValue({
+  292:       session: jest.fn().mockResolvedValue(investigation),
+  293:     });
+  294:
+  295:     await expect(
+  296:       service.update(
+  297:         investigationId,
+  298:         { status: 'Closed - reviewed' } as any,
+  299:         actor,
+  300:         context,
+  301:       ),
+  302:     ).rejects.toThrow('A review note is required before closing');
+  303:
+  304:     expect(investigation.save).not.toHaveBeenCalled();
+  305:     expect(audit.recordForTenant).not.toHaveBeenCalled();
+  306:   });
+  307:
+  308:   it('records resolution history and review metadata for a valid closure', async () => {
+  309:     const investigation = makeDocument({
+  310:       investigationId,
+  311:       organizationId: orgA,
+  312:       title: 'Review missing receipt',
+  313:       status: 'Resolved',
+  314:       priority: 'High',
+  315:       resolutionNote: 'Receipt verified',
+  316:       history: [],
+  317:     });
+  318:
+  319:     model.findOne.mockReturnValue({
+  320:       session: jest.fn().mockResolvedValue(investigation),
+  321:     });
+  322:
+  323:     await service.update(
+  324:       investigationId,
+  325:       {
+  326:         status: 'Closed - reviewed',
+  327:         reviewNote: 'Independent review completed',
+  328:         organizationId: orgB,
+  329:         tenantId: orgB,
+  330:       } as any,
+  331:       actor,
+  332:       context,
+  333:     );
+  334:
+  335:     expect(investigation.status).toBe('Closed - reviewed');
+  336:     expect(investigation.reviewedBy).toBe('owner@example.com');
+  337:     expect(investigation.reviewedAt).toBeInstanceOf(Date);
+  338:     expect(investigation.history[0]).toMatchObject({
+  339:       actor: 'owner@example.com',
+  340:       action: 'UPDATED',
+  341:       reviewNote: 'Independent review completed',
+  342:     });
+  343:     expect(investigation.organizationId).toBe(orgA);
+  344:     expect(investigation.save).toHaveBeenCalledWith({ session });
+  345:     expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+  346:   });
+  347:
+  348:   it('propagates audit failure so the UnitOfWork can roll back the create', async () => {
+  349:     model.create.mockResolvedValue([
+  350:       makeDocument({
+  351:         investigationId,
+  352:         organizationId: orgA,
+  353:         title: 'Review missing receipt',
+  354:         toObject: jest.fn(),
+  355:       }),
+  356:     ]);
+  357:
+  358:     audit.recordForTenant.mockRejectedValue(new Error('Audit storage unavailable'));
+  359:
+  360:     await expect(
+  361:       service.create(validCreateDto() as any, actor, context),
+  362:     ).rejects.toThrow('Audit storage unavailable');
+  363:
+  364:     expect(uow.run).toHaveBeenCalledTimes(1);
+  365:     expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+  366:   });
+  367: });
+
+------------------------------------------------------------
+FILE: apps\api\src\financial-investigations\financial-investigation.service.ts
+SHA256: BEC992CE7D72B4BE4B98081A215DF2E7C4238D32B14E9EA3D1CF166FE101DED0
+------------------------------------------------------------
+    1: import {
+    2:   BadRequestException,
+    3:   Injectable,
+    4:   NotFoundException,
+    5: } from '@nestjs/common';
+    6: import { InjectModel } from '@nestjs/mongoose';
+    7: import { Model } from 'mongoose';
+    8: import { randomUUID } from 'crypto';
+    9: import { AuditService } from '../audit/audit.service';
+   10: import { UnitOfWork } from '../common/unit-of-work';
+   11: import {
+   12:   OrganizationContext,
+   13:   requireOrganizationContext,
+   14: } from '../organizations/organization-context';
+   15: import { organizationFilter } from '../organizations/organization-scope';
+   16: import {
+   17:   CreateFinancialInvestigationDto,
+   18:   UpdateFinancialInvestigationDto,
+   19: } from './dto';
+   20: import { FinancialInvestigation } from './financial-investigation.schema';
+   21:
+   22: @Injectable()
+   23: export class FinancialInvestigationService {
+   24:   constructor(
+   25:     @InjectModel(FinancialInvestigation.name)
+   26:     private readonly model: Model<FinancialInvestigation>,
+   27:     private readonly audit: AuditService,
+   28:     private readonly uow: UnitOfWork,
+   29:   ) {}
+   30:
+   31:   private actorEmail(actor: string): string {
+   32:     const email =
+   33:       typeof actor === 'string' ? actor.trim().toLowerCase() : '';
+   34:
+   35:     if (!email) {
+   36:       throw new BadRequestException('Authenticated user email is missing');
+   37:     }
+   38:
+   39:     return email;
+   40:   }
+   41:
+   42:   private safeDto(dto: any, allowedFields: readonly string[]): Record<string, any> {
+   43:     if (!dto || typeof dto !== 'object' || Array.isArray(dto)) {
+   44:       throw new BadRequestException('A valid request body is required');
+   45:     }
+   46:
+   47:     const safe: Record<string, any> = {};
+   48:
+   49:     for (const field of allowedFields) {
+   50:       if (dto[field] !== undefined) {
+   51:         safe[field] = dto[field];
+   52:       }
+   53:     }
+   54:
+   55:     return safe;
+   56:   }
+   57:
+   58:   async list(
+   59:     month: string | undefined,
+   60:     status: string | undefined,
+   61:     rawContext: OrganizationContext,
+   62:   ) {
+   63:     const context = requireOrganizationContext(rawContext);
+   64:
+   65:     if (month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+   66:       throw new BadRequestException('month must use YYYY-MM format');
+   67:     }
+   68:
+   69:     const filter: Record<string, any> = {};
+   70:     if (month) filter.month = month;
+   71:     if (status) filter.status = status;
+   72:
+   73:     return this.model
+   74:       .find(organizationFilter(context, filter))
+   75:       .sort({ dueDate: 1, createdAt: -1 })
+   76:       .limit(500)
+   77:       .lean();
+   78:   }
+   79:
+   80:   async create(
+   81:     dto: CreateFinancialInvestigationDto,
+   82:     actor: string,
+   83:     rawContext: OrganizationContext,
+   84:   ) {
+   85:     const context = requireOrganizationContext(rawContext);
+   86:     const email = this.actorEmail(actor);
+   87:
+   88:     const safe = this.safeDto(dto, [
+   89:       'month',
+   90:       'exceptionType',
+   91:       'sourceReference',
+   92:       'title',
+   93:       'description',
+   94:       'priority',
+   95:       'assignedTo',
+   96:       'dueDate',
+   97:       'evidenceReference',
+   98:     ]);
+   99:
+  100:     if (!safe.month || !/^\d{4}-(0[1-9]|1[0-2])$/.test(safe.month)) {
+  101:       throw new BadRequestException('month must use YYYY-MM format');
+  102:     }
+  103:
+  104:     const due = new Date(safe.dueDate);
+  105:     if (!Number.isFinite(due.getTime())) {
+  106:       throw new BadRequestException('Invalid due date');
+  107:     }
+  108:
+  109:     const investigationId = randomUUID();
+  110:     const now = new Date();
+  111:
+  112:     const item = await this.uow.run(async (session) => {
+  113:       const [created] = await this.model.create(
+  114:         [
+  115:           {
+  116:             ...safe,
+  117:             organizationId: context.organizationId,
+  118:             investigationId,
+  119:             dueDate: due,
+  120:             status: 'Open',
+  121:             history: [
+  122:               {
+  123:                 at: now,
+  124:                 actor: email,
+  125:                 action: 'CREATED',
+  126:                 details: 'Investigation opened',
+  127:               },
+  128:             ],
+  129:           },
+  130:         ],
+  131:         { session },
+  132:       );
+  133:
+  134:       await this.audit.recordForTenant(
+  135:         {
+  136:           tenantId: context.organizationId,
+  137:           actorEmail: email,
+  138:         },
+  139:         'created',
+  140:         'FinancialInvestigation',
+  141:         created.investigationId,
+  142:         `Opened investigation: ${created.title}`,
+  143:         {
+  144:           organizationId: context.organizationId,
+  145:           month: created.month,
+  146:           exceptionType: created.exceptionType,
+  147:           priority: created.priority,
+  148:         },
+  149:         session,
+  150:       );
+  151:
+  152:       return created;
+  153:     });
+  154:
+  155:     return item.toObject();
+  156:   }
+  157:
+  158:   async update(
+  159:     id: string,
+  160:     dto: UpdateFinancialInvestigationDto,
+  161:     actor: string,
+  162:     rawContext: OrganizationContext,
+  163:   ) {
+  164:     const context = requireOrganizationContext(rawContext);
+  165:     const email = this.actorEmail(actor);
+  166:
+  167:     const safe = this.safeDto(dto, [
+  168:       'priority',
+  169:       'status',
+  170:       'assignedTo',
+  171:       'dueDate',
+  172:       'evidenceReference',
+  173:       'resolutionNote',
+  174:       'reviewNote',
+  175:     ]);
+  176:
+  177:     const item = await this.uow.run(async (session) => {
+  178:       const investigation = await this.model
+  179:         .findOne(
+  180:           organizationFilter(context, {
+  181:             investigationId: id,
+  182:           }),
+  183:         )
+  184:         .session(session);
+  185:
+  186:       if (!investigation) {
+  187:         throw new NotFoundException('Investigation not found');
+  188:       }
+  189:
+  190:       if (
+  191:         safe.status === 'Resolved' &&
+  192:         !String(safe.resolutionNote || investigation.resolutionNote || '').trim()
+  193:       ) {
+  194:         throw new BadRequestException(
+  195:           'A resolution note is required before marking resolved',
+  196:         );
+  197:       }
+  198:
+  199:       if (
+  200:         safe.status === 'Closed - reviewed' &&
+  201:         !String(safe.reviewNote || '').trim()
+  202:       ) {
+  203:         throw new BadRequestException(
+  204:           'A review note is required before closing',
+  205:         );
+  206:       }
+  207:
+  208:       const before = {
+  209:         status: investigation.status,
+  210:         priority: investigation.priority,
+  211:         assignedTo: investigation.assignedTo,
+  212:         dueDate: investigation.dueDate,
+  213:       };
+  214:
+  215:       const allowed: Record<string, any> = {};
+  216:
+  217:       for (const key of [
+  218:         'priority',
+  219:         'status',
+  220:         'assignedTo',
+  221:         'evidenceReference',
+  222:         'resolutionNote',
+  223:       ] as const) {
+  224:         if (safe[key] !== undefined) {
+  225:           allowed[key] = safe[key];
+  226:         }
+  227:       }
+  228:
+  229:       if (safe.dueDate !== undefined) {
+  230:         const due = new Date(safe.dueDate);
+  231:         if (!Number.isFinite(due.getTime())) {
+  232:           throw new BadRequestException('Invalid due date');
+  233:         }
+  234:         allowed.dueDate = due;
+  235:       }
+  236:
+  237:       if (safe.status === 'Resolved') {
+  238:         allowed.resolvedBy = email;
+  239:         allowed.resolvedAt = new Date();
+  240:       }
+  241:
+  242:       if (safe.status === 'Closed - reviewed') {
+  243:         allowed.reviewedBy = email;
+  244:         allowed.reviewedAt = new Date();
+  245:       }
+  246:
+  247:       Object.assign(investigation, allowed);
+  248:
+  249:       investigation.history = [
+  250:         ...(investigation.history || []),
+  251:         {
+  252:           at: new Date(),
+  253:           actor: email,
+  254:           action: 'UPDATED',
+  255:           before,
+  256:           changes: allowed,
+  257:           reviewNote: safe.reviewNote || '',
+  258:         },
+  259:       ];
+  260:
+  261:       await investigation.save({ session });
+  262:
+  263:       await this.audit.recordForTenant(
+  264:         {
+  265:           tenantId: context.organizationId,
+  266:           actorEmail: email,
+  267:         },
+  268:         'updated',
+  269:         'FinancialInvestigation',
+  270:         investigation.investigationId,
+  271:         `Updated investigation: ${investigation.title}`,
+  272:         {
+  273:           organizationId: context.organizationId,
+  274:           before,
+  275:           changes: allowed,
+  276:           reviewNote: safe.reviewNote || '',
+  277:         },
+  278:         session,
+  279:       );
+  280:
+  281:       return investigation;
+  282:     });
+  283:
+  284:     return item.toObject();
+  285:   }
+  286: }
+
+============================================================
+MODULE: apps/api/src/financial-action-centre
+============================================================
+TypeScript files: 5
+
+------------------------------------------------------------
+FILE: apps\api\src\financial-action-centre\financial-action.schema.ts
+SHA256: AF9D40805E65B3C78D90A01AE428C18812A616C7BFD7586D771460257E9D427F
+------------------------------------------------------------
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    2: import { HydratedDocument } from 'mongoose';
+    3:
+    4: export type FinancialActionDocument = HydratedDocument<FinancialAction>;
+    5: @Schema({ timestamps: true })
+    6: export class FinancialAction {
+    7:   @Prop({ required: true, unique: true, index: true }) actionId: string;
+    8:   @Prop({ required: true, index: true }) sourceType: string;
+    9:   @Prop({ required: true, index: true }) sourceReference: string;
+   10:   @Prop({ required: true, index: true }) month: string;
+   11:   @Prop({ required: true }) title: string;
+   12:   @Prop({ required: true }) description: string;
+   13:   @Prop({ required: true, enum: ['Low', 'Medium', 'High', 'Critical'], default: 'Medium' }) priority: string;
+   14:   @Prop({ required: true, enum: ['Open', 'In progress', 'Awaiting verification', 'Completed'], default: 'Open', index: true }) status: string;
+   15:   @Prop() assignedTo?: string;
+   16:   @Prop() dueDate?: Date;
+   17:   @Prop() actionNote?: string;
+   18:   @Prop() verificationNote?: string;
+   19:   @Prop() completedBy?: string;
+   20:   @Prop() completedAt?: Date;
+   21:   @Prop({ type: [Object], default: [] }) history: Array<Record<string, unknown>>;
+   22: }
+   23: export const FinancialActionSchema = SchemaFactory.createForClass(FinancialAction);
+   24: FinancialActionSchema.index({ sourceType: 1, sourceReference: 1 }, { unique: true });
+
+------------------------------------------------------------
+FILE: apps\api\src\financial-action-centre\financial-action-centre.controller.ts
+SHA256: 2CD6158BF4A9B92FBEE73F64F71E31782FF3138D6AE872C00A8509727BB1575F
+------------------------------------------------------------
+    1: import { Body, Controller, Get, Param, Patch, Query } from '@nestjs/common';
+    2: import { Roles } from '../auth/roles.decorator';
+    3: import { FinancialActionCentreService } from './financial-action-centre.service';
+    4: import { UpdateActionDto } from './update-action.dto';
+    5:
+    6: @Controller('financial-action-centre')
+    7: @Roles('owner')
+    8: export class FinancialActionCentreController {
+    9:   constructor(private readonly service: FinancialActionCentreService) {}
+   10:   @Get()
+   11:   list(@Query('month') month?: string, @Query('status') status?: string) {
+   12:     return this.service.list(month, status);
+   13:   }
+   14:   @Patch(':actionId')
+   15:   update(@Param('actionId') actionId: string, @Body() dto: UpdateActionDto) {
+   16:     return this.service.update(actionId, dto);
+   17:   }
+   18: }
+
+------------------------------------------------------------
+FILE: apps\api\src\financial-action-centre\financial-action-centre.module.ts
+SHA256: 4C1B2B84F71645373E14857DABA031F2D507DC41249F5AA907B410AB475232C5
+------------------------------------------------------------
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { FinancialActionCentreController } from './financial-action-centre.controller';
+    4: import { FinancialAction, FinancialActionSchema } from './financial-action.schema';
+    5: import { FinancialActionCentreService } from './financial-action-centre.service';
+    6: import { FinancialInvestigation, FinancialInvestigationSchema } from '../financial-investigations/financial-investigation.schema';
+    7: import { FinancialReconciliation, FinancialReconciliationSchema } from '../financial-reconciliation/financial-reconciliation.schema';
+    8:
+    9: @Module({
+   10:   imports: [MongooseModule.forFeature([
+   11:     { name: FinancialAction.name, schema: FinancialActionSchema },
+   12:     { name: FinancialInvestigation.name, schema: FinancialInvestigationSchema },
+   13:     { name: FinancialReconciliation.name, schema: FinancialReconciliationSchema },
+   14:   ])],
+   15:   controllers: [FinancialActionCentreController],
+   16:   providers: [FinancialActionCentreService],
+   17: })
+   18: export class FinancialActionCentreModule {}
+
+------------------------------------------------------------
+FILE: apps\api\src\financial-action-centre\financial-action-centre.service.ts
+SHA256: C1FCAFD455063B03C97240C19A467B825583DF31DE1628F092788603106A6FD1
+------------------------------------------------------------
+    1: import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+    2: import { InjectModel } from '@nestjs/mongoose';
+    3: import { randomUUID } from 'crypto';
+    4: import { Model } from 'mongoose';
+    5: import { FinancialInvestigation } from '../financial-investigations/financial-investigation.schema';
+    6: import { FinancialReconciliation } from '../financial-reconciliation/financial-reconciliation.schema';
+    7: import { UpdateActionDto } from './update-action.dto';
+    8: import { FinancialAction } from './financial-action.schema';
+    9:
+   10: @Injectable()
+   11: export class FinancialActionCentreService {
+   12:   constructor(
+   13:     @InjectModel(FinancialAction.name) private readonly actions: Model<FinancialAction>,
+   14:     @InjectModel(FinancialInvestigation.name) private readonly investigations: Model<FinancialInvestigation>,
+   15:     @InjectModel(FinancialReconciliation.name) private readonly reconciliations: Model<FinancialReconciliation>,
+   16:   ) {}
+   17:
+   18:   async list(requestedMonth?: string, status?: string) {
+   19:     const month = requestedMonth || new Date().toISOString().slice(0, 7);
+   20:     if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new BadRequestException('month must use YYYY-MM format');
+   21:     const allowed = ['Open', 'In progress', 'Awaiting verification', 'Completed'];
+   22:     if (status && !allowed.includes(status)) throw new BadRequestException('Invalid action status');
+   23:     await this.seedActions(month);
+   24:     const query: Record<string, any> = { month };
+   25:     if (status) query.status = status;
+   26:     return this.actions.find(query).sort({ priority: -1, dueDate: 1, createdAt: -1 }).limit(500).lean();
+   27:   }
+   28:
+   29:   private async seedActions(month: string) {
+   30:     const [investigations, reconciliations] = await Promise.all([
+   31:       this.investigations.find({ month, status: { $nin: ['Resolved', 'Closed - reviewed'] } }).limit(1000).lean(),
+   32:       this.reconciliations.find({ month }).limit(500).lean(),
+   33:     ]);
+   34:     for (const x of investigations as any[]) {
+   35:       const actionId = `ACT-${String(x.investigationId || randomUUID()).replace(/[^a-zA-Z0-9-]/g, '').slice(-32)}`;
+   36:       const status = x.dueDate && new Date(x.dueDate) < new Date() ? 'Open' : 'Open';
+   37:       await this.actions.updateOne(
+   38:         { sourceType: 'Investigation', sourceReference: String(x.investigationId) },
+   39:         { $setOnInsert: {
+   40:           actionId, sourceType: 'Investigation', sourceReference: String(x.investigationId), month,
+   41:           title: `Resolve investigation: ${x.title}`, description: x.description || 'Review and resolve this financial investigation.',
+   42:           priority: ['Low','Medium','High','Critical'].includes(x.priority) ? x.priority : 'Medium',
+   43:           status, assignedTo: x.assignedTo || '', dueDate: x.dueDate || undefined,
+   44:           history: [{ at: new Date(), event: 'Created from outstanding investigation' }],
+   45:         } },
+   46:         { upsert: true },
+   47:       );
+   48:     }
+   49:     for (const x of reconciliations as any[]) {
+   50:       if (x.status === 'Matched' && x.reviewed) continue;
+   51:       const ref = `${x.accountName}-${month}`;
+   52:       const actionId = `ACT-REC-${Buffer.from(ref).toString('hex').slice(0, 24)}`;
+   53:       await this.actions.updateOne(
+   54:         { sourceType: 'Reconciliation', sourceReference: ref },
+   55:         { $setOnInsert: {
+   56:           actionId, sourceType: 'Reconciliation', sourceReference: ref, month,
+   57:           title: `Review reconciliation: ${x.accountName}`, description: `Reconciliation status: ${x.status}; closing difference: ${x.closingDifferenceUgx ?? 'not recorded'} UGX.`,
+   58:           priority: Math.abs(Number(x.closingDifferenceUgx) || 0) > 1 ? 'High' : 'Medium',
+   59:           status: 'Open', assignedTo: '', history: [{ at: new Date(), event: 'Created from reconciliation needing attention' }],
+   60:         } },
+   61:         { upsert: true },
+   62:       );
+   63:     }
+   64:   }
+   65:
+   66:   async update(actionId: string, dto: UpdateActionDto) {
+   67:     const action = await this.actions.findOne({ actionId });
+   68:     if (!action) throw new NotFoundException('Financial action not found. Refresh the action centre to generate actions from current source records.');
+   69:     const previousStatus = action.status;
+   70:     if (dto.status === 'Completed' && !String(dto.verificationNote || action.verificationNote || '').trim()) {
+   71:       throw new BadRequestException('A verification note is required before completing an action.');
+   72:     }
+   73:     if (dto.status === 'Completed' && dto.verificationNote) action.verificationNote = dto.verificationNote.trim();
+   74:     if (dto.status && dto.status !== previousStatus) {
+   75:       action.history.push({ at: new Date(), event: 'Status changed', from: previousStatus, to: dto.status });
+   76:       action.status = dto.status;
+   77:       if (dto.status === 'Completed') {
+   78:         action.completedAt = new Date();
+   79:         action.completedBy = 'owner';
+   80:       } else {
+   81:         action.completedAt = undefined;
+   82:         action.completedBy = undefined;
+   83:       }
+   84:     }
+   85:     if (dto.actionNote !== undefined) action.actionNote = dto.actionNote.trim();
+   86:     if (dto.assignedTo !== undefined) action.assignedTo = dto.assignedTo.trim();
+   87:     if (dto.verificationNote !== undefined && dto.status !== 'Completed') action.verificationNote = dto.verificationNote.trim();
+   88:     action.history.push({ at: new Date(), event: 'Action updated' });
+   89:     await action.save();
+   90:     return action;
+   91:   }
+   92: }
+
+------------------------------------------------------------
+FILE: apps\api\src\financial-action-centre\update-action.dto.ts
+SHA256: 013A0A9050D2D6EAFDD5F69E70ED4F3D84F90CBEBB5069822587C81B11BED182
+------------------------------------------------------------
+    1: import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+    2:
+    3: export class UpdateActionDto {
+    4:   @IsOptional() @IsIn(['Open', 'In progress', 'Awaiting verification', 'Completed']) status?: string;
+    5:   @IsOptional() @IsString() @MaxLength(2000) actionNote?: string;
+    6:   @IsOptional() @IsString() @MaxLength(120) assignedTo?: string;
+    7:   @IsOptional() @IsString() @MaxLength(500) verificationNote?: string;
+    8: }
+
+============================================================
+MODULE: apps/api/src/financial-evidence
+============================================================
+TypeScript files: 6
+
+------------------------------------------------------------
+FILE: apps\api\src\financial-evidence\create-evidence.dto.ts
+SHA256: 6BBDE90C0DA7FF245A6A82919B8DB63B73B074C212BBE0D7D549F8FC65279332
+------------------------------------------------------------
+    1: import { IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+    2: export class CreateEvidenceDto {
+    3:  @IsString() @MinLength(7) @MaxLength(7) month: string;
+    4:  @IsIn(['Receipt','Invoice','Bank statement','Photo','Email','Approval','Reconciliation','Other']) evidenceType: string;
+    5:  @IsString() @MinLength(2) @MaxLength(160) title: string;
+    6:  @IsString() @MinLength(2) @MaxLength(2000) description: string;
+    7:  @IsString() @MinLength(2) @MaxLength(500) reference: string;
+    8:  @IsOptional() @IsString() @MaxLength(80) sourceActionId?: string;
+    9: }
+
+------------------------------------------------------------
+FILE: apps\api\src\financial-evidence\financial-evidence.controller.ts
+SHA256: DE9C7E7BCFB712D3D2AFA9AD9986CC7187FDF9870F48965AC41AECF39F18EFA0
+------------------------------------------------------------
+    1: import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+    2: import { Roles } from '../auth/roles.decorator';
+    3: import { FinancialEvidenceService } from './financial-evidence.service';
+    4: import { CreateEvidenceDto } from './create-evidence.dto';
+    5: import { ReviewEvidenceDto } from './review-evidence.dto';
+    6: @Controller('financial-evidence')
+    7: @Roles('owner')
+    8: export class FinancialEvidenceController {
+    9:  constructor(private readonly service: FinancialEvidenceService) {}
+   10:  @Get() list(@Query('month') month?: string, @Query('status') status?: string) { return this.service.list(month, status); }
+   11:  @Post() create(@Body() dto: CreateEvidenceDto) { return this.service.create(dto); }
+   12:  @Patch(':evidenceId/review') review(@Param('evidenceId') id: string, @Body() dto: ReviewEvidenceDto) { return this.service.review(id, dto); }
+   13: }
+
+------------------------------------------------------------
+FILE: apps\api\src\financial-evidence\financial-evidence.module.ts
+SHA256: 0BB510B2188AF69D38361C69F888CB03EC44E64FC37DEE9165CE7EDD99A11792
+------------------------------------------------------------
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { FinancialEvidenceController } from './financial-evidence.controller';
+    4: import { FinancialEvidenceService } from './financial-evidence.service';
+    5: import { FinancialEvidence, FinancialEvidenceSchema } from './financial-evidence.schema';
+    6: import { FinancialAction, FinancialActionSchema } from '../financial-action-centre/financial-action.schema';
+    7: @Module({ imports: [MongooseModule.forFeature([
+    8:  { name: FinancialEvidence.name, schema: FinancialEvidenceSchema },
+    9:  { name: FinancialAction.name, schema: FinancialActionSchema },
+   10: ])], controllers: [FinancialEvidenceController], providers: [FinancialEvidenceService] })
+   11: export class FinancialEvidenceModule {}
+
+------------------------------------------------------------
+FILE: apps\api\src\financial-evidence\financial-evidence.schema.ts
+SHA256: B1F8FF5A6FFAD3D285A0FE0E20341C59D4145ACD8F170F87AD226E51247C2217
+------------------------------------------------------------
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    2: import { HydratedDocument } from 'mongoose';
+    3: export type FinancialEvidenceDocument = HydratedDocument<FinancialEvidence>;
+    4: @Schema({ timestamps: true })
+    5: export class FinancialEvidence {
+    6:  @Prop({ required: true, unique: true, index: true }) evidenceId: string;
+    7:  @Prop({ required: true, index: true }) month: string;
+    8:  @Prop({ required: true, enum: ['Receipt','Invoice','Bank statement','Photo','Email','Approval','Reconciliation','Other'] }) evidenceType: string;
+    9:  @Prop({ required: true }) title: string;
+   10:  @Prop({ required: true }) description: string;
+   11:  @Prop({ required: true }) reference: string;
+   12:  @Prop() sourceActionId?: string;
+   13:  @Prop({ required: true, enum: ['Pending review','Accepted','Rejected','Needs more information'], default: 'Pending review', index: true }) reviewStatus: string;
+   14:  @Prop() reviewNote?: string;
+   15:  @Prop() reviewedBy?: string;
+   16:  @Prop() reviewedAt?: Date;
+   17:  @Prop({ type: [Object], default: [] }) history: Array<Record<string, unknown>>;
+   18: }
+   19: export const FinancialEvidenceSchema = SchemaFactory.createForClass(FinancialEvidence);
+
+------------------------------------------------------------
+FILE: apps\api\src\financial-evidence\financial-evidence.service.ts
+SHA256: A2B4EA29A316C415F43D9B0D7A60B5906525C410ABB3B20C42C016FEF17FE17D
+------------------------------------------------------------
+    1: import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+    2: import { InjectModel } from '@nestjs/mongoose';
+    3: import { randomUUID } from 'crypto';
+    4: import { Model } from 'mongoose';
+    5: import { FinancialAction } from '../financial-action-centre/financial-action.schema';
+    6: import { FinancialEvidence } from './financial-evidence.schema';
+    7: import { CreateEvidenceDto } from './create-evidence.dto';
+    8: import { ReviewEvidenceDto } from './review-evidence.dto';
+    9: @Injectable()
+   10: export class FinancialEvidenceService {
+   11:  constructor(
+   12:   @InjectModel(FinancialEvidence.name) private readonly evidence: Model<FinancialEvidence>,
+   13:   @InjectModel(FinancialAction.name) private readonly actions: Model<FinancialAction>,
+   14:  ) {}
+   15:  async list(requestedMonth?: string, status?: string) {
+   16:   const month = requestedMonth || new Date().toISOString().slice(0,7);
+   17:   this.validateMonth(month);
+   18:   const query: Record<string, any> = { month };
+   19:   if (status) {
+   20:    if (!['Pending review','Accepted','Rejected','Needs more information'].includes(status)) throw new BadRequestException('Invalid evidence review status');
+   21:    query.reviewStatus = status;
+   22:   }
+   23:   return this.evidence.find(query).sort({ reviewStatus: 1, createdAt: -1 }).limit(1000).lean();
+   24:  }
+   25:  async create(dto: CreateEvidenceDto) {
+   26:   this.validateMonth(dto.month);
+   27:   if (dto.sourceActionId && !(await this.actions.exists({ actionId: dto.sourceActionId }))) throw new BadRequestException('sourceActionId must refer to an existing corrective action');
+   28:   const evidenceId = `EVD-${randomUUID()}`;
+   29:   const doc = new this.evidence({ ...dto, evidenceId, reviewStatus: 'Pending review',
+   30:    history: [{ at: new Date(), event: 'Evidence reference registered', status: 'Pending review' }] });
+   31:   await doc.save();
+   32:   return doc;
+   33:  }
+   34:  async review(evidenceId: string, dto: ReviewEvidenceDto) {
+   35:   const doc = await this.evidence.findOne({ evidenceId });
+   36:   if (!doc) throw new NotFoundException('Evidence record not found');
+   37:   const previous = doc.reviewStatus;
+   38:   doc.reviewStatus = dto.reviewStatus;
+   39:   doc.reviewNote = dto.reviewNote.trim();
+   40:   doc.reviewedBy = 'owner';
+   41:   doc.reviewedAt = new Date();
+   42:   doc.history.push({ at: new Date(), event: 'Evidence reviewed', from: previous, to: dto.reviewStatus, note: dto.reviewNote.trim() });
+   43:   await doc.save();
+   44:   return doc;
+   45:  }
+   46:  private validateMonth(month: string) {
+   47:   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new BadRequestException('month must use YYYY-MM format');
+   48:  }
+   49: }
+
+------------------------------------------------------------
+FILE: apps\api\src\financial-evidence\review-evidence.dto.ts
+SHA256: E3CFAA0B5DEEA06169D18CF5BDBF8AFA306C8E8A95846F163E05332ABEC700C9
+------------------------------------------------------------
+    1: import { IsIn, IsString, MaxLength, MinLength } from 'class-validator';
+    2: export class ReviewEvidenceDto {
+    3:  @IsIn(['Accepted','Rejected','Needs more information']) reviewStatus: string;
+    4:  @IsString() @MinLength(1) @MaxLength(2000) reviewNote: string;
+    5: }
+
+============================================================
+MODULE: apps/api/src/monthly-financial-close
+============================================================
+TypeScript files: 8
+
+------------------------------------------------------------
+FILE: apps\api\src\monthly-financial-close\dto\reopen-monthly-close.dto.ts
+SHA256: ABF321CB0D0BF9BA94437F282812F6C324749D9A7E544DA26DE130A8A49765C7
+------------------------------------------------------------
+    1: import { IsString, MaxLength, MinLength } from 'class-validator';
+    2: export class ReopenMonthlyCloseDto {
+    3:   @IsString() @MinLength(8) @MaxLength(1000) reason!: string;
+    4: }
+
+------------------------------------------------------------
+FILE: apps\api\src\monthly-financial-close\dto\review-monthly-close.dto.ts
+SHA256: 137014EEA28FDB277B84AA704E1341179F1429121E37419743EB1DA2A80F209C
+------------------------------------------------------------
+    1: import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+    2: export class ReviewMonthlyCloseDto {
+    3:   @IsString() @MinLength(5) @MaxLength(1000) reviewerNote!: string;
+    4:   @IsOptional() @IsString() @MaxLength(2000) exceptionDisposition?: string;
+    5: }
+
+------------------------------------------------------------
+FILE: apps\api\src\monthly-financial-close\dto\save-monthly-close.dto.ts
+SHA256: 8C5A7CA1D7A0C4585BD8109583D4A028D353116B4AA0C0AD34B86C6A5F1AE45C
+------------------------------------------------------------
+    1: import { IsNumber, IsObject, IsOptional, IsString, Matches, MaxLength, Min, MinLength } from 'class-validator';
+    2: import { Type } from 'class-transformer';
+    3:
+    4: export class SaveMonthlyCloseDto {
+    5:   @IsString() @Matches(/^\d{4}-(0[1-9]|1[0-2])$/) month!: string;
+    6:   @Type(() => Number) @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(0) cashCountUgx!: number;
+    7:   @Type(() => Number) @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(0) bankStatementBalanceUgx!: number;
+    8:   @Type(() => Number) @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(0) mobileMoneyBalanceUgx!: number;
+    9:   @Type(() => Number) @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(0) otherAccountBalanceUgx!: number;
+   10:   @IsObject() checklist!: Record<string, boolean>;
+   11:   @IsString() @MinLength(8) @MaxLength(2000) preparerNote!: string;
+   12:   @IsOptional() @IsString() @MaxLength(2000) varianceExplanation?: string;
+   13: }
+
+------------------------------------------------------------
+FILE: apps\api\src\monthly-financial-close\monthly-close-version.schema.ts
+SHA256: 026E35C1B205660A185940045DF9D0B47816C98595DCFEAAE009BC66A354542A
+------------------------------------------------------------
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    2: import { HydratedDocument } from 'mongoose';
+    3:
+    4: @Schema({ timestamps: true, versionKey: false })
+    5: export class MonthlyCloseVersion {
+    6:   @Prop({ required: true, index: true }) closeId!: string;
+    7:   @Prop({ required: true, index: true }) month!: string;
+    8:   @Prop({ required: true, enum: ['draft_saved', 'closed', 'reopened', 'source_changed'] }) eventType!: string;
+    9:   @Prop({ required: true }) actor!: string;
+   10:   @Prop({ required: true }) versionNumber!: number;
+   11:   @Prop({ required: true, type: Object }) snapshot!: Record<string, unknown>;
+   12:   @Prop() reason?: string;
+   13:   @Prop() sourceFingerprint?: string;
+   14: }
+   15: export type MonthlyCloseVersionDocument = HydratedDocument<MonthlyCloseVersion>;
+   16: export const MonthlyCloseVersionSchema = SchemaFactory.createForClass(MonthlyCloseVersion);
+   17: MonthlyCloseVersionSchema.index({ closeId: 1, versionNumber: -1 });
+   18: MonthlyCloseVersionSchema.index({ month: 1, createdAt: -1 });
+
+------------------------------------------------------------
+FILE: apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts
+SHA256: D8DC5FF1B9AC07E762DA2FBA9ECE85B59F9FA9F333A985CFD51F2B38E71819C5
+------------------------------------------------------------
+    1: import { Body, Controller, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
+    2: import { Roles } from '../auth/roles.decorator';
+    3: import { MonthlyFinancialCloseService } from './monthly-financial-close.service';
+    4: import { SaveMonthlyCloseDto } from './dto/save-monthly-close.dto';
+    5: import { ReviewMonthlyCloseDto } from './dto/review-monthly-close.dto';
+    6: import { ReopenMonthlyCloseDto } from './dto/reopen-monthly-close.dto';
+    7:
+    8: @Controller('monthly-financial-close')
+    9: @Roles('owner')
+   10: export class MonthlyFinancialCloseController {
+   11:   constructor(private readonly service: MonthlyFinancialCloseService) {}
+   12:
+   13:   @Get()
+   14:   dashboard(@Query('month') month?: string) { return this.service.dashboard(month); }
+   15:
+   16:   @Get('versions/:month')
+   17:   versions(@Param('month') month: string) { return this.service.versionsForMonth(month); }
+   18:
+   19:   @Post()
+   20:   saveDraft(@Body() body: SaveMonthlyCloseDto, @Req() req: any) {
+   21:     return this.service.saveDraft(body, this.actor(req));
+   22:   }
+   23:
+   24:   @Patch(':id/review')
+   25:   review(@Param('id') id: string, @Body() body: ReviewMonthlyCloseDto, @Req() req: any) {
+   26:     return this.service.review(id, body, this.actor(req));
+   27:   }
+   28:
+   29:   @Patch(':id/reopen')
+   30:   reopen(@Param('id') id: string, @Body() body: ReopenMonthlyCloseDto, @Req() req: any) {
+   31:     return this.service.reopen(id, body, this.actor(req));
+   32:   }
+   33:
+   34:   private actor(req: any): string {
+   35:     const user = req.user || {};
+   36:     return String(user.email || user.username || user.sub || 'unknown').toLowerCase();
+   37:   }
+   38: }
+
+------------------------------------------------------------
+FILE: apps\api\src\monthly-financial-close\monthly-financial-close.module.ts
+SHA256: 63DEF82A4B3125CA806526289D0708CD6C864A2989B03A414FAA748506ED76DC
+------------------------------------------------------------
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { AuditModule } from '../audit/audit.module';
+    4: import { FinancialReconciliation, FinancialReconciliationSchema } from '../financial-reconciliation/financial-reconciliation.schema';
+    5: import { FinancialEscalation, FinancialEscalationSchema } from '../financial-escalations/financial-escalations.schema';
+    6: import { CapitalSpendRecord, CapitalSpendRecordSchema } from '../capital-spend-verification/capital-spend-verification.schema';
+    7: import { MonthlyFinancialClose, MonthlyFinancialCloseSchema } from './monthly-financial-close.schema';
+    8: import { MonthlyFinancialCloseController } from './monthly-financial-close.controller';
+    9: import { MonthlyFinancialCloseService } from './monthly-financial-close.service';
+   10: import { MonthlyCloseVersion, MonthlyCloseVersionSchema } from './monthly-close-version.schema';
+   11:
+   12: @Module({
+   13:   imports: [MongooseModule.forFeature([
+   14:     { name: MonthlyFinancialClose.name, schema: MonthlyFinancialCloseSchema },
+   15:     { name: MonthlyCloseVersion.name, schema: MonthlyCloseVersionSchema },
+   16:     { name: FinancialReconciliation.name, schema: FinancialReconciliationSchema },
+   17:     { name: FinancialEscalation.name, schema: FinancialEscalationSchema },
+   18:     { name: CapitalSpendRecord.name, schema: CapitalSpendRecordSchema },
+   19:   ]), AuditModule],
+   20:   controllers: [MonthlyFinancialCloseController],
+   21:   providers: [MonthlyFinancialCloseService],
+   22: })
+   23: export class MonthlyFinancialCloseModule {}
+
+------------------------------------------------------------
+FILE: apps\api\src\monthly-financial-close\monthly-financial-close.schema.ts
+SHA256: 0732D326A16871C1CB8526059E8835A56EB15DEEE71CB3F466DB974F4FA67EB0
+------------------------------------------------------------
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    2: import { HydratedDocument } from 'mongoose';
+    3:
+    4: @Schema({ timestamps: true })
+    5: export class MonthlyFinancialClose {
+    6:   @Prop({ required: true, unique: true, match: /^\d{4}-(0[1-9]|1[0-2])$/ })
+    7:   month!: string;
+    8:
+    9:   @Prop({ required: true, enum: ['draft', 'ready_for_review', 'closed', 'reopened'], default: 'draft' })
+   10:   status!: string;
+   11:
+   12:   @Prop({ required: true, min: 0 }) cashCountUgx!: number;
+   13:   @Prop({ required: true, min: 0 }) bankStatementBalanceUgx!: number;
+   14:   @Prop({ required: true, min: 0 }) mobileMoneyBalanceUgx!: number;
+   15:   @Prop({ required: true, min: 0 }) otherAccountBalanceUgx!: number;
+   16:
+   17:   @Prop({ required: true, type: Object, default: {} })
+   18:   checklist!: Record<string, boolean>;
+   19:
+   20:   @Prop({ required: true, trim: true }) preparerNote!: string;
+   21:   @Prop() varianceExplanation?: string;
+   22:   @Prop() reviewerNote?: string;
+   23:   @Prop() preparedBy!: string;
+   24:   @Prop() reviewedBy?: string;
+   25:   @Prop() reviewedAt?: Date;
+   26:   @Prop() closedAt?: Date;
+   27:   @Prop() reopenedAt?: Date;
+   28:   @Prop() reopenReason?: string;
+   29:
+   30:   @Prop({ type: Object, default: {} })
+   31:   sourceSummary!: Record<string, unknown>;
+   32:
+   33:   @Prop({ required: true, default: 1, min: 1 }) closeVersion!: number;
+   34:   @Prop() sourceFingerprint?: string;
+   35:   @Prop({ required: true, default: false }) sourceChangedAfterClose!: boolean;
+   36:   @Prop() sourceChangedDetectedAt?: Date;
+   37: }
+   38: export type MonthlyFinancialCloseDocument = HydratedDocument<MonthlyFinancialClose>;
+   39: export const MonthlyFinancialCloseSchema = SchemaFactory.createForClass(MonthlyFinancialClose);
+   40: MonthlyFinancialCloseSchema.index({ month: -1, status: 1 });
+
+------------------------------------------------------------
+FILE: apps\api\src\monthly-financial-close\monthly-financial-close.service.ts
+SHA256: 97A0B1391D3199E2955FB5ECC434E8B246E7AA23FCD931CCF9A35BBBA767AC09
+------------------------------------------------------------
+    1: import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+    2: import { createHash } from 'crypto';
+    3: import { InjectModel } from '@nestjs/mongoose';
+    4: import { Model } from 'mongoose';
+    5: import { AuditService } from '../audit/audit.service';
+    6: import { FinancialReconciliation } from '../financial-reconciliation/financial-reconciliation.schema';
+    7: import { FinancialEscalation } from '../financial-escalations/financial-escalations.schema';
+    8: import { CapitalSpendRecord } from '../capital-spend-verification/capital-spend-verification.schema';
+    9: import { MonthlyFinancialClose } from './monthly-financial-close.schema';
+   10: import { MonthlyCloseVersion } from './monthly-close-version.schema';
+   11:
+   12: const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+   13: const CHECKS = [
+   14:   'incomeExpenseReviewed', 'receiptsAndEvidenceReviewed', 'cashCountCompleted',
+   15:   'bankAndMobileMoneyChecked', 'capitalSpendReviewed', 'openIssuesAssigned',
+   16:   'backupConfirmed', 'managementReviewCompleted',
+   17: ] as const;
+   18:
+   19: @Injectable()
+   20: export class MonthlyFinancialCloseService {
+   21:   constructor(
+   22:     @InjectModel(MonthlyFinancialClose.name) private closes: Model<MonthlyFinancialClose>,
+   23:     @InjectModel(MonthlyCloseVersion.name) private versions: Model<MonthlyCloseVersion>,
+   24:     @InjectModel(FinancialReconciliation.name) private reconciliations: Model<FinancialReconciliation>,
+   25:     @InjectModel(FinancialEscalation.name) private escalations: Model<FinancialEscalation>,
+   26:     @InjectModel(CapitalSpendRecord.name) private spends: Model<CapitalSpendRecord>,
+   27:     private audit: AuditService,
+   28:   ) {}
+   29:
+   30:
+   31:   private fingerprintSnapshot(data: any): string {
+   32:     const stable = (value: any): any => {
+   33:       if (Array.isArray(value)) return value.map(stable);
+   34:       if (value && typeof value === 'object') {
+   35:         const result: any = {};
+   36:         for (const key of Object.keys(value).sort()) {
+   37:           if (key === '__v' || key === 'updatedAt' || key === 'createdAt') continue;
+   38:           result[key] = stable(value[key]);
+   39:         }
+   40:         return result;
+   41:       }
+   42:       return value instanceof Date ? value.toISOString() : value;
+   43:     };
+   44:     return createHash('sha256').update(JSON.stringify(stable(data))).digest('hex');
+   45:   }
+   46:
+   47:   private async appendVersion(record: any, actor: string, eventType: string, reason?: string) {
+   48:     await this.versions.create({
+   49:       closeId: String(record._id), month: record.month, eventType, actor,
+   50:       versionNumber: Number(record.closeVersion || 1),
+   51:       snapshot: {
+   52:         status: record.status, closeVersion: Number(record.closeVersion || 1),
+   53:         cashCountUgx: record.cashCountUgx, bankStatementBalanceUgx: record.bankStatementBalanceUgx,
+   54:         mobileMoneyBalanceUgx: record.mobileMoneyBalanceUgx, otherAccountBalanceUgx: record.otherAccountBalanceUgx,
+   55:         checklist: record.checklist, preparerNote: record.preparerNote,
+   56:         varianceExplanation: record.varianceExplanation, preparedBy: record.preparedBy,
+   57:         reviewedBy: record.reviewedBy, reviewerNote: record.reviewerNote,
+   58:         closedAt: record.closedAt, reopenedAt: record.reopenedAt, reopenReason: record.reopenReason,
+   59:         sourceSummary: record.sourceSummary, sourceFingerprint: record.sourceFingerprint,
+   60:         sourceChangedAfterClose: record.sourceChangedAfterClose,
+   61:       },
+   62:       reason, sourceFingerprint: record.sourceFingerprint,
+   63:     });
+   64:   }
+   65:
+   66:   private validateMonth(month: string) {
+   67:     if (!month || !MONTH_RE.test(month)) throw new BadRequestException('month must use YYYY-MM format');
+   68:   }
+   69:
+   70:   async dashboard(month?: string) {
+   71:     const selected = month || new Date().toISOString().slice(0, 7);
+   72:     this.validateMonth(selected);
+   73:     const [close, reconciliations, openEscalations, verifiedSpend, pendingSpend] = await Promise.all([
+   74:       this.closes.findOne({ month: selected }).lean(),
+   75:       this.reconciliations.find({ month: selected }).sort({ accountName: 1 }).limit(300).lean(),
+   76:       this.escalations.find({ month: selected, status: { $ne: 'Resolved' } }).sort({ priority: 1 }).limit(300).lean(),
+   77:       this.spends.find({ spendDate: { $regex: '^' + selected }, status: 'verified' }).limit(1000).lean(),
+   78:       this.spends.find({ spendDate: { $regex: '^' + selected }, status: 'submitted' }).limit(1000).lean(),
+   79:     ]);
+   80:     const total = (rows: any[]) => rows.reduce((sum, row) => sum + (Number(row.amountUgx) || 0), 0);
+   81:     const sourceFingerprint = this.fingerprintSnapshot({
+   82:       reconciliations, openEscalations,
+   83:       verifiedSpend: (verifiedSpend as any[]).map((x:any)=>({_id:String(x._id),amountUgx:x.amountUgx,status:x.status,evidenceReference:x.evidenceReference,spendDate:x.spendDate,proposalId:x.proposalId,correctionState:x.correctionState,reversedBySpendId:x.reversedBySpendId})),
+   84:       pendingSpend: (pendingSpend as any[]).map((x:any)=>({_id:String(x._id),amountUgx:x.amountUgx,status:x.status,evidenceReference:x.evidenceReference,spendDate:x.spendDate,proposalId:x.proposalId})),
+   85:     });
+   86:     let sourceChangedAfterClose = Boolean(close?.sourceChangedAfterClose);
+   87:     if (close?.status === 'closed' && close.sourceFingerprint && close.sourceFingerprint !== sourceFingerprint && !sourceChangedAfterClose) {
+   88:       sourceChangedAfterClose = true;
+   89:       await this.closes.updateOne({_id: close._id, status:'closed', sourceChangedAfterClose:{$ne:true}}, {$set:{sourceChangedAfterClose:true,sourceChangedDetectedAt:new Date()}});
+   90:       await this.versions.create({closeId:String(close._id),month:selected,eventType:'source_changed',actor:'system',versionNumber:Number(close.closeVersion||1),snapshot:{status:'closed',sourceChangedAfterClose:true,previousFingerprint:close.sourceFingerprint,currentFingerprint:sourceFingerprint},reason:'Current bounded source snapshot differs from the fingerprint captured at close.',sourceFingerprint});
+   91:       await this.audit.record('system','monthly_financial_period_source_changed','monthly_financial_close',String(close._id),`Financial source records changed after period ${selected} was closed`,{month:selected});
+   92:     }
+   93:     return {
+   94:       month: selected,
+   95:       generatedAt: new Date().toISOString(),
+   96:       close: close ? {...close, sourceFingerprintCurrent: sourceFingerprint, sourceChangedAfterClose} : null,
+   97:       sourceFingerprintCurrent: sourceFingerprint,
+   98:       reconciliations,
+   99:       openEscalations,
+  100:       verifiedCapitalSpendUgx: total(verifiedSpend as any[]),
+  101:       pendingCapitalSpendUgx: total(pendingSpend as any[]),
+  102:       controlSummary: {
+  103:         reconciliationCount: reconciliations.length,
+  104:         reviewedReconciliations: reconciliations.filter((r: any) => r.reviewed).length,
+  105:         unresolvedReconciliations: reconciliations.filter((r: any) => r.status !== 'Matched' || !r.reviewed).length,
+  106:         openEscalationCount: openEscalations.length,
+  107:         criticalOpenEscalationCount: openEscalations.filter((e: any) => e.priority === 'Critical').length,
+  108:         pendingSpendRecordCount: pendingSpend.length,
+  109:       },
+  110:       requiredChecklist: CHECKS,
+  111:       warnings: [
+  112:         'This is a management checklist and recorded-data snapshot, not a statutory accounting statement.',
+  113:         'Account balances are manually entered by the preparer and are not fetched from banks or mobile-money providers.',
+  114:         'A close does not certify that all transactions were recorded; completeness depends on source records and evidence.',
+  115:         'Financial records are bounded to the latest 300 reconciliations/escalations and 1,000 spend records per status.',
+  116:       ],
+  117:     };
+  118:   }
+  119:
+  120:   async saveDraft(body: any, actor: string) {
+  121:     this.validateMonth(String(body.month || ''));
+  122:     const amountFields = ['cashCountUgx', 'bankStatementBalanceUgx', 'mobileMoneyBalanceUgx', 'otherAccountBalanceUgx'];
+  123:     for (const field of amountFields) {
+  124:       const n = Number(body[field]);
+  125:       if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) throw new BadRequestException(`${field} must be a non-negative whole UGX amount`);
+  126:     }
+  127:     if (!String(body.preparerNote || '').trim()) throw new BadRequestException('preparerNote is required');
+  128:     const allowedKeys = new Set<string>(CHECKS);
+  129:     if (!body.checklist || typeof body.checklist !== 'object' || Array.isArray(body.checklist)) {
+  130:       throw new BadRequestException('checklist must be an object of boolean values');
+  131:     }
+  132:     for (const [key, value] of Object.entries(body.checklist)) {
+  133:       if (!allowedKeys.has(key)) throw new BadRequestException(`Unsupported checklist item: ${key}`);
+  134:       if (typeof value !== 'boolean') throw new BadRequestException(`Checklist item ${key} must be true or false`);
+  135:     }
+  136:     const checklist: Record<string, boolean> = {};
+  137:     for (const key of CHECKS) checklist[key] = body.checklist[key] === true;
+  138:     const existing = await this.closes.findOne({ month: body.month });
+  139:     if (existing?.status === 'closed') throw new ConflictException('This month is closed. Reopen it with a reason before editing.');
+  140:     const source = await this.dashboard(body.month);
+  141:     const payload: any = {
+  142:       month: body.month,
+  143:       status: CHECKS.every(k => checklist[k]) ? 'ready_for_review' : 'draft',
+  144:       cashCountUgx: Number(body.cashCountUgx),
+  145:       bankStatementBalanceUgx: Number(body.bankStatementBalanceUgx),
+  146:       mobileMoneyBalanceUgx: Number(body.mobileMoneyBalanceUgx),
+  147:       otherAccountBalanceUgx: Number(body.otherAccountBalanceUgx),
+  148:       checklist,
+  149:       preparerNote: String(body.preparerNote).trim(),
+  150:       varianceExplanation: String(body.varianceExplanation || '').trim(),
+  151:       preparedBy: actor,
+  152:       sourceSummary: source.controlSummary,
+  153:       sourceFingerprint: source.sourceFingerprintCurrent,
+  154:       sourceChangedAfterClose: false,
+  155:     };
+  156:     let record: any;
+  157:     if (existing) {
+  158:       existing.closeVersion = Number(existing.closeVersion || 1) + 1;
+  159:       Object.assign(existing, payload);
+  160:       existing.reviewedBy = undefined;
+  161:       existing.reviewedAt = undefined;
+  162:       existing.reviewerNote = undefined;
+  163:       record = await existing.save();
+  164:     } else {
+  165:       record = await this.closes.create(payload);
+  166:     }
+  167:     await this.appendVersion(record, actor, 'draft_saved', String(body.preparerNote).trim());
+  168:     await this.audit.record(actor, 'monthly_financial_close_draft_saved', 'monthly_financial_close', String(record._id), `Saved close checklist for ${body.month}`, { month: body.month, status: payload.status });
+  169:     return record.toObject ? record.toObject() : record;
+  170:   }
+  171:
+  172:   async review(id: string, body: any, actor: string) {
+  173:     const record: any = await this.closes.findById(id);
+  174:     if (!record) throw new NotFoundException('Monthly close record not found');
+  175:     if (record.status === 'closed') throw new ConflictException('This month is already closed; reopen with a reason before changing it.');
+  176:     if (!String(body.reviewerNote || '').trim()) throw new BadRequestException('reviewerNote is required');
+  177:     const missing = CHECKS.filter(k => record.checklist?.[k] !== true);
+  178:     if (missing.length) throw new BadRequestException(`Complete required checklist items before closing: ${missing.join(', ')}`);
+  179:     const [reconciliations, openEscalations] = await Promise.all([
+  180:       this.reconciliations.find({ month: record.month }).limit(300).lean(),
+  181:       this.escalations.find({ month: record.month, status: { $ne: 'Resolved' } }).limit(300).lean(),
+  182:     ]);
+  183:     const unresolved = reconciliations.filter((r: any) => r.status !== 'Matched' || !r.reviewed);
+  184:     const critical = openEscalations.filter((e: any) => e.priority === 'Critical');
+  185:     if ((unresolved.length || critical.length) && !String(body.exceptionDisposition || '').trim()) {
+  186:       throw new BadRequestException('There are unresolved reconciliation items or critical escalations. Record exceptionDisposition to document why the month may be closed with these issues outstanding.');
+  187:     }
+  188:     const latestSource = await this.dashboard(record.month);
+  189:     record.sourceFingerprint = latestSource.sourceFingerprintCurrent;
+  190:     record.sourceSummary = latestSource.controlSummary;
+  191:     record.sourceChangedAfterClose = false;
+  192:     record.sourceChangedDetectedAt = undefined;
+  193:     record.closeVersion = Number(record.closeVersion || 1) + 1;
+  194:     record.status = 'closed';
+  195:     record.reviewedBy = actor;
+  196:     record.reviewedAt = new Date();
+  197:     record.closedAt = new Date();
+  198:     record.reviewerNote = String(body.reviewerNote).trim();
+  199:     if (body.exceptionDisposition) record.varianceExplanation = [record.varianceExplanation, `Close exceptions: ${String(body.exceptionDisposition).trim()}`].filter(Boolean).join(' | ');
+  200:     await record.save();
+  201:     await this.appendVersion(record, actor, 'closed', String(body.reviewerNote).trim());
+  202:     await this.audit.record(actor, 'monthly_financial_period_closed', 'monthly_financial_close', String(record._id), `Closed financial period ${record.month}`, { month: record.month, unresolvedReconciliations: unresolved.length, criticalOpenEscalations: critical.length });
+  203:     return record.toObject();
+  204:   }
+  205:
+  206:   async versionsForMonth(month: string) {
+  207:     this.validateMonth(month);
+  208:     return this.versions.find({month}).sort({createdAt: 1, versionNumber: 1}).limit(500).lean();
+  209:   }
+  210:
+  211:   async reopen(id: string, body: any, actor: string) {
+  212:     const record: any = await this.closes.findById(id);
+  213:     if (!record) throw new NotFoundException('Monthly close record not found');
+  214:     if (record.status !== 'closed') throw new ConflictException('Only a closed period can be reopened.');
+  215:     const reason = String(body.reason || '').trim();
+  216:     if (reason.length < 8) throw new BadRequestException('Provide a specific reopen reason (at least 8 characters).');
+  217:     record.status = 'reopened';
+  218:     record.closeVersion = Number(record.closeVersion || 1) + 1;
+  219:     record.sourceChangedAfterClose = false;
+  220:     record.reopenedAt = new Date();
+  221:     record.reopenReason = reason;
+  222:     record.reviewerNote = [record.reviewerNote, `Reopened by ${actor}: ${reason}`].filter(Boolean).join(' | ');
+  223:     await record.save();
+  224:     await this.appendVersion(record, actor, 'reopened', reason);
+  225:     await this.audit.record(actor, 'monthly_financial_period_reopened', 'monthly_financial_close', String(record._id), `Reopened financial period ${record.month}`, { month: record.month, reason });
+  226:     return record.toObject();
+  227:   }
+  228: }
+
+========== CROSS-MODULE TENANT AND LINKAGE SEARCH ==========
+
+--- apps/api/src/capital-allocation | Pattern: organizationId ---
+
+--- apps/api/src/capital-allocation | Pattern: organizationFilter ---
+
+--- apps/api/src/capital-allocation | Pattern: organizationDocument ---
+
+--- apps/api/src/capital-allocation | Pattern: proposalId ---
+
+--- apps/api/src/capital-allocation | Pattern: investigationId ---
+
+--- apps/api/src/capital-allocation | Pattern: actionId ---
+
+--- apps/api/src/capital-allocation | Pattern: evidenceId ---
+
+--- apps/api/src/capital-allocation | Pattern: sourceReference ---
+
+--- apps/api/src/capital-allocation | Pattern: findById\( ---
+apps\api\src\capital-allocation\capital-allocation.service.ts:62: const row:any=await this.proposals.findById(id);if(!row)throw new NotFoundException('Capital proposal not found.');
+
+--- apps/api/src/capital-allocation | Pattern: findOne\( ---
+apps\api\src\capital-allocation\capital-allocation.service.ts:21: this.policies.findOne({policyKey:'default'}).lean(),
+apps\api\src\capital-allocation\capital-allocation.service.ts:56: if(await this.proposals.findOne({proposalCode:dto.proposalCode.trim()}).lean())throw new BadRequestException('Proposal code already exists.');
+
+--- apps/api/src/capital-allocation | Pattern: findOneAndUpdate\( ---
+apps\api\src\capital-allocation\capital-allocation.service.ts:48: const row=await this.policies.findOneAndUpdate({policyKey:'default'},{$set:values},{new:true,upsert:true,runValidators:true});
+
+--- apps/api/src/capital-allocation | Pattern: updateOne\( ---
+
+--- apps/api/src/capital-allocation | Pattern: unique:\s*true ---
+apps\api\src\capital-allocation\capital-allocation.schema.ts:5: @Prop({required:true,unique:true,default:'default'}) policyKey!:string;
+apps\api\src\capital-allocation\capital-allocation.schema.ts:17: @Prop({required:true,unique:true,trim:true}) proposalCode!:string;
+
+--- apps/api/src/capital-allocation | Pattern: Schema\.index ---
+apps\api\src\capital-allocation\capital-allocation.schema.ts:32: CapitalAllocationProposalSchema.index({businessLine:1,status:1});
+
+--- apps/api/src/financial-investigations | Pattern: organizationId ---
+apps\api\src\financial-investigations\financial-investigation.controller.spec.ts:9: organizationId: orgId,
+apps\api\src\financial-investigations\financial-investigation.controller.ts:28: private async context(req: any, organizationId?: string) {
+apps\api\src\financial-investigations\financial-investigation.controller.ts:35: if (!organizationId) {
+apps\api\src\financial-investigations\financial-investigation.controller.ts:43: organizationId,
+apps\api\src\financial-investigations\financial-investigation.controller.ts:65: @Headers('x-organization-id') organizationId?: string,
+apps\api\src\financial-investigations\financial-investigation.controller.ts:70: await this.context(req, organizationId),
+apps\api\src\financial-investigations\financial-investigation.controller.ts:78: @Headers('x-organization-id') organizationId?: string,
+apps\api\src\financial-investigations\financial-investigation.controller.ts:80: const context = await this.context(req, organizationId);
+apps\api\src\financial-investigations\financial-investigation.controller.ts:89: @Headers('x-organization-id') organizationId?: string,
+apps\api\src\financial-investigations\financial-investigation.controller.ts:91: const context = await this.context(req, organizationId);
+apps\api\src\financial-investigations\financial-investigation.schema.ts:6: organizationId!: string;
+apps\api\src\financial-investigations\financial-investigation.schema.ts:84: organizationId: 1,
+apps\api\src\financial-investigations\financial-investigation.schema.ts:89: organizationId: 1,
+apps\api\src\financial-investigations\financial-investigation.schema.ts:95: organizationId: 1,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:11: organizationId: orgA,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:88: organizationId: orgA,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:111: organizationId: orgA,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:122: organizationId: orgB,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:138: organizationId: orgA,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:163: expect.objectContaining({ organizationId: orgA }),
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:198: organizationId: orgA,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:220: organizationId: orgA,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:236: expect.objectContaining({ organizationId: orgA }),
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:256: organizationId: orgA,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:283: organizationId: orgA,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:311: organizationId: orgA,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:328: organizationId: orgB,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:343: expect(investigation.organizationId).toBe(orgA);
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:352: organizationId: orgA,
+apps\api\src\financial-investigations\financial-investigation.service.ts:117: organizationId: context.organizationId,
+apps\api\src\financial-investigations\financial-investigation.service.ts:136: tenantId: context.organizationId,
+apps\api\src\financial-investigations\financial-investigation.service.ts:144: organizationId: context.organizationId,
+apps\api\src\financial-investigations\financial-investigation.service.ts:265: tenantId: context.organizationId,
+apps\api\src\financial-investigations\financial-investigation.service.ts:273: organizationId: context.organizationId,
+
+--- apps/api/src/financial-investigations | Pattern: organizationFilter ---
+apps\api\src\financial-investigations\financial-investigation.service.ts:15: import { organizationFilter } from '../organizations/organization-scope';
+apps\api\src\financial-investigations\financial-investigation.service.ts:74: .find(organizationFilter(context, filter))
+apps\api\src\financial-investigations\financial-investigation.service.ts:180: organizationFilter(context, {
+
+--- apps/api/src/financial-investigations | Pattern: organizationDocument ---
+
+--- apps/api/src/financial-investigations | Pattern: proposalId ---
+
+--- apps/api/src/financial-investigations | Pattern: investigationId ---
+apps\api\src\financial-investigations\financial-investigation.controller.spec.ts:21: create: jest.fn().mockResolvedValue({ investigationId: 'INV-1' }),
+apps\api\src\financial-investigations\financial-investigation.controller.spec.ts:22: update: jest.fn().mockResolvedValue({ investigationId: 'INV-1' }),
+apps\api\src\financial-investigations\financial-investigation.schema.ts:9: investigationId!: string;
+apps\api\src\financial-investigations\financial-investigation.schema.ts:81: // Preserve the existing global investigationId unique constraint.
+apps\api\src\financial-investigations\financial-investigation.schema.ts:85: investigationId: 1,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:8: const investigationId = 'INV-2026-001';
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:77: const rows = [{ investigationId }];
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:110: investigationId,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:124: investigationId: 'SPOOFED-ID',
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:144: expect(documents[0].investigationId).toMatch(
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:161: investigationId,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:197: investigationId,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:213: investigationId,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:221: investigationId,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:234: investigationId,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:247: service.update(investigationId, { priority: 'Low' } as any, actor, context),
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:255: investigationId,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:269: investigationId,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:282: investigationId,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:297: investigationId,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:310: investigationId,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:324: investigationId,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:351: investigationId,
+apps\api\src\financial-investigations\financial-investigation.service.ts:109: const investigationId = randomUUID();
+apps\api\src\financial-investigations\financial-investigation.service.ts:118: investigationId,
+apps\api\src\financial-investigations\financial-investigation.service.ts:141: created.investigationId,
+apps\api\src\financial-investigations\financial-investigation.service.ts:181: investigationId: id,
+apps\api\src\financial-investigations\financial-investigation.service.ts:270: investigation.investigationId,
+
+--- apps/api/src/financial-investigations | Pattern: actionId ---
+
+--- apps/api/src/financial-investigations | Pattern: evidenceId ---
+
+--- apps/api/src/financial-investigations | Pattern: sourceReference ---
+apps\api\src\financial-investigations\dto.ts:13: sourceReference!: string;
+apps\api\src\financial-investigations\financial-investigation.schema.ts:27: sourceReference!: string;
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:27: sourceReference: 'TX-001',
+apps\api\src\financial-investigations\financial-investigation.service.ts:91: 'sourceReference',
+
+--- apps/api/src/financial-investigations | Pattern: findById\( ---
+
+--- apps/api/src/financial-investigations | Pattern: findOne\( ---
+apps\api\src\financial-investigations\financial-investigation.service.ts:179: .findOne(
+
+--- apps/api/src/financial-investigations | Pattern: findOneAndUpdate\( ---
+
+--- apps/api/src/financial-investigations | Pattern: updateOne\( ---
+
+--- apps/api/src/financial-investigations | Pattern: unique:\s*true ---
+apps\api\src\financial-investigations\financial-investigation.schema.ts:8: @Prop({ required: true, unique: true, index: true })
+
+--- apps/api/src/financial-investigations | Pattern: Schema\.index ---
+apps\api\src\financial-investigations\financial-investigation.schema.ts:83: FinancialInvestigationSchema.index({
+apps\api\src\financial-investigations\financial-investigation.schema.ts:88: FinancialInvestigationSchema.index({
+apps\api\src\financial-investigations\financial-investigation.schema.ts:94: FinancialInvestigationSchema.index({
+apps\api\src\financial-investigations\financial-investigation.schema.ts:101: FinancialInvestigationSchema.index({ status: 1, dueDate: 1 });
+apps\api\src\financial-investigations\financial-investigation.schema.ts:102: FinancialInvestigationSchema.index({ month: 1, createdAt: -1 });
+
+--- apps/api/src/financial-action-centre | Pattern: organizationId ---
+
+--- apps/api/src/financial-action-centre | Pattern: organizationFilter ---
+
+--- apps/api/src/financial-action-centre | Pattern: organizationDocument ---
+
+--- apps/api/src/financial-action-centre | Pattern: proposalId ---
+
+--- apps/api/src/financial-action-centre | Pattern: investigationId ---
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:35: const actionId = `ACT-${String(x.investigationId || randomUUID()).replace(/[^a-zA-Z0-9-]/g, '').slice(-32)}`;
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:38: { sourceType: 'Investigation', sourceReference: String(x.investigationId) },
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:40: actionId, sourceType: 'Investigation', sourceReference: String(x.investigationId), month,
+
+--- apps/api/src/financial-action-centre | Pattern: actionId ---
+apps\api\src\financial-action-centre\financial-action-centre.controller.ts:14: @Patch(':actionId')
+apps\api\src\financial-action-centre\financial-action-centre.controller.ts:15: update(@Param('actionId') actionId: string, @Body() dto: UpdateActionDto) {
+apps\api\src\financial-action-centre\financial-action-centre.controller.ts:16: return this.service.update(actionId, dto);
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:35: const actionId = `ACT-${String(x.investigationId || randomUUID()).replace(/[^a-zA-Z0-9-]/g, '').slice(-32)}`;
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:40: actionId, sourceType: 'Investigation', sourceReference: String(x.investigationId), month,
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:52: const actionId = `ACT-REC-${Buffer.from(ref).toString('hex').slice(0, 24)}`;
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:56: actionId, sourceType: 'Reconciliation', sourceReference: ref, month,
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:66: async update(actionId: string, dto: UpdateActionDto) {
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:67: const action = await this.actions.findOne({ actionId });
+apps\api\src\financial-action-centre\financial-action.schema.ts:7: @Prop({ required: true, unique: true, index: true }) actionId: string;
+
+--- apps/api/src/financial-action-centre | Pattern: evidenceId ---
+
+--- apps/api/src/financial-action-centre | Pattern: sourceReference ---
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:38: { sourceType: 'Investigation', sourceReference: String(x.investigationId) },
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:40: actionId, sourceType: 'Investigation', sourceReference: String(x.investigationId), month,
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:54: { sourceType: 'Reconciliation', sourceReference: ref },
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:56: actionId, sourceType: 'Reconciliation', sourceReference: ref, month,
+apps\api\src\financial-action-centre\financial-action.schema.ts:9: @Prop({ required: true, index: true }) sourceReference: string;
+apps\api\src\financial-action-centre\financial-action.schema.ts:24: FinancialActionSchema.index({ sourceType: 1, sourceReference: 1 }, { unique: true });
+
+--- apps/api/src/financial-action-centre | Pattern: findById\( ---
+
+--- apps/api/src/financial-action-centre | Pattern: findOne\( ---
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:67: const action = await this.actions.findOne({ actionId });
+
+--- apps/api/src/financial-action-centre | Pattern: findOneAndUpdate\( ---
+
+--- apps/api/src/financial-action-centre | Pattern: updateOne\( ---
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:37: await this.actions.updateOne(
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:53: await this.actions.updateOne(
+
+--- apps/api/src/financial-action-centre | Pattern: unique:\s*true ---
+apps\api\src\financial-action-centre\financial-action.schema.ts:7: @Prop({ required: true, unique: true, index: true }) actionId: string;
+apps\api\src\financial-action-centre\financial-action.schema.ts:24: FinancialActionSchema.index({ sourceType: 1, sourceReference: 1 }, { unique: true });
+
+--- apps/api/src/financial-action-centre | Pattern: Schema\.index ---
+apps\api\src\financial-action-centre\financial-action.schema.ts:24: FinancialActionSchema.index({ sourceType: 1, sourceReference: 1 }, { unique: true });
+
+--- apps/api/src/financial-evidence | Pattern: organizationId ---
+
+--- apps/api/src/financial-evidence | Pattern: organizationFilter ---
+
+--- apps/api/src/financial-evidence | Pattern: organizationDocument ---
+
+--- apps/api/src/financial-evidence | Pattern: proposalId ---
+
+--- apps/api/src/financial-evidence | Pattern: investigationId ---
+
+--- apps/api/src/financial-evidence | Pattern: actionId ---
+apps\api\src\financial-evidence\create-evidence.dto.ts:8: @IsOptional() @IsString() @MaxLength(80) sourceActionId?: string;
+apps\api\src\financial-evidence\financial-evidence.schema.ts:12: @Prop() sourceActionId?: string;
+apps\api\src\financial-evidence\financial-evidence.service.ts:27: if (dto.sourceActionId && !(await this.actions.exists({ actionId: dto.sourceActionId }))) throw new BadRequestException('sourceActionId must refer to an existing corrective action');
+
+--- apps/api/src/financial-evidence | Pattern: evidenceId ---
+apps\api\src\financial-evidence\financial-evidence.controller.ts:12: @Patch(':evidenceId/review') review(@Param('evidenceId') id: string, @Body() dto: ReviewEvidenceDto) { return this.service.review(id, dto); }
+apps\api\src\financial-evidence\financial-evidence.schema.ts:6: @Prop({ required: true, unique: true, index: true }) evidenceId: string;
+apps\api\src\financial-evidence\financial-evidence.service.ts:28: const evidenceId = `EVD-${randomUUID()}`;
+apps\api\src\financial-evidence\financial-evidence.service.ts:29: const doc = new this.evidence({ ...dto, evidenceId, reviewStatus: 'Pending review',
+apps\api\src\financial-evidence\financial-evidence.service.ts:34: async review(evidenceId: string, dto: ReviewEvidenceDto) {
+apps\api\src\financial-evidence\financial-evidence.service.ts:35: const doc = await this.evidence.findOne({ evidenceId });
+
+--- apps/api/src/financial-evidence | Pattern: sourceReference ---
+
+--- apps/api/src/financial-evidence | Pattern: findById\( ---
+
+--- apps/api/src/financial-evidence | Pattern: findOne\( ---
+apps\api\src\financial-evidence\financial-evidence.service.ts:35: const doc = await this.evidence.findOne({ evidenceId });
+
+--- apps/api/src/financial-evidence | Pattern: findOneAndUpdate\( ---
+
+--- apps/api/src/financial-evidence | Pattern: updateOne\( ---
+
+--- apps/api/src/financial-evidence | Pattern: unique:\s*true ---
+apps\api\src\financial-evidence\financial-evidence.schema.ts:6: @Prop({ required: true, unique: true, index: true }) evidenceId: string;
+
+--- apps/api/src/financial-evidence | Pattern: Schema\.index ---
+
+--- apps/api/src/monthly-financial-close | Pattern: organizationId ---
+
+--- apps/api/src/monthly-financial-close | Pattern: organizationFilter ---
+
+--- apps/api/src/monthly-financial-close | Pattern: organizationDocument ---
+
+--- apps/api/src/monthly-financial-close | Pattern: proposalId ---
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:83: verifiedSpend: (verifiedSpend as any[]).map((x:any)=>({_id:String(x._id),amountUgx:x.amountUgx,status:x.status,evidenceReference:x.evidenceReference,spendDate:x.spendDate,proposalId:x.proposalId,correctionState:x.correctionState,reversedBySpendId:x.reversedBySpendId})),
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:84: pendingSpend: (pendingSpend as any[]).map((x:any)=>({_id:String(x._id),amountUgx:x.amountUgx,status:x.status,evidenceReference:x.evidenceReference,spendDate:x.spendDate,proposalId:x.proposalId})),
+
+--- apps/api/src/monthly-financial-close | Pattern: investigationId ---
+
+--- apps/api/src/monthly-financial-close | Pattern: actionId ---
+
+--- apps/api/src/monthly-financial-close | Pattern: evidenceId ---
+
+--- apps/api/src/monthly-financial-close | Pattern: sourceReference ---
+
+--- apps/api/src/monthly-financial-close | Pattern: findById\( ---
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:173: const record: any = await this.closes.findById(id);
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:212: const record: any = await this.closes.findById(id);
+
+--- apps/api/src/monthly-financial-close | Pattern: findOne\( ---
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:74: this.closes.findOne({ month: selected }).lean(),
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:138: const existing = await this.closes.findOne({ month: body.month });
+
+--- apps/api/src/monthly-financial-close | Pattern: findOneAndUpdate\( ---
+
+--- apps/api/src/monthly-financial-close | Pattern: updateOne\( ---
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:89: await this.closes.updateOne({_id: close._id, status:'closed', sourceChangedAfterClose:{$ne:true}}, {$set:{sourceChangedAfterClose:true,sourceChangedDetectedAt:new Date()}});
+
+--- apps/api/src/monthly-financial-close | Pattern: unique:\s*true ---
+apps\api\src\monthly-financial-close\monthly-financial-close.schema.ts:6: @Prop({ required: true, unique: true, match: /^\d{4}-(0[1-9]|1[0-2])$/ })
+
+--- apps/api/src/monthly-financial-close | Pattern: Schema\.index ---
+apps\api\src\monthly-financial-close\monthly-close-version.schema.ts:17: MonthlyCloseVersionSchema.index({ closeId: 1, versionNumber: -1 });
+apps\api\src\monthly-financial-close\monthly-close-version.schema.ts:18: MonthlyCloseVersionSchema.index({ month: 1, createdAt: -1 });
+apps\api\src\monthly-financial-close\monthly-financial-close.schema.ts:40: MonthlyFinancialCloseSchema.index({ month: -1, status: 1 });
+
+--- apps/api/src/financial-escalations | Pattern: organizationId ---
+
+--- apps/api/src/financial-escalations | Pattern: organizationFilter ---
+
+--- apps/api/src/financial-escalations | Pattern: organizationDocument ---
+
+--- apps/api/src/financial-escalations | Pattern: proposalId ---
+
+--- apps/api/src/financial-escalations | Pattern: investigationId ---
+apps\api\src\financial-escalations\financial-escalations.service.ts:61: if (overdue || critical) await this.upsert('Investigation', String(x.investigationId), month,
+
+--- apps/api/src/financial-escalations | Pattern: actionId ---
+apps\api\src\financial-escalations\financial-escalations.service.ts:67: if (overdue || x.status === 'Awaiting verification') await this.upsert('Corrective action', String(x.actionId), month,
+
+--- apps/api/src/financial-escalations | Pattern: evidenceId ---
+apps\api\src\financial-escalations\financial-escalations.service.ts:71: for (const x of evidence as any[]) await this.upsert('Evidence', String(x.evidenceId), month,
+
+--- apps/api/src/financial-escalations | Pattern: sourceReference ---
+apps\api\src\financial-escalations\financial-escalations.schema.ts:9: @Prop({ required: true, index: true }) sourceReference: string;
+apps\api\src\financial-escalations\financial-escalations.schema.ts:21: FinancialEscalationSchema.index({ sourceType: 1, sourceReference: 1 }, { unique: true });
+apps\api\src\financial-escalations\financial-escalations.service.ts:32: private async upsert(sourceType: string, sourceReference: string, month: string, title: string, reason: string, priority: string, dueDate?: Date) {
+apps\api\src\financial-escalations\financial-escalations.service.ts:33: const existing = await this.escalations.findOne({ sourceType, sourceReference });
+apps\api\src\financial-escalations\financial-escalations.service.ts:45: escalationId, month, sourceType, sourceReference, title, reason, priority, status: 'Open', dueDate,
+
+--- apps/api/src/financial-escalations | Pattern: findById\( ---
+
+--- apps/api/src/financial-escalations | Pattern: findOne\( ---
+apps\api\src\financial-escalations\financial-escalations.service.ts:33: const existing = await this.escalations.findOne({ sourceType, sourceReference });
+apps\api\src\financial-escalations\financial-escalations.service.ts:83: const doc = await this.escalations.findOne({ escalationId: id });
+
+--- apps/api/src/financial-escalations | Pattern: findOneAndUpdate\( ---
+
+--- apps/api/src/financial-escalations | Pattern: updateOne\( ---
+
+--- apps/api/src/financial-escalations | Pattern: unique:\s*true ---
+apps\api\src\financial-escalations\financial-escalations.schema.ts:6: @Prop({ required: true, unique: true, index: true }) escalationId: string;
+apps\api\src\financial-escalations\financial-escalations.schema.ts:21: FinancialEscalationSchema.index({ sourceType: 1, sourceReference: 1 }, { unique: true });
+
+--- apps/api/src/financial-escalations | Pattern: Schema\.index ---
+apps\api\src\financial-escalations\financial-escalations.schema.ts:21: FinancialEscalationSchema.index({ sourceType: 1, sourceReference: 1 }, { unique: true });
+
+--- apps/api/src/capital-spend-verification | Pattern: organizationId ---
+
+--- apps/api/src/capital-spend-verification | Pattern: organizationFilter ---
+
+--- apps/api/src/capital-spend-verification | Pattern: organizationDocument ---
+
+--- apps/api/src/capital-spend-verification | Pattern: proposalId ---
+apps\api\src\capital-spend-verification\capital-spend-verification.schema.ts:6: @Prop({required:true}) proposalId!:string;
+apps\api\src\capital-spend-verification\capital-spend-verification.schema.ts:25: CapitalSpendRecordSchema.index({proposalId:1,status:1});
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:35: const proposalId = String(proposal._id);
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:36: const linked = boundedSpends.filter((s) => String(s.proposalId) === proposalId);
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:47: String(original.proposalId) === proposalId &&
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:97: if (!boundedProposals.some((p) => String(p._id) === String(spend.proposalId))) {
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:106: proposalId,
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:122: const proposalIds = new Set(boundedProposals.map((p) => String(p._id)));
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:124: if (!proposalIds.has(String(spend.proposalId))) {
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:126: proposalId: String(spend.proposalId),
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:171: const approvedSpend=verified.filter(s=>String(s.proposalId)===String(p._id));
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:173: const pendingUgx=entries.filter(s=>String(s.proposalId)===String(p._id)&&s.status==='submitted').reduce((n,s)=>n+Number(s.amountUgx||0),0);
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:174: return {proposalId:String(p._id),proposalCode:p.proposalCode,title:p.title,businessLine:p.businessLine,approvedAmountUgx:Number(p.amountUgx||0),verifiedSpendUgx:verifiedUgx,pendingVerificationUgx:pendingUgx,remainingAgainstApprovalUgx:Number(p.amountUgx||0)-verifiedUgx,overrun:verifiedUgx>Number(p.amountUgx||0)};
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:179: if(!dto.spendCode?.trim()||!dto.proposalId||!dto.spendDate||!dto.supplierOrRecipient?.trim()||!dto.evidenceReference?.trim())throw new BadRequestException('Spend code, approved proposal, date, supplier/recipient and evidence reference are required.');
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:181: const proposal:any=await this.proposals.findById(dto.proposalId).lean();
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:185: const row=await this.spends.create({spendCode:dto.spendCode.trim(),proposalId:String(proposal._id),proposalCode:proposal.proposalCode,businessLine:proposal.businessLine,amountUgx:amount,spendDate:dto.spendDate,supplierOrRecipient:dto.supplierOrRecipient.trim(),evidenceReference:dto.evidenceReference.trim(),status:'submitted',recordedBy:user.email});
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:196: const proposal:any=await this.proposals.findById(row.proposalId).lean();
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:202: const priorRows:any[]=await this.spends.find({proposalId:row.proposalId,status:'verified'}).select({amountUgx:1}).lean();
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:271: const proposal:any=await this.proposals.findById(original.proposalId);
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:283: reversal=await this.spends.create({spendCode:reversalCode,proposalId:String(proposal._id),proposalCode:original.proposalCode,businessLine:original.businessLine,amountUgx:Number(original.amountUgx),spendDate,supplierOrRecipient:`REVERSAL: ${original.supplierOrRecipient}`,evidenceReference,status:'rejected',recordedBy:user.email,reviewedBy:user.email,reviewNote:`Reversal of ${original.spendCode}: ${reason}`,reviewedAt:new Date(),correctionState:'reversed',correctionOfSpendId:String(original._id),correctionReason:reason});
+
+--- apps/api/src/capital-spend-verification | Pattern: investigationId ---
+
+--- apps/api/src/capital-spend-verification | Pattern: actionId ---
+
+--- apps/api/src/capital-spend-verification | Pattern: evidenceId ---
+
+--- apps/api/src/capital-spend-verification | Pattern: sourceReference ---
+
+--- apps/api/src/capital-spend-verification | Pattern: findById\( ---
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:181: const proposal:any=await this.proposals.findById(dto.proposalId).lean();
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:190: const row:any=await this.spends.findById(id);
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:196: const proposal:any=await this.proposals.findById(row.proposalId).lean();
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:225: const row:any=await this.spends.findById(id);
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:246: const row:any=await this.spends.findById(id);
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:259: const original:any=await this.spends.findById(id);
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:271: const proposal:any=await this.proposals.findById(original.proposalId);
+
+--- apps/api/src/capital-spend-verification | Pattern: findOne\( ---
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:184: if(await this.spends.findOne({spendCode:dto.spendCode.trim()}).lean())throw new BadRequestException('Spend code already exists.');
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:270: if(await this.spends.findOne({spendCode:reversalCode}).lean())throw new ConflictException('Reversal code already exists.');
+
+--- apps/api/src/capital-spend-verification | Pattern: findOneAndUpdate\( ---
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:212: const reserved:any=await this.proposals.findOneAndUpdate(
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:275: const decremented:any=await this.proposals.findOneAndUpdate(
+
+--- apps/api/src/capital-spend-verification | Pattern: updateOne\( ---
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:204: await this.proposals.updateOne(
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:290: await this.proposals.updateOne({_id:proposal._id},{$inc:{verifiedSpendUgx:Number(original.amountUgx)}});
+
+--- apps/api/src/capital-spend-verification | Pattern: unique:\s*true ---
+apps\api\src\capital-spend-verification\capital-spend-verification.schema.ts:5: @Prop({required:true,unique:true,trim:true}) spendCode!:string;
+
+--- apps/api/src/capital-spend-verification | Pattern: Schema\.index ---
+apps\api\src\capital-spend-verification\capital-spend-verification.schema.ts:25: CapitalSpendRecordSchema.index({proposalId:1,status:1});
+apps\api\src\capital-spend-verification\capital-spend-verification.schema.ts:26: CapitalSpendRecordSchema.index({businessLine:1,spendDate:1});
+apps\api\src\capital-spend-verification\spend-evidence-event.schema.ts:17: SpendEvidenceEventSchema.index({ spendRecordId: 1, createdAt: -1 });
+
+========== AUDIT BOUNDARIES ==========
+No source files modified.
+No tests executed.
+No Git staging or commits.
+No database, migration or index operations.
+No unrelated working-tree files modified.
+
+[PASS] H14 source-collection audit completed.
+Branch: main
+HEAD: 4357f2e84a7d23c64a1adc8520c17846e05dd3b7
+Report: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\reports\ForestOS_Stage4BE-11F5-H14_FINANCIAL_SOURCE_COLLECTION_AUDIT_20261212_022449.txt
+**********************
+Windows PowerShell transcript end
+End time: 20261212022453
+**********************

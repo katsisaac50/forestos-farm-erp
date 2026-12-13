@@ -1,0 +1,138 @@
+FORESTOS â€” H18-R6-R1
+READ-ONLY TRANSACTION INDEX DRIFT AUDIT
+Generated: 2026-12-12T02:10:11.155Z
+Database: forestos
+Host: 127.0.0.1
+Credentials: NOT RECORDED
+Operation: READ ONLY
+
+1. FINANCE TRANSACTION RECORDS
+Record count: 3
+{"_id":"6aeeaa9efbeb528401e11af2","organizationId":"6aec29f09b731c98872ca3d6","transactionId":"T-0001"}
+{"_id":"6afbb0c3d24dc04a63b8f5b2","organizationId":"6aec29f09b731c98872ca3d6","transactionId":"T-TEST-001"}
+{"_id":"6afe9daa81505b8701b2cd36","organizationId":"6aec29f09b731c98872ca3d6","transactionId":"T-0005"}
+
+2. DEPLOYED FINANCE TRANSACTION INDEXES
+{"name":"_id_","key":{"_id":1},"unique":false,"sparse":false,"partialFilterExpression":null}
+{"name":"transactionId_1","key":{"transactionId":1},"unique":true,"sparse":false,"partialFilterExpression":null}
+{"name":"organizationId_1","key":{"organizationId":1},"unique":false,"sparse":false,"partialFilterExpression":null}
+{"name":"organizationId_1_transactionId_1","key":{"organizationId":1,"transactionId":1},"unique":true,"sparse":false,"partialFilterExpression":null}
+{"name":"organizationId_1_date_-1","key":{"organizationId":1,"date":-1},"unique":false,"sparse":false,"partialFilterExpression":null}
+
+3. DATABASE AUDIT SAFETY
+Read operations only.
+No records modified.
+No indexes modified.
+No migrations executed.
+4. API SOURCE DECLARATION MATCHES
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.module.ts:10: import { FinanceTransaction, FinanceTransactionSchema } from '../finance/finance.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.module.ts:30: { name: FinanceTransaction.name, schema: FinanceTransactionSchema },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\backfill.service.ts:6: import { FinanceTransaction } from '../finance/finance.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\backfill.service.ts:16: errors: Array<{ transactionId: string; transactionDocId: string; error: string }>;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\backfill.service.ts:25: @InjectModel(FinanceTransaction.name) private transactions: Model<FinanceTransaction>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\backfill.service.ts:53: sourceType: 'FinanceTransaction',
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\backfill.service.ts:73: this.logger.error(`Backfill failed for ${tx.transactionId}: ${error}`);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\backfill.service.ts:75: transactionId: tx.transactionId,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\finance-gl-adapter.service.ts:9: import { FinanceTransaction } from '../finance/finance.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\finance-gl-adapter.service.ts:29: txn: FinanceTransaction & { _id?: any },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\finance-gl-adapter.service.ts:37: this.logger.log(`Skipping GL posting for Transfer ${txn.transactionId}`);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\finance-gl-adapter.service.ts:84: sourceType: 'FinanceTransaction',
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\finance-gl-adapter.service.ts:96: sourceType: 'FinanceTransaction',
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.module.ts:4: import { FinanceTransaction, FinanceTransactionSchema } from '../finance/finance.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.module.ts:17: {name:FinanceTransaction.name,schema:FinanceTransactionSchema},
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.service.ts:5: import { FinanceTransaction } from '../finance/finance.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.service.ts:18: @InjectModel(FinanceTransaction.name) private finance:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.module.ts:3: import { FinanceTransaction, FinanceTransactionSchema } from '../finance/finance.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.module.ts:16: { name: FinanceTransaction.name, schema: FinanceTransactionSchema },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.module.ts:33: // import { FinanceTransaction, FinanceTransactionSchema } from '../finance/finance.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.module.ts:43: //     { name: FinanceTransaction.name, schema: FinanceTransactionSchema },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:4: import { FinanceTransaction } from '../finance/finance.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:19: @InjectModel(FinanceTransaction.name) private finance: Model<FinanceTransaction>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:111: // import { FinanceTransaction } from '../finance/finance.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:121: //     @InjectModel(FinanceTransaction.name) private finance: Model<FinanceTransaction>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.module.ts:5: import {FinanceTransaction,FinanceTransactionSchema} from '../finance/finance.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.module.ts:12: {name:FinanceTransaction.name,schema:FinanceTransactionSchema},
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.service.ts:4: import {FinanceTransaction} from '../finance/finance.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.service.ts:14: @InjectModel(FinanceTransaction.name) private finance:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.service.ts:36: if(!Number.isFinite(amount)||amount<0)add('high','Finance','FIN_AMOUNT_INVALID',`Invalid amount on ${t.transactionId}`,`amountUgx=${t.amountUgx}`,'Review the source document and correct the transaction.',String(t._id));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.service.ts:37: if(!['Income','Expense','Transfer'].includes(String(t.direction)))add('high','Finance','FIN_DIRECTION_INVALID',`Invalid transaction direction: ${t.transactionId}`,String(t.direction),'Use an allowed transaction direction.',String(t._id));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.service.ts:38: const ref=String(t.transactionId||'').trim();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\dto.ts:3: @IsString() transactionId!: string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.module.ts:3: import { FinanceTransaction, FinanceTransactionSchema } from './finance.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.module.ts:12: MongooseModule.forFeature([{ name: FinanceTransaction.name, schema: FinanceTransactionSchema }]),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.schema.ts:4: export class FinanceTransaction {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.schema.ts:5: @Prop({ required: true, trim: true }) transactionId!: string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.schema.ts:21: export const FinanceTransactionSchema = SchemaFactory.createForClass(FinanceTransaction);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.schema.ts:22: // Unique transactionId per organization (not globally)
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.schema.ts:23: FinanceTransactionSchema.index({ organizationId: 1, transactionId: 1 }, { unique: true });
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.schema.ts:25: FinanceTransactionSchema.index({ organizationId: 1, date: -1 });
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.service.ts:4: import { FinanceTransaction } from './finance.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.service.ts:26: @InjectModel(FinanceTransaction.name) private model: Model<FinanceTransaction>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.service.ts:47: `Transaction "${dto.transactionId}" already exists in this organization`,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.service.ts:66: `GL post failed for ${created.transactionId} (${created._id}): ${e.message}`,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.service.ts:75: 'FinanceTransaction',
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.service.ts:77: `Created finance transaction ${created.transactionId}`,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.service.ts:93: delete safeUpdate.transactionId;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.service.ts:127: `Late GL post failed for ${after.transactionId} (${after._id}): ${e.message}`,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.service.ts:136: 'FinanceTransaction',
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.service.ts:138: `Updated finance transaction ${after.transactionId}`,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.service.ts:151: transactionId: value.transactionId,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-audit-trail\financial-audit-trail.module.ts:10: import { FinanceTransaction, FinanceTransactionSchema } from '../finance/finance.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-audit-trail\financial-audit-trail.module.ts:19: { name: FinanceTransaction.name, schema: FinanceTransactionSchema },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:10: import { FinanceTransaction } from '../finance/finance.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:20: @InjectModel(FinanceTransaction.name) private readonly transactions: Model<FinanceTransaction>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:42: for (const x of transactions as any[]) docs.push({ entityType:'Transaction', entityReference:String(x.transactionId), eventType:'Transaction snapshot', summary:`${x.direction} ${x.amountUgx} UGX — ${x.description || x.category || 'No description'}`, occurredAt:x.date, details:{amountUgx:x.amountUgx,direction:x.direction,category:x.category,receiptReference:x.receiptReference} });
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.module.ts:7: FinanceTransaction,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.module.ts:8: FinanceTransactionSchema,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.module.ts:25: { name: FinanceTransaction.name, schema: FinanceTransactionSchema },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.service.spec.ts:18: transactionId: 'TX-001',
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.service.spec.ts:28: transactionId: 'TX-002',
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.service.ts:9: import { FinanceTransaction } from '../finance/finance.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.service.ts:16: @InjectModel(FinanceTransaction.name) private tx: Model<FinanceTransaction>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.service.ts:102: transactionId: transaction.transactionId,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.service.ts:180: transactionId: transaction.transactionId,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-governance\financial-governance.module.ts:7: import { FinanceTransaction, FinanceTransactionSchema } from '../finance/finance.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-governance\financial-governance.module.ts:14: { name: FinanceTransaction.name, schema: FinanceTransactionSchema },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-governance\financial-governance.service.ts:6: import { FinanceTransaction } from '../finance/finance.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-governance\financial-governance.service.ts:14: @InjectModel(FinanceTransaction.name) private readonly transactions: Model<FinanceTransaction>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.module.ts:11: import { FinanceTransaction, FinanceTransactionSchema } from '../finance/finance.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.module.ts:17: { name: FinanceTransaction.name, schema: FinanceTransactionSchema },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:18: import { FinanceTransaction } from '../finance/finance.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:27: @InjectModel(FinanceTransaction.name)
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:28: private readonly transactions: Model<FinanceTransaction>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reports\financial-reports.module.ts:3: import { FinanceTransaction, FinanceTransactionSchema } from '../finance/finance.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reports\financial-reports.module.ts:8: imports: [MongooseModule.forFeature([{ name: FinanceTransaction.name, schema: FinanceTransactionSchema }])],
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reports\financial-reports.service.ts:4: import { FinanceTransaction } from '../finance/finance.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reports\financial-reports.service.ts:8: constructor(@InjectModel(FinanceTransaction.name) private readonly model: Model<FinanceTransaction>) {}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reports\financial-reports.service.ts:20: .sort({ date: 1, transactionId: 1 })
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reports\financial-reports.service.ts:65: source: 'FinanceTransaction ledger',
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reports\financial-reports.service.ts:72: transactionId: r.transactionId,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\management-intelligence\management-intelligence.module.ts:5: import {FinanceTransaction,FinanceTransactionSchema} from '../finance/finance.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\management-intelligence\management-intelligence.module.ts:12: {name:FinanceTransaction.name,schema:FinanceTransactionSchema},
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\performance-intelligence\performance-intelligence.module.ts:3: import { FinanceTransaction, FinanceTransactionSchema } from '../finance/finance.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\performance-intelligence\performance-intelligence.module.ts:12: {name:FinanceTransaction.name,schema:FinanceTransactionSchema},
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\performance-intelligence\performance-intelligence.service.ts:4: import { FinanceTransaction } from '../finance/finance.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\performance-intelligence\performance-intelligence.service.ts:14: @InjectModel(FinanceTransaction.name) private finance:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\dto.ts:11: @IsString() transactionId!: string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.controller.spec.ts:81: transactionId: 'transaction-1',
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.controller.ts:117: dto.transactionId,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.module.ts:12: FinanceTransaction,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.module.ts:13: FinanceTransactionSchema,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.module.ts:23: { name: FinanceTransaction.name, schema: FinanceTransactionSchema },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.schema.ts:30: @Prop() matchedTransactionId?: string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.schema.ts:31: @Prop() suggestedTransactionId?: string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.service.ts:7: import { FinanceTransaction } from '../finance/finance.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.service.ts:18: @InjectModel(FinanceTransaction.name) private transactions: Model<FinanceTransaction>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.service.ts:82: const referenceIndex = findHeader(['reference', 'transactionreference', 'ref', 'transactionid']);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.service.ts:138: let suggestedTransactionId: string | undefined;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.service.ts:143: suggestedTransactionId = String(candidates[0]._id);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.service.ts:165: suggestedTransactionId,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.service.ts:210: transactionId: string | undefined,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.service.ts:234: if (!transactionId) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.service.ts:239: organizationFilter(context, { _id: transactionId }),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.service.ts:251: matchedTransactionId: transactionId,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.service.ts:261: row.matchedTransactionId = transactionId;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.service.ts:265: row.suggestedTransactionId = undefined;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.service.ts:282: { organizationId: context.organizationId, importId, transactionId: transactionId || null },
+
+Source matches: 109

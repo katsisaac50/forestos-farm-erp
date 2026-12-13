@@ -1,0 +1,266 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261212020320
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\katon\AppData\Local\Programs\Microsoft VS Code\fd90a6deb0\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 15164
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+Transcript started, output file is C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\reports\ForestOS_Stage4BE-11F5-H9-R1_20261212_020320.txt
+
+========== STAGE 4BE-11F5-H9-R1 ==========
+Branch: main
+HEAD: c3c80ae6b9674d814f24f12d0eebf83db4c6fcca
+
+========== TARGET STATUS ==========
+
+
+[PASS] No staged target changes.
+
+[PASS] No whitespace errors.
+
+========== EXACT DIFF ==========
+diff --git a/apps/api/src/corrective-actions/corrective-actions.service.spec.ts b/apps/api/src/corrective-actions/corrective-actions.service.spec.ts
+index e239fa6e..0069df64 100644
+--- a/apps/api/src/corrective-actions/corrective-actions.service.spec.ts
++++ b/apps/api/src/corrective-actions/corrective-actions.service.spec.ts
+@@ -1,7 +1,7 @@
+ ∩╗┐import { CorrectiveActionsService } from './corrective-actions.service';
+-import { NotFoundException } from '@nestjs/common';
++import {NotFoundException, ForbiddenException} from '@nestjs/common';
+
+ describe('CorrectiveActionsService tenant scoping', () => {
+   const session: any = {};
+   const audit: any = { recordForTenant: jest.fn().mockResolvedValue(undefined) };
+   const uow: any = { run: jest.fn(async (work: any) => work(session)) };
+@@ -129,5 +129,95 @@ describe('CorrectiveActionsService tenant writes and transaction boundaries', ()
+     }));
+     expect(model.findById).toBeUndefined();
+     expect(audit.recordForTenant).not.toHaveBeenCalled();
+   });
+ });
++
++
++// STAGE4BE_11F5_H7_PERMISSION_REGRESSION_TESTS
++describe('CorrectiveActionsService assignment and owner permissions', () => {
++  const id = '64b000000000000000000099';
++  const context: any = {
++    organizationId: '64b000000000000000000001',
++    userId: '64b000000000000000000010',
++    roles: ['field_worker'],
++  };
++  const user = { email: 'worker@example.test' };
++  const dto: any = { status: 'in_progress' };
++
++  function setup(assignedTo: string, roles: string[] = ['field_worker']) {
++    const session: any = { id: 'h7-action-session' };
++    const row: any = {
++      _id: id,
++      title: 'Fence repair',
++      assignedTo,
++      status: 'open',
++      save: jest.fn().mockResolvedValue(undefined),
++    };
++    const query: any = {
++      session: jest.fn().mockResolvedValue(row),
++    };
++    const model: any = {
++      findOne: jest.fn().mockReturnValue(query),
++    };
++    const inspections: any = { findOne: jest.fn() };
++    const audit: any = {
++      recordForTenant: jest.fn().mockResolvedValue(undefined),
++    };
++    const uow: any = {
++      run: jest.fn(async (work: any) => work(session)),
++    };
++    const service = new CorrectiveActionsService(
++      model, inspections, audit, uow,
++    );
++
++    return {
++      service,
++      row,
++      model,
++      audit,
++      context: { ...context, roles },
++    };
++  }
++
++  it('denies a non-owner updating another member corrective action', async () => {
++    const state = setup('another@example.test');
++
++    await expect(
++      state.service.update(id, dto, user, state.context),
++    ).rejects.toBeInstanceOf(ForbiddenException);
++
++    expect(state.row.save).not.toHaveBeenCalled();
++    expect(state.audit.recordForTenant).not.toHaveBeenCalled();
++  });
++
++  it('allows an assigned member to update their own corrective action case-insensitively', async () => {
++    const state = setup('Worker@Example.test');
++
++    await state.service.update(id, dto, user, state.context);
++
++    expect(state.row.status).toBe('in_progress');
++    expect(state.row.save).toHaveBeenCalled();
++    expect(state.audit.recordForTenant).toHaveBeenCalledWith(
++      expect.objectContaining({ tenantId: context.organizationId }),
++      'updated',
++      'corrective_action',
++      id,
++      expect.any(String),
++      expect.objectContaining({
++        organizationId: context.organizationId,
++        status: 'in_progress',
++      }),
++      expect.anything(),
++    );
++  });
++
++  it('allows an organisation owner to update another member corrective action', async () => {
++    const state = setup('another@example.test', ['owner']);
++
++    await state.service.update(id, dto, user, state.context);
++
++    expect(state.row.status).toBe('in_progress');
++    expect(state.row.save).toHaveBeenCalled();
++    expect(state.audit.recordForTenant).toHaveBeenCalled();
++  });
++});
+diff --git a/apps/api/src/field-inspections/field-inspections.service.spec.ts b/apps/api/src/field-inspections/field-inspections.service.spec.ts
+index 5a9fedeb..431cc1e2 100644
+--- a/apps/api/src/field-inspections/field-inspections.service.spec.ts
++++ b/apps/api/src/field-inspections/field-inspections.service.spec.ts
+@@ -1,7 +1,7 @@
+ ∩╗┐import { FieldInspectionsService } from './field-inspections.service';
+-import { NotFoundException } from '@nestjs/common';
++import {NotFoundException, ForbiddenException} from '@nestjs/common';
+
+ describe('FieldInspectionsService tenant scoping', () => {
+   const session: any = {};
+   const audit: any = { recordForTenant: jest.fn().mockResolvedValue(undefined) };
+   const uow: any = { run: jest.fn(async (work: any) => work(session)) };
+@@ -77,5 +77,94 @@ describe('FieldInspectionsService tenant write and audit transaction', () => {
+       'created', 'field_inspection', saved._id,
+       expect.any(String), expect.objectContaining({ organizationId: context.organizationId }), session,
+     );
+   });
+ });
++
++
++// STAGE4BE_11F5_H7_PERMISSION_REGRESSION_TESTS
++describe('FieldInspectionsService assignment and owner permissions', () => {
++  const id = '64b000000000000000000099';
++  const context: any = {
++    organizationId: '64b000000000000000000001',
++    userId: '64b000000000000000000010',
++    roles: ['field_worker'],
++  };
++  const user = { email: 'worker@example.test' };
++
++  function setup(assignedTo: string, roles: string[] = ['field_worker']) {
++    const session: any = { id: 'h7-field-session' };
++    const record: any = {
++      _id: id,
++      title: 'Block inspection',
++      assignedTo,
++      status: 'open',
++      save: jest.fn().mockResolvedValue(undefined),
++    };
++    const query: any = {
++      session: jest.fn().mockResolvedValue(record),
++    };
++    const model: any = {
++      findOne: jest.fn().mockReturnValue(query),
++    };
++    const audit: any = {
++      recordForTenant: jest.fn().mockResolvedValue(undefined),
++    };
++    const uow: any = {
++      run: jest.fn(async (work: any) => work(session)),
++    };
++    const service = new FieldInspectionsService(model, audit, uow);
++
++    return {
++      service,
++      record,
++      model,
++      audit,
++      context: { ...context, roles },
++    };
++  }
++
++  const dto: any = {
++    findings: 'Fence condition checked',
++    correctiveAction: 'Repair damaged section',
++    evidenceReference: 'PHOTO-001',
++  };
++
++  it('denies a non-owner submitting another member inspection', async () => {
++    const state = setup('another@example.test');
++
++    await expect(
++      state.service.submit(id, dto, user, state.context),
++    ).rejects.toBeInstanceOf(ForbiddenException);
++
++    expect(state.record.save).not.toHaveBeenCalled();
++    expect(state.audit.recordForTenant).not.toHaveBeenCalled();
++  });
++
++  it('allows an assigned member to submit their own inspection case-insensitively', async () => {
++    const state = setup('Worker@Example.test');
++
++    await state.service.submit(id, dto, user, state.context);
++
++    expect(state.record.status).toBe('submitted');
++    expect(state.record.save).toHaveBeenCalled();
++    expect(state.audit.recordForTenant).toHaveBeenCalledWith(
++      expect.objectContaining({ tenantId: context.organizationId }),
++      'submitted',
++      'field_inspection',
++      id,
++      expect.any(String),
++      expect.objectContaining({ organizationId: context.organizationId }),
++      expect.anything(),
++    );
++  });
++
++  it('allows an organisation owner to submit another member inspection', async () => {
++    const state = setup('another@example.test', ['owner']);
++
++    await state.service.submit(id, dto, user, state.context);
++
++    expect(state.record.status).toBe('submitted');
++    expect(state.record.save).toHaveBeenCalled();
++    expect(state.audit.recordForTenant).toHaveBeenCalled();
++  });
++});
+[PASS] Marker and import verified: apps/api/src/field-inspections/field-inspections.service.spec.ts
+[PASS] Marker and import verified: apps/api/src/corrective-actions/corrective-actions.service.spec.ts
+
+========== CHANGE SUMMARY ==========
+
+
+========== REVIEW FILES ==========
+Diff: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\reports\ForestOS_Stage4BE-11F5-H9-R1_DIFF_20261212_020320.txt
+Git diagnostics: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\reports\ForestOS_Stage4BE-11F5-H9-R1_GITERR_20261212_020320.txt
+Transcript: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\reports\ForestOS_Stage4BE-11F5-H9-R1_20261212_020320.txt
+
+READ ONLY: no source files, staging, commits, database or migrations changed.
+[PASS] H9-R1 inspection completed. Awaiting diff review.
+**********************
+Windows PowerShell transcript end
+End time: 20261212020321
+**********************

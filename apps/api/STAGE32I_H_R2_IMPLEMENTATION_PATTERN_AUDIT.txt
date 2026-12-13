@@ -1,0 +1,2693 @@
+﻿STAGE32I-H-R2 IMPLEMENTATION PATTERN AUDIT
+Generated: 2026-12-07T07:14:26.7194604+01:00
+API ROOT: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api
+READ ONLY — NO SOURCE FILES WILL BE MODIFIED.
+
+==========================================================================================
+FILE: src/financial-investigation-cases/financial-investigation-cases.controller.ts
+==========================================================================================
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Headers,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+} from '@nestjs/common';
+import { Roles } from '../auth/roles.decorator';
+import { OrganizationAccessService } from '../organizations/organization-access.service';
+import { CreateInvestigationCaseDto, UpdateInvestigationCaseDto } from './dto';
+import { FinancialInvestigationCasesService } from './financial-investigation-cases.service';
+
+@Controller('financial-investigation-cases')
+@Roles('owner')
+export class FinancialInvestigationCasesController {
+  constructor(
+    private readonly service: FinancialInvestigationCasesService,
+    private readonly organizationAccess: OrganizationAccessService,
+  ) {}
+
+  @Get()
+  async list(
+    @Query('status') status: string | undefined,
+    @Query('severity') severity: string | undefined,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId: string,
+  ) {
+    const context = await this.resolveContext(req, organizationId);
+    return this.service.list(status, severity, context);
+  }
+
+  @Get(':id')
+  async get(
+    @Param('id') id: string,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId: string,
+  ) {
+    const context = await this.resolveContext(req, organizationId);
+    return this.service.get(id, context);
+  }
+
+  @Post()
+  async create(
+    @Body() dto: CreateInvestigationCaseDto,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId: string,
+  ) {
+    const context = await this.resolveContext(req, organizationId);
+    return this.service.create(dto, this.actorEmail(req), context);
+  }
+
+  @Patch(':id')
+  async update(
+    @Param('id') id: string,
+    @Body() dto: UpdateInvestigationCaseDto,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId: string,
+  ) {
+    const context = await this.resolveContext(req, organizationId);
+    return this.service.update(id, dto, this.actorEmail(req), context);
+  }
+
+  @Post(':id/second-review')
+  async secondReview(
+    @Param('id') id: string,
+    @Body('reason') reason: string,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId: string,
+  ) {
+    const context = await this.resolveContext(req, organizationId);
+    return this.service.secondReview(id, this.actorEmail(req), reason, context);
+  }
+
+  @Post(':id/reopen')
+  async reopen(
+    @Param('id') id: string,
+    @Body('reason') reason: string,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId: string,
+  ) {
+    const context = await this.resolveContext(req, organizationId);
+    return this.service.reopen(id, this.actorEmail(req), reason, context);
+  }
+
+  private async resolveContext(req: any, organizationId: string) {
+    const user = req?.user || {};
+    const userId = String(user.sub || user.userId || user.id || '').trim();
+    const requestedOrganization = String(organizationId || '').trim();
+
+    if (!userId) {
+      throw new BadRequestException('Authenticated user ID is missing');
+    }
+
+    if (!requestedOrganization) {
+      throw new BadRequestException('Set X-Organization-Id to an active organization.');
+    }
+
+    return this.organizationAccess.resolveContext(userId, requestedOrganization);
+  }
+
+  private actorEmail(req: any): string {
+    const email = String(req?.user?.email || '').trim().toLowerCase();
+
+    if (!email) {
+      throw new BadRequestException('Authenticated user email is missing');
+    }
+
+    return email;
+  }
+}
+
+==========================================================================================
+FILE: src/financial-investigation-cases/financial-investigation-cases.service.ts
+==========================================================================================
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { ClientSession, Model } from 'mongoose';
+import { AuditService } from '../audit/audit.service';
+import { UnitOfWork } from '../common/unit-of-work';
+import {
+  OrganizationContext,
+  requireOrganizationContext,
+} from '../organizations/organization-context';
+import { organizationFilter } from '../organizations/organization-scope';
+import { FinancialInvestigationCase } from './financial-investigation-case.schema';
+import { FinancialInvestigationCaseEvent } from './financial-investigation-case-event.schema';
+import { CreateInvestigationCaseDto, UpdateInvestigationCaseDto } from './dto';
+
+@Injectable()
+export class FinancialInvestigationCasesService {
+  constructor(
+    @InjectModel(FinancialInvestigationCase.name)
+    private readonly cases: Model<FinancialInvestigationCase>,
+    @InjectModel(FinancialInvestigationCaseEvent.name)
+    private readonly events: Model<FinancialInvestigationCaseEvent>,
+    private readonly audit: AuditService,
+    private readonly uow: UnitOfWork,
+  ) {}
+
+  private actorEmail(value: string): string {
+    const actor = typeof value === 'string' ? value.trim().toLowerCase() : '';
+    if (!actor) throw new BadRequestException('Authenticated actor email is required.');
+    return actor;
+  }
+
+  private async loadCaseWithEvents(
+    id: string,
+    context: OrganizationContext,
+    session?: ClientSession,
+  ) {
+    const caseQuery = this.cases.findOne(
+      organizationFilter(context, { _id: id }),
+    );
+
+    if (session) caseQuery.session(session);
+
+    const record = await caseQuery.lean();
+    if (!record) throw new NotFoundException('Case not found');
+
+    const eventQuery = this.events.find(
+      organizationFilter(context, { caseId: String(record._id) }),
+    ).sort({ createdAt: 1 }).limit(1000);
+
+    if (session) eventQuery.session(session);
+
+    const events = await eventQuery.lean();
+    return { ...record, events };
+  }
+
+  private async recordAudit(
+    context: OrganizationContext,
+    actorEmail: string,
+    action: string,
+    caseId: string,
+    summary: string,
+    metadata: Record<string, unknown>,
+    session: ClientSession,
+  ) {
+    await this.audit.recordForTenant(
+      { tenantId: context.organizationId, actorEmail },
+      action,
+      'financial_investigation_case',
+      caseId,
+      summary,
+      { organizationId: context.organizationId, ...metadata },
+      session,
+    );
+  }
+
+  async list(
+    status: string | undefined,
+    severity: string | undefined,
+    rawContext: OrganizationContext,
+  ) {
+    const context = requireOrganizationContext(rawContext);
+
+    if (status && !['open','under_investigation','awaiting_evidence','resolved','closed'].includes(status)) {
+      throw new BadRequestException('Invalid status filter');
+    }
+
+    if (severity && !['critical','high','review','medium','low'].includes(severity)) {
+      throw new BadRequestException('Invalid severity filter');
+    }
+
+    const filter: Record<string, any> = {};
+    if (status) filter.status = status;
+    if (severity) filter.severity = severity;
+
+    return this.cases.find(organizationFilter(context, filter))
+      .sort({ updatedAt: -1 })
+      .limit(500)
+      .lean();
+  }
+
+  async get(id: string, rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext);
+    return this.loadCaseWithEvents(id, context);
+  }
+
+  async create(
+    dto: CreateInvestigationCaseDto,
+    rawActor: string,
+    rawContext: OrganizationContext,
+  ) {
+    const context = requireOrganizationContext(rawContext);
+    const actor = this.actorEmail(rawActor);
+
+    // Explicit allowlist: never accept organizationId or createdBy from the payload.
+    const safe = {
+      caseCode: dto.caseCode.trim(),
+      title: dto.title.trim(),
+      severity: dto.severity,
+      description: dto.description.trim(),
+      sourceType: dto.sourceType.trim(),
+      sourceReference: dto.sourceReference.trim(),
+      assignedTo: dto.assignedTo?.trim() || undefined,
+    };
+
+    const needsReview = safe.severity === 'critical' || safe.severity === 'high';
+
+    return this.uow.run(async (session: ClientSession) => {
+      const [record] = await this.cases.create([{
+        ...safe,
+        organizationId: context.organizationId,
+        status: 'open',
+        createdBy: actor,
+        lastUpdatedBy: actor,
+        recordVersion: 1,
+        secondReviewRequired: needsReview,
+      }], { session });
+
+      const caseId = String(record._id);
+      const eventRows: any[] = [{
+        organizationId: context.organizationId,
+        caseId,
+        caseCode: record.caseCode,
+        eventType: 'created',
+        actor,
+        reason: 'Investigation case created',
+        newValue: 'open',
+      }];
+
+      if (record.assignedTo) {
+        eventRows.push({
+          organizationId: context.organizationId,
+          caseId,
+          caseCode: record.caseCode,
+          eventType: 'assigned',
+          actor,
+          reason: 'Initial assignment',
+          newValue: record.assignedTo,
+        });
+      }
+
+      await this.events.create(eventRows, { session });
+
+      await this.recordAudit(
+        context,
+        actor,
+        'created',
+        caseId,
+        `Created investigation case ${record.caseCode}`,
+        { caseCode: record.caseCode, severity: record.severity },
+        session,
+      );
+
+      return this.loadCaseWithEvents(caseId, context, session);
+    });
+  }
+
+  async update(
+    id: string,
+    dto: UpdateInvestigationCaseDto,
+    rawActor: string,
+    rawContext: OrganizationContext,
+  ) {
+    const context = requireOrganizationContext(rawContext);
+    const actor = this.actorEmail(rawActor);
+
+    return this.uow.run(async (session: ClientSession) => {
+      const record = await this.cases.findOne(
+        organizationFilter(context, { _id: id }),
+      ).session(session);
+
+      if (!record) throw new NotFoundException('Case not found');
+
+      if (
+        dto.expectedVersion !== undefined &&
+        dto.expectedVersion !== record.recordVersion
+      ) {
+        throw new ConflictException('Case changed. Refresh and retry.');
+      }
+
+      if (record.status === 'closed' && dto.status && dto.status !== 'closed') {
+        throw new ConflictException('Use reopen action for closed cases.');
+      }
+
+      if (
+        dto.status === 'closed' &&
+        record.secondReviewRequired &&
+        !record.secondReviewedBy
+      ) {
+        throw new BadRequestException('Independent second review required before closure.');
+      }
+
+      const pendingEvents: any[] = [];
+
+      if (dto.assignedTo !== undefined && dto.assignedTo !== record.assignedTo) {
+        pendingEvents.push({
+          eventType: 'assigned',
+          reason: 'Assignment updated',
+          previousValue: record.assignedTo || '',
+          newValue: dto.assignedTo,
+        });
+        record.assignedTo = dto.assignedTo;
+      }
+
+      if (dto.status && dto.status !== record.status) {
+        pendingEvents.push({
+          eventType: dto.status === 'closed' ? 'closed' : 'status_changed',
+          reason: dto.note || 'Status updated',
+          previousValue: record.status,
+          newValue: dto.status,
+        });
+        record.status = dto.status;
+      }
+
+      if (dto.evidenceReference?.trim()) {
+        pendingEvents.push({
+          eventType: 'evidence_added',
+          reason: dto.note || 'Evidence reference added',
+          evidenceReference: dto.evidenceReference.trim(),
+        });
+        record.evidenceReference = dto.evidenceReference.trim();
+      }
+
+      if (dto.resolutionSummary?.trim()) {
+        if (!['resolved', 'closed'].includes(dto.status || record.status)) {
+          throw new BadRequestException(
+            'Set status to resolved or closed before adding resolution summary.',
+          );
+        }
+
+        pendingEvents.push({
+          eventType: 'resolution_proposed',
+          reason: dto.note || 'Resolution summary added',
+          newValue: dto.resolutionSummary.trim(),
+        });
+        record.resolutionSummary = dto.resolutionSummary.trim();
+      }
+
+      if (dto.closeReason?.trim()) {
+        record.closeReason = dto.closeReason.trim();
+      }
+
+      if (dto.note?.trim()) {
+        pendingEvents.push({
+          eventType: 'note_added',
+          reason: dto.note.trim(),
+        });
+      }
+
+      if (!pendingEvents.length && dto.closeReason === undefined) {
+        throw new BadRequestException('No case changes supplied.');
+      }
+
+      record.recordVersion += 1;
+      record.lastUpdatedBy = actor;
+      await record.save({ session });
+
+      if (pendingEvents.length) {
+        await this.events.create(
+          pendingEvents.map((event) => ({
+            ...event,
+            organizationId: context.organizationId,
+            caseId: String(record._id),
+            caseCode: record.caseCode,
+            actor,
+          })),
+          { session },
+        );
+      }
+
+      await this.recordAudit(
+        context,
+        actor,
+        'updated',
+        String(record._id),
+        `Updated investigation case ${record.caseCode}`,
+        {
+          recordVersion: record.recordVersion,
+          eventTypes: pendingEvents.map((event) => event.eventType),
+        },
+        session,
+      );
+
+      return this.loadCaseWithEvents(String(record._id), context, session);
+    });
+  }
+
+  async secondReview(
+    id: string,
+    rawActor: string,
+    reason: string,
+    rawContext: OrganizationContext,
+  ) {
+    const context = requireOrganizationContext(rawContext);
+    const actor = this.actorEmail(rawActor);
+
+    if (!reason?.trim()) {
+      throw new BadRequestException('Second-review reason required.');
+    }
+
+    return this.uow.run(async (session: ClientSession) => {
+      const record = await this.cases.findOne(
+        organizationFilter(context, { _id: id }),
+      ).session(session);
+
+      if (!record) throw new NotFoundException('Case not found');
+      if (!record.secondReviewRequired) {
+        throw new BadRequestException('Second review not required.');
+      }
+      if (record.createdBy === actor) {
+        throw new BadRequestException('Creator cannot independently review own case.');
+      }
+
+      record.secondReviewedBy = actor;
+      record.secondReviewedAt = new Date();
+      record.recordVersion += 1;
+      record.lastUpdatedBy = actor;
+      await record.save({ session });
+
+      await this.events.create([{
+        organizationId: context.organizationId,
+        caseId: String(record._id),
+        caseCode: record.caseCode,
+        eventType: 'second_reviewed',
+        actor,
+        reason: reason.trim(),
+      }], { session });
+
+      await this.recordAudit(
+        context,
+        actor,
+        'second_reviewed',
+        String(record._id),
+        `Second review completed for case ${record.caseCode}`,
+        { recordVersion: record.recordVersion },
+        session,
+      );
+
+      return this.loadCaseWithEvents(String(record._id), context, session);
+    });
+  }
+
+  async reopen(
+    id: string,
+    rawActor: string,
+    reason: string,
+    rawContext: OrganizationContext,
+  ) {
+    const context = requireOrganizationContext(rawContext);
+    const actor = this.actorEmail(rawActor);
+
+    if (!reason?.trim()) {
+      throw new BadRequestException('Reopen reason required.');
+    }
+
+    return this.uow.run(async (session: ClientSession) => {
+      const record = await this.cases.findOne(
+        organizationFilter(context, { _id: id }),
+      ).session(session);
+
+      if (!record) throw new NotFoundException('Case not found');
+
+      if (!['resolved', 'closed'].includes(record.status)) {
+        throw new BadRequestException('Only resolved/closed cases can be reopened.');
+      }
+
+      const previous = record.status;
+      record.status = 'open';
+      record.secondReviewedBy = undefined;
+      record.secondReviewedAt = undefined;
+      record.recordVersion += 1;
+      record.lastUpdatedBy = actor;
+      await record.save({ session });
+
+      await this.events.create([{
+        organizationId: context.organizationId,
+        caseId: String(record._id),
+        caseCode: record.caseCode,
+        eventType: 'reopened',
+        actor,
+        reason: reason.trim(),
+        previousValue: previous,
+        newValue: 'open',
+      }], { session });
+
+      await this.recordAudit(
+        context,
+        actor,
+        'reopened',
+        String(record._id),
+        `Reopened investigation case ${record.caseCode}`,
+        { previousStatus: previous, recordVersion: record.recordVersion },
+        session,
+      );
+
+      return this.loadCaseWithEvents(String(record._id), context, session);
+    });
+  }
+}
+
+==========================================================================================
+FILE: src/financial-investigation-cases/financial-investigation-cases.controller.spec.ts
+==========================================================================================
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { FinancialInvestigationCasesController } from './financial-investigation-cases.controller';
+
+describe('FinancialInvestigationCasesController tenant boundary', () => {
+  const requestedOrgId = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+  const canonicalOrgId = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+  const userId = '111111111111111111111111';
+
+  const context = {
+    organizationId: canonicalOrgId,
+    userId,
+    roles: ['owner'],
+  };
+
+  let controller: FinancialInvestigationCasesController;
+  let service: any;
+  let access: any;
+
+  const request = {
+    user: {
+      sub: userId,
+      email: ' OWNER@EXAMPLE.COM ',
+    },
+  };
+
+  beforeEach(() => {
+    service = {
+      list: jest.fn().mockResolvedValue([]),
+      get: jest.fn().mockResolvedValue({}),
+      create: jest.fn().mockResolvedValue({}),
+      update: jest.fn().mockResolvedValue({}),
+      secondReview: jest.fn().mockResolvedValue({}),
+      reopen: jest.fn().mockResolvedValue({}),
+    };
+
+    access = {
+      resolveContext: jest.fn().mockResolvedValue(context),
+    };
+
+    controller = new FinancialInvestigationCasesController(service, access);
+  });
+
+  it('resolves membership and passes canonical context for all six endpoints', async () => {
+    const dto: any = { title: 'Test case' };
+
+    const endpoints = [
+      {
+        method: 'list',
+        invoke: () => controller.list('open', 'high', request, requestedOrgId),
+        expected: () => expect(service.list).toHaveBeenCalledWith('open', 'high', context),
+      },
+      {
+        method: 'get',
+        invoke: () => controller.get('case-id-1', request, requestedOrgId),
+        expected: () => expect(service.get).toHaveBeenCalledWith('case-id-1', context),
+      },
+      {
+        method: 'create',
+        invoke: () => controller.create(dto, request, requestedOrgId),
+        expected: () => expect(service.create).toHaveBeenCalledWith(dto, 'owner@example.com', context),
+      },
+      {
+        method: 'update',
+        invoke: () => controller.update('case-id-1', dto, request, requestedOrgId),
+        expected: () => expect(service.update).toHaveBeenCalledWith('case-id-1', dto, 'owner@example.com', context),
+      },
+      {
+        method: 'secondReview',
+        invoke: () => controller.secondReview('case-id-1', 'Independent review', request, requestedOrgId),
+        expected: () => expect(service.secondReview).toHaveBeenCalledWith('case-id-1', 'owner@example.com', 'Independent review', context),
+      },
+      {
+        method: 'reopen',
+        invoke: () => controller.reopen('case-id-1', 'New evidence received', request, requestedOrgId),
+        expected: () => expect(service.reopen).toHaveBeenCalledWith('case-id-1', 'owner@example.com', 'New evidence received', context),
+      },
+    ];
+
+    for (const endpoint of endpoints) {
+      jest.clearAllMocks();
+
+      await endpoint.invoke();
+
+      expect(access.resolveContext).toHaveBeenCalledTimes(1);
+      expect(access.resolveContext).toHaveBeenCalledWith(userId, requestedOrgId);
+      endpoint.expected();
+    }
+  });
+
+  it('rejects a missing authenticated user ID before service access', async () => {
+    await expect(
+      controller.list(undefined, undefined, { user: {} }, requestedOrgId),
+    ).rejects.toThrow(BadRequestException);
+
+    expect(access.resolveContext).not.toHaveBeenCalled();
+    expect(service.list).not.toHaveBeenCalled();
+  });
+
+  it('rejects a missing organization header before service access', async () => {
+    await expect(
+      controller.list(undefined, undefined, request, undefined as any),
+    ).rejects.toThrow('Set X-Organization-Id');
+
+    expect(access.resolveContext).not.toHaveBeenCalled();
+    expect(service.list).not.toHaveBeenCalled();
+  });
+
+  it('does not call the service when membership resolution rejects access', async () => {
+    access.resolveContext.mockRejectedValue(new ForbiddenException('Inactive membership'));
+
+    await expect(
+      controller.get('case-id-1', request, requestedOrgId),
+    ).rejects.toThrow(ForbiddenException);
+
+    expect(service.get).not.toHaveBeenCalled();
+  });
+
+  it('normalizes the authenticated actor email before create', async () => {
+    await controller.create(
+      {} as any,
+      { user: { sub: userId, email: '  OWNER@EXAMPLE.COM  ' } },
+      requestedOrgId,
+    );
+
+    expect(service.create).toHaveBeenCalledWith(
+      {},
+      'owner@example.com',
+      context,
+    );
+  });
+
+  it('rejects a missing actor email before create', async () => {
+    await expect(
+      controller.create(
+        {} as any,
+        { user: { sub: userId } },
+        requestedOrgId,
+      ),
+    ).rejects.toThrow('Authenticated user email is missing');
+
+    expect(service.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects a missing actor email before second review', async () => {
+    await expect(
+      controller.secondReview(
+        'case-id-1',
+        'Review reason',
+        { user: { sub: userId } },
+        requestedOrgId,
+      ),
+    ).rejects.toThrow('Authenticated user email is missing');
+
+    expect(service.secondReview).not.toHaveBeenCalled();
+  });
+});
+
+==========================================================================================
+FILE: src/financial-investigation-cases/financial-investigation-cases.service.spec.ts
+==========================================================================================
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+import { FinancialInvestigationCasesService } from './financial-investigation-cases.service';
+import { OrganizationContext } from '../organizations/organization-context';
+
+describe('FinancialInvestigationCasesService tenant isolation', () => {
+  const orgA = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+  const orgB = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+  const caseId = 'case-mongo-id-1';
+
+  const context = {
+    organizationId: orgA,
+    userId: '111111111111111111111111',
+    roles: ['owner'],
+  } as OrganizationContext;
+
+  const actor = ' OWNER@EXAMPLE.COM ';
+
+  let cases: any;
+  let events: any;
+  let audit: any;
+  let uow: any;
+  let session: any;
+  let service: FinancialInvestigationCasesService;
+
+  const makeRecord = (overrides: any = {}) => ({
+    _id: caseId,
+    organizationId: orgA,
+    caseCode: 'CASE-001',
+    title: 'Missing supporting receipt',
+    severity: 'high',
+    status: 'open',
+    description: 'Investigate the missing supporting receipt.',
+    sourceType: 'financial_exception',
+    sourceReference: 'EX-001',
+    createdBy: 'creator@example.com',
+    assignedTo: undefined,
+    evidenceReference: undefined,
+    resolutionSummary: undefined,
+    closeReason: undefined,
+    recordVersion: 1,
+    secondReviewRequired: true,
+    secondReviewedBy: undefined,
+    secondReviewedAt: undefined,
+    lastUpdatedBy: actor.trim().toLowerCase(),
+    save: jest.fn().mockResolvedValue(undefined),
+    ...overrides,
+  });
+
+  const makeReadQuery = (value: any) => ({
+    session: jest.fn().mockReturnThis(),
+    lean: jest.fn().mockResolvedValue(value),
+  });
+
+  const makeEventQuery = (value: any[]) => ({
+    sort: jest.fn().mockReturnThis(),
+    limit: jest.fn().mockReturnThis(),
+    session: jest.fn().mockReturnThis(),
+    lean: jest.fn().mockResolvedValue(value),
+  });
+
+  beforeEach(() => {
+    cases = {
+      find: jest.fn(),
+      findOne: jest.fn(),
+      create: jest.fn(),
+    };
+
+    events = {
+      find: jest.fn(),
+      create: jest.fn().mockResolvedValue([]),
+    };
+
+    audit = {
+      recordForTenant: jest.fn().mockResolvedValue(undefined),
+    };
+
+    session = {};
+
+    uow = {
+      run: jest.fn(async (work: any) => work(session)),
+    };
+
+    service = new FinancialInvestigationCasesService(
+      cases,
+      events,
+      audit,
+      uow,
+    );
+  });
+
+  it('requires a valid organization context before listing', async () => {
+    await expect(
+      service.list(undefined, undefined, undefined as any),
+    ).rejects.toThrow();
+
+    expect(cases.find).not.toHaveBeenCalled();
+  });
+
+  it('scopes list queries to the canonical organization and preserves filters', async () => {
+    const rows = [{ _id: caseId }];
+    const query = {
+      sort: jest.fn().mockReturnThis(),
+      limit: jest.fn().mockReturnThis(),
+      lean: jest.fn().mockResolvedValue(rows),
+    };
+
+    cases.find.mockReturnValue(query);
+
+    await expect(service.list('open', 'high', context)).resolves.toBe(rows);
+
+    expect(cases.find).toHaveBeenCalledWith({
+      organizationId: orgA,
+      status: 'open',
+      severity: 'high',
+    });
+    expect(query.sort).toHaveBeenCalledWith({ updatedAt: -1 });
+    expect(query.limit).toHaveBeenCalledWith(500);
+  });
+
+  it('rejects invalid status and severity filters before querying', async () => {
+    await expect(
+      service.list('invalid-status', undefined, context),
+    ).rejects.toThrow('Invalid status filter');
+
+    await expect(
+      service.list(undefined, 'invalid-severity', context),
+    ).rejects.toThrow('Invalid severity filter');
+
+    expect(cases.find).not.toHaveBeenCalled();
+  });
+
+  it('loads a case and its events using organization-scoped queries', async () => {
+    const record = { _id: caseId, caseCode: 'CASE-001' };
+    const caseQuery = makeReadQuery(record);
+    const eventRows = [{ eventType: 'created' }];
+    const eventQuery = makeEventQuery(eventRows);
+
+    cases.findOne.mockReturnValue(caseQuery);
+    events.find.mockReturnValue(eventQuery);
+
+    const result = await service.get(caseId, context);
+
+    expect(cases.findOne).toHaveBeenCalledWith({
+      _id: caseId,
+      organizationId: orgA,
+    });
+    expect(events.find).toHaveBeenCalledWith({
+      caseId,
+      organizationId: orgA,
+    });
+    expect(eventQuery.sort).toHaveBeenCalledWith({ createdAt: 1 });
+    expect(eventQuery.limit).toHaveBeenCalledWith(1000);
+    expect(result).toMatchObject({ _id: caseId, events: eventRows });
+  });
+
+  it('does not return a case belonging to another organization', async () => {
+    cases.findOne.mockReturnValue(makeReadQuery(null));
+
+    await expect(service.get(caseId, context)).rejects.toThrow(NotFoundException);
+
+    expect(cases.findOne).toHaveBeenCalledWith({
+      _id: caseId,
+      organizationId: orgA,
+    });
+    expect(events.find).not.toHaveBeenCalled();
+  });
+
+  it('creates a tenant-owned case, events and audit in one UnitOfWork session', async () => {
+    const created = makeRecord({
+      assignedTo: 'finance@example.com',
+      toObject: jest.fn(),
+    });
+
+    cases.create.mockResolvedValue([created]);
+
+    // The create operation reads the tenant-owned case back before returning.
+    cases.findOne.mockReturnValue(makeReadQuery(created));
+    events.find.mockReturnValue(makeEventQuery([]));
+
+    await service.create(
+      {
+        caseCode: ' CASE-001 ',
+        title: ' Missing supporting receipt ',
+        severity: 'high',
+        description: ' Investigate the missing supporting receipt. ',
+        sourceType: ' financial_exception ',
+        sourceReference: ' EX-001 ',
+        assignedTo: ' finance@example.com ',
+        organizationId: orgB,
+        tenantId: orgB,
+        createdBy: 'spoofed@example.com',
+      } as any,
+      actor,
+      context,
+    );
+
+    expect(uow.run).toHaveBeenCalledTimes(1);
+
+    const [documents, options] = cases.create.mock.calls[0];
+    expect(options).toEqual({ session });
+    expect(documents[0]).toMatchObject({
+      organizationId: orgA,
+      caseCode: 'CASE-001',
+      title: 'Missing supporting receipt',
+      severity: 'high',
+      status: 'open',
+      createdBy: 'owner@example.com',
+      lastUpdatedBy: 'owner@example.com',
+      recordVersion: 1,
+      secondReviewRequired: true,
+    });
+    expect(documents[0].tenantId).toBeUndefined();
+
+    expect(events.create).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({
+          organizationId: orgA,
+          caseId,
+          caseCode: 'CASE-001',
+          eventType: 'created',
+          actor: 'owner@example.com',
+        }),
+        expect.objectContaining({
+          organizationId: orgA,
+          caseId,
+          eventType: 'assigned',
+        }),
+      ]),
+      { session },
+    );
+
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      { tenantId: orgA, actorEmail: 'owner@example.com' },
+      'created',
+      'financial_investigation_case',
+      caseId,
+      expect.stringContaining('CASE-001'),
+      expect.objectContaining({ organizationId: orgA }),
+      session,
+    );
+  });
+
+  it('rejects a missing actor email before opening a transaction', async () => {
+    await expect(
+      service.create({} as any, ' ', context),
+    ).rejects.toThrow('Authenticated actor email is required.');
+
+    expect(uow.run).not.toHaveBeenCalled();
+    expect(cases.create).not.toHaveBeenCalled();
+  });
+
+  it('propagates audit failure so the create transaction can roll back', async () => {
+    cases.create.mockResolvedValue([makeRecord()]);
+    audit.recordForTenant.mockRejectedValue(
+      new Error('Audit storage unavailable'),
+    );
+
+    await expect(
+      service.create(
+        {
+          caseCode: 'CASE-001',
+          title: 'Missing receipt',
+          severity: 'medium',
+          description: 'Investigate the missing supporting receipt.',
+          sourceType: 'financial_exception',
+          sourceReference: 'EX-001',
+        } as any,
+        actor,
+        context,
+      ),
+    ).rejects.toThrow('Audit storage unavailable');
+
+    expect(uow.run).toHaveBeenCalledTimes(1);
+    expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects an update when the expected record version is stale', async () => {
+    const record = makeRecord({ recordVersion: 3 });
+
+    cases.findOne.mockReturnValue({
+      session: jest.fn().mockResolvedValue(record),
+    });
+
+    await expect(
+      service.update(
+        caseId,
+        { expectedVersion: 2, note: 'Attempt stale update' } as any,
+        actor,
+        context,
+      ),
+    ).rejects.toThrow(ConflictException);
+
+    expect(cases.findOne).toHaveBeenCalledWith({
+      _id: caseId,
+      organizationId: orgA,
+    });
+    expect(record.save).not.toHaveBeenCalled();
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });
+
+  it('prevents closing a case before its required independent second review', async () => {
+    const record = makeRecord({
+      status: 'resolved',
+      secondReviewRequired: true,
+      secondReviewedBy: undefined,
+    });
+
+    cases.findOne.mockReturnValue({
+      session: jest.fn().mockResolvedValue(record),
+    });
+
+    await expect(
+      service.update(
+        caseId,
+        { status: 'closed', expectedVersion: 1 } as any,
+        actor,
+        context,
+      ),
+    ).rejects.toThrow('Independent second review required before closure.');
+
+    expect(record.save).not.toHaveBeenCalled();
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });
+
+  it('does not allow a closed case to be changed through ordinary update', async () => {
+    const record = makeRecord({ status: 'closed' });
+
+    cases.findOne.mockReturnValue({
+      session: jest.fn().mockResolvedValue(record),
+    });
+
+    await expect(
+      service.update(
+        caseId,
+        { status: 'open' } as any,
+        actor,
+        context,
+      ),
+    ).rejects.toThrow('Use reopen action for closed cases.');
+
+    expect(record.save).not.toHaveBeenCalled();
+  });
+
+  it('preserves an existing close reason when an update supplies whitespace', async () => {
+    const record = makeRecord({
+      closeReason: 'Previously documented reason',
+      secondReviewRequired: false,
+    });
+
+    cases.findOne
+      .mockReturnValueOnce({
+        session: jest.fn().mockResolvedValue(record),
+      })
+      .mockReturnValueOnce(makeReadQuery({
+        _id: caseId,
+        organizationId: orgA,
+        caseCode: 'CASE-001',
+      }));
+
+    events.find.mockReturnValue(makeEventQuery([]));
+
+    await service.update(
+      caseId,
+      { note: 'Update note', closeReason: '   ' } as any,
+      actor,
+      context,
+    );
+
+    expect(record.closeReason).toBe('Previously documented reason');
+    expect(record.save).toHaveBeenCalledWith({ session });
+    expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires a different user to perform an independent second review', async () => {
+    const record = makeRecord({
+      createdBy: 'owner@example.com',
+      secondReviewRequired: true,
+    });
+
+    cases.findOne.mockReturnValue({
+      session: jest.fn().mockResolvedValue(record),
+    });
+
+    await expect(
+      service.secondReview(caseId, ' OWNER@EXAMPLE.COM ', 'Independent review', context),
+    ).rejects.toThrow('Creator cannot independently review own case.');
+
+    expect(record.save).not.toHaveBeenCalled();
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });
+
+  it('records an independent second review atomically', async () => {
+    const record = makeRecord({
+      createdBy: 'creator@example.com',
+      secondReviewRequired: true,
+    });
+
+    cases.findOne
+      .mockReturnValueOnce({
+        session: jest.fn().mockResolvedValue(record),
+      })
+      .mockReturnValueOnce(makeReadQuery({
+        _id: caseId,
+        organizationId: orgA,
+        caseCode: 'CASE-001',
+      }));
+
+    events.find.mockReturnValue(makeEventQuery([]));
+
+    const result = await service.secondReview(
+      caseId,
+      ' reviewer@example.com ',
+      'Independent review completed',
+      context,
+    );
+
+    expect(record.secondReviewedBy).toBe('reviewer@example.com');
+    expect(record.secondReviewedAt).toBeInstanceOf(Date);
+    expect(record.recordVersion).toBe(2);
+    expect(record.save).toHaveBeenCalledWith({ session });
+
+    expect(events.create).toHaveBeenCalledWith(
+      [expect.objectContaining({
+        organizationId: orgA,
+        caseId,
+        eventType: 'second_reviewed',
+        actor: 'reviewer@example.com',
+        reason: 'Independent review completed',
+      })],
+      { session },
+    );
+
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: orgA }),
+      'second_reviewed',
+      'financial_investigation_case',
+      caseId,
+      expect.any(String),
+      expect.objectContaining({ organizationId: orgA }),
+      session,
+    );
+
+    expect(result).toMatchObject({ _id: caseId, events: [] });
+  });
+
+  it('rejects a second review without a reason before opening a transaction', async () => {
+    await expect(
+      service.secondReview(caseId, actor, '   ', context),
+    ).rejects.toThrow('Second-review reason required.');
+
+    expect(uow.run).not.toHaveBeenCalled();
+  });
+
+  it('reopens a resolved case and records the event and audit atomically', async () => {
+    const record = makeRecord({
+      status: 'closed',
+      secondReviewedBy: 'reviewer@example.com',
+      secondReviewedAt: new Date('2026-12-01T10:00:00Z'),
+    });
+
+    cases.findOne
+      .mockReturnValueOnce({
+        session: jest.fn().mockResolvedValue(record),
+      })
+      .mockReturnValueOnce(makeReadQuery({
+        _id: caseId,
+        organizationId: orgA,
+        caseCode: 'CASE-001',
+      }));
+
+    events.find.mockReturnValue(makeEventQuery([]));
+
+    await service.reopen(
+      caseId,
+      ' manager@example.com ',
+      'New supporting evidence received',
+      context,
+    );
+
+    expect(record.status).toBe('open');
+    expect(record.secondReviewedBy).toBeUndefined();
+    expect(record.secondReviewedAt).toBeUndefined();
+    expect(record.recordVersion).toBe(2);
+    expect(record.lastUpdatedBy).toBe('manager@example.com');
+    expect(record.save).toHaveBeenCalledWith({ session });
+
+    expect(events.create).toHaveBeenCalledWith(
+      [expect.objectContaining({
+        organizationId: orgA,
+        caseId,
+        eventType: 'reopened',
+        actor: 'manager@example.com',
+        reason: 'New supporting evidence received',
+        previousValue: 'closed',
+        newValue: 'open',
+      })],
+      { session },
+    );
+
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: orgA }),
+      'reopened',
+      'financial_investigation_case',
+      caseId,
+      expect.any(String),
+      expect.objectContaining({
+        organizationId: orgA,
+        previousStatus: 'closed',
+      }),
+      session,
+    );
+  });
+
+  it('rejects reopening a case that is neither resolved nor closed', async () => {
+    const record = makeRecord({ status: 'under_investigation' });
+
+    cases.findOne.mockReturnValue({
+      session: jest.fn().mockResolvedValue(record),
+    });
+
+    await expect(
+      service.reopen(caseId, actor, 'Reopen reason', context),
+    ).rejects.toThrow('Only resolved/closed cases can be reopened.');
+
+    expect(record.save).not.toHaveBeenCalled();
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });
+
+  it('rejects reopening without a reason before opening a transaction', async () => {
+    await expect(
+      service.reopen(caseId, actor, '  ', context),
+    ).rejects.toThrow('Reopen reason required.');
+
+    expect(uow.run).not.toHaveBeenCalled();
+  });
+});
+
+==========================================================================================
+FILE: src/financial-investigations/financial-investigation.controller.ts
+==========================================================================================
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Headers,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+} from '@nestjs/common';
+import { Roles } from '../auth/roles.decorator';
+import { OrganizationAccessService } from '../organizations/organization-access.service';
+import { FinancialInvestigationService } from './financial-investigation.service';
+import {
+  CreateFinancialInvestigationDto,
+  UpdateFinancialInvestigationDto,
+} from './dto';
+
+@Controller('financial-investigations')
+@Roles('owner')
+export class FinancialInvestigationController {
+  constructor(
+    private readonly service: FinancialInvestigationService,
+    private readonly organizationAccess: OrganizationAccessService,
+  ) {}
+
+  private async context(req: any, organizationId?: string) {
+    const userId = req.user?.sub || req.user?.userId || req.user?.id;
+
+    if (!userId) {
+      throw new BadRequestException('Authenticated user ID is missing');
+    }
+
+    if (!organizationId) {
+      throw new BadRequestException(
+        'Set X-Organization-Id to an organization you belong to',
+      );
+    }
+
+    return this.organizationAccess.resolveContext(
+      String(userId),
+      organizationId,
+    );
+  }
+
+  private actorEmail(req: any): string {
+    const email =
+      typeof req.user?.email === 'string'
+        ? req.user.email.trim().toLowerCase()
+        : '';
+
+    if (!email) {
+      throw new BadRequestException('Authenticated user email is missing');
+    }
+
+    return email;
+  }
+
+  @Get()
+  async list(
+    @Query('month') month?: string,
+    @Query('status') status?: string,
+    @Req() req?: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    return this.service.list(
+      month,
+      status,
+      await this.context(req, organizationId),
+    );
+  }
+
+  @Post()
+  async create(
+    @Body() dto: CreateFinancialInvestigationDto,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    const context = await this.context(req, organizationId);
+    return this.service.create(dto, this.actorEmail(req), context);
+  }
+
+  @Patch(':id')
+  async update(
+    @Param('id') id: string,
+    @Body() dto: UpdateFinancialInvestigationDto,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    const context = await this.context(req, organizationId);
+    return this.service.update(id, dto, this.actorEmail(req), context);
+  }
+}
+
+==========================================================================================
+FILE: src/financial-investigations/financial-investigation.service.ts
+==========================================================================================
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { randomUUID } from 'crypto';
+import { AuditService } from '../audit/audit.service';
+import { UnitOfWork } from '../common/unit-of-work';
+import {
+  OrganizationContext,
+  requireOrganizationContext,
+} from '../organizations/organization-context';
+import { organizationFilter } from '../organizations/organization-scope';
+import {
+  CreateFinancialInvestigationDto,
+  UpdateFinancialInvestigationDto,
+} from './dto';
+import { FinancialInvestigation } from './financial-investigation.schema';
+
+@Injectable()
+export class FinancialInvestigationService {
+  constructor(
+    @InjectModel(FinancialInvestigation.name)
+    private readonly model: Model<FinancialInvestigation>,
+    private readonly audit: AuditService,
+    private readonly uow: UnitOfWork,
+  ) {}
+
+  private actorEmail(actor: string): string {
+    const email =
+      typeof actor === 'string' ? actor.trim().toLowerCase() : '';
+
+    if (!email) {
+      throw new BadRequestException('Authenticated user email is missing');
+    }
+
+    return email;
+  }
+
+  private safeDto(dto: any, allowedFields: readonly string[]): Record<string, any> {
+    if (!dto || typeof dto !== 'object' || Array.isArray(dto)) {
+      throw new BadRequestException('A valid request body is required');
+    }
+
+    const safe: Record<string, any> = {};
+
+    for (const field of allowedFields) {
+      if (dto[field] !== undefined) {
+        safe[field] = dto[field];
+      }
+    }
+
+    return safe;
+  }
+
+  async list(
+    month: string | undefined,
+    status: string | undefined,
+    rawContext: OrganizationContext,
+  ) {
+    const context = requireOrganizationContext(rawContext);
+
+    if (month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+      throw new BadRequestException('month must use YYYY-MM format');
+    }
+
+    const filter: Record<string, any> = {};
+    if (month) filter.month = month;
+    if (status) filter.status = status;
+
+    return this.model
+      .find(organizationFilter(context, filter))
+      .sort({ dueDate: 1, createdAt: -1 })
+      .limit(500)
+      .lean();
+  }
+
+  async create(
+    dto: CreateFinancialInvestigationDto,
+    actor: string,
+    rawContext: OrganizationContext,
+  ) {
+    const context = requireOrganizationContext(rawContext);
+    const email = this.actorEmail(actor);
+
+    const safe = this.safeDto(dto, [
+      'month',
+      'exceptionType',
+      'sourceReference',
+      'title',
+      'description',
+      'priority',
+      'assignedTo',
+      'dueDate',
+      'evidenceReference',
+    ]);
+
+    if (!safe.month || !/^\d{4}-(0[1-9]|1[0-2])$/.test(safe.month)) {
+      throw new BadRequestException('month must use YYYY-MM format');
+    }
+
+    const due = new Date(safe.dueDate);
+    if (!Number.isFinite(due.getTime())) {
+      throw new BadRequestException('Invalid due date');
+    }
+
+    const investigationId = randomUUID();
+    const now = new Date();
+
+    const item = await this.uow.run(async (session) => {
+      const [created] = await this.model.create(
+        [
+          {
+            ...safe,
+            organizationId: context.organizationId,
+            investigationId,
+            dueDate: due,
+            status: 'Open',
+            history: [
+              {
+                at: now,
+                actor: email,
+                action: 'CREATED',
+                details: 'Investigation opened',
+              },
+            ],
+          },
+        ],
+        { session },
+      );
+
+      await this.audit.recordForTenant(
+        {
+          tenantId: context.organizationId,
+          actorEmail: email,
+        },
+        'created',
+        'FinancialInvestigation',
+        created.investigationId,
+        `Opened investigation: ${created.title}`,
+        {
+          organizationId: context.organizationId,
+          month: created.month,
+          exceptionType: created.exceptionType,
+          priority: created.priority,
+        },
+        session,
+      );
+
+      return created;
+    });
+
+    return item.toObject();
+  }
+
+  async update(
+    id: string,
+    dto: UpdateFinancialInvestigationDto,
+    actor: string,
+    rawContext: OrganizationContext,
+  ) {
+    const context = requireOrganizationContext(rawContext);
+    const email = this.actorEmail(actor);
+
+    const safe = this.safeDto(dto, [
+      'priority',
+      'status',
+      'assignedTo',
+      'dueDate',
+      'evidenceReference',
+      'resolutionNote',
+      'reviewNote',
+    ]);
+
+    const item = await this.uow.run(async (session) => {
+      const investigation = await this.model
+        .findOne(
+          organizationFilter(context, {
+            investigationId: id,
+          }),
+        )
+        .session(session);
+
+      if (!investigation) {
+        throw new NotFoundException('Investigation not found');
+      }
+
+      if (
+        safe.status === 'Resolved' &&
+        !String(safe.resolutionNote || investigation.resolutionNote || '').trim()
+      ) {
+        throw new BadRequestException(
+          'A resolution note is required before marking resolved',
+        );
+      }
+
+      if (
+        safe.status === 'Closed - reviewed' &&
+        !String(safe.reviewNote || '').trim()
+      ) {
+        throw new BadRequestException(
+          'A review note is required before closing',
+        );
+      }
+
+      const before = {
+        status: investigation.status,
+        priority: investigation.priority,
+        assignedTo: investigation.assignedTo,
+        dueDate: investigation.dueDate,
+      };
+
+      const allowed: Record<string, any> = {};
+
+      for (const key of [
+        'priority',
+        'status',
+        'assignedTo',
+        'evidenceReference',
+        'resolutionNote',
+      ] as const) {
+        if (safe[key] !== undefined) {
+          allowed[key] = safe[key];
+        }
+      }
+
+      if (safe.dueDate !== undefined) {
+        const due = new Date(safe.dueDate);
+        if (!Number.isFinite(due.getTime())) {
+          throw new BadRequestException('Invalid due date');
+        }
+        allowed.dueDate = due;
+      }
+
+      if (safe.status === 'Resolved') {
+        allowed.resolvedBy = email;
+        allowed.resolvedAt = new Date();
+      }
+
+      if (safe.status === 'Closed - reviewed') {
+        allowed.reviewedBy = email;
+        allowed.reviewedAt = new Date();
+      }
+
+      Object.assign(investigation, allowed);
+
+      investigation.history = [
+        ...(investigation.history || []),
+        {
+          at: new Date(),
+          actor: email,
+          action: 'UPDATED',
+          before,
+          changes: allowed,
+          reviewNote: safe.reviewNote || '',
+        },
+      ];
+
+      await investigation.save({ session });
+
+      await this.audit.recordForTenant(
+        {
+          tenantId: context.organizationId,
+          actorEmail: email,
+        },
+        'updated',
+        'FinancialInvestigation',
+        investigation.investigationId,
+        `Updated investigation: ${investigation.title}`,
+        {
+          organizationId: context.organizationId,
+          before,
+          changes: allowed,
+          reviewNote: safe.reviewNote || '',
+        },
+        session,
+      );
+
+      return investigation;
+    });
+
+    return item.toObject();
+  }
+}
+
+==========================================================================================
+FILE: src/financial-investigations/financial-investigation.service.spec.ts
+==========================================================================================
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { FinancialInvestigationService } from './financial-investigation.service';
+import { OrganizationContext } from '../organizations/organization-context';
+
+describe('FinancialInvestigationService tenant isolation', () => {
+  const orgA = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+  const orgB = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+  const investigationId = 'INV-2026-001';
+
+  const context = {
+    organizationId: orgA,
+    userId: '111111111111111111111111',
+    roles: ['owner'],
+  } as OrganizationContext;
+
+  const actor = ' OWNER@EXAMPLE.COM ';
+
+  let model: any;
+  let audit: any;
+  let uow: any;
+  let session: any;
+  let service: FinancialInvestigationService;
+
+  const validCreateDto = () => ({
+    month: '2026-11',
+    exceptionType: 'Missing receipt',
+    sourceReference: 'TX-001',
+    title: 'Review missing receipt',
+    description: 'Investigate the missing supporting receipt.',
+    priority: 'High',
+    assignedTo: 'finance@example.com',
+    dueDate: '2026-12-20T00:00:00.000Z',
+    evidenceReference: 'DOC-001',
+  });
+
+  const makeDocument = (values: any) => {
+    const document: any = {
+      ...values,
+      save: jest.fn().mockResolvedValue(undefined),
+      toObject: jest.fn(() => {
+        const { save, toObject, ...plain } = document;
+        return { ...plain, history: [...(plain.history || [])] };
+      }),
+    };
+    return document;
+  };
+
+  beforeEach(() => {
+    model = {
+      find: jest.fn(),
+      findOne: jest.fn(),
+      create: jest.fn(),
+    };
+
+    audit = {
+      recordForTenant: jest.fn().mockResolvedValue(undefined),
+    };
+
+    session = {};
+
+    uow = {
+      run: jest.fn(async (work: any) => work(session)),
+    };
+
+    service = new FinancialInvestigationService(model, audit, uow);
+  });
+
+  it('requires a valid organization context before listing', async () => {
+    await expect(
+      service.list(undefined, undefined, undefined as any),
+    ).rejects.toThrow();
+
+    expect(model.find).not.toHaveBeenCalled();
+  });
+
+  it('scopes list filters to the resolved organization', async () => {
+    const rows = [{ investigationId }];
+    const query: any = {
+      sort: jest.fn().mockReturnThis(),
+      limit: jest.fn().mockReturnThis(),
+      lean: jest.fn().mockResolvedValue(rows),
+    };
+    model.find.mockReturnValue(query);
+
+    await expect(service.list('2026-11', 'Open', context)).resolves.toBe(rows);
+
+    expect(model.find).toHaveBeenCalledWith({
+      organizationId: orgA,
+      month: '2026-11',
+      status: 'Open',
+    });
+    expect(query.sort).toHaveBeenCalledWith({
+      dueDate: 1,
+      createdAt: -1,
+    });
+    expect(query.limit).toHaveBeenCalledWith(500);
+  });
+
+  it('rejects invalid month filters without querying the database', async () => {
+    await expect(
+      service.list('2026-13', undefined, context),
+    ).rejects.toThrow('month must use YYYY-MM format');
+
+    expect(model.find).not.toHaveBeenCalled();
+  });
+
+  it('creates a tenant-owned investigation and tenant audit in one session', async () => {
+    const created = makeDocument({
+      _id: 'mongo-id-1',
+      investigationId,
+      organizationId: orgA,
+      title: 'Review missing receipt',
+      month: '2026-11',
+      status: 'Open',
+      history: [],
+    });
+
+    model.create.mockResolvedValue([created]);
+
+    const dto: any = {
+      ...validCreateDto(),
+      organizationId: orgB,
+      tenantId: orgB,
+      investigationId: 'SPOOFED-ID',
+      status: 'Closed - reviewed',
+      history: [{ action: 'SPOOFED' }],
+      createdBy: 'attacker@example.com',
+    };
+
+    await service.create(dto, actor, context);
+
+    expect(uow.run).toHaveBeenCalledTimes(1);
+    expect(model.create).toHaveBeenCalledTimes(1);
+
+    const [documents, options] = model.create.mock.calls[0];
+    expect(options).toEqual({ session });
+    expect(documents[0]).toMatchObject({
+      organizationId: orgA,
+      status: 'Open',
+      month: '2026-11',
+      exceptionType: 'Missing receipt',
+      title: 'Review missing receipt',
+    });
+    expect(documents[0].investigationId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+    );
+    expect(documents[0].tenantId).toBeUndefined();
+    expect(documents[0].history).toHaveLength(1);
+    expect(documents[0].history[0]).toMatchObject({
+      actor: 'owner@example.com',
+      action: 'CREATED',
+    });
+
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      {
+        tenantId: orgA,
+        actorEmail: 'owner@example.com',
+      },
+      'created',
+      'FinancialInvestigation',
+      investigationId,
+      expect.stringContaining('Opened investigation'),
+      expect.objectContaining({ organizationId: orgA }),
+      session,
+    );
+  });
+
+  it('rejects invalid create month before opening a transaction', async () => {
+    const dto = { ...validCreateDto(), month: '2026-00' };
+
+    await expect(service.create(dto as any, actor, context))
+      .rejects.toThrow('month must use YYYY-MM format');
+
+    expect(uow.run).not.toHaveBeenCalled();
+    expect(model.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects missing actor email before writing', async () => {
+    await expect(
+      service.create(validCreateDto() as any, ' ', context),
+    ).rejects.toThrow('Authenticated user email is missing');
+
+    expect(uow.run).not.toHaveBeenCalled();
+  });
+
+  it('rejects an invalid due date before writing', async () => {
+    const dto = { ...validCreateDto(), dueDate: 'not-a-date' };
+
+    await expect(service.create(dto as any, actor, context))
+      .rejects.toThrow('Invalid due date');
+
+    expect(uow.run).not.toHaveBeenCalled();
+  });
+
+  it('scopes investigation updates by organization and investigation ID', async () => {
+    const investigation = makeDocument({
+      investigationId,
+      organizationId: orgA,
+      title: 'Review missing receipt',
+      status: 'Open',
+      priority: 'High',
+      assignedTo: 'finance@example.com',
+      dueDate: new Date('2026-12-20T00:00:00.000Z'),
+      history: [],
+    });
+
+    const query = {
+      session: jest.fn().mockResolvedValue(investigation),
+    };
+    model.findOne.mockReturnValue(query);
+
+    await service.update(
+      investigationId,
+      { priority: 'Medium' } as any,
+      actor,
+      context,
+    );
+
+    expect(model.findOne).toHaveBeenCalledWith({
+      organizationId: orgA,
+      investigationId,
+    });
+    expect(query.session).toHaveBeenCalledWith(session);
+    expect(investigation.save).toHaveBeenCalledWith({ session });
+    expect(investigation.priority).toBe('Medium');
+    expect(investigation.history).toHaveLength(1);
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: orgA,
+        actorEmail: 'owner@example.com',
+      }),
+      'updated',
+      'FinancialInvestigation',
+      investigationId,
+      expect.any(String),
+      expect.objectContaining({ organizationId: orgA }),
+      session,
+    );
+  });
+
+  it('rejects updates when the investigation is not in the active organization', async () => {
+    model.findOne.mockReturnValue({
+      session: jest.fn().mockResolvedValue(null),
+    });
+
+    await expect(
+      service.update(investigationId, { priority: 'Low' } as any, actor, context),
+    ).rejects.toThrow(NotFoundException);
+
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });
+
+  it('requires a resolution note before marking an investigation resolved', async () => {
+    const investigation = makeDocument({
+      investigationId,
+      organizationId: orgA,
+      title: 'Review missing receipt',
+      status: 'Open',
+      priority: 'High',
+      history: [],
+    });
+
+    model.findOne.mockReturnValue({
+      session: jest.fn().mockResolvedValue(investigation),
+    });
+
+    await expect(
+      service.update(
+        investigationId,
+        { status: 'Resolved' } as any,
+        actor,
+        context,
+      ),
+    ).rejects.toThrow('A resolution note is required before marking resolved');
+
+    expect(investigation.save).not.toHaveBeenCalled();
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });
+
+  it('requires a review note before closing an investigation', async () => {
+    const investigation = makeDocument({
+      investigationId,
+      organizationId: orgA,
+      title: 'Review missing receipt',
+      status: 'Resolved',
+      priority: 'High',
+      resolutionNote: 'Receipt verified',
+      history: [],
+    });
+
+    model.findOne.mockReturnValue({
+      session: jest.fn().mockResolvedValue(investigation),
+    });
+
+    await expect(
+      service.update(
+        investigationId,
+        { status: 'Closed - reviewed' } as any,
+        actor,
+        context,
+      ),
+    ).rejects.toThrow('A review note is required before closing');
+
+    expect(investigation.save).not.toHaveBeenCalled();
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });
+
+  it('records resolution history and review metadata for a valid closure', async () => {
+    const investigation = makeDocument({
+      investigationId,
+      organizationId: orgA,
+      title: 'Review missing receipt',
+      status: 'Resolved',
+      priority: 'High',
+      resolutionNote: 'Receipt verified',
+      history: [],
+    });
+
+    model.findOne.mockReturnValue({
+      session: jest.fn().mockResolvedValue(investigation),
+    });
+
+    await service.update(
+      investigationId,
+      {
+        status: 'Closed - reviewed',
+        reviewNote: 'Independent review completed',
+        organizationId: orgB,
+        tenantId: orgB,
+      } as any,
+      actor,
+      context,
+    );
+
+    expect(investigation.status).toBe('Closed - reviewed');
+    expect(investigation.reviewedBy).toBe('owner@example.com');
+    expect(investigation.reviewedAt).toBeInstanceOf(Date);
+    expect(investigation.history[0]).toMatchObject({
+      actor: 'owner@example.com',
+      action: 'UPDATED',
+      reviewNote: 'Independent review completed',
+    });
+    expect(investigation.organizationId).toBe(orgA);
+    expect(investigation.save).toHaveBeenCalledWith({ session });
+    expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+  });
+
+  it('propagates audit failure so the UnitOfWork can roll back the create', async () => {
+    model.create.mockResolvedValue([
+      makeDocument({
+        investigationId,
+        organizationId: orgA,
+        title: 'Review missing receipt',
+        toObject: jest.fn(),
+      }),
+    ]);
+
+    audit.recordForTenant.mockRejectedValue(new Error('Audit storage unavailable'));
+
+    await expect(
+      service.create(validCreateDto() as any, actor, context),
+    ).rejects.toThrow('Audit storage unavailable');
+
+    expect(uow.run).toHaveBeenCalledTimes(1);
+    expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+  });
+});
+
+==========================================================================================
+FILE: src/auth/roles.decorator.ts
+==========================================================================================
+import {SetMetadata} from '@nestjs/common';
+export const IS_PUBLIC_KEY='isPublic';
+export const Public=()=>SetMetadata(IS_PUBLIC_KEY,true);
+export const ROLES_KEY='roles';
+export const Roles=(...roles:string[])=>SetMetadata(ROLES_KEY,roles);
+
+
+==========================================================================================
+FILE: src/auth/roles.guard.ts
+==========================================================================================
+
+import {
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Reflector } from '@nestjs/core';
+import { JwtService } from '@nestjs/jwt';
+import { Model } from 'mongoose';
+import { IS_PUBLIC_KEY, ROLES_KEY } from './roles.decorator';
+import { User } from './user.schema';
+
+@Injectable()
+export class AuthGuard implements CanActivate {
+  constructor(
+    private readonly jwt: JwtService,
+    private readonly reflector: Reflector,
+    @InjectModel(User.name)
+    private readonly users: Model<User>,
+  ) {}
+
+  async canActivate(ctx: ExecutionContext): Promise<boolean> {
+    const isPublic = this.reflector.getAllAndOverride<boolean>(
+      IS_PUBLIC_KEY,
+      [ctx.getHandler(), ctx.getClass()],
+    );
+
+    if (isPublic) {
+      return true;
+    }
+
+    const req = ctx.switchToHttp().getRequest();
+    const authorization = req.headers?.authorization;
+
+    if (typeof authorization !== 'string') {
+      throw new UnauthorizedException('Sign in required');
+    }
+
+    const bearerMatch = /^Bearer\s+(\S+)$/i.exec(authorization.trim());
+
+    if (!bearerMatch) {
+      throw new UnauthorizedException('Sign in required');
+    }
+
+    const token = bearerMatch[1];
+
+    let claims: Record<string, unknown>;
+
+    try {
+      claims = await this.jwt.verifyAsync<Record<string, unknown>>(token);
+    } catch {
+      throw new UnauthorizedException('Invalid or expired session');
+    }
+
+    const subject = claims.sub;
+
+    if (
+      typeof subject !== 'string' ||
+      !/^[a-fA-F0-9]{24}$/.test(subject)
+    ) {
+      throw new UnauthorizedException('Invalid or expired session');
+    }
+
+    // The database is authoritative for current account status and role.
+    // Database failures intentionally propagate rather than being
+    // incorrectly reported as invalid JWTs.
+    const account = await this.users
+      .findById(subject)
+      .select('_id email role active')
+      .exec();
+
+    if (!account || account.active !== true) {
+      throw new UnauthorizedException('Account is unavailable');
+    }
+
+    req.user = {
+      ...claims,
+      sub: String(account._id),
+      email: account.email,
+      role: account.role,
+    };
+
+    const roles = this.reflector.getAllAndOverride<string[]>(
+      ROLES_KEY,
+      [ctx.getHandler(), ctx.getClass()],
+    );
+
+    if (roles?.length && !roles.includes(account.role)) {
+      throw new ForbiddenException(
+        'Your account cannot access this action',
+      );
+    }
+
+    return true;
+  }
+}
+
+export { AuthGuard as RolesGuard };
+
+
+==========================================================================================
+FILE: src/auth/jwt-auth.guard.ts
+==========================================================================================
+import { Injectable } from '@nestjs/common';
+import { AuthGuard } from '@nestjs/passport';
+
+@Injectable()
+export class JwtAuthGuard extends AuthGuard('jwt') {}
+
+==========================================================================================
+FILE: src/main.ts
+==========================================================================================
+import 'dotenv/config';
+import 'reflect-metadata';
+import { ValidationPipe } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { json, urlencoded } from 'express';
+import { AppModule } from './app.module';
+import { MongoExceptionFilter } from './common/mongo-exception.filter';
+
+async function bootstrap() {
+  // Fail fast if JWT_SECRET is missing or weak.
+  // Prevents accidentally deploying an app that signs tokens with an empty/default secret.
+  const jwtSecret = process.env.JWT_SECRET;
+  if (!jwtSecret || jwtSecret.length < 32) {
+    console.error(
+      'FATAL: JWT_SECRET must be set to a string of at least 32 characters. Refusing to start.'
+    );
+    process.exit(1);
+  }
+
+  const app = await NestFactory.create(AppModule, { bodyParser: false });
+  app.use(json({ limit: '5mb' }));
+  app.use(urlencoded({ extended: true, limit: '5mb' }));
+  app.setGlobalPrefix('api');
+  app.enableCors({
+  origin: process.env.WEB_ORIGIN || 'http://localhost:3000',
+  methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'X-Requested-With', 'X-Organization-Id'],
+  credentials: true,
+});
+  app.useGlobalPipes(
+    new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true })
+  );
+  app.useGlobalFilters(new MongoExceptionFilter());
+
+  const port = process.env.PORT ?? 4000;
+  await app.listen(port, '0.0.0.0');
+  //await app.listen(process.env.PORT || 4000);
+}
+bootstrap();
+
+==========================================================================================
+FILE: src/app.module.ts
+==========================================================================================
+import { RegistryPersistenceModule } from './registry-persistence/registry-persistence.module';
+import {SalesModule} from './sales/sales.module';
+import {InventoryModule} from './inventory/inventory.module';
+import { FieldCaptureModule } from './field-capture/field-capture.module';
+import { FieldWorkforceModule } from './field-workforce/field-workforce.module';
+import { ApiaryActionsModule } from './apiary-actions/apiary-actions.module';
+import { ApiaryIntelligenceModule } from './apiary-intelligence/apiary-intelligence.module';
+import { ApiaryOperationsModule } from './apiary-operations/apiary-operations.module';
+import {OrganizationsModule} from './organizations/organizations.module';
+import {NotificationPoliciesModule} from './notification-policies/notification-policies.module';
+import {CaseEvidenceModule} from './case-evidence/case-evidence.module';
+import { FinancialInvestigationCasesModule } from './financial-investigation-cases/financial-investigation-cases.module';
+import { MonthlyFinancialCloseModule } from './monthly-financial-close/monthly-financial-close.module';
+import { CapitalSpendVerificationModule } from './capital-spend-verification/capital-spend-verification.module';
+import { CapitalAllocationModule } from './capital-allocation/capital-allocation.module';
+import { ReinvestmentDecisionEngineModule } from './reinvestment-decision-engine/reinvestment-decision-engine.module';
+import { FinancialControlPerformanceModule } from './financial-control-performance/financial-control-performance.module';
+import { FinancialControlReportModule } from './financial-control-report/financial-control-report.module';
+import { FinancialEscalationsModule } from './financial-escalations/financial-escalations.module';
+import { FinancialAuditTrailModule } from './financial-audit-trail/financial-audit-trail.module';
+import { FinancialEvidenceModule } from './financial-evidence/financial-evidence.module';
+import { FinancialActionCentreModule } from './financial-action-centre/financial-action-centre.module';
+import { FinancialGovernanceModule } from './financial-governance/financial-governance.module';
+import { FinancialInvestigationModule } from './financial-investigations/financial-investigation.module';
+import { FinancialExceptionsModule } from './financial-exceptions/financial-exceptions.module';
+import { StatementMatchingModule } from './statement-matching/statement-matching.module';
+import { FinancialReconciliationModule } from './financial-reconciliation/financial-reconciliation.module';
+import { FinancialReportsModule } from './financial-reports/financial-reports.module';
+import { CorrectiveActionsModule } from './corrective-actions/corrective-actions.module';
+import { FieldInspectionsModule } from './field-inspections/field-inspections.module';
+import { FieldNavigationModule } from './field-navigation/field-navigation.module';
+import { FarmMapModule } from './farm-map/farm-map.module';
+import { PhotoEvidenceModule } from './photo-evidence/photo-evidence.module';
+import { FieldVerificationModule } from './field-verification/field-verification.module';
+import { FinanceModule } from './finance/finance.module';
+import { FieldLogsModule } from './field-logs/field-logs.module';
+import { TasksModule } from './tasks/tasks.module';
+import { VideoEvidenceModule } from './video-evidence/video-evidence.module';
+import {HarvestIntakeModule} from './harvest-intake/harvest-intake.module';
+import { BiologicalAssetsModule } from './biological-assets/biological-assets.module';
+import { CommonModule } from './common/common.module';
+import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {HealthController} from './health.controller';import {PlantationsModule} from './plantations/plantations.module';import {HivesModule} from './hives/hives.module';import {AuthModule} from './auth/auth.module';import {InspectionsModule} from './inspections/inspections.module';import {EvidenceModule} from './evidence/evidence.module';import {AuditModule} from './audit/audit.module';import {DashboardModule} from './dashboard/dashboard.module';import {GrowthModule} from './growth/growth.module';import {HarvestModule} from './harvest/harvest.module';import {RegenerationModule} from './regeneration/regeneration.module';import {NurseryModule} from './nursery/nursery.module';import {WorkforceModule} from './workforce/workforce.module';import {CostIntelligenceModule} from './cost-intelligence/cost-intelligence.module';import {CashflowModule} from './cashflow/cashflow.module';import {InvestmentModule} from './investment/investment.module';import {RiskManagementModule} from './risk-management/risk-management.module';import {MaintenanceModule} from './maintenance/maintenance.module';import {ProcurementModule} from './procurement/procurement.module';import {InventoryControlModule} from './inventory-control/inventory-control.module';import {IntegrationWorkflowsModule} from './integration-workflows/integration-workflows.module';import {ManagementIntelligenceModule} from './management-intelligence/management-intelligence.module';import {DataIntegrityModule} from './data-integrity/data-integrity.module';import {BackupContinuityModule} from './backup-continuity/backup-continuity.module';import {PerformanceStrategyModule} from './performance-strategy/performance-strategy.module';import {PerformanceIntelligenceModule} from './performance-intelligence/performance-intelligence.module';import {AlertCenterModule} from './alert-center/alert-center.module';import {CommandCentreModule} from './command-centre/command-centre.module';import {StandardOperatingProceduresModule} from './standard-operating-procedures/standard-operating-procedures.module';@Module({imports:[CommonModule,SalesModule,InventoryModule,FieldCaptureModule,FieldWorkforceModule,ApiaryActionsModule,ApiaryIntelligenceModule,ApiaryOperationsModule,OrganizationsModule,NotificationPoliciesModule,CaseEvidenceModule, FinancialInvestigationCasesModule, MonthlyFinancialCloseModule, CapitalSpendVerificationModule, CapitalAllocationModule, ReinvestmentDecisionEngineModule, FinancialControlPerformanceModule, FinancialControlReportModule, FinancialEscalationsModule, FinancialAuditTrailModule, FinancialEvidenceModule, FinancialActionCentreModule, FinancialGovernanceModule, FinancialInvestigationModule, FinancialExceptionsModule, StatementMatchingModule, FinancialReconciliationModule, 
+    CorrectiveActionsModule,
+    FieldInspectionsModule,
+    FieldLogsModule,
+    TasksModule,
+    VideoEvidenceModule,
+    FieldNavigationModule,
+    FarmMapModule,MongooseModule.forRoot(process.env.MONGODB_URI||'mongodb://127.0.0.1:27017/forestos'),AuthModule,PlantationsModule,HivesModule,InspectionsModule,EvidenceModule,AuditModule,DashboardModule,GrowthModule,HarvestModule, HarvestIntakeModule, RegenerationModule,NurseryModule,WorkforceModule,CostIntelligenceModule,CashflowModule,InvestmentModule,RiskManagementModule,MaintenanceModule,ProcurementModule,BiologicalAssetsModule,InventoryControlModule,IntegrationWorkflowsModule,ManagementIntelligenceModule,DataIntegrityModule,BackupContinuityModule,PerformanceStrategyModule,PerformanceIntelligenceModule,AlertCenterModule,CommandCentreModule,StandardOperatingProceduresModule, RegistryPersistenceModule, FinancialReportsModule, FieldVerificationModule, PhotoEvidenceModule, FinanceModule],controllers:[HealthController]}) export class AppModule{}
+
+==========================================================================================
+FILE: src/organizations/organization-membership.schema.ts
+==========================================================================================
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
+
+export type OrganizationMembershipDocument =
+  HydratedDocument<OrganizationMembership>;
+
+@Schema({ timestamps: true, versionKey: false })
+export class OrganizationMembership {
+  @Prop({ required: true, index: true, trim: true, lowercase: true })
+  userId!: string;
+
+  @Prop({ required: true, index: true, trim: true })
+  organizationId!: string;
+
+  @Prop({
+    required: true,
+    enum: ['owner', 'admin', 'manager', 'field_worker', 'finance', 'viewer'],
+  })
+  role!: string;
+
+  @Prop({ type: String, enum: ['active', 'suspended'], default: 'active' })
+  status!: string;
+
+  @Prop({ required: true, trim: true })
+  addedBy!: string;
+}
+
+export const OrganizationMembershipSchema =
+  SchemaFactory.createForClass(OrganizationMembership);
+
+OrganizationMembershipSchema.index(
+  { userId: 1, organizationId: 1 },
+  { unique: true },
+);
+
+OrganizationMembershipSchema.index({ organizationId: 1, status: 1, role: 1 });
+
+==========================================================================================
+FILE: src/organizations/organization.schema.ts
+==========================================================================================
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
+
+@Schema({ timestamps: true, versionKey: false })
+export class Organization {
+  @Prop({
+    required: true,
+    trim: true,
+    lowercase: true,
+    match: /^[a-z0-9][a-z0-9-]{2,62}$/,
+  })
+  slug!: string;
+
+  @Prop({ required: true, trim: true, maxlength: 160 })
+  name!: string;
+
+  @Prop({ type: String, enum: ['active', 'suspended'], default: 'active' })
+  status!: string;
+
+  @Prop({ type: String, trim: true, maxlength: 3, default: 'UGX' })
+  baseCurrency!: string;
+
+  @Prop({ type: String, trim: true, maxlength: 100, default: 'Africa/Kampala' })
+  timezone!: string;
+
+  @Prop({ type: String, trim: true, maxlength: 80 })
+  country?: string;
+
+  @Prop({ required: true, trim: true, maxlength: 120 })
+  createdBy!: string;
+
+  @Prop({ type: Number, default: 1 })
+  recordVersion!: number;
+}
+
+export type OrganizationDocument = HydratedDocument<Organization>;
+
+export const OrganizationSchema = SchemaFactory.createForClass(Organization);
+
+OrganizationSchema.index({ slug: 1 }, { unique: true });
+OrganizationSchema.index({ status: 1, createdAt: -1 });
+
+
+
+
+// import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+// import { HydratedDocument } from 'mongoose';
+
+// export type OrganizationDocument = HydratedDocument<Organization>;
+
+// @Schema({ timestamps: true, versionKey: false })
+// export class Organization {
+//   @Prop({
+//     required: true,
+//     unique: true,
+//     trim: true,
+//     lowercase: true,
+//     match: /^[a-z0-9][a-z0-9-]{2,62}$/,
+//   })
+//   slug!: string;
+
+//   @Prop({ required: true, trim: true, maxlength: 160 })
+//   name!: string;
+
+//   @Prop({ type: String, enum: ['active', 'suspended'], default: 'active' })
+//   status!: string;
+
+//   @Prop({ type: String, trim: true, maxlength: 3, default: 'UGX' })
+//   baseCurrency!: string;
+
+//   @Prop({ type: String, trim: true, maxlength: 100, default: 'Africa/Kampala' })
+//   timezone!: string;
+
+//   @Prop({ type: String, trim: true, maxlength: 80 })
+//   country?: string;
+
+//   @Prop({ required: true, trim: true, maxlength: 120 })
+//   createdBy!: string;
+
+//   @Prop({ type: Number, default: 1 })
+//   recordVersion!: number;
+// }
+
+// export const OrganizationSchema = SchemaFactory.createForClass(Organization);
+
+// OrganizationSchema.index({ slug: 1 }, { unique: true });
+// OrganizationSchema.index({ status: 1, createdAt: -1 });
+
+==========================================================================================
+FILE: src/audit/audit.service.ts
+==========================================================================================
+import { ForbiddenException, Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { ClientSession, Model } from 'mongoose';
+import { AuditEvent } from './audit.schema';
+
+/** Trusted identity must come from the authenticated server-side request context. */
+export interface AuditTenantContext {
+  tenantId: string;
+  actorEmail: string;
+}
+
+@Injectable()
+export class AuditService {
+  constructor(@InjectModel(AuditEvent.name) private readonly model: Model<AuditEvent>) {}
+
+  /**
+   * Compatibility writer for legacy call sites. Events written here have no tenantId
+   * and are intentionally excluded from tenant-scoped listings until reconciled.
+   * New tenant-aware call sites should use recordForTenant().
+   */
+  record(actorEmail:string,action:string,entityType:string,entityId:string,summary:string,metadata?:Record<string,unknown>) {
+    return this.model.create({ actorEmail: actorEmail.toLowerCase(), action, entityType, entityId, summary, metadata });
+  }
+
+  /** Explicitly attributes an event to a validated tenant and actor. */
+  recordForTenant(
+    context: AuditTenantContext,
+    action: string,
+    entityType: string,
+    entityId: string,
+    summary: string,
+    metadata?: Record<string, unknown>,
+    session?: ClientSession,
+  ) {
+    const tenantId = typeof context?.tenantId === 'string' ? context.tenantId.trim() : '';
+    const actorEmail = typeof context?.actorEmail === 'string' ? context.actorEmail.trim().toLowerCase() : '';
+    if (!tenantId || !actorEmail) throw new ForbiddenException('Trusted tenant and actor context are required for tenant-aware audit events');
+
+    const document = { tenantId, actorEmail, action, entityType, entityId, summary, metadata };
+
+    if (session) {
+      return this.model.create([document], { session }).then(([event]) => event);
+    }
+
+    return this.model.create(document);
+  }
+
+  /** Tenant-scoped listing. Missing tenant context fails closed. */
+  list(tenantId: string, limit = 100) {
+    const trustedTenantId = typeof tenantId === 'string' ? tenantId.trim() : '';
+    if (!trustedTenantId) throw new ForbiddenException('Tenant context is required to list audit events');
+    const safeLimit = Math.min(Math.max(Number.isFinite(limit) ? Math.trunc(limit) : 100, 1), 200);
+    return this.model.find({ tenantId: trustedTenantId }).sort({ createdAt: -1 }).limit(safeLimit).lean();
+  }
+}
+
+
+==========================================================================================
+FILE: src/common/unit-of-work.ts
+==========================================================================================
+import { Injectable } from '@nestjs/common';
+import { InjectConnection } from '@nestjs/mongoose';
+import { ClientSession, Connection } from 'mongoose';
+
+/**
+ * Runs a business operation inside a single MongoDB transaction.
+ *
+ * NetSuite-style contract:
+ *   - Either every write inside `work()` commits, or none do.
+ *   - Nested writes (e.g. hive create + GL acquisition + GL harvest) share
+ *     the same session, so a downstream failure rolls back the upstream write.
+ *
+ * Callers must NEVER start their own session when already inside `run()`.
+ * If you need a session, pass it down â€” never open a new one.
+ */
+@Injectable()
+export class UnitOfWork {
+  constructor(@InjectConnection() private readonly conn: Connection) {}
+
+  async run<T>(work: (session: ClientSession) => Promise<T>): Promise<T> {
+    const session = await this.conn.startSession();
+    try {
+      let result!: T;
+      await session.withTransaction(async () => {
+        result = await work(session);
+      });
+      return result;
+    } finally {
+      await session.endSession();
+    }
+  }
+}
+
+========== ORGANIZATION HEADER / ROLE PATTERNS ==========
+
+--- resolveContext ---
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:26: return this.organizationAccess.resolveContext(String(userId), organizationId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.controller.ts:13: return this.organizationAccess.resolveContext(userId, organizationId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-intelligence\apiary-intelligence.controller.ts:12: return this.organizationAccess.resolveContext(userId, organizationId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-operations\apiary-operations.controller.ts:16: return this.organizationAccess.resolveContext(userId, organizationId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.controller.ts:36: const context = await this.organizationAccess.resolveContext(userId, organizationId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets.controller.ts:18: return this.organizationAccess.resolveContext(String(userId), organizationId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.controller.spec.ts:29: resolveContext: jest.fn().mockResolvedValue(context),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.controller.spec.ts:40: expect(organizationAccess.resolveContext).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.controller.spec.ts:49: expect(organizationAccess.resolveContext).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.controller.spec.ts:59: expect(organizationAccess.resolveContext).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.controller.spec.ts:72: expect(organizationAccess.resolveContext).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.controller.spec.ts:85: expect(organizationAccess.resolveContext).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.controller.spec.ts:100: expect(organizationAccess.resolveContext).toHaveBeenCalledWith(userId, orgId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.controller.spec.ts:126: expect(organizationAccess.resolveContext).toHaveBeenCalledWith(userId, orgId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.controller.spec.ts:135: organizationAccess.resolveContext.mockRejectedValue(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.controller.ts:20: return this.organizationAccess.resolveContext(String(userId), organizationId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.controller.ts:24: const context = await this.organizationAccess.resolveContext(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\evidence\evidence.controller.ts:32: return this.organizationAccess.resolveContext(String(userId), organizationId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.controller.ts:15: return this.access.resolveContext(userId, orgId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.controller.ts:12: return this.access.resolveContext(userId, orgId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.controller.ts:19: return this.organizationAccess.resolveContext(String(userId), organizationId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.controller.spec.ts:13: let organizationAccess: { resolveContext: jest.Mock };
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.controller.spec.ts:21: resolveContext: jest.fn().mockResolvedValue(context),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.controller.spec.ts:37: expect(organizationAccess.resolveContext).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.controller.spec.ts:50: expect(organizationAccess.resolveContext).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.controller.spec.ts:63: expect(organizationAccess.resolveContext).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.controller.spec.ts:74: expect(organizationAccess.resolveContext).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.controller.spec.ts:83: expect(organizationAccess.resolveContext).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.controller.spec.ts:98: organizationAccess.resolveContext.mockRejectedValue(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.controller.ts:34: return this.organizationAccess.resolveContext(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.spec.ts:37: resolveContext: jest.fn().mockResolvedValue(context),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.spec.ts:84: expect(access.resolveContext).toHaveBeenCalledTimes(1);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.spec.ts:85: expect(access.resolveContext).toHaveBeenCalledWith(userId, requestedOrgId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.spec.ts:95: expect(access.resolveContext).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.spec.ts:104: expect(access.resolveContext).not.toHaveBeenCalled();
+
+--- organizationId ---
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:22: private async context(req: any, organizationId?: string) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:25: if (!organizationId) throw new BadRequestException('Set X-Organization-Id to an organization you belong to');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:26: return this.organizationAccess.resolveContext(String(userId), organizationId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:39: @Headers('x-organization-id') organizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:44: await this.context(req, organizationId),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:54: @Headers('x-organization-id') organizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:56: return this.journals.detail(await this.context(req, organizationId), id);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:63: @Headers('x-organization-id') organizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:65: return this.journals.createManual(await this.context(req, organizationId), body, this.actor(req));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:73: @Headers('x-organization-id') organizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:75: return this.journals.reverse(await this.context(req, organizationId), id, body.reason, this.actor(req));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:83: @Headers('x-organization-id') organizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:85: return this.periods.list(await this.context(req, organizationId));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:93: @Headers('x-organization-id') organizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:96: await this.context(req, organizationId),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:108: @Headers('x-organization-id') organizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:111: await this.context(req, organizationId),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:123: @Headers('x-organization-id') organizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:132: await this.context(req, organizationId),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:142: @Headers('x-organization-id') organizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:149: await this.context(req, organizationId),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:159: @Headers('x-organization-id') organizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:165: await this.context(req, organizationId),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:174: @Headers('x-organization-id') organizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:180: await this.context(req, organizationId),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:191: @Headers('x-organization-id') organizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:193: return this.backfill.backfill(await this.context(req, organizationId));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.schema.ts:7: @Prop({ required: true, index: true }) organizationId!: string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.schema.ts:29: ChartOfAccountSchema.index({ organizationId: 1, code: 1 }, { unique: true });
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.schema.ts:34: @Prop({ required: true, index: true }) organizationId!: string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.schema.ts:50: { organizationId: 1, periodStart: 1, periodEnd: 1 },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.schema.ts:57: @Prop({ required: true, index: true }) organizationId!: string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.schema.ts:77: JournalEntrySchema.index({ organizationId: 1, journalNumber: 1 }, { unique: true });
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.schema.ts:79: { organizationId: 1, sourceType: 1, sourceId: 1 },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.schema.ts:82: JournalEntrySchema.index({ organizationId: 1, date: -1 });
+
+--- x-organization ---
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\main.ts:27: allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'X-Requested-With', 'X-Organization-Id'],
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:25: if (!organizationId) throw new BadRequestException('Set X-Organization-Id to an organization you belong to');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:39: @Headers('x-organization-id') organizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:54: @Headers('x-organization-id') organizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:63: @Headers('x-organization-id') organizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:73: @Headers('x-organization-id') organizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:83: @Headers('x-organization-id') organizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:93: @Headers('x-organization-id') organizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:108: @Headers('x-organization-id') organizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:123: @Headers('x-organization-id') organizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:142: @Headers('x-organization-id') organizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:159: @Headers('x-organization-id') organizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:174: @Headers('x-organization-id') organizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:191: @Headers('x-organization-id') organizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.controller.ts:12: if (!organizationId) throw new BadRequestException('Set X-Organization-Id to an organization you belong to');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.controller.ts:17: async list(@Req() req: any, @Headers('x-organization-id') organizationId?: string, @Query() query?: any) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.controller.ts:22: async summary(@Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.controller.ts:27: async history(@Param('id') id: string, @Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.controller.ts:32: async create(@Body() body: any, @Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.controller.ts:38: async update(@Param('id') id: string, @Body() body: any, @Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-intelligence\apiary-intelligence.controller.ts:11: if (!organizationId) throw new BadRequestException('Set X-Organization-Id to an organization you belong to');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-intelligence\apiary-intelligence.controller.ts:15: async dashboard(@Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-intelligence\apiary-intelligence.controller.ts:19: async productivity(@Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-operations\apiary-operations.controller.ts:15: if (!organizationId) throw new BadRequestException('Set X-Organization-Id to an organization you belong to');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-operations\apiary-operations.controller.ts:22: @Headers('x-organization-id') organizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-operations\apiary-operations.controller.ts:32: @Headers('x-organization-id') organizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-operations\apiary-operations.controller.ts:41: @Headers('x-organization-id') organizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-operations\apiary-operations.controller.ts:51: @Headers('x-organization-id') organizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-operations\apiary-operations.controller.ts:58: async harvestSummary(@Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.controller.ts:24: @Headers('x-organization-id') organizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.controller.ts:33: 'Set X-Organization-Id to an organization you belong to',
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets.controller.ts:17: if (!organizationId) throw new BadRequestException('Set X-Organization-Id');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets.controller.ts:27: async list(@Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets.controller.ts:34: @Headers('x-organization-id') organizationId?: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets.controller.ts:44: @Headers('x-organization-id') organizationId?: string,
+
+--- @Roles ---
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:11: @Roles('owner')
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\alert-center\alert-center.controller.ts:5: @Roles('owner')
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.controller.ts:20: @Roles('owner')
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\auth\auth.controller.ts:24: @Post('users') @Roles('owner') async createWorker(@Body() body:{email?:string;password?:string;role?:string}){
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\backup-continuity\backup-continuity.controller.ts:5: @Roles('owner')
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets.controller.ts:7: @Roles('owner')
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.controller.ts:5: @Roles('owner')
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.controller.ts:5: @Roles('owner')
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.controller.ts:8: @Controller('case-evidence') @Roles('owner')
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.controller.ts:6: @Roles('owner')
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.controller.ts:5: @Roles('owner')
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cost-intelligence\cost-intelligence.controller.ts:5: @Roles('owner')
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.controller.ts:13: @Roles('owner')
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.controller.ts:37: // export class DashboardController {constructor(private readonly service:DashboardService){} @Roles('owner') @Get('summary') summary(){return this.service.summary();}}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.controller.ts:5: @Roles('owner')
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\evidence\evidence.controller.ts:48: @Roles('owner', 'field_worker')
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\evidence\evidence.controller.ts:83: //  @Roles('owner','field_worker') @Post() create(@Body() dto:CreateEvidenceDto,@Req() req:any){return this.service.create(dto,req.user);}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\farm-map\farm-map.controller.ts:12: @Post(':id/archive') @Roles('owner') archive(@Param('id') id:string) { return this.service.archive(id); }
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-navigation\field-navigation.controller.ts:24: @Roles('owner')
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-verification\field-verification.controller.ts:18: @Patch(':id/approve') @Roles('owner') async approve(@Param('id') id:string,@Body() dto:ReviewFieldVerificationDto,@Req() req:any){
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-verification\field-verification.controller.ts:21: @Patch(':id/reject') @Roles('owner') async reject(@Param('id') id:string,@Body() dto:ReviewFieldVerificationDto,@Req() req:any){
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.controller.ts:8: @Roles('owner')
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-action-centre\financial-action-centre.controller.ts:7: @Roles('owner')
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-audit-trail\financial-audit-trail.controller.ts:6: @Roles('owner')
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-control-performance\financial-control-performance.controller.ts:5: @Roles('owner')
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-control-report\financial-control-report.controller.ts:5: @Roles('owner')
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-escalations\financial-escalations.controller.ts:6: @Roles('owner')
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-evidence\financial-evidence.controller.ts:7: @Roles('owner')
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.controller.ts:14: @Roles('owner')
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-governance\financial-governance.controller.ts:6: @Roles('owner')
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.ts:19: @Roles('owner')
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.controller.ts:22: @Roles('owner')
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts:19: @Roles('owner')
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reports\financial-reports.controller.ts:6: @Roles('owner')
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\growth\growth.controller.ts:17: @Roles('owner','admin','manager') @Post() async create(@Body() dto:CreateGrowthSampleDto,@Req() req:any,@Headers('x-organization-id') organizationId?:string){
+
+--- recordForTenant ---
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.service.ts:19: * New tenant-aware call sites should use recordForTenant().
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.service.ts:26: recordForTenant(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:54: recordForTenant: jest.fn().mockResolvedValue(undefined),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:179: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:247: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:272: expect(audit.recordForTenant).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:347: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:382: expect(audit.recordForTenant).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:419: audit.recordForTenant.mockRejectedValue(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:434: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:451: audit.recordForTenant.mockRejectedValue(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:469: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:488: audit.recordForTenant.mockRejectedValue(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:509: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:131: await this.audit.recordForTenant(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:198: await this.audit.recordForTenant(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:282: await this.audit.recordForTenant(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:78: recordForTenant: jest.fn().mockResolvedValue(undefined),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:236: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:258: audit.recordForTenant.mockRejectedValue(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:278: expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:302: expect(audit.recordForTenant).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:326: expect(audit.recordForTenant).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:375: expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:393: expect(audit.recordForTenant).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:437: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:504: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:530: expect(audit.recordForTenant).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:70: await this.audit.recordForTenant(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:56: recordForTenant: jest.fn().mockResolvedValue(undefined),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:154: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:227: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:250: expect(audit.recordForTenant).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:277: expect(audit.recordForTenant).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:305: expect(audit.recordForTenant).not.toHaveBeenCalled();
+
+--- uow.run ---
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:167: expect(uow.run).toHaveBeenCalledTimes(1);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:197: expect(uow.run).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:225: expect(uow.run).toHaveBeenCalledTimes(1);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:286: expect(uow.run).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:321: expect(uow.run).toHaveBeenCalledTimes(1);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:399: expect(uow.run).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:410: expect(uow.run).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:123: return this.uow.run(async (session: ClientSession) => {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:183: return this.uow.run(async (session: ClientSession) => {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:266: return this.uow.run(async (session: ClientSession) => {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:201: expect(uow.run).toHaveBeenCalledTimes(1);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:252: expect(uow.run).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:277: expect(uow.run).toHaveBeenCalledTimes(1);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:455: expect(uow.run).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:538: expect(uow.run).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:132: return this.uow.run(async (session: ClientSession) => {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:191: return this.uow.run(async (session: ClientSession) => {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:325: return this.uow.run(async (session: ClientSession) => {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:380: return this.uow.run(async (session: ClientSession) => {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:132: expect(uow.run).toHaveBeenCalledTimes(1);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:174: expect(uow.run).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:183: expect(uow.run).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:192: expect(uow.run).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:364: expect(uow.run).toHaveBeenCalledTimes(1);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.ts:112: const item = await this.uow.run(async (session) => {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.ts:177: const item = await this.uow.run(async (session) => {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:121: expect(uow.run).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:133: expect(uow.run).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:153: expect(uow.run).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:270: expect(uow.run).toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:134: return this.uow.run(async (session: ClientSession) => {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:221: return this.uow.run(async (session: ClientSession) => {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:104: expect(uow.run).toHaveBeenCalledTimes(1);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:144: expect(uow.run).toHaveBeenCalledTimes(1);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:183: expect(uow.run).toHaveBeenCalledTimes(1);
+
+--- withTransaction ---
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.ts:61: await session.withTransaction(async () => {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\common\unit-of-work.ts:24: await session.withTransaction(async () => {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory-control\inventory-control.service.ts:103: await session.withTransaction(async () => {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory-control\inventory-control.service.ts:189: await session.withTransaction(async () => {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\registry-persistence\registry-persistence.service.ts:45: await session.withTransaction(async () => {

@@ -1,0 +1,288 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261212010429
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\katon\AppData\Local\Programs\Microsoft VS Code\fd90a6deb0\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 15164
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+
+========== STAGE 4BE-11F3: JEST DISCOVERY ==========
+Repository: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity
+
+[1] PHYSICAL TEST FILE CHECK
+
+FOUND: apps\api\src\field-inspections\field-inspections.controller.spec.ts
+Size: 2137
+SHA256: 0825819C12D435F0EDBCA0E7626E9E9031BF9DEAF2799580BF113D2F72061444
+First 12 lines:
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { FieldInspectionsController } from './field-inspections.controller';
+
+describe('FieldInspectionsController tenant boundary', () => {
+  const service: any = { list: jest.fn(), create: jest.fn(), submit: jest.fn(), review: jest.fn() };
+  const access: any = { resolveContext: jest.fn() };
+  let controller: FieldInspectionsController;
+  const context = { organizationId: '64b000000000000000000001', userId: '64b000000000000000000010', roles: ['manager'] };
+  const req = { user: { sub: context.userId, email: 'manager@example.test', roles: ['owner'] } };
+  beforeEach(() => { jest.clearAllMocks(); access.resolveContext.mockResolvedValue(context); controller = new FieldInspectionsController(service, access); });
+
+  it('fails closed when X-Organization-Id is missing', async () => {
+
+FOUND: apps\api\src\field-inspections\field-inspections.service.spec.ts
+Size: 4592
+SHA256: 4EC7FDF6F0BCB93DDE0B037799E63B9A082284472DC2D9A04E6653E5E059CC11
+First 12 lines:
+import { FieldInspectionsService } from './field-inspections.service';
+import { NotFoundException } from '@nestjs/common';
+
+describe('FieldInspectionsService tenant scoping', () => {
+  const session: any = {};
+  const audit: any = { recordForTenant: jest.fn().mockResolvedValue(undefined) };
+  const uow: any = { run: jest.fn(async (work: any) => work(session)) };
+  const model: any = { find: jest.fn(), findOne: jest.fn() };
+  const context: any = { organizationId: '64b000000000000000000001', userId: '64b000000000000000000010', roles: ['owner'] };
+  const user = { email: 'owner@example.test', roles: ['viewer'] };
+  let service: FieldInspectionsService;
+  beforeEach(() => { jest.clearAllMocks(); service = new FieldInspectionsService(model, audit, uow); });
+
+FOUND: apps\api\src\corrective-actions\corrective-actions.controller.spec.ts
+Size: 1823
+SHA256: 0C2B4A0146460847BDB6AA79760808003EA1BA1D360CB7BA9E5A733023176746
+First 12 lines:
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { CorrectiveActionsController } from './corrective-actions.controller';
+
+describe('CorrectiveActionsController tenant boundary', () => {
+  const service: any = { list: jest.fn(), analytics: jest.fn(), create: jest.fn(), createFromInspection: jest.fn(), update: jest.fn(), review: jest.fn() };
+  const access: any = { resolveContext: jest.fn() };
+  const context = { organizationId: '64b000000000000000000001', userId: '64b000000000000000000010', roles: ['manager'] };
+  const req = { user: { sub: context.userId, email: 'manager@example.test', roles: ['owner'] } };
+  let controller: CorrectiveActionsController;
+  beforeEach(() => { jest.clearAllMocks(); access.resolveContext.mockResolvedValue(context); controller = new CorrectiveActionsController(service, access); });
+
+  it('fails closed when organisation header is absent', async () => {
+
+FOUND: apps\api\src\corrective-actions\corrective-actions.service.spec.ts
+Size: 7518
+SHA256: 2E26F7295787B39E9FB93C461D8B778A88B93375D099C545B18525B489E62348
+First 12 lines:
+import { CorrectiveActionsService } from './corrective-actions.service';
+import { NotFoundException } from '@nestjs/common';
+
+describe('CorrectiveActionsService tenant scoping', () => {
+  const session: any = {};
+  const audit: any = { recordForTenant: jest.fn().mockResolvedValue(undefined) };
+  const uow: any = { run: jest.fn(async (work: any) => work(session)) };
+  const model: any = { find: jest.fn(), findOne: jest.fn() };
+  const inspections: any = { findOne: jest.fn() };
+  const manager = { email: 'manager@example.test', roles: ['viewer'] };
+  const context: any = { organizationId: '64b000000000000000000001', userId: '64b000000000000000000010', roles: ['manager'] };
+  let service: CorrectiveActionsService;
+
+[2] MODULE DIRECTORY CONTENTS
+
+apps\api\src\field-inspections
+
+Name                                 Length Extension Attributes
+----                                 ------ --------- ----------
+dto.ts                                 1271 .ts          Archive
+field-inspection.schema.ts             2052 .ts          Archive
+field-inspections.controller.spec.ts   2137 .ts          Archive
+field-inspections.controller.ts        2490 .ts          Archive
+field-inspections.module.ts             734 .ts          Archive
+field-inspections.service.spec.ts      4592 .ts          Archive
+field-inspections.service.ts           5858 .ts          Archive
+
+
+
+apps\api\src\corrective-actions
+
+Name                                  Length Extension Attributes
+----                                  ------ --------- ----------
+corrective-action.schema.ts             1714 .ts          Archive
+corrective-actions.controller.spec.ts   1823 .ts          Archive
+corrective-actions.controller.ts        2987 .ts          Archive
+corrective-actions.module.ts             912 .ts          Archive
+corrective-actions.service.spec.ts      7518 .ts          Archive
+corrective-actions.service.ts          10761 .ts          Archive
+dto.ts                                  1238 .ts          Archive
+
+
+
+[3] ALL API JEST SPEC FILES
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\financial-reports.service.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\periods.service.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\trial-balance.service.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary\apiary-gl.service.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.controller.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\recovery-worker-context.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.controller.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.controller.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.controller.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.controller.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.controller.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.service.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.controller.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.controller.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\hives\hives.service.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.controller.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.service.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-authorization.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-registry-worker.service.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.service.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.controller.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.service.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.spec.ts
+
+[4] PACKAGE JEST CONFIGURATION
+Test script:
+jest
+
+Jest configuration:
+{
+    "moduleFileExtensions":  [
+                                 "js",
+                                 "json",
+                                 "ts"
+                             ],
+    "rootDir":  "src",
+    "testRegex":  ".*\\.spec\\.ts$",
+    "transform":  {
+                      "^.+\\.(t|j)s$":  [
+                                            "ts-jest",
+                                            {
+                                                "tsconfig":  "tsconfig.json"
+                                            }
+                                        ]
+                  },
+    "globals":  {
+                    "MONGOMS_SYSTEM_BINARY":  "C:\\path\\to\\mongod.exe"
+                },
+    "testEnvironment":  "node",
+    "testTimeout":  60000
+}
+
+[5] TYPESCRIPT CONFIGURATION
+
+tsconfig.json
+{
+    "compilerOptions":  {
+                            "module":  "commonjs",
+                            "declaration":  true,
+                            "esModuleInterop":  true,
+                            "types":  [
+                                          "node",
+                                           "jest"
+                                      ],
+                            "removeComments":  true,
+                            "emitDecoratorMetadata":  true,
+                            "experimentalDecorators":  true,
+                            "target":  "ES2022",
+                            "sourceMap":  true,
+                            "outDir":  "./dist",
+                            "rootDir":  "./src",
+                            "strict":  true,
+                            "strictPropertyInitialization":  false,
+                            "skipLibCheck":  true
+                        },
+  "include": [
+    "src/**/*.ts"
+  ],
+    "exclude":  [
+                    "phase192-auth-guard-backup-20261104",
+                    "dist"
+                ]
+}
+
+[6] IGNORE RULES
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\.gitignore
+node_modules
+**/node_modules
+.next
+**/.next
+dist
+**/dist
+.env
+**/.env
+.env.local
+**/.env.local
+dev-session.ps1
+private-evidence
+**/private-evidence
+private-videos
+**/private-videos
+*.tar.gz
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\.gitignore
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+*.tsbuildinfo
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Test / coverage
+coverage/
+.nyc_output/
+
+# Prisma (if using)
+prisma/*.db
+prisma/*.db-journal
+
+[7] JEST TEST DISCOVERY
+
+
+Jest listTests exit code: 0
+
+[8] FINAL GIT STATUS
+
+
+DISCOVERY DIAGNOSTIC COMPLETED. No source files changed.
+**********************
+Windows PowerShell transcript end
+End time: 20261212010432
+**********************

@@ -1,0 +1,1537 @@
+﻿FORESTOS — H18-R6-R2
+READ-ONLY FINANCIAL SOURCE INDEX CONTRACT AUDIT
+Generated: 2026-12-12T03:11:43.0550602+01:00
+Repository: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity
+No source files modified.
+No database operations performed.
+
+==========================================================================================
+IDENTIFIER: planCode
+==========================================================================================
+
+FILE: apps\api\src\cashflow\cashflow.schema.ts
+LINE: 31
+    @Prop({ required: true, index: true, trim: true })
+    organizationId!: string;
+  
+    @Prop({ required: true, trim: true })
+>   planCode!: string;
+  
+    @Prop({ required: true, trim: true })
+    title!: string;
+  
+
+FILE: apps\api\src\cashflow\cashflow.schema.ts
+LINE: 67
+  export type CashflowPlanDocument = HydratedDocument<CashflowPlan>;
+  export const CashflowPlanSchema = SchemaFactory.createForClass(CashflowPlan);
+  
+  // Retained legacy global unique index pending separately approved migration.
+> CashflowPlanSchema.index({ planCode: 1 }, { unique: true });
+  CashflowPlanSchema.index({ organizationId: 1, planCode: 1 }, { unique: true });
+  CashflowPlanSchema.index({ organizationId: 1, periodStart: 1, periodEnd: 1, status: 1 });
+  
+  @Schema({ timestamps: true })
+
+FILE: apps\api\src\cashflow\cashflow.schema.ts
+LINE: 68
+  export const CashflowPlanSchema = SchemaFactory.createForClass(CashflowPlan);
+  
+  // Retained legacy global unique index pending separately approved migration.
+  CashflowPlanSchema.index({ planCode: 1 }, { unique: true });
+> CashflowPlanSchema.index({ organizationId: 1, planCode: 1 }, { unique: true });
+  CashflowPlanSchema.index({ organizationId: 1, periodStart: 1, periodEnd: 1, status: 1 });
+  
+  @Schema({ timestamps: true })
+  export class CapitalDecision {
+
+FILE: apps\api\src\cashflow\cashflow.service.spec.ts
+LINE: 204
+  
+    it('creates a cashflow plan with tenant ownership and same-session audit', async () => {
+      const row = {
+        _id: 'plan-1',
+>       planCode: 'PLAN-001',
+      };
+  
+      plans.findOne.mockReturnValue(query(null));
+      plans.create.mockResolvedValue([row]);
+
+FILE: apps\api\src\cashflow\cashflow.service.spec.ts
+LINE: 211
+      plans.findOne.mockReturnValue(query(null));
+      plans.create.mockResolvedValue([row]);
+  
+      await expect(service.createPlan({
+>       planCode: ' PLAN-001 ',
+        title: 'Eucalyptus operating costs',
+        periodStart: '2027-01-01',
+        periodEnd: '2027-03-31',
+        category: 'outflow',
+
+FILE: apps\api\src\cashflow\cashflow.service.spec.ts
+LINE: 228
+  
+      expect(uow.run).toHaveBeenCalledTimes(1);
+  
+      expect(plans.findOne).toHaveBeenCalledWith({
+>       planCode: 'PLAN-001',
+        organizationId: orgA,
+      });
+  
+      expect(plans.create).toHaveBeenCalledWith([
+
+FILE: apps\api\src\cashflow\cashflow.service.spec.ts
+LINE: 234
+      });
+  
+      expect(plans.create).toHaveBeenCalledWith([
+        expect.objectContaining({
+>         planCode: 'PLAN-001',
+          organizationId: orgA,
+          plannedAmountUgx: 250000,
+          createdBy: 'owner@example.com',
+        }),
+
+FILE: apps\api\src\cashflow\cashflow.service.spec.ts
+LINE: 263
+      const q = query({ _id: 'existing-plan' });
+      plans.findOne.mockReturnValue(q);
+  
+      await expect(service.createPlan({
+>       planCode: 'PLAN-001',
+        title: 'Plan',
+        periodStart: '2027-01-01',
+        periodEnd: '2027-01-31',
+        category: 'outflow',
+
+FILE: apps\api\src\cashflow\cashflow.service.spec.ts
+LINE: 278
+    });
+  
+    it('rejects a plan whose end date precedes its start date', async () => {
+      await expect(service.createPlan({
+>       planCode: 'PLAN-002',
+        title: 'Invalid period',
+        periodStart: '2027-02-01',
+        periodEnd: '2027-01-01',
+        category: 'outflow',
+
+FILE: apps\api\src\cashflow\cashflow.service.spec.ts
+LINE: 448
+  
+    it('propagates cashflow plan audit failure to the transaction boundary', async () => {
+      plans.findOne.mockReturnValue(query(null));
+      plans.create.mockResolvedValue([
+>       { _id: 'plan-audit-failure', planCode: 'PLAN-FAIL' },
+      ]);
+  
+      audit.recordForTenant.mockRejectedValue(
+        new Error('Simulated audit failure'),
+
+FILE: apps\api\src\cashflow\cashflow.service.spec.ts
+LINE: 456
+        new Error('Simulated audit failure'),
+      );
+  
+      await expect(service.createPlan({
+>       planCode: 'PLAN-FAIL',
+        title: 'Test plan',
+        periodStart: '2027-01-01',
+        periodEnd: '2027-01-31',
+        category: 'outflow',
+
+FILE: apps\api\src\cashflow\cashflow.service.ts
+LINE: 154
+    async createPlan(dto: any, user: any, rawContext: OrganizationContext) {
+      const context = requireOrganizationContext(rawContext);
+      const actorEmail = this.actorEmail(user);
+      const safe = this.safeDto(dto, [
+>       'planCode',
+        'title',
+        'periodStart',
+        'periodEnd',
+        'category',
+
+FILE: apps\api\src\cashflow\cashflow.service.ts
+LINE: 167
+        'status',
+      ]);
+  
+      if (
+>       !safe.planCode?.trim() || !safe.title?.trim() ||
+        !safe.periodStart || !safe.periodEnd || !safe.category
+      ) {
+        throw new BadRequestException('Plan code, title, dates and category are required.');
+      }
+
+FILE: apps\api\src\cashflow\cashflow.service.ts
+LINE: 181
+      if (!Number.isFinite(amount) || amount < 0) {
+        throw new BadRequestException('Planned amount must be a valid non-negative UGX amount.');
+      }
+  
+>     const planCode = safe.planCode.trim();
+  
+      return this.uow.run(async (session: ClientSession) => {
+        const existing = await this.plans.findOne(
+          organizationFilter(context, { planCode }),
+
+FILE: apps\api\src\cashflow\cashflow.service.ts
+LINE: 185
+      const planCode = safe.planCode.trim();
+  
+      return this.uow.run(async (session: ClientSession) => {
+        const existing = await this.plans.findOne(
+>         organizationFilter(context, { planCode }),
+        ).session(session).lean();
+  
+        if (existing) throw new BadRequestException('Plan code already exists.');
+  
+
+FILE: apps\api\src\cashflow\cashflow.service.ts
+LINE: 193
+  
+        const [row]: any[] = await this.plans.create([{
+          ...safe,
+          organizationId: context.organizationId,
+>         planCode,
+          plannedAmountUgx: amount,
+          createdBy: actorEmail,
+        }], { session });
+  
+
+FILE: apps\api\src\cashflow\cashflow.service.ts
+LINE: 203
+          { tenantId: context.organizationId, actorEmail },
+          'created',
+          'cashflow_plan',
+          String(row._id),
+>         `Created cash flow plan ${row.planCode}`,
+          { organizationId: context.organizationId },
+          session,
+        );
+        return row;
+
+MATCH COUNT: 17
+
+==========================================================================================
+IDENTIFIER: decisionCode
+==========================================================================================
+
+FILE: apps\api\src\cashflow\cashflow.schema.ts
+LINE: 77
+    @Prop({ required: true, index: true, trim: true })
+    organizationId!: string;
+  
+    @Prop({ required: true, trim: true })
+>   decisionCode!: string;
+  
+    @Prop({ required: true })
+    decisionDate!: string;
+  
+
+FILE: apps\api\src\cashflow\cashflow.schema.ts
+LINE: 116
+  export type CapitalDecisionDocument = HydratedDocument<CapitalDecision>;
+  export const CapitalDecisionSchema = SchemaFactory.createForClass(CapitalDecision);
+  
+  // Retained legacy global unique index pending separately approved migration.
+> CapitalDecisionSchema.index({ decisionCode: 1 }, { unique: true });
+  CapitalDecisionSchema.index({ organizationId: 1, decisionCode: 1 }, { unique: true });
+  CapitalDecisionSchema.index({ organizationId: 1, decisionDate: -1, createdAt: -1 });
+
+FILE: apps\api\src\cashflow\cashflow.schema.ts
+LINE: 117
+  export const CapitalDecisionSchema = SchemaFactory.createForClass(CapitalDecision);
+  
+  // Retained legacy global unique index pending separately approved migration.
+  CapitalDecisionSchema.index({ decisionCode: 1 }, { unique: true });
+> CapitalDecisionSchema.index({ organizationId: 1, decisionCode: 1 }, { unique: true });
+  CapitalDecisionSchema.index({ organizationId: 1, decisionDate: -1, createdAt: -1 });
+
+FILE: apps\api\src\cashflow\cashflow.service.spec.ts
+LINE: 292
+  
+    it('creates a capital decision with tenant ownership and same-session audit', async () => {
+      const row = {
+        _id: 'decision-1',
+>       decisionCode: 'DEC-001',
+        toObject: () => ({
+          _id: 'decision-1',
+          decisionCode: 'DEC-001',
+          organizationId: orgA,
+
+FILE: apps\api\src\cashflow\cashflow.service.spec.ts
+LINE: 295
+        _id: 'decision-1',
+        decisionCode: 'DEC-001',
+        toObject: () => ({
+          _id: 'decision-1',
+>         decisionCode: 'DEC-001',
+          organizationId: orgA,
+        }),
+      };
+  
+
+FILE: apps\api\src\cashflow\cashflow.service.spec.ts
+LINE: 304
+      decisions.findOne.mockReturnValue(query(null));
+      decisions.create.mockResolvedValue([row]);
+  
+      const result = await service.createDecision({
+>       decisionCode: ' DEC-001 ',
+        decisionDate: '2026-12-01',
+        purpose: 'Plantation investment',
+        destination: 'eucalyptus',
+        proposedAmountUgx: '50000',
+
+FILE: apps\api\src\cashflow\cashflow.service.spec.ts
+LINE: 324
+  
+      expect(uow.run).toHaveBeenCalledTimes(1);
+  
+      expect(decisions.findOne).toHaveBeenCalledWith({
+>       decisionCode: 'DEC-001',
+        organizationId: orgA,
+      });
+  
+      expect(decisions.create).toHaveBeenCalledWith([
+
+FILE: apps\api\src\cashflow\cashflow.service.spec.ts
+LINE: 330
+      });
+  
+      expect(decisions.create).toHaveBeenCalledWith([
+        expect.objectContaining({
+>         decisionCode: 'DEC-001',
+          organizationId: orgA,
+          proposedAmountUgx: 50000,
+          protectedReserveUgx: 10000,
+          cashAvailableUgx: 100000,
+
+FILE: apps\api\src\cashflow\cashflow.service.spec.ts
+LINE: 370
+      const q = query({ _id: 'existing-decision' });
+      decisions.findOne.mockReturnValue(q);
+  
+      await expect(service.createDecision({
+>       decisionCode: 'DEC-001',
+        decisionDate: '2026-12-01',
+        purpose: 'Investment',
+        destination: 'eucalyptus',
+        proposedAmountUgx: 100,
+
+FILE: apps\api\src\cashflow\cashflow.service.spec.ts
+LINE: 388
+    });
+  
+    it('rejects a capital decision with a negative amount', async () => {
+      await expect(service.createDecision({
+>       decisionCode: 'DEC-002',
+        decisionDate: '2026-12-01',
+        purpose: 'Investment',
+        destination: 'eucalyptus',
+        proposedAmountUgx: -1,
+
+FILE: apps\api\src\cashflow\cashflow.service.spec.ts
+LINE: 484
+    it('propagates capital decision audit failure to the transaction boundary', async () => {
+      decisions.findOne.mockReturnValue(query(null));
+      decisions.create.mockResolvedValue([{
+        _id: 'decision-audit-failure',
+>       decisionCode: 'DEC-FAIL',
+        toObject: () => ({ _id: 'decision-audit-failure' }),
+      }]);
+  
+      audit.recordForTenant.mockRejectedValue(
+
+FILE: apps\api\src\cashflow\cashflow.service.spec.ts
+LINE: 493
+        new Error('Simulated audit failure'),
+      );
+  
+      await expect(service.createDecision({
+>       decisionCode: 'DEC-FAIL',
+        decisionDate: '2026-12-01',
+        purpose: 'Investment',
+        destination: 'eucalyptus',
+        proposedAmountUgx: 100,
+
+FILE: apps\api\src\cashflow\cashflow.service.ts
+LINE: 221
+    async createDecision(dto: any, user: any, rawContext: OrganizationContext) {
+      const context = requireOrganizationContext(rawContext);
+      const actorEmail = this.actorEmail(user);
+      const safe = this.safeDto(dto, [
+>       'decisionCode',
+        'decisionDate',
+        'purpose',
+        'destination',
+        'proposedAmountUgx',
+
+FILE: apps\api\src\cashflow\cashflow.service.ts
+LINE: 234
+        'status',
+      ]);
+  
+      if (
+>       !safe.decisionCode?.trim() || !safe.decisionDate ||
+        !safe.purpose?.trim() || !safe.destination || !safe.rationale?.trim()
+      ) {
+        throw new BadRequestException(
+          'Decision code, date, purpose, destination and rationale are required.',
+
+FILE: apps\api\src\cashflow\cashflow.service.ts
+LINE: 258
+        }
+        amounts[field] = value;
+      }
+  
+>     const decisionCode = safe.decisionCode.trim();
+      const investable = Math.max(
+        0,
+        amounts.cashAvailableUgx -
+          amounts.protectedReserveUgx -
+
+FILE: apps\api\src\cashflow\cashflow.service.ts
+LINE: 268
+      );
+  
+      return this.uow.run(async (session: ClientSession) => {
+        const existing = await this.decisions.findOne(
+>         organizationFilter(context, { decisionCode }),
+        ).session(session).lean();
+  
+        if (existing) throw new BadRequestException('Decision code already exists.');
+  
+
+FILE: apps\api\src\cashflow\cashflow.service.ts
+LINE: 277
+        const [row]: any[] = await this.decisions.create([{
+          ...safe,
+          ...amounts,
+          organizationId: context.organizationId,
+>         decisionCode,
+          status: safe.status || 'draft',
+          recordedBy: actorEmail,
+        }], { session });
+  
+
+FILE: apps\api\src\cashflow\cashflow.service.ts
+LINE: 287
+          { tenantId: context.organizationId, actorEmail },
+          'created',
+          'capital_decision',
+          String(row._id),
+>         `Created capital allocation decision ${row.decisionCode}`,
+          {
+            organizationId: context.organizationId,
+            investableCashAtEntryUgx: investable,
+            proposedAmountUgx: amounts.proposedAmountUgx,
+
+FILE: apps\api\src\investment\investment.schema.ts
+LINE: 30
+  InvestmentScenarioSchema.index({ businessLine: 1, status: 1 });
+  
+  @Schema({ timestamps: true })
+  export class InvestmentDecision {
+>   @Prop({ required: true, trim: true }) decisionCode!: string;
+    @Prop({ required: true }) scenarioId!: string;
+    @Prop({ required: true }) decisionDate!: string;
+    @Prop({ required: true, enum: ['approved','rejected','deferred','needs_more_evidence'] }) decision!: string;
+    @Prop({ required: true }) rationale!: string;
+
+FILE: apps\api\src\investment\investment.schema.ts
+LINE: 40
+    @Prop({ required: true }) recordedBy!: string;
+  }
+  export type InvestmentDecisionDocument = HydratedDocument<InvestmentDecision>;
+  export const InvestmentDecisionSchema = SchemaFactory.createForClass(InvestmentDecision);
+> InvestmentDecisionSchema.index({ decisionCode: 1 }, { unique: true });
+
+FILE: apps\api\src\investment\investment.service.ts
+LINE: 91
+      await this.audit.record(user.email,'updated','investment_scenario',String(row._id),`Changed scenario ${row.scenarioCode} status to ${row.status}`);
+      return {...row,analysis:this.calculate(row)};
+    }
+    async createDecision(dto: any, user: any) {
+>     if (!dto.decisionCode?.trim() || !dto.scenarioId || !dto.decisionDate || !dto.decision || !dto.rationale?.trim()) throw new BadRequestException('Decision code, scenario, date, decision and rationale are required.');
+      if (!await this.scenarios.findById(dto.scenarioId).lean()) throw new BadRequestException('Scenario not found.');
+      if (await this.decisions.findOne({decisionCode:dto.decisionCode.trim()}).lean()) throw new BadRequestException('Decision code already exists.');
+      const row: any=await this.decisions.create({...dto,decisionCode:dto.decisionCode.trim(),recordedBy:user.email});
+      await this.audit.record(user.email,'created','investment_decision',String(row._id),`Recorded investment decision ${row.decisionCode}`,{scenarioId:row.scenarioId,decision:row.decision});
+
+FILE: apps\api\src\investment\investment.service.ts
+LINE: 93
+    }
+    async createDecision(dto: any, user: any) {
+      if (!dto.decisionCode?.trim() || !dto.scenarioId || !dto.decisionDate || !dto.decision || !dto.rationale?.trim()) throw new BadRequestException('Decision code, scenario, date, decision and rationale are required.');
+      if (!await this.scenarios.findById(dto.scenarioId).lean()) throw new BadRequestException('Scenario not found.');
+>     if (await this.decisions.findOne({decisionCode:dto.decisionCode.trim()}).lean()) throw new BadRequestException('Decision code already exists.');
+      const row: any=await this.decisions.create({...dto,decisionCode:dto.decisionCode.trim(),recordedBy:user.email});
+      await this.audit.record(user.email,'created','investment_decision',String(row._id),`Recorded investment decision ${row.decisionCode}`,{scenarioId:row.scenarioId,decision:row.decision});
+      return row;
+    }
+
+FILE: apps\api\src\investment\investment.service.ts
+LINE: 94
+    async createDecision(dto: any, user: any) {
+      if (!dto.decisionCode?.trim() || !dto.scenarioId || !dto.decisionDate || !dto.decision || !dto.rationale?.trim()) throw new BadRequestException('Decision code, scenario, date, decision and rationale are required.');
+      if (!await this.scenarios.findById(dto.scenarioId).lean()) throw new BadRequestException('Scenario not found.');
+      if (await this.decisions.findOne({decisionCode:dto.decisionCode.trim()}).lean()) throw new BadRequestException('Decision code already exists.');
+>     const row: any=await this.decisions.create({...dto,decisionCode:dto.decisionCode.trim(),recordedBy:user.email});
+      await this.audit.record(user.email,'created','investment_decision',String(row._id),`Recorded investment decision ${row.decisionCode}`,{scenarioId:row.scenarioId,decision:row.decision});
+      return row;
+    }
+  }
+
+FILE: apps\api\src\investment\investment.service.ts
+LINE: 95
+      if (!dto.decisionCode?.trim() || !dto.scenarioId || !dto.decisionDate || !dto.decision || !dto.rationale?.trim()) throw new BadRequestException('Decision code, scenario, date, decision and rationale are required.');
+      if (!await this.scenarios.findById(dto.scenarioId).lean()) throw new BadRequestException('Scenario not found.');
+      if (await this.decisions.findOne({decisionCode:dto.decisionCode.trim()}).lean()) throw new BadRequestException('Decision code already exists.');
+      const row: any=await this.decisions.create({...dto,decisionCode:dto.decisionCode.trim(),recordedBy:user.email});
+>     await this.audit.record(user.email,'created','investment_decision',String(row._id),`Recorded investment decision ${row.decisionCode}`,{scenarioId:row.scenarioId,decision:row.decision});
+      return row;
+    }
+  }
+
+MATCH COUNT: 24
+
+==========================================================================================
+IDENTIFIER: accountName
+==========================================================================================
+
+FILE: apps\api\src\accounting\financial-reports.service.ts
+LINE: 11
+  import { TrialBalanceService } from './trial-balance.service';
+  
+  export type ReportLine = {
+    accountCode: string;
+>   accountName: string;
+    accountType: string;
+    amount: number;
+  };
+  
+
+FILE: apps\api\src\accounting\financial-reports.service.ts
+LINE: 91
+        //   expense/cogs/asset: debit - credit =>  net
+        if (row.accountType === 'revenue') {
+          const amount = -row.net;
+          if (amount !== 0)
+>           revenue.push({ accountCode: row.accountCode, accountName: row.accountName, accountType: row.accountType, amount });
+        } else if (row.accountType === 'cogs') {
+          const amount = row.net;
+          if (amount !== 0)
+            cogs.push({ accountCode: row.accountCode, accountName: row.accountName, accountType: row.accountType, amount });
+
+FILE: apps\api\src\accounting\financial-reports.service.ts
+LINE: 95
+            revenue.push({ accountCode: row.accountCode, accountName: row.accountName, accountType: row.accountType, amount });
+        } else if (row.accountType === 'cogs') {
+          const amount = row.net;
+          if (amount !== 0)
+>           cogs.push({ accountCode: row.accountCode, accountName: row.accountName, accountType: row.accountType, amount });
+        } else if (row.accountType === 'expense') {
+          const amount = row.net;
+          if (amount !== 0)
+            expenses.push({ accountCode: row.accountCode, accountName: row.accountName, accountType: row.accountType, amount });
+
+FILE: apps\api\src\accounting\financial-reports.service.ts
+LINE: 99
+            cogs.push({ accountCode: row.accountCode, accountName: row.accountName, accountType: row.accountType, amount });
+        } else if (row.accountType === 'expense') {
+          const amount = row.net;
+          if (amount !== 0)
+>           expenses.push({ accountCode: row.accountCode, accountName: row.accountName, accountType: row.accountType, amount });
+        }
+      }
+  
+      sortByCode(revenue);
+
+FILE: apps\api\src\accounting\financial-reports.service.ts
+LINE: 152
+      for (const row of tb.rows) {
+        // For BS we care about cumulative closing (signed on normal side).
+        if (row.accountType === 'asset') {
+          if (row.closing !== 0)
+>           assets.push({ accountCode: row.accountCode, accountName: row.accountName, accountType: row.accountType, amount: row.closing });
+        } else if (row.accountType === 'liability') {
+          if (row.closing !== 0)
+            liabilities.push({ accountCode: row.accountCode, accountName: row.accountName, accountType: row.accountType, amount: row.closing });
+        } else if (row.accountType === 'equity') {
+
+FILE: apps\api\src\accounting\financial-reports.service.ts
+LINE: 155
+          if (row.closing !== 0)
+            assets.push({ accountCode: row.accountCode, accountName: row.accountName, accountType: row.accountType, amount: row.closing });
+        } else if (row.accountType === 'liability') {
+          if (row.closing !== 0)
+>           liabilities.push({ accountCode: row.accountCode, accountName: row.accountName, accountType: row.accountType, amount: row.closing });
+        } else if (row.accountType === 'equity') {
+          if (row.closing !== 0)
+            equity.push({ accountCode: row.accountCode, accountName: row.accountName, accountType: row.accountType, amount: row.closing });
+        } else if (row.accountType === 'revenue') {
+
+FILE: apps\api\src\accounting\financial-reports.service.ts
+LINE: 158
+          if (row.closing !== 0)
+            liabilities.push({ accountCode: row.accountCode, accountName: row.accountName, accountType: row.accountType, amount: row.closing });
+        } else if (row.accountType === 'equity') {
+          if (row.closing !== 0)
+>           equity.push({ accountCode: row.accountCode, accountName: row.accountName, accountType: row.accountType, amount: row.closing });
+        } else if (row.accountType === 'revenue') {
+          revenueTotal += row.closing;
+        } else if (row.accountType === 'cogs') {
+          cogsTotal += row.closing;
+
+FILE: apps\api\src\accounting\journal-entries.service.ts
+LINE: 30
+    lines: Array<{
+      _id: string;
+      accountId: string;
+      accountCode: string;
+>     accountName: string;
+      debit: number;
+      credit: number;
+      memo?: string;
+      businessLine?: string;
+
+FILE: apps\api\src\accounting\journal-entries.service.ts
+LINE: 157
+          return {
+            _id: String(l._id),
+            accountId: String(l.accountId),
+            accountCode: l.accountCode,
+>           accountName: acct?.name ?? '(unknown)',
+            debit: l.debit,
+            credit: l.credit,
+            memo: l.memo,
+            businessLine: l.businessLine,
+
+FILE: apps\api\src\accounting\reports.service.ts
+LINE: 9
+  import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
+  
+  export type TrialBalanceRow = {
+    accountCode: string;
+>   accountName: string;
+    accountType: string;
+    normalSide: 'debit' | 'credit';
+    opening: number;         // signed with normalSide convention
+    periodDebit: number;
+
+FILE: apps\api\src\accounting\reports.service.ts
+LINE: 148
+          acc.normalSide === 'debit' ? openSigned + periodNet : openSigned - periodNet;
+  
+        rows.push({
+          accountCode: acc.code,
+>         accountName: acc.name,
+          accountType: acc.type,
+          normalSide: acc.normalSide as 'debit' | 'credit',
+          opening: this.round2(openSigned),
+          periodDebit: this.round2(bucket.periodDebit),
+
+FILE: apps\api\src\accounting\trial-balance.service.ts
+LINE: 11
+  
+  export type TrialBalanceRow = {
+    accountId: string;
+    accountCode: string;
+>   accountName: string;
+    accountType: string;
+    normalSide: 'debit' | 'credit';
+    /** Signed pre-period balance: positive = on normal side. */
+    opening: number;
+
+FILE: apps\api\src\accounting\trial-balance.service.ts
+LINE: 123
+  
+        rows.push({
+          accountId: id,
+          accountCode: meta.code,
+>         accountName: meta.name,
+          accountType: meta.type,
+          normalSide: meta.normalSide as 'debit' | 'credit',
+          opening,
+          debit: round2(p.debit),
+
+FILE: apps\api\src\financial-action-centre\financial-action-centre.service.ts
+LINE: 51
+        );
+      }
+      for (const x of reconciliations as any[]) {
+        if (x.status === 'Matched' && x.reviewed) continue;
+>       const ref = `${x.accountName}-${month}`;
+        const actionId = `ACT-REC-${Buffer.from(ref).toString('hex').slice(0, 24)}`;
+        await this.actions.updateOne(
+          { sourceType: 'Reconciliation', sourceReference: ref },
+          { $setOnInsert: {
+
+FILE: apps\api\src\financial-action-centre\financial-action-centre.service.ts
+LINE: 57
+        await this.actions.updateOne(
+          { sourceType: 'Reconciliation', sourceReference: ref },
+          { $setOnInsert: {
+            actionId, sourceType: 'Reconciliation', sourceReference: ref, month,
+>           title: `Review reconciliation: ${x.accountName}`, description: `Reconciliation status: ${x.status}; closing difference: ${x.closingDifferenceUgx ?? 'not recorded'} UGX.`,
+            priority: Math.abs(Number(x.closingDifferenceUgx) || 0) > 1 ? 'High' : 'Medium',
+            status: 'Open', assignedTo: '', history: [{ at: new Date(), event: 'Created from reconciliation needing attention' }],
+          } },
+          { upsert: true },
+
+FILE: apps\api\src\financial-audit-trail\financial-audit-trail.service.ts
+LINE: 55
+    for (const x of evidence as any[]) {
+     docs.push({ entityType:'Evidence', entityReference:String(x.evidenceId), eventType:'Evidence snapshot', summary:x.title || 'Evidence reference', evidenceStatus:x.reviewStatus, reviewer:x.reviewedBy, occurredAt:x.updatedAt || x.createdAt, details:{evidenceType:x.evidenceType,reference:x.reference,sourceActionId:x.sourceActionId,reviewNote:x.reviewNote} });
+     for (const h of (x.history || [])) docs.push({ entityType:'Evidence', entityReference:String(x.evidenceId), eventType:String(h.event || 'Evidence history'), summary:String(h.note || h.event || 'Evidence update'), evidenceStatus:String(h.to || x.reviewStatus), reviewer:x.reviewedBy, occurredAt:h.at ? new Date(h.at) : x.updatedAt, details:{history:h} });
+    }
+>   for (const x of reconciliations as any[]) docs.push({ entityType:'Reconciliation', entityReference:`${x.accountName}-${month}`, eventType:'Reconciliation snapshot', summary:`${x.accountName}: ${x.status}; difference ${x.closingDifferenceUgx ?? 'not recorded'} UGX`, sourceStatus:x.status, reviewer:x.reviewedBy, occurredAt:x.updatedAt || x.createdAt, details:{accountType:x.accountType,closingDifferenceUgx:x.closingDifferenceUgx,reviewed:x.reviewed,reviewedAt:x.reviewedAt} });
+  
+    for (const d of docs) {
+     const occurredAt = d.occurredAt && !Number.isNaN(new Date(d.occurredAt).getTime()) ? new Date(d.occurredAt) : new Date();
+     const eventType = d.eventType;
+
+FILE: apps\api\src\financial-escalations\financial-escalations.service.ts
+LINE: 75
+    for (const x of evidence as any[]) await this.upsert('Evidence', String(x.evidenceId), month,
+     `Evidence review issue: ${x.title}`, `Evidence review status is ${x.reviewStatus}.`, 'High');
+    for (const x of reconciliations as any[]) {
+     const difference = Math.abs(Number(x.closingDifferenceUgx) || 0);
+>    await this.upsert('Reconciliation', `${x.accountName}-${month}`, month,
+      `Reconciliation requires review: ${x.accountName}`,
+      `Status: ${x.status}; reviewed: ${Boolean(x.reviewed)}; absolute closing difference: ${difference} UGX.`,
+      difference > 1 ? 'High' : 'Medium');
+    }
+
+FILE: apps\api\src\financial-escalations\financial-escalations.service.ts
+LINE: 76
+     `Evidence review issue: ${x.title}`, `Evidence review status is ${x.reviewStatus}.`, 'High');
+    for (const x of reconciliations as any[]) {
+     const difference = Math.abs(Number(x.closingDifferenceUgx) || 0);
+     await this.upsert('Reconciliation', `${x.accountName}-${month}`, month,
+>     `Reconciliation requires review: ${x.accountName}`,
+      `Status: ${x.status}; reviewed: ${Boolean(x.reviewed)}; absolute closing difference: ${difference} UGX.`,
+      difference > 1 ? 'High' : 'Medium');
+    }
+   }
+
+FILE: apps\api\src\financial-exceptions\financial-exceptions.service.spec.ts
+LINE: 41
+  
+    const reconciliationRows = [
+      {
+        _id: 'rec-1',
+>       accountName: 'Operating account',
+        accountType: 'Bank',
+        month: '2026-11',
+        closingDifferenceUgx: 5,
+        status: 'Needs review',
+
+FILE: apps\api\src\financial-exceptions\financial-exceptions.service.spec.ts
+LINE: 54
+  
+    const importRows = [
+      {
+        importId: 'IMP-001',
+>       accountName: 'Operating account',
+        accountType: 'Bank',
+        fileName: 'november.csv',
+        rowCount: 3,
+      },
+
+FILE: apps\api\src\financial-exceptions\financial-exceptions.service.ts
+LINE: 125
+        );
+  
+        return {
+          importId: item.importId,
+>         accountName: item.accountName,
+          accountType: item.accountType,
+          fileName: item.fileName,
+          rowCount: item.rowCount,
+          matched: importRows.filter(
+
+FILE: apps\api\src\financial-exceptions\financial-exceptions.service.ts
+LINE: 207
+  
+        reconciliationExceptions: recExceptions.map(
+          (reconciliation: any) => ({
+            id: String(reconciliation._id),
+>           accountName: reconciliation.accountName,
+            accountType: reconciliation.accountType,
+            month: reconciliation.month,
+            closingDifferenceUgx: reconciliation.closingDifferenceUgx,
+            status: reconciliation.status,
+
+FILE: apps\api\src\financial-governance\financial-governance.service.ts
+LINE: 27
+      const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1));
+      const now = new Date();
+      const [investigations, reconciliationDocs, transactionDocs, importDocs] = await Promise.all([
+        this.investigations.find({ month }).sort({ dueDate: 1 }).limit(1000).lean(),
+>       this.reconciliations.find({ month }).sort({ accountName: 1 }).limit(500).lean(),
+        this.transactions.find({ date: { $gte: start, $lt: end } }).sort({ date: -1 }).limit(2000).lean(),
+        this.imports.find({ month }).sort({ createdAt: -1 }).limit(100).lean(),
+      ]);
+      const importIds = importDocs.map((x: any) => x.importId);
+
+FILE: apps\api\src\financial-governance\financial-governance.service.ts
+LINE: 80
+          investigationId: x.investigationId, title: x.title, priority: x.priority, status: x.status,
+          assignedTo: x.assignedTo, dueDate: x.dueDate, overdue: !!x.dueDate && new Date(x.dueDate) < now,
+        })),
+        reconciliationQueue: unresolvedRecon.slice(0,100).map((x: any) => ({
+>         accountName: x.accountName, accountType: x.accountType, status: x.status,
+          reviewed: !!x.reviewed, closingDifferenceUgx: x.closingDifferenceUgx,
+        })),
+        statementStatusCounts: ['Matched','Suggested','Unmatched','Ignored'].map(status => ({
+          status, count: statementRows.filter((x: any) => x.matchStatus === status).length,
+
+FILE: apps\api\src\financial-reconciliation\dto.ts
+LINE: 5
+  import { IsIn, IsNumber, IsOptional, IsString, Matches, Min } from 'class-validator';
+  
+  export class CreateReconciliationDto {
+    @IsString()
+>   accountName!: string;
+  
+    @IsIn(['Cash', 'Bank', 'Mobile money', 'Other'])
+    accountType!: string;
+  
+
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts
+LINE: 99
+      );
+    });
+  
+    it('passes the authenticated user and canonical context to create', async () => {
+>     const dto = { accountName: 'Main bank' };
+  
+      await controller.create(dto as any, req, context.organizationId);
+  
+      expect(service.create).toHaveBeenCalledWith(dto, req.user, context);
+
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.schema.ts
+LINE: 6
+  
+  @Schema({ timestamps: true })
+  export class FinancialReconciliation {
+    @Prop({ required: true, index: true, trim: true }) organizationId!: string;
+>   @Prop({ required: true, trim: true }) accountName!: string;
+    @Prop({ required: true, enum: ['Cash', 'Bank', 'Mobile money', 'Other'] }) accountType!: string;
+    @Prop({ required: true, match: /^\d{4}-(0[1-9]|1[0-2])$/ }) month!: string;
+    @Prop({ required: true, min: 0 }) openingBalanceUgx!: number;
+    @Prop({ required: true, min: 0 }) statementClosingBalanceUgx!: number;
+
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.schema.ts
+LINE: 30
+    SchemaFactory.createForClass(FinancialReconciliation);
+  
+  // Retained pending a separate cross-tenant collision and migration review.
+  FinancialReconciliationSchema.index(
+>   { accountName: 1, month: 1 },
+    { unique: true },
+  );
+  
+  // Tenant-aware listing index. No database index is created by this source patch.
+
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.schema.ts
+LINE: 38
+  // Tenant-aware listing index. No database index is created by this source patch.
+  FinancialReconciliationSchema.index({
+    organizationId: 1,
+    month: -1,
+>   accountName: 1,
+  });
+  FinancialReconciliationSchema.index({ month: -1, createdAt: -1 });
+
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts
+LINE: 39
+      return query;
+    }
+  
+    const validDto = () => ({
+>     accountName: ' Main bank ',
+      accountType: 'Bank',
+      month: '2026-11',
+      openingBalanceUgx: 100000,
+      statementClosingBalanceUgx: 125000,
+
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts
+LINE: 77
+      );
+    });
+  
+    it('lists only records belonging to the supplied organization', async () => {
+>     const rows = [{ accountName: 'Main bank' }];
+      const query = makeQuery(rows);
+      reconciliations.find.mockReturnValue(query);
+  
+      await expect(service.list(undefined, context)).resolves.toEqual(rows);
+
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts
+LINE: 89
+      });
+  
+      expect(query.sort).toHaveBeenCalledWith({
+        month: -1,
+>       accountName: 1,
+      });
+  
+      expect(query.limit).toHaveBeenCalledWith(300);
+      expect(query.lean).toHaveBeenCalled();
+
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts
+LINE: 169
+      );
+  
+      const createdRecord = {
+        _id: 'bbbbbbbbbbbbbbbbbbbbbbbb',
+>       accountName: 'Main bank',
+        month: '2026-11',
+      };
+  
+      reconciliations.create.mockResolvedValue([createdRecord]);
+
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts
+LINE: 190
+      expect(result).toBe(createdRecord);
+  
+      expect(reconciliations.findOne).toHaveBeenCalledWith({
+        organizationId: context.organizationId,
+>       accountName: 'Main bank',
+        month: '2026-11',
+      });
+  
+      const transactionFilter = transactions.find.mock.calls[0][0];
+
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts
+LINE: 210
+      const [documents, options] = reconciliations.create.mock.calls[0];
+  
+      expect(options.session).toBe(session);
+      expect(documents[0].organizationId).toBe(context.organizationId);
+>     expect(documents[0].accountName).toBe('Main bank');
+      expect(documents[0].preparedBy).toBe('owner@example.invalid');
+      expect(documents[0].ledgerIncomeUgx).toBe(30000);
+      expect(documents[0].ledgerExpenseUgx).toBe(12000);
+      expect(documents[0].expectedClosingBalanceUgx).toBe(125000);
+
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts
+LINE: 234
+        expect.any(String),
+        expect.objectContaining({
+          organizationId: context.organizationId,
+          month: '2026-11',
+>         accountName: 'Main bank',
+          status: 'Matched',
+        }),
+        session,
+      );
+
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts
+LINE: 277
+  
+    it('reviews a tenant-owned record and audits in the same transaction', async () => {
+      const record: any = {
+        _id: 'bbbbbbbbbbbbbbbbbbbbbbbb',
+>       accountName: 'Main bank',
+        month: '2026-11',
+        status: 'Difference found',
+        reviewed: false,
+        notes: 'Original note',
+
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts
+LINE: 358
+  
+    it('propagates an audit failure during review', async () => {
+      const record: any = {
+        _id: 'bbbbbbbbbbbbbbbbbbbbbbbb',
+>       accountName: 'Main bank',
+        month: '2026-11',
+        status: 'Matched',
+        save: jest.fn().mockResolvedValue(undefined),
+        toObject: jest.fn().mockReturnValue({}),
+
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.service.ts
+LINE: 51
+        throw new BadRequestException('A valid request body is required');
+      }
+  
+      const allowedFields = [
+>       'accountName',
+        'accountType',
+        'month',
+        'openingBalanceUgx',
+        'statementClosingBalanceUgx',
+
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.service.ts
+LINE: 86
+      }
+  
+      return this.reconciliations
+        .find(organizationFilter(context, month ? { month } : {}))
+>       .sort({ month: -1, accountName: 1 })
+        .limit(300)
+        .lean();
+    }
+  
+
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.service.ts
+LINE: 102
+      const safe = this.safeDto(dto);
+  
+      this.validateMonth(safe.month);
+  
+>     if (typeof safe.accountName !== 'string' || !safe.accountName.trim()) {
+        throw new BadRequestException('accountName is required');
+      }
+  
+      const amountFields = [
+
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.service.ts
+LINE: 103
+  
+      this.validateMonth(safe.month);
+  
+      if (typeof safe.accountName !== 'string' || !safe.accountName.trim()) {
+>       throw new BadRequestException('accountName is required');
+      }
+  
+      const amountFields = [
+        'openingBalanceUgx',
+
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.service.ts
+LINE: 137
+  
+      return this.uow.run(async (session: ClientSession) => {
+        const duplicate = await this.reconciliations
+          .findOne(organizationFilter(context, {
+>           accountName: safe.accountName.trim(),
+            month: safe.month,
+          }))
+          .session(session)
+          .lean();
+
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.service.ts
+LINE: 173
+  
+        const [record] = await this.reconciliations.create(
+          [{
+            ...safe,
+>           accountName: safe.accountName.trim(),
+            organizationId: context.organizationId,
+            ledgerIncomeUgx,
+            ledgerExpenseUgx,
+            expectedClosingBalanceUgx,
+
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.service.ts
+LINE: 194
+          },
+          'created',
+          'financial_reconciliation',
+          String(record._id),
+>         `Created financial reconciliation for ${safe.accountName.trim()} (${safe.month})`,
+          {
+            organizationId: context.organizationId,
+            month: safe.month,
+            accountName: safe.accountName.trim(),
+
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.service.ts
+LINE: 198
+          `Created financial reconciliation for ${safe.accountName.trim()} (${safe.month})`,
+          {
+            organizationId: context.organizationId,
+            month: safe.month,
+>           accountName: safe.accountName.trim(),
+            status: difference ? 'Difference found' : 'Matched',
+          },
+          session,
+        );
+
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.service.ts
+LINE: 255
+          },
+          'reviewed',
+          'financial_reconciliation',
+          String(record._id),
+>         `Reviewed financial reconciliation ${record.accountName} (${record.month})`,
+          {
+            organizationId: context.organizationId,
+            month: record.month,
+            accountName: record.accountName,
+
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.service.ts
+LINE: 259
+          `Reviewed financial reconciliation ${record.accountName} (${record.month})`,
+          {
+            organizationId: context.organizationId,
+            month: record.month,
+>           accountName: record.accountName,
+            status: record.status,
+          },
+          session,
+        );
+
+FILE: apps\api\src\monthly-financial-close\monthly-financial-close.service.ts
+LINE: 75
+      const selected = month || new Date().toISOString().slice(0, 7);
+      this.validateMonth(selected);
+      const [close, reconciliations, openEscalations, verifiedSpend, pendingSpend] = await Promise.all([
+        this.closes.findOne({ month: selected }).lean(),
+>       this.reconciliations.find({ month: selected }).sort({ accountName: 1 }).limit(300).lean(),
+        this.escalations.find({ month: selected, status: { $ne: 'Resolved' } }).sort({ priority: 1 }).limit(300).lean(),
+        this.spends.find({ spendDate: { $regex: '^' + selected }, status: 'verified' }).limit(1000).lean(),
+        this.spends.find({ spendDate: { $regex: '^' + selected }, status: 'submitted' }).limit(1000).lean(),
+      ]);
+
+FILE: apps\api\src\statement-matching\dto.ts
+LINE: 3
+  import { IsIn, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+  export class ImportStatementDto {
+>   @IsString() @MinLength(1) @MaxLength(120) accountName!: string;
+    @IsIn(['Cash', 'Bank', 'Mobile money', 'Other']) accountType!: string;
+    @Matches(/^\\d{4}-(0[1-9]|1[0-2])$/) month!: string;
+    @IsString() @MinLength(1) @MaxLength(80) fileName!: string;
+    @IsString() @MinLength(1) @MaxLength(2000000) csvText!: string;
+
+FILE: apps\api\src\statement-matching\statement-matching.controller.spec.ts
+LINE: 55
+      expect(service.getImport).toHaveBeenCalledWith('import-1', ctx);
+    });
+  
+    it('resolves membership and normalises actor email before importing', async () => {
+>     const dto: any = { accountName: 'Bank', csvText: 'unused' };
+  
+      await controller.create(dto, req, orgId);
+  
+      expect(access.resolveContext).toHaveBeenCalledWith(userId, orgId);
+
+FILE: apps\api\src\statement-matching\statement-matching.controller.spec.ts
+LINE: 130
+  
+    it('rejects import creation when authenticated actor email is missing', async () => {
+      await expect(
+        controller.create(
+>         { accountName: 'Bank' } as any,
+          { user: { sub: userId } },
+          orgId,
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+FILE: apps\api\src\statement-matching\statement-matching.schema.ts
+LINE: 7
+  @Schema({ timestamps: true })
+  export class StatementImport {
+    @Prop({ required: true }) organizationId!: string;
+    @Prop({ required: true }) importId!: string;
+>   @Prop({ required: true }) accountName!: string;
+    @Prop({ required: true }) accountType!: string;
+    @Prop({ required: true, match: /^\\d{4}-(0[1-9]|1[0-2])$/ }) month!: string;
+    @Prop({ required: true }) fileName!: string;
+    @Prop({ required: true }) uploadedBy!: string;
+
+FILE: apps\api\src\statement-matching\statement-matching.service.ts
+LINE: 178
+      await this.uow.run(async (session: ClientSession) => {
+        await this.imports.create([{
+          organizationId: context.organizationId,
+          importId,
+>         accountName: dto.accountName.trim(),
+          accountType: dto.accountType,
+          month: dto.month,
+          fileName: dto.fileName,
+          uploadedBy: actorEmail,
+
+FILE: apps\api\src\statement-matching\statement-matching.service.ts
+LINE: 197
+          { tenantId: context.organizationId, actorEmail },
+          'STATEMENT_IMPORTED',
+          'StatementImport',
+          importId,
+>         `Imported ${converted.length} statement rows for ${dto.accountName}`,
+          { organizationId: context.organizationId, month: dto.month, rowCount: converted.length, fileName: dto.fileName },
+          session,
+        );
+      });
+
+MATCH COUNT: 55
+
+==========================================================================================
+IDENTIFIER: caseCode
+==========================================================================================
+
+FILE: apps\api\src\case-evidence\case-evidence.schema.ts
+LINE: 6
+  @Schema({timestamps:true,versionKey:false})
+  export class CaseEvidence {
+   @Prop({required:true,index:true,trim:true}) organizationId!:string;
+   @Prop({required:true,index:true}) caseId!:string;
+>  @Prop({required:true,trim:true}) caseCode!:string;
+   @Prop({required:true,unique:true,trim:true}) evidenceCode!:string;
+   @Prop({required:true,trim:true}) originalFileName!:string;
+   @Prop({required:true,trim:true}) storedFileName!:string;
+   @Prop({required:true,trim:true}) mimeType!:string;
+
+FILE: apps\api\src\case-evidence\case-evidence.service.spec.ts
+LINE: 154
+    it('scopes case lookup and evidence creation to the trusted organization', async () => {
+      const fileBuffer = Buffer.from('%PDF-1.7 service test');
+      const caseRecord = {
+        _id: 'case-1',
+>       caseCode: 'CASE-001',
+      };
+      const savedRecord = {
+        _id: 'evidence-1',
+        evidenceCode: 'EV-001',
+
+FILE: apps\api\src\case-evidence\case-evidence.service.spec.ts
+LINE: 251
+        toObject: jest.fn().mockReturnValue({}),
+      };
+  
+      cases.findOne.mockReturnValue(
+>       leanResult({ _id: 'case-rollback', caseCode: 'CASE-R' }),
+      );
+      evidence.create.mockResolvedValue(savedRecord);
+      events.create.mockRejectedValue(new Error('Event persistence failed'));
+  
+
+FILE: apps\api\src\case-evidence\case-evidence.service.spec.ts
+LINE: 279
+    });
+  
+    it('scopes evidence listing to the selected organization', async () => {
+      cases.findOne.mockReturnValue(
+>       leanResult({ _id: 'case-1', caseCode: 'CASE-001' }),
+      );
+      evidence.find.mockReturnValue(queryResult([{ _id: 'evidence-1' }]));
+  
+      await service.list('case-1', context);
+
+FILE: apps\api\src\case-evidence\case-evidence.service.ts
+LINE: 268
+    const filePath=join(dir,storedFileName);
+    await writeFile(filePath,file.buffer,{flag:'wx',mode:0o600});
+    let record:any;
+    try{
+>    record=await this.evidence.create({organizationId:context.organizationId,caseId:String(c._id),caseCode:c.caseCode,evidenceCode:evidenceCode.trim(),originalFileName:safeName,storedFileName,mimeType,sizeBytes:file.buffer.length,sha256,uploadedBy:actor,status:'active',description:description?.trim()||undefined});
+     await this.events.create({organizationId:context.organizationId,evidenceId:String(record._id),evidenceCode:record.evidenceCode,eventType:'uploaded',actor,reason:'Private file stored; SHA-256 calculated from uploaded bytes',sha256});
+     return record.toObject();
+    }catch(err){
+     if(record){try{await this.evidence.deleteOne(organizationFilter(context,{_id:record._id}))}catch{}}
+
+FILE: apps\api\src\financial-investigation-cases\dto.ts
+LINE: 4
+  import { IsIn, IsInt, IsOptional, IsString, MaxLength, MinLength, Min } from 'class-validator';
+  import { Type } from 'class-transformer';
+  export class CreateInvestigationCaseDto {
+>  @IsString() @MinLength(3) @MaxLength(80) caseCode!: string;
+   @IsString() @MinLength(3) @MaxLength(160) title!: string;
+   @IsIn(['critical','high','review','medium','low']) severity!: string;
+   @IsString() @MinLength(5) @MaxLength(2000) description!: string;
+   @IsString() @MinLength(2) @MaxLength(80) sourceType!: string;
+
+FILE: apps\api\src\financial-investigation-cases\financial-investigation-case-event.schema.ts
+LINE: 7
+  @Schema({ timestamps: true, versionKey: false })
+  export class FinancialInvestigationCaseEvent {
+    @Prop({ required: true, index: true }) organizationId!: string;
+    @Prop({ required: true, index: true }) caseId!: string;
+>   @Prop({ required: true, trim: true }) caseCode!: string;
+    @Prop({ required: true, enum: ['created','assigned','status_changed','note_added','evidence_added','resolution_proposed','second_reviewed','closed','reopened'] }) eventType!: string;
+    @Prop({ required: true, trim: true }) actor!: string;
+    @Prop({ required: true, trim: true }) reason!: string;
+    @Prop() previousValue?: string;
+
+FILE: apps\api\src\financial-investigation-cases\financial-investigation-case.schema.ts
+LINE: 10
+  
+  @Schema({ timestamps: true, versionKey: false })
+  export class FinancialInvestigationCase {
+    @Prop({ required: true, index: true }) organizationId!: string;
+>   @Prop({ required: true, unique: true, trim: true }) caseCode!: string;
+    @Prop({ required: true, trim: true }) title!: string;
+    @Prop({ required: true, enum: ['critical','high','review','medium','low'], default: 'review' }) severity!: string;
+    @Prop({ required: true, enum: ['open','under_investigation','awaiting_evidence','resolved','closed'], default: 'open', index: true }) status!: string;
+    @Prop({ required: true, trim: true }) description!: string;
+
+FILE: apps\api\src\financial-investigation-cases\financial-investigation-case.schema.ts
+LINE: 32
+  
+  export const FinancialInvestigationCaseSchema =
+    SchemaFactory.createForClass(FinancialInvestigationCase);
+  
+> // Retain the existing global unique caseCode index pending a separately
+  // approved collision review and tenant-aware index migration.
+  FinancialInvestigationCaseSchema.index({
+    organizationId: 1,
+    status: 1,
+
+FILE: apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts
+LINE: 32
+  
+    const makeRecord = (overrides: any = {}) => ({
+      _id: caseId,
+      organizationId: orgA,
+>     caseCode: 'CASE-001',
+      title: 'Missing supporting receipt',
+      severity: 'high',
+      status: 'open',
+      description: 'Investigate the missing supporting receipt.',
+
+FILE: apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts
+LINE: 137
+      expect(cases.find).not.toHaveBeenCalled();
+    });
+  
+    it('loads a case and its events using organization-scoped queries', async () => {
+>     const record = { _id: caseId, caseCode: 'CASE-001' };
+      const caseQuery = makeReadQuery(record);
+      const eventRows = [{ eventType: 'created' }];
+      const eventQuery = makeEventQuery(eventRows);
+  
+
+FILE: apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts
+LINE: 186
+      events.find.mockReturnValue(makeEventQuery([]));
+  
+      await service.create(
+        {
+>         caseCode: ' CASE-001 ',
+          title: ' Missing supporting receipt ',
+          severity: 'high',
+          description: ' Investigate the missing supporting receipt. ',
+          sourceType: ' financial_exception ',
+
+FILE: apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts
+LINE: 207
+      const [documents, options] = cases.create.mock.calls[0];
+      expect(options).toEqual({ session });
+      expect(documents[0]).toMatchObject({
+        organizationId: orgA,
+>       caseCode: 'CASE-001',
+        title: 'Missing supporting receipt',
+        severity: 'high',
+        status: 'open',
+        createdBy: 'owner@example.com',
+
+FILE: apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts
+LINE: 223
+        expect.arrayContaining([
+          expect.objectContaining({
+            organizationId: orgA,
+            caseId,
+>           caseCode: 'CASE-001',
+            eventType: 'created',
+            actor: 'owner@example.com',
+          }),
+          expect.objectContaining({
+
+FILE: apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts
+LINE: 265
+  
+      await expect(
+        service.create(
+          {
+>           caseCode: 'CASE-001',
+            title: 'Missing receipt',
+            severity: 'medium',
+            description: 'Investigate the missing supporting receipt.',
+            sourceType: 'financial_exception',
+
+FILE: apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts
+LINE: 361
+        })
+        .mockReturnValueOnce(makeReadQuery({
+          _id: caseId,
+          organizationId: orgA,
+>         caseCode: 'CASE-001',
+        }));
+  
+      events.find.mockReturnValue(makeEventQuery([]));
+  
+
+FILE: apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts
+LINE: 409
+        })
+        .mockReturnValueOnce(makeReadQuery({
+          _id: caseId,
+          organizationId: orgA,
+>         caseCode: 'CASE-001',
+        }));
+  
+      events.find.mockReturnValue(makeEventQuery([]));
+  
+
+FILE: apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts
+LINE: 472
+        })
+        .mockReturnValueOnce(makeReadQuery({
+          _id: caseId,
+          organizationId: orgA,
+>         caseCode: 'CASE-001',
+        }));
+  
+      events.find.mockReturnValue(makeEventQuery([]));
+  
+
+FILE: apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts
+LINE: 121
+      const actor = this.actorEmail(rawActor);
+  
+      // Explicit allowlist: never accept organizationId or createdBy from the payload.
+      const safe = {
+>       caseCode: dto.caseCode.trim(),
+        title: dto.title.trim(),
+        severity: dto.severity,
+        description: dto.description.trim(),
+        sourceType: dto.sourceType.trim(),
+
+FILE: apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts
+LINE: 147
+        const caseId = String(record._id);
+        const eventRows: any[] = [{
+          organizationId: context.organizationId,
+          caseId,
+>         caseCode: record.caseCode,
+          eventType: 'created',
+          actor,
+          reason: 'Investigation case created',
+          newValue: 'open',
+
+FILE: apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts
+LINE: 158
+        if (record.assignedTo) {
+          eventRows.push({
+            organizationId: context.organizationId,
+            caseId,
+>           caseCode: record.caseCode,
+            eventType: 'assigned',
+            actor,
+            reason: 'Initial assignment',
+            newValue: record.assignedTo,
+
+FILE: apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts
+LINE: 173
+          context,
+          actor,
+          'created',
+          caseId,
+>         `Created investigation case ${record.caseCode}`,
+          { caseCode: record.caseCode, severity: record.severity },
+          session,
+        );
+  
+
+FILE: apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts
+LINE: 174
+          actor,
+          'created',
+          caseId,
+          `Created investigation case ${record.caseCode}`,
+>         { caseCode: record.caseCode, severity: record.severity },
+          session,
+        );
+  
+        return this.loadCaseWithEvents(caseId, context, session);
+
+FILE: apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts
+LINE: 288
+            pendingEvents.map((event) => ({
+              ...event,
+              organizationId: context.organizationId,
+              caseId: String(record._id),
+>             caseCode: record.caseCode,
+              actor,
+            })),
+            { session },
+          );
+
+FILE: apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts
+LINE: 300
+          context,
+          actor,
+          'updated',
+          String(record._id),
+>         `Updated investigation case ${record.caseCode}`,
+          {
+            recordVersion: record.recordVersion,
+            eventTypes: pendingEvents.map((event) => event.eventType),
+          },
+
+FILE: apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts
+LINE: 347
+  
+        await this.events.create([{
+          organizationId: context.organizationId,
+          caseId: String(record._id),
+>         caseCode: record.caseCode,
+          eventType: 'second_reviewed',
+          actor,
+          reason: reason.trim(),
+        }], { session });
+
+FILE: apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts
+LINE: 358
+          context,
+          actor,
+          'second_reviewed',
+          String(record._id),
+>         `Second review completed for case ${record.caseCode}`,
+          { recordVersion: record.recordVersion },
+          session,
+        );
+  
+
+FILE: apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts
+LINE: 402
+  
+        await this.events.create([{
+          organizationId: context.organizationId,
+          caseId: String(record._id),
+>         caseCode: record.caseCode,
+          eventType: 'reopened',
+          actor,
+          reason: reason.trim(),
+          previousValue: previous,
+
+FILE: apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts
+LINE: 415
+          context,
+          actor,
+          'reopened',
+          String(record._id),
+>         `Reopened investigation case ${record.caseCode}`,
+          { previousStatus: previous, recordVersion: record.recordVersion },
+          session,
+        );
+  
+
+MATCH COUNT: 29
+
+==========================================================================================
+MONGOOSE CONNECTION AND INDEX LIFECYCLE
+==========================================================================================
+apps\api\src\app.module.ts:49: FarmMapModule,MongooseModule.forRoot(process.env.MONGODB_URI||'mongodb://127.0.0.1:27017/forestos'),AuthModule,PlantationsModule,HivesModule,InspectionsModule,EvidenceModule,AuditModule,DashboardModule,GrowthModule,HarvestModule, HarvestIntakeModule, RegenerationModule,NurseryModule,WorkforceModule,CostIntelligenceModule,CashflowModule,InvestmentModule,RiskManagementModule,MaintenanceModule,ProcurementModule,BiologicalAssetsModule,InventoryControlModule,IntegrationWorkflowsModule,ManagementIntelligenceModule,DataIntegrityModule,BackupContinuityModule,PerformanceStrategyModule,PerformanceIntelligenceModule,AlertCenterModule,CommandCentreModule,StandardOperatingProceduresModule, RegistryPersistenceModule, FinancialReportsModule, FieldVerificationModule, PhotoEvidenceModule, FinanceModule],controllers:[HealthController]}) export class AppModule{}
+apps\api\src\accounting\financial-reports.service.spec.ts:33: MongooseModule.forRoot(mongo.getUri()),
+apps\api\src\accounting\periods.service.spec.ts:34: MongooseModule.forRoot(mongo.getUri()),
+apps\api\src\accounting\posting.service.spec.ts:47: MongooseModule.forRoot(mongo.getUri()),
+apps\api\src\accounting\trial-balance.service.spec.ts:31: MongooseModule.forRoot(mongo.getUri()),
+apps\api\src\apiary\apiary-gl.service.spec.ts:54: MongooseModule.forRoot(mongo.getUri()),
+apps\api\src\hives\hives.service.spec.ts:48: MongooseModule.forRoot(mongo.getUri()),
+apps\api\src\procurement\procurement.service.spec.ts:49: MongooseModule.forRoot(mongo.getUri()),
+
+INSTALLED MONGOOSE VERSION
+Installed version: 8.24.7
+
+AUDIT LIMITATIONS
+Static source matches require human interpretation.
+A property declaration is not necessarily an index declaration.
+No migration or index recommendation is executed.
+No source files modified.
+No database writes or index changes.

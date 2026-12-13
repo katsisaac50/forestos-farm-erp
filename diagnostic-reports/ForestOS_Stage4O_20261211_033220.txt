@@ -1,0 +1,83 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261211033220
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\katon\AppData\Local\Programs\Microsoft VS Code\fd90a6deb0\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 12800
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+
+========== STAGE 4O: DATABASE CONNECTION PROBE ==========
+Repository: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity
+
+--- 1. Running isolated Node probe ---
+
+Node process exit code: 0
+
+--- 2. Reading structured probe result ---
+{
+    "stage":  "4O",
+    "nodeVersion":  "v26.13.0",
+    "cwd":  "C:\\Users\\katon\\Downloads\\ForestOS_Phase13_Workforce_Labour_Productivity\\apps\\api",
+    "dotenvResolved":  false,
+    "mongooseResolved":  false,
+    "envFileFound":  false,
+    "uriConfigured":  false,
+    "connection":  "FAILED",
+    "database":  null,
+    "collections":  [
+
+                    ],
+    "error":  {
+                  "name":  "Error",
+                  "message":  "Cannot find module \u0027dotenv\u0027\nRequire stack:\n- C:\\Users\\katon\\AppData\\Local\\Temp\\forestos-stage4o-probe-20261211_033220.cjs",
+                  "code":  "MODULE_NOT_FOUND"
+              }
+}
+
+--- 3. Probe artifact checks ---
+Probe script exists: True
+Result JSON exists: True
+
+--- 4. Existing task model names and collection settings ---
+
+### C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts
+6: @Schema({ timestamps: true })
+7: export class FieldTask {
+12: taskId!: string;
+24: responsiblePerson!: string;
+58: { organizationId: 1, taskId: 1 },
+69: // @Schema({timestamps:true}) export class FieldTask {
+70: //  @Prop({required:true,unique:true,trim:true}) taskId!:string; @Prop({required:true,trim:true}) title!:string;
+72: //  @Prop({required:true,trim:true}) responsiblePerson!:string; @Prop({required:true}) dueDate!:Date;
+
+### C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.schema.ts
+3: @Schema({ timestamps: true })
+6: @Prop({ required: true, trim: true }) workerId!: string;
+16: FieldWorkerSchema.index({ organizationId: 1, workerId: 1 }, { unique: true });
+19: @Schema({ timestamps: true })
+20: export class FieldTask {
+22: @Prop({ required: true, trim: true }) taskId!: string;
+27: @Prop({ required: true, index: true }) workerId!: string;
+40: FieldTaskSchema.index({ organizationId: 1, taskId: 1 }, { unique: true });
+41: FieldTaskSchema.index({ organizationId: 1, workerId: 1, status: 1, dueDate: 1 });
+44: @Schema({ timestamps: true })
+45: export class FieldTaskEvent {
+47: @Prop({ required: true, index: true }) taskId!: string;
+54: FieldTaskEventSchema.index({ organizationId: 1, taskId: 1, createdAt: -1 });
+
+========== STAGE 4O COMPLETE ==========
+**********************
+Windows PowerShell transcript end
+End time: 20261211033220
+**********************

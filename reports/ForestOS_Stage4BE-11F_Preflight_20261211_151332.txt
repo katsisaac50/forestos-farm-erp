@@ -1,0 +1,133 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261211151332
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Stage4BE-11F-Preflight.ps1
+Process ID: 5604
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+
+========== STAGE 4BE-11F: READ-ONLY PREFLIGHT ==========
+Repository: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity
+API root:   C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api
+
+--- 1. Git checkpoint and working-tree preservation ---
+
+
+
+Tracked change summary:
+
+
+Staged change summary:
+
+
+--- 2. Target inventory: src\field-inspections ---
+
+FILE: apps\api\src\field-inspections\dto.ts
+[No selected contract patterns found]
+
+FILE: apps\api\src\field-inspections\field-inspection.schema.ts
+[No selected contract patterns found]
+
+FILE: apps\api\src\field-inspections\field-inspections.controller.ts
+   15: create(@Body() dto: CreateFieldInspectionDto, @Req() req: any) {
+   16: return this.service.create(dto, req.user);
+
+FILE: apps\api\src\field-inspections\field-inspections.module.ts
+    7: @Module({
+    8: imports: [MongooseModule.forFeature([{ name: FieldInspection.name, schema: FieldInspectionSchema }])],
+    9: controllers: [FieldInspectionsController],
+   10: providers: [FieldInspectionsService],
+
+FILE: apps\api\src\field-inspections\field-inspections.service.ts
+   24: async create(dto: CreateFieldInspectionDto, user: any) {
+   28: return this.model.create({
+   38: return this.model.find(query).sort({ createdAt: -1 }).limit(1000).lean();
+   42: const record = await this.model.findById(id);
+   62: const record = await this.model.findById(id);
+
+--- 2. Target inventory: src\corrective-actions ---
+
+FILE: apps\api\src\corrective-actions\corrective-action.schema.ts
+[No selected contract patterns found]
+
+FILE: apps\api\src\corrective-actions\corrective-actions.controller.ts
+    9: @Post() create(@Body() dto:CreateCorrectiveActionDto,@Req() req:any){return this.service.create(dto,req.user)}
+
+FILE: apps\api\src\corrective-actions\corrective-actions.module.ts
+    7: @Module({imports:[MongooseModule.forFeature([{name:CorrectiveAction.name,schema:CorrectiveActionSchema},{name:FieldInspection.name,schema:FieldInspectionSchema}])],controllers:[CorrectiveActionsController],providers:[CorrectiveActionsService]})
+
+FILE: apps\api\src\corrective-actions\corrective-actions.service.ts
+   12: async create(d:CreateCorrectiveActionDto,u:any){
+   15: return this.model.create({...d,title:d.title.trim(),description:d.description.trim(),assignedTo,dueAt,
+   20: const inspection=await this.inspections.findById(inspectionId).lean() as any;
+   26: const existing=await this.model.findOne({sourceInspectionId:String(inspection._id),status:{$ne:'closed'}}).lean();
+   31: return this.model.create({title,description,priority:d.priority,assignedTo,dueAt,farmBlock:inspection.blockCode?.trim()||undefined,locationLabel:inspection.locationLabel?.trim()||undefined,sourceInspectionId:String(inspection._id),createdBy:this.actor(u),status:'open'});
+   33: async list(u:any){const q=this.owner(u)?{}:{assignedTo:this.actor(u)};const rs=await this.model.find(q).sort({dueAt:1}).limit(2000).lean();const now=Date.now();return rs.map((r:any)=>({...r,overdue:r.status!=='closed'&&new Date(r.dueAt).getTime()<now}))}
+   35: const r=await this.model.findById(id);if(!r)throw new NotFoundException('Corrective action not found.');
+   45: const r=await this.model.findById(id);if(!r)throw new NotFoundException('Corrective action not found.');
+   53: const rs=await this.model.find(this.owner(u)?{}:{assignedTo:this.actor(u)}).limit(5000).lean() as any[];
+
+FILE: apps\api\src\corrective-actions\dto.ts
+[No selected contract patterns found]
+
+--- 3. Nearby organization authorization patterns ---
+
+FILE: apps\api\src\organizations\organization-access.service.ts
+   13: import { OrganizationContext } from './organization-context';
+   29: async resolveContext(userId: string, requestedOrganizationId: string): Promise<OrganizationContext> {
+   30: if (!Types.ObjectId.isValid(userId) || !Types.ObjectId.isValid(requestedOrganizationId)) {
+   35: _id: new Types.ObjectId(requestedOrganizationId),
+   47: organizationId: String(requestedOrganizationId),
+   56: organizationId: String(organization._id),
+   73: const organizationIds = memberships
+   74: .map((m: any) => String(m.organizationId))
+   76: if (!organizationIds.length) return [];
+   79: _id: { $in: organizationIds.map((id: string) => new Types.ObjectId(id)) },
+   85: const org = byId.get(String(m.organizationId));
+   87: organizationId: String(org._id),
+
+FILE: apps\api\src\organizations\organization-context.ts
+   10: export interface OrganizationContext {
+   11: organizationId: string;
+   16: export const ORGANIZATION_CONTEXT_KEY = 'forestOS.organizationContext';
+   18: export class OrganizationContextError extends Error {
+   21: this.name = 'OrganizationContextError';
+   25: export function requireOrganizationContext(
+   26: context: OrganizationContext | undefined | null,
+   27: ): OrganizationContext {
+   28: if (!context || !context.organizationId || !context.userId || !Array.isArray(context.roles)) {
+   29: throw new OrganizationContextError();
+   34: export function hasOrganizationRole(
+   35: context: OrganizationContext,
+[Not at expected path] apps\api\src\common\organization-scope.ts
+
+--- 4. Existing target tests and package test command ---
+apps\api\src\organizations\organization-authorization.spec.ts
+apps\api\src\organizations\organization-registry-worker.service.spec.ts
+apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts
+
+API test script: jest
+API build script: nest build
+
+--- 5. Safety declaration ---
+[PASS] Read-only inspection only.
+[PASS] No source files edited.
+[PASS] No database connection or database operation attempted.
+[PASS] No Git staging, commit, reset, clean, checkout, or deletion performed.
+
+Preflight complete. Review findings before any implementation.
+**********************
+Windows PowerShell transcript end
+End time: 20261211151340
+**********************

@@ -1,0 +1,1121 @@
+﻿H18-R6-R7 INVESTMENT TEST DISCOVERY
+Timestamp: 2026-12-12T03:36:52.3603788+01:00
+Repository: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity
+READ ONLY: No source or test files changed.
+
+========== PACKAGE SCRIPTS ==========
+{
+    "start:dev":  "nest start --watch",
+    "build":  "nest build",
+    "start:prod":  "node dist/main",
+    "test:phase112":  "node ../../scripts/phase112-model-fixture-contract-tests.js",
+    "test:phase113:preflight":  "node ../../scripts/phase113-mongodb-runtime-preflight.js",
+    "test:phase114:integrity":  "node ../../scripts/phase114-fixture-integrity-audit.js",
+    "test:phase114:contract":  "node ../../scripts/phase114-fixture-integrity-contract-tests.js",
+    "test:phase115:contract":  "node ../../scripts/phase115-auth-membership-contract-tests.js",
+    "test:phase115:live":  "node ../../scripts/phase115-live-auth-membership-probe.js",
+    "audit:phase116:tenant-routes":  "node ../../scripts/phase116-tenant-route-audit.js",
+    "test:phase116:contract":  "node ../../scripts/phase116-tenant-route-audit-contract-tests.js",
+    "audit:phase117:tenant-queries":  "node ../../scripts/phase117-service-tenant-query-audit.js",
+    "test:phase117:contract":  "node ../../scripts/phase117-service-tenant-query-contract-tests.js",
+    "audit:phase118:remediation-matrix":  "node ../../scripts/phase118-route-service-remediation-matrix.js",
+    "test:phase118:contract":  "node ../../scripts/phase118-route-service-contract-tests.js",
+    "test:phase119:live":  "node ../../scripts/phase119-plantation-tenant-read-probe.js",
+    "test:phase119:contract":  "node ../../scripts/phase119-plantation-tenant-contract-tests.js",
+    "audit:phase120:tenant-coverage":  "node ../../scripts/phase120-critical-domain-tenant-coverage.js",
+    "test:phase120:contract":  "node ../../scripts/phase120-critical-domain-tenant-contract-tests.js",
+    "audit:phase121:sales-inventory":  "node ../../scripts/phase121-sales-inventory-remediation-readiness.js",
+    "test:phase121:contract":  "node ../../scripts/phase121-sales-inventory-contract-tests.js",
+    "test:phase122:contract":  "node ../../scripts/phase122-sales-inventory-tenant-contract-tests.js",
+    "audit:phase122:tenant-remediation":  "node ../../scripts/phase122-sales-inventory-tenant-contract-tests.js",
+    "audit:phase123:legacy-tenant-data":  "node ../../scripts/phase123-legacy-tenant-data-migration-audit.js",
+    "test:phase123:contract":  "node ../../scripts/phase123-legacy-tenant-data-migration-contract-tests.js",
+    "dryrun:phase124:tenant-migration":  "node ../../scripts/phase124-approved-tenant-migration-dry-run.js",
+    "test:phase124:contract":  "node ../../scripts/phase124-approved-tenant-migration-contract-tests.js",
+    "audit:phase125:schema-index":  "node ../../scripts/phase125-schema-index-readiness-audit.js",
+    "test:phase125:contract":  "node ../../scripts/phase125-schema-index-readiness-contract-tests.js",
+    "audit:phase126:inventory-tenant":  "node ../../scripts/phase126-inventory-control-tenant-ownership-audit.js",
+    "test:phase126:contract":  "node ../../scripts/phase126-inventory-control-tenant-contract-tests.js",
+    "test:phase127:contract":  "node ../../scripts/phase127-inventory-control-tenant-contract-tests.js",
+    "audit:phase127:tenant-contract":  "node ../../scripts/phase127-inventory-control-tenant-contract-tests.js",
+    "test:phase128:contract":  "node ../../scripts/phase128-inventory-migration-preflight-contract-tests.js",
+    "preflight:phase128:inventory":  "node ../../scripts/phase128-inventory-migration-preflight.js",
+    "test:phase129:contract":  "node ../../scripts/phase129-inventory-migration-rehearsal-contract-tests.js",
+    "rehearse:phase129:inventory":  "node ../../scripts/phase129-inventory-migration-rehearsal.js",
+    "test:phase130:contract":  "node ../../scripts/phase130-inventory-migration-execution-guard-contract-tests.js",
+    "guard:phase130:inventory-migration":  "node ../../scripts/phase130-inventory-migration-execution-guard.js",
+    "test:phase131:contract":  "node ../../scripts/phase131-inventory-migration-reconciliation-contract-tests.js",
+    "reconcile:phase131:inventory":  "node ../../scripts/phase131-inventory-migration-reconciliation.js",
+    "test:phase132:contract":  "node ../../scripts/phase132-inventory-migration-release-decision-contract-tests.js",
+    "decision:phase132:inventory":  "node ../../scripts/phase132-inventory-migration-release-decision.js",
+    "test:phase133:contract":  "node ../../scripts/phase133-post-change-verification-contract-tests.js",
+    "verify:phase133:post-change":  "node ../../scripts/phase133-post-change-verification.js",
+    "test:phase134:contract":  "node ../../scripts/phase134-incident-response-rollback-decision-contract-tests.js",
+    "incident:phase134:review":  "node ../../scripts/phase134-incident-response-rollback-decision.js",
+    "test:phase135:contract":  "node ../../scripts/phase135-incident-register-corrective-actions-contract-tests.js",
+    "incidents:phase135:review":  "node ../../scripts/phase135-incident-register-corrective-actions.js",
+    "test:phase136:contract":  "node ../../scripts/phase136-corrective-action-effectiveness-contract-tests.js",
+    "improvement:phase136:review":  "node ../../scripts/phase136-corrective-action-effectiveness.js",
+    "test:phase137:contract":  "node ../../scripts/phase137-improvement-action-plan-contract-tests.js",
+    "improvement:phase137:plan":  "node ../../scripts/phase137-improvement-action-plan.js",
+    "test:phase138:contract":  "node ../../scripts/phase138-management-kpi-analytics-contract-tests.js",
+    "analytics:phase138:kpi":  "node ../../scripts/phase138-management-kpi-analytics.js",
+    "test:phase139:contract":  "node ../../scripts/phase139-forestry-apiary-scorecards-contract-tests.js",
+    "analytics:phase139:scorecards":  "node ../../scripts/phase139-forestry-apiary-scorecards.js",
+    "test:phase140:contract":  "node ../../scripts/phase140-farm-operations-inspections-contract-tests.js",
+    "operations:phase140:report":  "node ../../scripts/phase140-farm-operations-inspections.js",
+    "test:phase141:contract":  "node ../../scripts/phase141-capa-management-contract-tests.js",
+    "capa:phase141:report":  "node ../../scripts/phase141-capa-management.js",
+    "test:phase142:contract":  "node ../../scripts/phase142-farm-task-execution-contract-tests.js",
+    "tasks:phase142:report":  "node ../../scripts/phase142-farm-task-execution.js",
+    "test:phase143:contract":  "node ../../scripts/phase143-supervisor-verification-evidence-contract-tests.js",
+    "verification:phase143:report":  "node ../../scripts/phase143-supervisor-verification-evidence.js",
+    "test:phase144:contract":  "node ../../scripts/phase144-recurring-failure-intelligence-contract-tests.js",
+    "risk:phase144:report":  "node ../../scripts/phase144-recurring-failure-intelligence.js",
+    "test:phase145:contract":  "node ../../scripts/phase145-unified-farm-operations-dashboard-contract-tests.js",
+    "dashboard:phase145:report":  "node ../../scripts/phase145-unified-farm-operations-dashboard.js",
+    "test:phase146:contract":  "node ../../scripts/phase146-automated-data-integration-pipeline-contract-tests.js",
+    "integrate:phase146":  "node ../../scripts/phase146-automated-data-integration-pipeline.js",
+    "test:phase147:contract":  "node ../../scripts/phase147-data-quality-reconciliation-engine-contract-tests.js",
+    "reconcile:phase147":  "node ../../scripts/phase147-data-quality-reconciliation-engine.js",
+    "test:phase148:contract":  "node ../../scripts/phase148-decision-action-intelligence-engine-contract-tests.js",
+    "decide:phase148":  "node ../../scripts/phase148-decision-action-intelligence-engine.js",
+    "test:phase149:contract":  "node ../../scripts/phase149-corrective-action-lifecycle-verification-engine-contract-tests.js",
+    "capa:phase149":  "node ../../scripts/phase149-corrective-action-lifecycle-verification-engine.js",
+    "test:phase150:contract":  "node ../../scripts/phase150-management-command-centre-contract-tests.js",
+    "command:phase150":  "node ../../scripts/phase150-management-command-centre.js",
+    "test:phase151:contract":  "node ../../scripts/phase151-live-operations-data-integration-gateway-contract-tests.js",
+    "gateway:phase151":  "node ../../scripts/phase151-live-operations-data-integration-gateway.js",
+    "test:phase152:contract":  "node ../../scripts/phase152-master-data-registry-idempotent-import-contract-tests.js",
+    "registry:phase152":  "node ../../scripts/phase152-master-data-registry-idempotent-import.js",
+    "test:phase153:contract":  "node ../../scripts/phase153-transactional-persistence-adapter-contract-tests.js",
+    "store:phase153":  "node ../../scripts/phase153-transactional-persistence-adapter.js",
+    "test:phase154:contract":  "node ../../scripts/phase154-mongodb-transactional-persistence-adapter-contract-tests.js",
+    "adapter:phase154:help":  "node -e \"console.log(\u0027See PHASE154_NOTES.md; inject Mongoose connection, record model, commit model, tenantId and batch into commitMongoBatch().\u0027)\"",
+    "test:phase155:contract":  "node ../../scripts/phase155-api-database-integration-contract-tests.js",
+    "test:phase156:contract":  "node ../../scripts/phase156-mongodb-reliability-contract-tests.js",
+    "test:phase156:mongodb":  "node ../../scripts/phase156-mongodb-integration-tests.js",
+    "audit:phase157:api":  "node ../../scripts/phase157-api-reliability-audit.js",
+    "preflight:phase158:build-integration":  "node ../../scripts/phase158-build-integration-preflight.js",
+    "test:phase158:contract":  "node ../../scripts/phase158-build-integration-preflight-contract-tests.js",
+    "test:phase159:contract":  "node ../../scripts/phase159-idempotent-retry-contract-tests.js",
+    "verify:phase160:runtime":  "node ../../scripts/phase160-runtime-verification.js",
+    "test:phase160:contract":  "node ../../scripts/phase160-runtime-verification-contract-tests.js",
+    "test:phase161:contract":  "node ../../scripts/phase161-tenant-isolation-probe-contract-tests.js",
+    "probe:phase161:tenant-isolation":  "node ../../scripts/phase161-live-tenant-isolation-probe.js",
+    "test:phase162:contract":  "node ../../scripts/phase162-live-api-smoke-contract-tests.js",
+    "test:phase163:contract":  "node ../../scripts/phase163-registry-batch-integration-contract-tests.js",
+    "test:phase163:live":  "node ../../scripts/phase163-registry-batch-integration-probe.js",
+    "test:phase165:contract":  "node ../../scripts/phase165-concurrency-recovery-contract-tests.js",
+    "test:phase165:live":  "node ../../scripts/phase165-concurrency-recovery-integration-tests.js",
+    "test:phase166:contract":  "node ../../scripts/phase166-transaction-fault-injection-contract-tests.js",
+    "test:phase166:live":  "node ../../scripts/phase166-transaction-fault-injection-integration-tests.js",
+    "test:phase167:contract":  "node ../../scripts/phase167-recovery-idempotency-contract-tests.js",
+    "test:phase167:live":  "node ../../scripts/phase167-recovery-idempotency-integration-tests.js",
+    "release:phase168:gate":  "node ../../scripts/phase168-production-release-gate.js",
+    "test:phase168:contract":  "node ../../scripts/phase168-production-release-gate-contract-tests.js",
+    "test:phase169:contract":  "node ../../scripts/phase169-security-tenant-isolation-contract-tests.js",
+    "audit:phase169:security":  "node ../../scripts/phase169-security-tenant-isolation-audit.js",
+    "test:phase170:contract":  "node ../../scripts/phase170-runtime-authorization-contract-tests.js",
+    "probe:phase170:authorization":  "node ../../scripts/phase170-runtime-authorization-probe.js",
+    "test:phase171:contract":  "node ../../scripts/phase171-security-remediation-contract-tests.js",
+    "audit:phase171:security-readiness":  "node ../../scripts/phase171-security-remediation-readiness.js",
+    "audit:phase172:tenant-data-access":  "node ../../scripts/phase172-tenant-data-access-audit.js",
+    "test:phase172:contract":  "node ../../scripts/phase172-tenant-data-access-contract-tests.js",
+    "test:phase173:contract":  "node ../../scripts/phase173-registry-tenant-scope-contract-tests.js",
+    "audit:phase173:registry-tenant-scope":  "node ../../scripts/phase173-registry-tenant-scope-audit.js",
+    "test:phase174:contract":  "node ../../scripts/phase174-live-registry-isolation-contract-tests.js",
+    "test:phase174:live":  "node ../../scripts/phase174-live-registry-isolation-probe.js",
+    "test:phase175:contract":  "node ../../scripts/phase175-cross-tenant-write-contract-tests.js",
+    "test:phase175:live":  "node ../../scripts/phase175-cross-tenant-write-protection-probe.js",
+    "test:phase176:contract":  "node ../../scripts/phase176-audit-trail-integrity-contract-tests.js",
+    "audit:phase176:trail-integrity":  "node ../../scripts/phase176-audit-trail-integrity-audit.js",
+    "test:phase177:contract":  "node ../../scripts/phase177-audit-tenant-migration-plan-contract-tests.js",
+    "plan:phase177:audit-migration":  "node ../../scripts/phase177-audit-tenant-migration-plan.js",
+    "test:phase178:contract":  "node ../../scripts/phase178-explicit-tenant-audit-context-contract-tests.js",
+    "test:phase179:contract":  "node ../../scripts/phase179-audit-writer-conversion-contract-tests.js",
+    "audit:phase179:audit-writers":  "node ../../scripts/phase179-audit-writer-coverage-audit.js",
+    "test:phase180:contract":  "node ../../scripts/phase180-audit-writer-migration-readiness-contract-tests.js",
+    "audit:phase180:readiness":  "node ../../scripts/phase180-audit-writer-migration-readiness.js",
+    "test:phase181:contract":  "node ../../scripts/phase181-audit-call-chain-trace-contract-tests.js",
+    "audit:phase181:trace":  "node ../../scripts/phase181-audit-call-chain-trace.js",
+    "test:phase182:contract":  "node ../../scripts/phase182-auth-guard-configuration-contract-tests.js",
+    "audit:phase182:auth":  "node ../../scripts/phase182-auth-guard-configuration-audit.js",
+    "test:phase183:contract":  "node ../../scripts/phase183-public-route-and-jwt-startup-gate-contract-tests.js",
+    "audit:phase183:public-routes":  "node ../../scripts/phase183-public-route-and-jwt-startup-gate.js",
+    "test:phase184:contract":  "node ../../scripts/phase184-jwt-startup-safety-contract-tests.js",
+    "audit:phase184:jwt-startup":  "node ../../scripts/phase184-jwt-startup-safety-audit.js",
+    "test:phase185:contract":  "node ../../scripts/phase185-auth-runtime-readiness-contract-tests.js",
+    "audit:phase185:auth-runtime-readiness":  "node ../../scripts/phase185-auth-runtime-readiness.js",
+    "test:phase186:contract":  "node ../../scripts/phase186-jwt-verification-consistency-contract-tests.js",
+    "audit:phase186:jwt-consistency":  "node ../../scripts/phase186-jwt-verification-consistency-audit.js",
+    "test:phase187:contract":  "node ../../scripts/phase187-jwt-runtime-contract-tests.js",
+    "probe:phase187:jwt-contract":  "node ../../scripts/phase187-jwt-runtime-contract-probe.js",
+    "test:phase188:contract":  "node ../../scripts/phase188-authentication-http-smoke-contract-tests.js",
+    "preflight:phase188:runtime":  "node ../../scripts/phase188-runtime-build-preflight.js",
+    "test:phase188:http":  "node ../../scripts/phase188-authentication-http-smoke.js",
+    "preflight:phase189:build":  "node ../../scripts/phase189-build-reproducibility-audit.js",
+    "test:phase189:contract":  "node ../../scripts/phase189-build-reproducibility-contract-tests.js",
+    "bootstrap:phase190:lockfile":  "node ../../scripts/phase190-lockfile-bootstrap.js",
+    "audit:phase190:build":  "node ../../scripts/phase190-build-lockfile-readiness.js",
+    "test:phase190:contract":  "node ../../scripts/phase190-build-lockfile-contract-tests.js",
+    "preflight:phase191:build":  "node ../../scripts/phase191-clean-install-build-gate.js preflight",
+    "install:phase191:clean":  "node ../../scripts/phase191-clean-install-build-gate.js install",
+    "build:phase191:verified":  "node ../../scripts/phase191-clean-install-build-gate.js build",
+    "test:phase191:contract":  "node ../../scripts/phase191-clean-install-build-contract-tests.js",
+    "diagnose:phase192:dependencies":  "node ../../scripts/phase192-dependency-recovery-diagnostics.js",
+    "test:phase192:contract":  "node ../../scripts/phase192-dependency-recovery-contract-tests.js",
+    "recover:phase193:lockfile":  "node ../../scripts/phase193-lockfile-recovery-gate.js --generate-lockfile",
+    "preflight:phase193:lockfile":  "node ../../scripts/phase193-lockfile-recovery-gate.js",
+    "test:phase193:contract":  "node ../../scripts/phase193-lockfile-recovery-contract-tests.js",
+    "preflight:phase194:api":  "node ../../scripts/phase194-api-build-recovery-orchestrator.js --preflight",
+    "install:phase194:api":  "node ../../scripts/phase194-api-build-recovery-orchestrator.js --install",
+    "build:phase194:api":  "node ../../scripts/phase194-api-build-recovery-orchestrator.js --build",
+    "recover:phase194:api":  "node ../../scripts/phase194-api-build-recovery-orchestrator.js --all",
+    "test:phase194:contract":  "node ../../scripts/phase194-api-build-recovery-contract-tests.js",
+    "diagnose:phase195:registry":  "node ../../scripts/phase195-registry-lockfile-recovery-diagnostics.js",
+    "test:phase195:contract":  "node ../../scripts/phase195-registry-lockfile-recovery-contract-tests.js",
+    "preflight:phase196:lockfile":  "node ../../scripts/phase196-local-lockfile-recovery.js",
+    "recover:phase196:lockfile":  "node ../../scripts/phase196-local-lockfile-recovery.js --recover",
+    "test:phase196:contract":  "node ../../scripts/phase196-local-lockfile-recovery-contract-tests.js",
+    "preflight:phase197:lockfile":  "node ../../scripts/phase197-trusted-lockfile-provenance-gate.js",
+    "test:phase197:contract":  "node ../../scripts/phase197-trusted-lockfile-provenance-contract-tests.js",
+    "preflight:phase198:lockfile":  "node ../../scripts/phase198-trusted-lockfile-intake.js",
+    "inspect:phase198:lockfile":  "node ../../scripts/phase198-trusted-lockfile-intake.js --candidate \u003cpath-to-trusted-package-lock.json\u003e",
+    "import:phase198:lockfile":  "node ../../scripts/phase198-trusted-lockfile-intake.js --candidate \u003cpath-to-trusted-package-lock.json\u003e --import",
+    "test:phase198:contract":  "node ../../scripts/phase198-trusted-lockfile-intake-contract-tests.js",
+    "preflight:phase199:build":  "node ../../scripts/phase199-build-evidence-gate.js",
+    "build:phase199:verified":  "node ../../scripts/phase199-build-evidence-gate.js --build",
+    "test:phase199:contract":  "node ../../scripts/phase199-build-evidence-gate-contract-tests.js",
+    "audit:phase200:release-evidence":  "node ../../scripts/phase200_release_evidence_bundle.js",
+    "test:phase200:contract":  "node ../../scripts/phase200_release_evidence_bundle_contract_tests.js",
+    "preflight:phase201:build":  "node ../../scripts/phase201_trusted_build_execution_gate.js",
+    "install:phase201:verified":  "node ../../scripts/phase201_trusted_build_execution_gate.js --install",
+    "build:phase201:verified":  "node ../../scripts/phase201_trusted_build_execution_gate.js --build",
+    "test:phase201:contract":  "node ../../scripts/phase201_trusted_build_execution_gate_contract_tests.js",
+    "preflight:phase202:lockfile":  "node ../../scripts/phase202_trusted_lockfile_acquisition_kit.js",
+    "validate:phase202:lockfile":  "node ../../scripts/phase202_trusted_lockfile_acquisition_kit.js --validate-candidate \u003cpath-to-package-lock.json\u003e",
+    "test:phase202:contract":  "node ../../scripts/phase202_trusted_lockfile_acquisition_kit_contract_tests.js",
+    "test:phase203:provenance":  "node ../../scripts/phase203_lockfile_provenance_attestation_contract_tests.js",
+    "audit:phase203:provenance":  "node ../../scripts/phase203_lockfile_provenance_attestation.js",
+    "audit:phase204:trusted-sources":  "node ../../scripts/phase204_trusted_source_inventory.js",
+    "test:phase204:contract":  "node ../../scripts/phase204_trusted_source_inventory_contract_tests.js",
+    "handoff:phase205:lockfile":  "node ../../scripts/phase205_authoritative_lockfile_handoff.js",
+    "test:phase205:contract":  "node ../../scripts/phase205_authoritative_lockfile_handoff_contract_tests.js",
+    "accept:phase206:lockfile":  "node ../../scripts/phase206_lockfile_acceptance_gate.js",
+    "test:phase206:contract":  "node ../../scripts/phase206_lockfile_acceptance_gate_contract_tests.js",
+    "preflight:phase207:build-recovery":  "node ../../scripts/phase207_registry_build_recovery.js",
+    "probe:phase207:registry":  "node ../../scripts/phase207_registry_build_recovery.js --probe-registry",
+    "install:phase207:clean":  "node ../../scripts/phase207_registry_build_recovery.js --install",
+    "build:phase207:api":  "node ../../scripts/phase207_registry_build_recovery.js --build",
+    "test:phase207:contract":  "node ../../scripts/phase207_registry_build_recovery_contract_tests.js",
+    "recover:phase208:ci-lockfile":  "node ../../scripts/phase208_ci_lockfile_recovery_contract_tests.js",
+    "test:phase208:contract":  "node ../../scripts/phase208_ci_lockfile_recovery_contract_tests.js",
+    "verify:phase209:ci-artifact":  "node ../../scripts/phase209_ci_artifact_verifier.js",
+    "test:phase209:contract":  "node ../../scripts/phase209_ci_artifact_verifier_contract_tests.js",
+    "test:phase210:contract":  "node ../../scripts/phase210_verified_api_build_contract_tests.js",
+    "workflow:phase210:readme":  "echo See .github/workflows/forestos-api-verified-build.yml",
+    "test:phase212:contract":  "node ../../scripts/phase212_ci_build_outcome_evidence_contract_tests.js",
+    "preflight:phase215:lockfile":  "node ../../scripts/phase215_trusted_lockfile_recovery.js --root ../..",
+    "seed:accounts":  "ts-node scripts/seed-biological-asset-accounts.ts",
+    "migrate:po-item-type":  "ts-node src/procurement/scripts/migrate-po-item-type.ts",
+    "backfill:biological-assets":  "ts-node scripts/backfill-hive-biological-assets.ts",
+    "backfill:is-cash":  "ts-node scripts/backfill-is-cash.ts",
+    "seed:apiary":  "ts-node scripts/seed-apiary-data.ts",
+    "test":  "jest",
+    "test:watch":  "jest --watch",
+    "test:cov":  "jest --coverage"
+}
+
+========== JEST CONFIGURATION FILES ==========
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\STAGE32I_H_R14C2D_R9_TEST_PREFLIGHT_20261208_065600.txt
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\STAGE32I_H_R14D4D_TEST_COMPATIBILITY_20261208_073706.txt
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\STAGE32I_H_R4_SCHEMA_TEST_PREFLIGHT.txt
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\tsconfig.json
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\tsconfig.json.phase192-backup
+
+========== INVESTMENT TEST FILES ==========
+
+========== ORGANIZATION AND AUTHORIZATION TEST FILES ==========
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-authorization.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-registry-worker.service.spec.ts
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts
+
+========== RELEVANT SECURITY SOURCE FILES ==========
+
+--- C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\investment\investment.schema.ts ---
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
+
+@Schema({ timestamps: true })
+export class InvestmentScenario {
+  @Prop({ required: true, trim: true }) scenarioCode!: string;
+  @Prop({ required: true, trim: true }) name!: string;
+  @Prop({ required: true, index: true }) organizationId!: string;
+  @Prop({ required: true, enum: ['eucalyptus','beekeeping','infrastructure','working_capital','other'] }) businessLine!: string;
+  @Prop({ required: true }) startDate!: string;
+  @Prop({ required: true, min: 1, max: 40 }) horizonYears!: number;
+  @Prop({ required: true, min: 0 }) initialInvestmentUgx!: number;
+  @Prop({ required: true, min: 0 }) annualOperatingCostUgx!: number;
+  @Prop({ required: true, min: 0 }) annualRevenueUgx!: number;
+  @Prop({ required: true, min: 0, max: 100 }) annualRevenueGrowthPct!: number;
+  @Prop({ required: true, min: 0, max: 100 }) annualCostGrowthPct!: number;
+  @Prop({ required: true, min: 0, max: 100 }) discountRatePct!: number;
+  @Prop({ required: true, min: 0, max: 100 }) contingencyPct!: number;
+  @Prop() residualValueUgx?: number;
+  @Prop() assumptions?: string;
+  @Prop({ enum: ['draft','reviewed','approved','rejected'], default: 'draft' }) status!: string;
+  @Prop({ required: true }) createdBy!: string;
+}
+
+export type InvestmentScenarioDocument = HydratedDocument<InvestmentScenario>;
+export const InvestmentScenarioSchema = SchemaFactory.createForClass(InvestmentScenario);
+
+// Non-unique query indexes only. Existing deployed global unique indexes are
+// intentionally not migrated or dropped in this source-only implementation.
+InvestmentScenarioSchema.index({ organizationId: 1, businessLine: 1, status: 1 });
+InvestmentScenarioSchema.index({ organizationId: 1, createdAt: -1 });
+
+@Schema({ timestamps: true })
+export class InvestmentDecision {
+  @Prop({ required: true, trim: true }) decisionCode!: string;
+  @Prop({ required: true, index: true }) organizationId!: string;
+  @Prop({ required: true }) scenarioId!: string;
+  @Prop({ required: true }) decisionDate!: string;
+  @Prop({ required: true, enum: ['approved','rejected','deferred','needs_more_evidence'] }) decision!: string;
+  @Prop({ required: true }) rationale!: string;
+  @Prop() conditions?: string;
+  @Prop({ required: true }) recordedBy!: string;
+}
+
+export type InvestmentDecisionDocument = HydratedDocument<InvestmentDecision>;
+export const InvestmentDecisionSchema = SchemaFactory.createForClass(InvestmentDecision);
+
+InvestmentDecisionSchema.index({ organizationId: 1, decisionDate: -1 });
+InvestmentDecisionSchema.index({ organizationId: 1, scenarioId: 1 });
+SHA256: 7801A316E3EBFD68EE50E601C7A4D9DF9DA9AD998557D9F858EF9FA4B814C912
+
+--- C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\investment\investment.service.ts ---
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { AuditService } from '../audit/audit.service';
+import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
+import { organizationFilter } from '../organizations/organization-scope';
+import { InvestmentScenario, InvestmentDecision } from './investment.schema';
+
+@Injectable()
+export class InvestmentService {
+  constructor(
+    @InjectModel(InvestmentScenario.name) private scenarios: Model<InvestmentScenario>,
+    @InjectModel(InvestmentDecision.name) private decisions: Model<InvestmentDecision>,
+    private audit: AuditService,
+  ) {}
+
+  private context(rawContext: OrganizationContext): OrganizationContext {
+    return requireOrganizationContext(rawContext);
+  }
+
+  private actorEmail(user: any): string {
+    const email = typeof user?.email === 'string' ? user.email.trim().toLowerCase() : '';
+    if (!email) throw new BadRequestException('Authenticated user email is required.');
+    return email;
+  }
+
+  private auditContext(context: OrganizationContext, user: any) {
+    return {
+      tenantId: context.organizationId,
+      actorEmail: this.actorEmail(user),
+    };
+  }
+
+  private calculate(s: any) {
+    const years = Math.max(1, Math.min(40, Math.floor(Number(s.horizonYears))));
+    const initial = Number(s.initialInvestmentUgx || 0);
+    const contingency = Number(s.contingencyPct || 0) / 100;
+    const initialWithContingency = initial * (1 + contingency);
+    const rg = Number(s.annualRevenueGrowthPct || 0) / 100;
+    const cg = Number(s.annualCostGrowthPct || 0) / 100;
+    const dr = Number(s.discountRatePct || 0) / 100;
+    let cumulative = -initialWithContingency, npv = -initialWithContingency, discountedInflow = 0, discountedOutflow = initialWithContingency;
+    let paybackYear: number | null = null;
+    const yearly: any[] = [];
+    for (let year=1; year<=years; year++) {
+      const revenue = Number(s.annualRevenueUgx || 0) * Math.pow(1+rg,year-1);
+      const cost = Number(s.annualOperatingCostUgx || 0) * Math.pow(1+cg,year-1);
+      const residual = year===years ? Number(s.residualValueUgx || 0) : 0;
+      const netCashflow = revenue + residual - cost;
+      const discounted = netCashflow / Math.pow(1+dr,year);
+      cumulative += netCashflow;
+      npv += discounted;
+      discountedInflow += (revenue + residual) / Math.pow(1+dr,year);
+      discountedOutflow += cost / Math.pow(1+dr,year);
+      if (paybackYear===null && cumulative>=0) paybackYear=year;
+      yearly.push({year,revenueUgx:Math.round(revenue),operatingCostUgx:Math.round(cost),residualValueUgx:Math.round(residual),netCashflowUgx:Math.round(netCashflow),discountedNetCashflowUgx:Math.round(discounted),cumulativeCashflowUgx:Math.round(cumulative)});
+    }
+    const totalRevenue = yearly.reduce((a,r)=>a+r.revenueUgx+r.residualValueUgx,0);
+    const totalCosts = initialWithContingency + yearly.reduce((a,r)=>a+r.operatingCostUgx,0);
+    return {
+      years, initialInvestmentUgx:Math.round(initial), contingencyUgx:Math.round(initial*contingency),
+      initialInvestmentWithContingencyUgx:Math.round(initialWithContingency),
+      totalRevenueIncludingResidualUgx:Math.round(totalRevenue), totalOperatingCostsUgx:Math.round(yearly.reduce((a,r)=>a+r.operatingCostUgx,0)),
+      totalCostsIncludingInitialUgx:Math.round(totalCosts), cumulativeNetCashflowUgx:Math.round(cumulative),
+      npvUgx:Math.round(npv), paybackYear, discountedBenefitCostRatio:discountedOutflow>0?Number((discountedInflow/discountedOutflow).toFixed(3)):null,
+      yearly,
+    };
+  }
+
+  async dashboard(rawContext: OrganizationContext) {
+    const context = this.context(rawContext);
+    const rows: any[] = await this.scenarios.find(organizationFilter(context)).sort({ createdAt: -1 }).lean();
+    const decisions: any[] = await this.decisions.find(organizationFilter(context)).sort({ decisionDate: -1 }).lean();
+    const scenarios = rows.map(s=>({...s, analysis:this.calculate(s)}));
+    return { scenarios, decisions, summary: {
+      scenarioCount: scenarios.length,
+      approvedScenarioCount: scenarios.filter(s=>s.status==='approved').length,
+      positiveNpvCount: scenarios.filter(s=>s.analysis.npvUgx>0).length,
+      negativeNpvCount: scenarios.filter(s=>s.analysis.npvUgx<0).length,
+    }, note:'All metrics are model outputs based on user-entered assumptions, not predictions or guaranteed returns.' };
+  }
+
+  async listScenarios(rawContext: OrganizationContext) {
+    const context = this.context(rawContext);
+    const rows: any[] = await this.scenarios.find(organizationFilter(context)).sort({ createdAt: -1 }).lean();
+    return rows.map(s=>({...s,analysis:this.calculate(s)}));
+  }
+
+  async createScenario(dto: any, user: any, rawContext: OrganizationContext) {
+    const context = this.context(rawContext);
+    const actorEmail = this.actorEmail(user);
+
+    if (!dto.scenarioCode?.trim() || !dto.name?.trim() || !dto.businessLine || !dto.startDate) {
+      throw new BadRequestException('Scenario code, name, business line and start date are required.');
+    }
+
+    const numberFields=['horizonYears','initialInvestmentUgx','annualOperatingCostUgx','annualRevenueUgx','annualRevenueGrowthPct','annualCostGrowthPct','discountRatePct','contingencyPct'];
+    const numeric: any={};
+    for (const f of numberFields) {
+      const n=Number(dto[f]);
+      if (!Number.isFinite(n) || n<0) throw new BadRequestException(`${f} must be a valid non-negative number.`);
+      numeric[f]=n;
+    }
+    if (!Number.isInteger(numeric.horizonYears) || numeric.horizonYears<1 || numeric.horizonYears>40) {
+      throw new BadRequestException('Horizon must be a whole number between 1 and 40 years.');
+    }
+    for (const f of ['annualRevenueGrowthPct','annualCostGrowthPct','discountRatePct','contingencyPct']) {
+      if (numeric[f]>100) throw new BadRequestException(`${f} cannot exceed 100%.`);
+    }
+    if (dto.residualValueUgx!==undefined && dto.residualValueUgx!=='' &&
+      (!Number.isFinite(Number(dto.residualValueUgx)) || Number(dto.residualValueUgx)<0)) {
+      throw new BadRequestException('Residual value must be non-negative.');
+    }
+
+    const scenarioCode = dto.scenarioCode.trim();
+    if (await this.scenarios.findOne(organizationFilter(context, { scenarioCode })).lean()) {
+      throw new BadRequestException('Scenario code already exists in this organization.');
+    }
+
+    const row: any = await this.scenarios.create({
+      scenarioCode,
+      name: dto.name.trim(),
+      businessLine: dto.businessLine,
+      startDate: dto.startDate,
+      ...numeric,
+      residualValueUgx: dto.residualValueUgx==='' || dto.residualValueUgx==null ? undefined : Number(dto.residualValueUgx),
+      assumptions: typeof dto.assumptions === 'string' ? dto.assumptions : undefined,
+      status: 'draft',
+      organizationId: context.organizationId,
+      createdBy: actorEmail,
+    });
+
+    await this.audit.recordForTenant(
+      this.auditContext(context, user),
+      'created',
+      'investment_scenario',
+      String(row._id),
+      `Created investment scenario ${row.scenarioCode}`,
+      { businessLine: row.businessLine },
+    );
+
+    return {...row.toObject(),analysis:this.calculate(row)};
+  }
+
+  async updateStatus(id: string, dto: any, user: any, rawContext: OrganizationContext) {
+    const context = this.context(rawContext);
+    this.actorEmail(user);
+
+    if (!['draft','reviewed','approved','rejected'].includes(dto.status)) {
+      throw new BadRequestException('Status must be draft, reviewed, approved or rejected.');
+    }
+
+    const row: any = await this.scenarios.findOne(
+      organizationFilter(context, { _id: id }),
+    );
+
+    if (!row) throw new NotFoundException('Investment scenario not found.');
+
+    row.status = dto.status;
+    await row.save();
+
+    await this.audit.recordForTenant(
+      this.auditContext(context, user),
+      'updated',
+      'investment_scenario',
+      String(row._id),
+      `Changed scenario ${row.scenarioCode} status to ${row.status}`,
+    );
+
+    return {...row.toObject(),analysis:this.calculate(row)};
+  }
+
+  async createDecision(dto: any, user: any, rawContext: OrganizationContext) {
+    const context = this.context(rawContext);
+    const actorEmail = this.actorEmail(user);
+
+    if (!dto.decisionCode?.trim() || !dto.scenarioId || !dto.decisionDate || !dto.decision || !dto.rationale?.trim()) {
+      throw new BadRequestException('Decision code, scenario, date, decision and rationale are required.');
+    }
+
+    const scenario = await this.scenarios.findOne(
+      organizationFilter(context, { _id: dto.scenarioId }),
+    ).lean();
+
+    if (!scenario) throw new BadRequestException('Scenario not found in this organization.');
+
+    const decisionCode = dto.decisionCode.trim();
+    if (await this.decisions.findOne(organizationFilter(context, { decisionCode })).lean()) {
+      throw new BadRequestException('Decision code already exists in this organization.');
+    }
+
+    const row: any = await this.decisions.create({
+      decisionCode,
+      organizationId: context.organizationId,
+      scenarioId: String(dto.scenarioId),
+      decisionDate: dto.decisionDate,
+      decision: dto.decision,
+      rationale: dto.rationale.trim(),
+      conditions: typeof dto.conditions === 'string' ? dto.conditions : undefined,
+      recordedBy: actorEmail,
+    });
+
+    await this.audit.recordForTenant(
+      this.auditContext(context, user),
+      'created',
+      'investment_decision',
+      String(row._id),
+      `Recorded investment decision ${row.decisionCode}`,
+      { scenarioId: row.scenarioId, decision: row.decision },
+    );
+
+    return row;
+  }
+}
+SHA256: A3E70176DA5D6516E791E36400239068D51DA28E2FBBF98D9FD2E609C439BD9B
+
+--- C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\investment\investment.controller.ts ---
+import { BadRequestException, Body, Controller, Get, Headers, Param, Patch, Post, Req } from '@nestjs/common';
+import { OrganizationAccessService } from '../organizations/organization-access.service';
+import { requireFinanceOrganizationAccess } from '../organizations/organization-authorization';
+import { OrganizationContext } from '../organizations/organization-context';
+import { InvestmentService } from './investment.service';
+
+@Controller('investment')
+export class InvestmentController {
+  constructor(
+    private readonly service: InvestmentService,
+    private readonly organizationAccess: OrganizationAccessService,
+  ) {}
+
+  private async financeContext(req: any, organizationId?: string): Promise<OrganizationContext> {
+    const userId = req.user?.sub || req.user?.userId || req.user?.id;
+    if (!userId) throw new BadRequestException('Authenticated user ID is missing');
+    if (!organizationId) {
+      throw new BadRequestException('Set X-Organization-Id to an organization you belong to');
+    }
+
+    const context = await this.organizationAccess.resolveContext(String(userId), organizationId);
+    return requireFinanceOrganizationAccess(context);
+  }
+
+  @Get('dashboard')
+  async dashboard(
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    return this.service.dashboard(await this.financeContext(req, organizationId));
+  }
+
+  @Get('scenarios')
+  async scenarios(
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    return this.service.listScenarios(await this.financeContext(req, organizationId));
+  }
+
+  @Post('scenarios')
+  async createScenario(
+    @Body() body: any,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    return this.service.createScenario(body, req.user, await this.financeContext(req, organizationId));
+  }
+
+  @Patch('scenarios/:id/status')
+  async updateStatus(
+    @Param('id') id: string,
+    @Body() body: any,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    return this.service.updateStatus(id, body, req.user, await this.financeContext(req, organizationId));
+  }
+
+  @Post('decisions')
+  async createDecision(
+    @Body() body: any,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    return this.service.createDecision(body, req.user, await this.financeContext(req, organizationId));
+  }
+}
+SHA256: AF178BA90A8F5E07E99CB11371D4304FCF2FD574E5E76FEB531801A0CB9C3F6A
+
+--- C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\investment\investment.module.ts ---
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { AuditModule } from '../audit/audit.module';
+import { OrganizationsModule } from '../organizations/organizations.module';
+import { InvestmentController } from './investment.controller';
+import { InvestmentService } from './investment.service';
+import { InvestmentScenario, InvestmentScenarioSchema, InvestmentDecision, InvestmentDecisionSchema } from './investment.schema';
+
+@Module({
+  imports: [
+    MongooseModule.forFeature([
+      { name: InvestmentScenario.name, schema: InvestmentScenarioSchema },
+      { name: InvestmentDecision.name, schema: InvestmentDecisionSchema },
+    ]),
+    AuditModule,
+    OrganizationsModule,
+  ],
+  controllers: [InvestmentController],
+  providers: [InvestmentService],
+})
+export class InvestmentModule {}
+SHA256: E463DC0BBCEEE5EF58DBAC1BAAD5F2CEA951D9D88DAD88396956DD0786332E98
+
+--- C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-context.ts ---
+/**
+ * Phase 86 â€” request-scoped organization context primitives.
+ *
+ * Security note:
+ * These primitives do not themselves establish tenant isolation. They provide
+ * a typed, fail-closed boundary for modules to adopt. Never trust an
+ * organization ID supplied by a query string/body/header without resolving
+ * the authenticated user's active membership server-side.
+ */
+export interface OrganizationContext {
+  organizationId: string;
+  userId: string;
+  roles: string[];
+}
+
+export const ORGANIZATION_CONTEXT_KEY = 'forestOS.organizationContext';
+
+export class OrganizationContextError extends Error {
+  constructor(message = 'An active organization context is required') {
+    super(message);
+    this.name = 'OrganizationContextError';
+  }
+}
+
+export function requireOrganizationContext(
+  context: OrganizationContext | undefined | null,
+): OrganizationContext {
+  if (!context || !context.organizationId || !context.userId || !Array.isArray(context.roles)) {
+    throw new OrganizationContextError();
+  }
+  return context;
+}
+
+export function hasOrganizationRole(
+  context: OrganizationContext,
+  allowedRoles: string[],
+): boolean {
+  return context.roles.some((role) => allowedRoles.includes(role));
+}
+SHA256: 61A7C8909445270D130112594C8128B583E9542BB2474F84F870D76B7BF82EA0
+
+--- C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-scope.ts ---
+/**
+ * Helpers for consistently applying organization scoping to Mongo queries.
+ *
+ * Adoption guidance:
+ * - Use organizationFilter(context, filters) for reads and updates.
+ * - Use organizationDocument(context, payload) for creates.
+ * - Do not spread user-provided objects after organizationId; that could
+ *   override the trusted tenant ID.
+ * - These helpers are not a substitute for membership resolution or tests.
+ */
+import {
+  OrganizationContext,
+  requireOrganizationContext,
+} from './organization-context';
+
+export type OrganizationFilter = Record<string, unknown> & { organizationId: string };
+
+export function organizationFilter(
+  rawContext: OrganizationContext | undefined | null,
+  filters: Record<string, unknown> = {},
+): OrganizationFilter {
+  const context = requireOrganizationContext(rawContext);
+  const { organizationId: _untrustedOrganizationId, ...safeFilters } = filters;
+  return { ...safeFilters, organizationId: context.organizationId };
+}
+
+export function organizationDocument<T extends Record<string, unknown>>(
+  rawContext: OrganizationContext | undefined | null,
+  payload: T,
+): T & { organizationId: string; createdBy: string } {
+  const context = requireOrganizationContext(rawContext);
+  const { organizationId: _untrustedOrganizationId, createdBy: _untrustedCreatedBy, ...safePayload } = payload;
+  return {
+    ...safePayload,
+    organizationId: context.organizationId,
+    createdBy: context.userId,
+  } as T & { organizationId: string; createdBy: string };
+}
+SHA256: 593D37B2148907BA19BE5CFA9179BA0E648B0F1F8AA57014AC3DD8CF24E2B694
+
+--- C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-authorization.ts ---
+import { ForbiddenException } from '@nestjs/common';
+import {
+  hasOrganizationRole,
+  OrganizationContext,
+  requireOrganizationContext,
+} from './organization-context';
+
+export const FINANCE_ORGANIZATION_ROLES = [
+  'owner',
+  'admin',
+  'finance',
+] as const;
+
+/**
+ * Enforces finance access using the resolved active organization membership.
+ * Global account roles must not be used as a substitute for tenant membership.
+ */
+export function requireFinanceOrganizationAccess(
+  context: OrganizationContext,
+): OrganizationContext {
+  const validContext = requireOrganizationContext(context);
+
+  if (!hasOrganizationRole(validContext, [...FINANCE_ORGANIZATION_ROLES])) {
+    throw new ForbiddenException(
+      'Your organization membership does not permit access to finance operations',
+    );
+  }
+
+  return validContext;
+}
+SHA256: D6B2B62EA9520E9D92834D46AD192865B72E46FAFD106C3D49AEAB7E54B9C3B3
+
+--- C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts ---
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import { Organization, OrganizationDocument } from './organization.schema';
+import {
+  OrganizationMembership,
+  OrganizationMembershipDocument,
+} from './organization-membership.schema';
+import { OrganizationContext } from './organization-context';
+
+@Injectable()
+export class OrganizationAccessService {
+  constructor(
+    @InjectModel(Organization.name)
+    private readonly organizations: Model<OrganizationDocument>,
+    @InjectModel(OrganizationMembership.name)
+    private readonly memberships: Model<OrganizationMembershipDocument>,
+  ) {}
+
+  /**
+   * Resolve a verified active organization context for a user.
+   * The organization ID is only a selector: membership and organization status
+   * are checked against the database on every call.
+   */
+  async resolveContext(userId: string, requestedOrganizationId: string): Promise<OrganizationContext> {
+    if (!Types.ObjectId.isValid(userId) || !Types.ObjectId.isValid(requestedOrganizationId)) {
+      throw new NotFoundException('Organization or membership not found');
+    }
+
+    const organization = await this.organizations.findOne({
+      _id: new Types.ObjectId(requestedOrganizationId),
+      status: 'active',
+    }).lean();
+
+    if (!organization) {
+      throw new NotFoundException('Organization or membership not found');
+    }
+
+    // Membership schema stores both references as strings, so query with the
+    // canonical string IDs rather than BSON ObjectId values.
+    const membership = await this.memberships.findOne({
+      userId: String(userId),
+      organizationId: String(requestedOrganizationId),
+      status: 'active',
+    }).lean();
+
+    if (!membership) {
+      throw new ForbiddenException('No active membership for the selected organization');
+    }
+
+    return {
+      organizationId: String(organization._id),
+      userId: String(userId),
+      roles: Array.isArray((membership as any).roles)
+        ? (membership as any).roles
+        : (typeof (membership as any).role === 'string' && (membership as any).role
+            ? [(membership as any).role]
+            : []),
+    };
+  }
+
+  async listMyOrganizations(userId: string) {
+    if (!Types.ObjectId.isValid(userId)) return [];
+    const memberships = await this.memberships.find({
+      userId: String(userId),
+      status: 'active',
+    }).lean();
+
+    const organizationIds = memberships
+      .map((m: any) => String(m.organizationId))
+      .filter((id: string) => Types.ObjectId.isValid(id));
+    if (!organizationIds.length) return [];
+
+    const organizations = await this.organizations.find({
+      _id: { $in: organizationIds.map((id: string) => new Types.ObjectId(id)) },
+      status: 'active',
+    }).lean();
+
+    const byId = new Map(organizations.map((o: any) => [String(o._id), o]));
+    return memberships.flatMap((m: any) => {
+      const org = byId.get(String(m.organizationId));
+      return org ? [{
+        organizationId: String(org._id),
+        slug: org.slug,
+        name: org.name,
+        roles: Array.isArray(m.roles)
+          ? m.roles
+          : (typeof m.role === 'string' && m.role ? [m.role] : []),
+      }] : [];
+    });
+  }
+}
+SHA256: C9A6EF04370D74BC5F9E07367354D793CEBAC57FDCD895E9250718314E35488C
+
+========== TEST FILE INVENTORY ==========
+Total API source test files: 36
+src\accounting\accounting.controller.spec.ts
+src\accounting\financial-reports.service.spec.ts
+src\accounting\periods.service.spec.ts
+src\accounting\posting.service.spec.ts
+src\accounting\trial-balance.service.spec.ts
+src\apiary\apiary-gl.service.spec.ts
+src\case-evidence\case-evidence.controller.spec.ts
+src\case-evidence\case-evidence.service.spec.ts
+src\case-evidence\recovery-worker-context.spec.ts
+src\cashflow\cashflow.controller.spec.ts
+src\cashflow\cashflow.service.spec.ts
+src\corrective-actions\corrective-actions.controller.spec.ts
+src\corrective-actions\corrective-actions.service.spec.ts
+src\field-inspections\field-inspections.controller.spec.ts
+src\field-inspections\field-inspections.service.spec.ts
+src\finance\finance.controller.spec.ts
+src\financial-exceptions\financial-exceptions.controller.spec.ts
+src\financial-exceptions\financial-exceptions.service.spec.ts
+src\financial-investigation-cases\financial-investigation-cases.controller.spec.ts
+src\financial-investigation-cases\financial-investigation-cases.service.spec.ts
+src\financial-investigations\financial-investigation.controller.spec.ts
+src\financial-investigations\financial-investigation.service.spec.ts
+src\financial-reconciliation\financial-reconciliation.controller.spec.ts
+src\financial-reconciliation\financial-reconciliation.service.spec.ts
+src\harvest\harvest.controller.spec.ts
+src\harvest\harvest.service.spec.ts
+src\hives\hives.service.spec.ts
+src\notification-policies\notification-policies.controller.spec.ts
+src\notification-policies\notification-policies.service.spec.ts
+src\organizations\organization-authorization.spec.ts
+src\organizations\organization-registry-worker.service.spec.ts
+src\organizations\tenant-operation-authorization.controller.spec.ts
+src\procurement\procurement.service.spec.ts
+src\statement-matching\statement-matching.controller.spec.ts
+src\statement-matching\statement-matching.service.spec.ts
+src\tasks\tasks.service.spec.ts
+
+========== GIT STATUS (READ ONLY) ==========
+ M PHASE199_BUILD_EVIDENCE_REPORT.json
+ M apps/api/src/accounting/accounting.controller.ts
+ M apps/api/src/case-evidence/case-evidence-event.schema.ts
+ M apps/api/src/case-evidence/case-evidence.controller.ts
+ M apps/api/src/case-evidence/case-evidence.module.ts
+ M apps/api/src/case-evidence/case-evidence.schema.ts
+ M apps/api/src/case-evidence/case-evidence.service.ts
+ M apps/api/src/case-evidence/evidence-recovery-incident.schema.ts
+ M apps/api/src/case-evidence/recovery-escalation-event.schema.ts
+ M apps/api/src/case-evidence/recovery-scheduler-state.schema.ts
+ M apps/api/src/cashflow/cashflow.controller.ts
+ M apps/api/src/cashflow/cashflow.module.ts
+ M apps/api/src/cashflow/cashflow.schema.ts
+ M apps/api/src/cashflow/cashflow.service.ts
+ M apps/api/src/dashboard/dashboard.module.ts
+ M apps/api/src/dashboard/dashboard.service.ts
+ M apps/api/src/finance/finance.controller.ts
+ M apps/api/src/financial-exceptions/financial-exceptions.controller.ts
+ M apps/api/src/financial-exceptions/financial-exceptions.module.ts
+ M apps/api/src/financial-exceptions/financial-exceptions.service.ts
+ M apps/api/src/financial-investigation-cases/financial-investigation-case-event.schema.ts
+ M apps/api/src/financial-investigation-cases/financial-investigation-case.schema.ts
+ M apps/api/src/financial-investigation-cases/financial-investigation-cases.controller.ts
+ M apps/api/src/financial-investigation-cases/financial-investigation-cases.module.ts
+ M apps/api/src/financial-investigation-cases/financial-investigation-cases.service.ts
+ M apps/api/src/financial-investigations/dto.ts
+ M apps/api/src/financial-investigations/financial-investigation.controller.ts
+ M apps/api/src/financial-investigations/financial-investigation.module.ts
+ M apps/api/src/financial-investigations/financial-investigation.schema.ts
+ M apps/api/src/financial-investigations/financial-investigation.service.ts
+ M apps/api/src/financial-reconciliation/dto.ts
+ M apps/api/src/financial-reconciliation/financial-reconciliation.controller.ts
+ M apps/api/src/financial-reconciliation/financial-reconciliation.module.ts
+ M apps/api/src/financial-reconciliation/financial-reconciliation.schema.ts
+ M apps/api/src/financial-reconciliation/financial-reconciliation.service.ts
+ M apps/api/src/investment/investment.controller.ts
+ M apps/api/src/investment/investment.module.ts
+ M apps/api/src/investment/investment.schema.ts
+ M apps/api/src/investment/investment.service.ts
+ M apps/api/src/notification-policies/notification-policies.controller.ts
+ M apps/api/src/notification-policies/notification-policies.module.ts
+ M apps/api/src/notification-policies/notification-policies.service.ts
+ M apps/api/src/organizations/organizations.module.ts
+ M apps/api/src/statement-matching/statement-matching.controller.ts
+ M apps/api/src/statement-matching/statement-matching.module.ts
+ M apps/api/src/statement-matching/statement-matching.schema.ts
+ M apps/api/src/statement-matching/statement-matching.service.ts
+ M apps/web/src/app/globals.css
+ M apps/web/src/components/NavSidebar.tsx
+ M apps/web/src/lib/api.ts
+ M apps/web/src/lib/session-context.tsx
+?? ForestOS_V54_A1_Architecture_Discovery.txt
+?? H18-R6-R6-IMPLEMENT.ps1
+?? H18-R6-R6A-PREFLIGHT.ps1
+?? Run-Stage4YB1J.ps1
+?? STAGE32I_H_R3_SCHEDULER_ORGANIZATION_AUDIT.txt
+?? Stage4BE-11F-Preflight.ps1
+?? Stage4BE-11F2-Source-Contract-Audit.ps1
+?? Stage4BE-11F3-Frontend-Compatibility-Audit.ps1
+?? Stage4BE-11F4-Backend-Implementation-Preflight.ps1
+?? Stage4BE-11F5-A-Integrated-Tenant-Isolation.ps1
+?? Stage4BE-11F5-D-Focused-Tenant-Tests.ps1
+?? Stage4BE-11F5-D1-Correct-Test-Mocks.ps1
+?? Stage4BE-11F5-E-Write-Transaction-Tests.ps1
+?? Stage4BE-11F5-F-API-Regression.ps1
+?? Stage4BE-11F5-G-Final-Compatibility-Audit.ps1
+?? Stage4BE-11F5-H1-Email-Assignment-Contract.ps1
+?? Stage4BE-11F5-H1-R1-Email-Assignment-Contract.ps1
+?? Stage4BE-11F5-H1-R2-Email-Assignment-Contract.ps1
+?? Stage4BE-11F5-H1-R3-Email-Assignment-Contract.ps1
+?? Stage4BE-11F5-H2-Legacy-Reconciliation-Preflight.ps1
+?? Stage4BE-11F5-H3-Migration-Framework-Reuse-Audit.ps1
+?? Stage4BE-11F5-H4-Offline-Reconciliation-Framework.ps1
+?? Stage4BE-11F5-H4-R1-Fix-UTF8-BOM.ps1
+?? Stage4BE-11F5-H5-A-ReadOnly-Runtime-Preflight.ps1
+?? Stage4BE-11F5-H5-A1-ReadOnly-Runtime-Preflight.ps1
+?? Stage4BE-11F5-H5-A2-Tenant-Membership-Aggregate-Audit.ps1
+?? Stage4BE-11F5-H5-A3-Membership-Topology-Audit.ps1
+?? Stage4BE-11F5-H5-A4-Normalized-Reference-Integrity-Audit.ps1
+?? Stage4BE-11F5-H5-A5-Orphan-Membership-Attribution-Audit.ps1
+?? Stage4BE-11F5-H5-A6-Membership-Provenance-Audit.ps1
+?? Stage4BE-11F5-H5-A7-Organization-Audit-Correlation.ps1
+?? Stage4BE-11F5-H5-A8-Audit-Record-Structure-Inspection.ps1
+?? Stage4BE-11F5-H5-A8-R1-Fix-Audit-Structure-Inspection.ps1
+?? Stage4BE-11F5-H5-A9-Membership-Audit-Correlation.ps1
+?? Stage4YB1K3_20261211_050702.txt
+?? Stage4YB1N-Archive-Restore.ps1
+?? Stage4YB1N-F1-Fix-Email-Validation.ps1
+?? Stage4YB1O-F1-Empty-State-Anchor-Fix.ps1
+?? Stage4YB1O-F2-Structural-Action-Anchor-Fix.ps1
+?? Stage4YB1O-Tasks-Archive-Restore-UI.ps1
+?? Stage4YB1P-F1-Fix-Action-Cell.ps1
+?? Stage4YB1P-Task-Editor-Consolidation.ps1
+?? Stage4YB1Q-Task-Management-QA.ps1
+?? Stage4YB1R-PreCommit-Audit.ps1
+?? Stage4YB1R-Stage-TaskOnly.ps1
+?? Stage4YB1R-TaskCommit-Review.ps1
+?? apps/api/R14D5D4A_NOTIFICATION_MUTATION_AUDIT_20261208_092250.txt
+?? apps/api/STAGE32B_CASE_EVIDENCE_SOURCE_REVIEW.txt
+?? apps/api/STAGE32D_NOTIFICATION_POLICIES_REVIEW.txt
+?? apps/api/STAGE32E_SHARED_ARCHITECTURE_REVIEW.txt
+?? apps/api/STAGE32G_FINAL_IMPLEMENTATION_PREFLIGHT.txt
+?? apps/api/STAGE32I_F_CASE_EVIDENCE_SOURCE_REVIEW.txt
+?? apps/api/STAGE32I_H_R10_SCHEDULER_REGISTRY_AUDIT.txt
+?? apps/api/STAGE32I_H_R11_SYSTEM_WORKER_DESIGN_PREFLIGHT.txt
+?? apps/api/STAGE32I_H_R12_BASELINE_MANIFEST.txt
+?? apps/api/STAGE32I_H_R13A_REGISTRY_PROVIDER_CONTRACT_AUDIT.txt
+?? apps/api/STAGE32I_H_R13B_PROVIDER_IMPLEMENTATION_PREFLIGHT.txt
+?? apps/api/STAGE32I_H_R13E_BUILD_INTEGRATION_VERIFICATION.txt
+?? apps/api/STAGE32I_H_R13F_BUILD_OUTPUT.txt
+?? apps/api/STAGE32I_H_R13F_STDERR.txt
+?? apps/api/STAGE32I_H_R13F_STDOUT.txt
+?? apps/api/STAGE32I_H_R14A_SYSTEM_WORKER_IDENTITY_AUDIT.txt
+?? apps/api/STAGE32I_H_R14B_RECOVERY_SERVICE_REFACTOR_CONTRACT_AUDIT.txt
+?? apps/api/STAGE32I_H_R14C2A_CONTROLLER_AUTH_PREFLIGHT.txt
+?? apps/api/STAGE32I_H_R14C2B_EVIDENCE_IMPLEMENTATION_PREFLIGHT_20261208_031427.txt
+?? apps/api/STAGE32I_H_R14C2D_R6_R1_VERIFICATION_20261208_065228.txt
+?? apps/api/STAGE32I_H_R14C2D_R9_TEST_PREFLIGHT_20261208_065600.txt
+?? apps/api/STAGE32I_H_R14D1_RECOVERY_PREFLIGHT_20261208_072830.txt
+?? apps/api/STAGE32I_H_R14D3_AUDIT_INTEGRATION_20261208_073251.txt
+?? apps/api/STAGE32I_H_R14D4A_INCIDENT_CONTRACT_20261208_073408.txt
+?? apps/api/STAGE32I_H_R14D4C_INCIDENT_PATCH_PREFLIGHT_20261208_073601.txt
+?? apps/api/STAGE32I_H_R14D4D_TEST_COMPATIBILITY_20261208_073706.txt
+?? apps/api/STAGE32I_H_R14D5A_NOTIFICATION_PATCH_SAFETY_20261208_082911.txt
+?? apps/api/STAGE32I_H_R14D5A_NOTIFICATION_PATCH_SAFETY_20261208_083021.txt
+?? apps/api/STAGE32I_H_R14D5C_PATCH_ANCHOR_AUDIT_20261208_083525.txt
+?? apps/api/STAGE32I_H_R14D5D2_SERVICE_COMPATIBILITY_20261208_085910.txt
+?? apps/api/STAGE32I_H_R14D5_ESCALATION_NOTIFICATION_PREFLIGHT_20261208_081646.txt
+?? apps/api/STAGE32I_H_R14D5_ESCALATION_NOTIFICATION_PREFLIGHT_20261208_081842.txt
+?? apps/api/STAGE32I_H_R1_DEPENDENCY_AUDIT.txt
+?? apps/api/STAGE32I_H_R2_IMPLEMENTATION_PATTERN_AUDIT.txt
+?? apps/api/STAGE32I_H_R4_SCHEMA_TEST_PREFLIGHT.txt
+?? apps/api/STAGE32I_H_R8_FINAL_IMPLEMENTATION_SNAPSHOT.txt
+?? apps/api/STAGE32I_H_R9_TENANT_INFRASTRUCTURE_TRACE.txt
+?? apps/api/STAGE32I_H_SOURCE_PACKAGE.txt
+?? apps/api/audit-backups/
+?? apps/api/audit-logs/
+?? apps/api/backups/cashflow_controller_test_fix_20261204_214242/
+?? apps/api/backups/r14e9m_f_heartbeat_20261210_071629/
+?? apps/api/backups/r14e9m_g_r11_notification_guard_20261210_074743/
+?? apps/api/backups/r14e9m_g_r11c_notification_guard_20261210_075034/
+?? apps/api/backups/r14e9m_g_r17b_inflight_test_20261210_081743/
+?? apps/api/backups/r14e9m_g_r17m_e_storage_patch_20261210_092612/
+?? apps/api/backups/r14e9m_g_r17m_storage_tenant_patch_20261210_085748/
+?? apps/api/backups/r14e9m_g_r17n_c_storage_tests_20261210_093018/
+?? apps/api/backups/r14e9m_g_r2_heartbeat_20261210_072048/
+?? apps/api/backups/r14e9m_g_r4_safety_20261210_073844/
+?? apps/api/backups/r14e9m_g_r6_r2_heartbeat_tests_20261210_074110/
+?? apps/api/backups/stage32i_h_r13c_registry_provider_20261207_074127/
+?? apps/api/backups/stage32i_h_r13f_encoding_20261207_074323/
+?? apps/api/backups/stage32i_h_r13f_encoding_20261207_074430/
+?? apps/api/backups/stage32i_h_r13f_encoding_20261207_074504/
+?? apps/api/backups/stage32i_h_r14c2c_20261208_031545/
+?? apps/api/backups/stage32i_h_r14c2d_20261208_032101/
+?? apps/api/backups/stage32i_h_r14c2d_r10a_20261208_065732/
+?? apps/api/backups/stage32i_h_r14c2d_r3_20261208_032453/
+?? apps/api/backups/stage32i_h_r14c2d_r5_20261208_065041/
+?? apps/api/backups/stage32i_h_r14c2d_r8_20261208_065435/
+?? apps/api/backups/stage32i_h_r14d2_20261208_073008/
+?? apps/api/backups/stage32i_h_r14d4b_20261208_073525/
+?? apps/api/backups/stage32i_h_r14d4e_20261208_073953/
+?? apps/api/backups/stage32i_h_r14d4e_20261208_074001/
+?? apps/api/backups/stage32i_h_r14d4e_r3_20261208_074747/
+?? apps/api/backups/stage32i_h_r14d4e_r5_20261208_081233/
+?? apps/api/backups/stage32i_h_r14d4e_retry_20261208_074505/
+?? apps/api/backups/stage32i_h_r14d5b_20261208_083436/
+?? apps/api/backups/stage32i_h_r14d5d1_20261208_085436/
+?? apps/api/backups/stage32i_h_r14d5d3a_20261208_091806/
+?? apps/api/backups/stage32i_h_r14d5d3b_20261208_092156/
+?? apps/api/backups/stage32i_h_r14d5d4b_20261208_122130/
+?? apps/api/backups/stage32i_h_r14d5d4b_position_20261208_130317/
+?? apps/api/backups/stage32i_h_r14d5d5b_20261209_020551/
+?? apps/api/backups/stage32i_h_r14d5e_20261209_021048/
+?? apps/api/backups/stage32i_h_r14d5g1_20261209_060231/
+?? apps/api/backups/stage32i_h_r14d5g2_20261209_060339/
+?? apps/api/backups/stage32i_h_r14d5i_20261209_060703/
+?? apps/api/backups/stage32i_h_r14d5j_20261209_060819/
+?? apps/api/backups/stage32i_h_r14e5_preimplementation_20261209_062312/
+?? apps/api/backups/stage32i_h_r14e8_20261209_062646/
+?? apps/api/backups/stage32i_h_r14e8e_20261209_063133/
+?? apps/api/backups/stage32i_h_r14e8g_20261209_063317/
+?? apps/api/backups/stage32i_h_r14e9c_20261210_023814/
+?? apps/api/backups/stage32i_h_r14e9f_20261210_025357/
+?? apps/api/backups/stage32i_h_r14e9j_b_corrected_20261210_030540/
+?? apps/api/backups/stage32i_h_r14e9j_b_r2_20261210_030613/
+?? apps/api/backups/stage32i_h_r14e9k_c_r1_20261210_031451/
+?? apps/api/backups/stage32i_h_r14e9l_d_20261210_065634/
+?? apps/api/backups/wave1_case_close_reason_fix_20261204_235536/
+?? apps/api/backups/wave1_case_create_test_fix_20261205_001829/
+?? apps/api/backups/wave1_case_evidence_prepatch_20261204_231615/
+?? apps/api/backups/wave1_case_evidence_prepatch_20261205_004126/
+?? apps/api/backups/wave1_case_evidence_r12_baseline_20261207_073623/
+?? apps/api/backups/wave1_case_evidence_stage32i_implementation_prepatch_20261207_070833/
+?? apps/api/backups/wave1_case_evidence_stage32i_install_20261207_064244/
+?? apps/api/backups/wave1_case_evidence_stage32i_prepatch_20261207_041208/
+?? apps/api/backups/wave1_case_test_inspection_20261205/
+?? apps/api/backups/wave1_cashflow_baseline_20261204_211144/
+?? apps/api/backups/wave1_cashflow_prepatch_20261204_211634/
+?? apps/api/backups/wave1_cashflow_stage27f_20261204_212119/
+?? apps/api/backups/wave1_cashflow_stage27f_20261204_213020/
+?? apps/api/backups/wave1_db_baseline_20261204_182514/
+?? apps/api/backups/wave1_dependent_domains_20261204_181201/
+?? apps/api/backups/wave1_downstream_consumers_20261204_180537/
+?? apps/api/backups/wave1_financial_exceptions_prepatch_20261204_220000/
+?? apps/api/backups/wave1_financial_investigations_import_fix_20261204_232351/
+?? apps/api/backups/wave1_financial_investigations_patch_20261204_232115/
+?? apps/api/backups/wave1_financial_reconciliation_20261204_215117/
+?? apps/api/backups/wave1_financial_reconciliation_stage28d_prepatch_20261204_220224/
+?? apps/api/backups/wave1_frozen_manifest_20261204_195912/
+?? apps/api/backups/wave1_investigation_cases_prepatch_20261204_234751/
+?? apps/api/backups/wave1_investigation_inspection_20261204_231022/
+?? apps/api/backups/wave1_investigation_test_uuid_fix_20261204_232905/
+?? apps/api/backups/wave1_investigations_prepatch_20261204_231433/
+?? apps/api/backups/wave1_notification_policies_partial_stage32h_20261205_005204/
+?? apps/api/backups/wave1_notification_policies_partial_stage32h_20261205_005305/
+?? apps/api/backups/wave1_notification_policies_prepatch_20261205_004725/
+?? apps/api/backups/wave1_notification_policies_stage32h_r4_20261205_010448/
+?? apps/api/backups/wave1_statement_matching_encoding_fix_20261204/
+?? apps/api/backups/wave1_statement_matching_patch_20261204_184416/
+?? apps/api/backups/wave1_statement_matching_test_adjustment_20261204_192553/
+?? apps/api/backups/wave1_subwave1_20261204_173637/
+?? apps/api/backups/wave1_upstream_dependencies_20261204_181534/
+?? apps/api/src/accounting/accounting.controller.spec.ts
+?? apps/api/src/case-evidence/case-evidence.controller.spec.ts
+?? apps/api/src/case-evidence/case-evidence.service.spec.ts
+?? apps/api/src/case-evidence/recovery-worker-context.spec.ts
+?? apps/api/src/case-evidence/recovery-worker-context.ts
+?? apps/api/src/cashflow/cashflow.controller.spec.ts
+?? apps/api/src/cashflow/cashflow.service.spec.ts
+?? apps/api/src/finance/finance.controller.spec.ts
+?? apps/api/src/financial-exceptions/financial-exceptions.controller.spec.ts
+?? apps/api/src/financial-exceptions/financial-exceptions.service.spec.ts
+?? apps/api/src/financial-investigation-cases/financial-investigation-cases.controller.spec.ts
+?? apps/api/src/financial-investigation-cases/financial-investigation-cases.service.spec.ts
+?? apps/api/src/financial-investigations/financial-investigation.controller.spec.ts
+?? apps/api/src/financial-investigations/financial-investigation.service.spec.ts
+?? apps/api/src/financial-reconciliation/financial-reconciliation.controller.spec.ts
+?? apps/api/src/financial-reconciliation/financial-reconciliation.service.spec.ts
+?? apps/api/src/notification-policies/notification-policies.controller.spec.ts
+?? apps/api/src/notification-policies/notification-policies.service.spec.ts
+?? apps/api/src/organizations/organization-authorization.spec.ts
+?? apps/api/src/organizations/organization-authorization.ts
+?? apps/api/src/organizations/organization-registry-worker.service.spec.ts
+?? apps/api/src/organizations/organization-registry-worker.service.ts
+?? apps/api/src/statement-matching/statement-matching.controller.spec.ts
+?? apps/api/src/statement-matching/statement-matching.service.spec.ts
+?? apps/web/src/lib/session-context.tsx.stage4be9-20261210-122321.bak
+?? backups/
+?? diagnostic-reports/
+?? exports/
+?? reports/
+?? scripts/phase133-field-inspections-corrective-actions-tenant-audit-contract-tests.js
+?? scripts/phase133-field-inspections-corrective-actions-tenant-audit.js
+?? scripts/phase199-harvest-all-atomic-integration-test.js
+?? scripts/phase199-harvest-cost-atomic-integration-test.js
+?? scripts/phase199-harvest-independent-verification-20261204-v2.js
+?? scripts/phase199-harvest-independent-verification-20261204.js

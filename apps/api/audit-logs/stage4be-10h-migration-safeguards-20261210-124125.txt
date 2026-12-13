@@ -1,0 +1,476 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261210124125
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\katon\AppData\Local\Programs\Microsoft VS Code\fd90a6deb0\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 12800
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+Transcript started, output file is C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\audit-logs\stage4be-10h-migration-safeguards-20261210-124125.txt
+
+========== STAGE 4BE-10H: MIGRATION SAFEGUARDS ==========
+
+--- 1. GIT STATUS ---
+
+
+--- 2. EXISTING TENANT MIGRATION SCRIPTS ---
+
+--- FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase123-legacy-tenant-data-migration-audit.js ---
+    1: #!/usr/bin/env node
+    2: 'use strict';
+    3: // Phase 123: read-only audit of exported legacy records. Does not connect to MongoDB or mutate data.
+    4: const fs=require('fs');
+    5: function audit(data){
+    6:  const domains=[['salesOrders','orderId','sales'],['inventoryItems','itemId','inventory']];
+    7:  const report={phase:123,mode:'READ_ONLY_EXPORT_AUDIT',databaseConnection:false,mutationsPerformed:false,summary:{records:0,missingOrganizationId:0,invalidOrganizationId:0,missingIdentifier:0,duplicateTenantIdentifiers:0,manualReview:0},domains:{},warnings:['An organizationId value alone does not prove ownership; verify provenance before backfill.','Do not drop old indexes or run a write migration from this report.']};
+    8:  for(const [key,idField,label] of domains){
+    9:   const rows=data[key]; if(!Array.isArray(rows)) throw new Error(`Expected ${key} to be an array`);
+   10:   const seen=new Map(), findings=[];
+   11:   for(const row of rows){ report.summary.records++;
+   12:    const rid=String(row._id??'(missing _id)'); const org=typeof row.organizationId==='string'?row.organizationId.trim():''; const ident=typeof row[idField]==='string'?row[idField].trim():'';
+   13:    const reasons=[];
+   14:    if(!org){report.summary.missingOrganizationId++;reasons.push('MISSING_ORGANIZATION_ID');}
+   15:    else if(!/^[a-fA-F0-9]{24}$/.test(org)){report.summary.invalidOrganizationId++;reasons.push('INVALID_ORGANIZATION_ID_FORMAT');}
+   16:    if(!ident){report.summary.missingIdentifier++;reasons.push('MISSING_'+idField.toUpperCase());}
+   17:    if(org && ident){const k=org.toLowerCase()+'::'+ident.toLowerCase();if(seen.has(k)){const prior=seen.get(k);prior.reasons.push('DUPLICATE_TENANT_IDENTIFIER');reasons.push('DUPLICATE_TENANT_IDENTIFIER');report.summary.duplicateTenantIdentifiers++;}else seen.set(k,{recordId:rid,reasons});}
+   18:    if(reasons.length){report.summary.manualReview++;findings.push({recordId:rid,identifier:ident||null,organizationId:org||null,reasons:[...new Set(reasons)]});}
+   19:   }
+   20:   report.domains[label]={sourceKey:key,records:rows.length,manualReviewCount:findings.length,findings};
+   21:  }
+   22:  return report;
+   23: }
+   24: if(require.main===module){try{const p=process.argv[2];if(!p){console.error('Usage: node phase123-legacy-tenant-data-migration-audit.js <read-only-export.json>');process.exit(2);}const data=JSON.parse(fs.readFileSync(p,'utf8'));console.log(JSON.stringify(audit(data),null,2));}catch(e){console.error('Phase 123 audit failed: '+e.message);process.exit(1);}}
+   25: module.exports={audit};
+
+--- FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase123-legacy-tenant-data-migration-contract-tests.js ---
+    1: #!/usr/bin/env node
+    2: 'use strict';
+    3: const {audit}=require('./phase123-legacy-tenant-data-migration-audit.js');let passed=0;
+    4: function ok(name,cond){if(!cond){console.error('FAIL '+name);process.exitCode=1;}else{passed++;console.log('PASS '+name)}}
+    5: const a='aaaaaaaaaaaaaaaaaaaaaaaa', b='bbbbbbbbbbbbbbbbbbbbbbbb';
+    6: const report=audit({salesOrders:[{_id:'s1',orderId:'SO-1',organizationId:a},{_id:'s2',orderId:'SO-2'},{_id:'s3',orderId:'SO-3',organizationId:'bad'},{_id:'s4',orderId:'SO-1',organizationId:a}],inventoryItems:[{_id:'i1',itemId:'ITEM-1',organizationId:b},{_id:'i2',itemId:'',organizationId:b}]});
+    7: ok('report labels audit read-only',report.mode==='READ_ONLY_EXPORT_AUDIT');
+    8: ok('never connects to database',report.databaseConnection===false);
+    9: ok('never performs mutations',report.mutationsPerformed===false);
+   10: ok('counts total records',report.summary.records===6);
+   11: ok('detects missing organization',report.summary.missingOrganizationId===1);
+   12: ok('detects malformed organization id',report.summary.invalidOrganizationId===1);
+   13: ok('detects missing business identifier',report.summary.missingIdentifier===1);
+   14: ok('detects duplicate tenant identifier',report.summary.duplicateTenantIdentifiers===1);
+   15: ok('duplicate findings flagged on both records',report.domains.sales.manualReviewCount>=3);
+   16: ok('inventory findings separated from sales',report.domains.inventory.records===2);
+   17: ok('includes ownership provenance warning',report.warnings.some(x=>/provenance/i.test(x)));
+   18: ok('does not claim to backfill records',!('backfilledRecords' in report.summary));
+   19: let threw=false;try{audit({salesOrders:[],inventoryItems:null})}catch(e){threw=true}ok('rejects malformed export shape',threw);
+   20: console.log(`Phase 123 contract tests: ${passed}/12 passed`);
+
+--- FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase124-approved-tenant-migration-dry-run.js ---
+    1: #!/usr/bin/env node
+    2: 'use strict';
+    3: // Phase 124: validate an explicit, human-approved ownership manifest against an export.
+    4: // Dry-run only. No MongoDB connection and no writes.
+    5: function buildPlan(data, approvals){
+    6:  if(!data || !Array.isArray(data.salesOrders) || !Array.isArray(data.inventoryItems)) throw new Error('Export must contain salesOrders and inventoryItems arrays');
+    7:  if(!approvals || !Array.isArray(approvals.approvals)) throw new Error('Approval file must contain approvals array');
+    8:  const rows=[]; for(const [domain,key] of [['sales','salesOrders'],['inventory','inventoryItems']]) for(const row of data[key]) rows.push({domain,row});
+    9:  const byKey=new Map(rows.map(x=>[x.domain+'::'+String(x.row._id??''),x]));
+   10:  const seen=new Set(), actions=[], blockers=[];
+   11:  for(const a of approvals.approvals){
+   12:   const key=String(a.domain||'')+'::'+String(a.recordId||'');
+   13:   if(seen.has(key)){blockers.push({key,reason:'DUPLICATE_APPROVAL'});continue;} seen.add(key);
+   14:   const found=byKey.get(key); if(!found){blockers.push({key,reason:'RECORD_NOT_FOUND_IN_EXPORT'});continue;}
+   15:   const org=String(a.organizationId||'').trim();
+   16:   if(!/^[a-fA-F0-9]{24}$/.test(org)){blockers.push({key,reason:'INVALID_APPROVED_ORGANIZATION_ID'});continue;}
+   17:   if(typeof a.approvedBy!=='string'||!a.approvedBy.trim()||typeof a.evidenceRef!=='string'||!a.evidenceRef.trim()) {blockers.push({key,reason:'MISSING_APPROVER_OR_EVIDENCE_REFERENCE'});continue;}
+   18:   const existing=String(found.row.organizationId||'').trim();
+   19:   if(existing && existing.toLowerCase()!==org.toLowerCase()){blockers.push({key,reason:'EXISTING_ORGANIZATION_CONFLICT'});continue;}
+   20:   if(existing){actions.push({domain:found.domain,recordId:String(found.row._id),action:'NO_OP_ALREADY_MATCHES_APPROVAL',organizationId:org.toLowerCase(),approvedBy:a.approvedBy.trim(),evidenceRef:a.evidenceRef.trim()});}
+   21:   else actions.push({domain:found.domain,recordId:String(found.row._id),action:'PROPOSE_BACKFILL_ONLY',organizationId:org.toLowerCase(),approvedBy:a.approvedBy.trim(),evidenceRef:a.evidenceRef.trim()});
+   22:  }
+   23:  const uncovered=rows.filter(x=>!seen.has(x.domain+'::'+String(x.row._id??''))).map(x=>({domain:x.domain,recordId:String(x.row._id??''),reason:'NO_EXPLICIT_APPROVAL'}));
+   24:  return {phase:124,mode:'DRY_RUN_ONLY',databaseConnection:false,mutationsPerformed:false,productionReady:false,summary:{exportRecords:rows.length,approvalEntries:approvals.approvals.length,proposedBackfills:actions.filter(x=>x.action==='PROPOSE_BACKFILL_ONLY').length,noOps:actions.filter(x=>x.action==='NO_OP_ALREADY_MATCHES_APPROVAL').length,blocked: blockers.length,uncovered:uncovered.length},actions,blockers,uncovered,warnings:['This is a plan only; it never writes to MongoDB.','Approval identity and evidenceRef must be independently verified by an authorized reviewer.','Do not apply a backfill until backups, schema/index inspection, duplicate resolution, and non-production rehearsal are complete.']};
+   25: }
+   26: if(require.main===module){try{const [exportPath,approvalPath]=process.argv.slice(2);if(!exportPath||!approvalPath){console.error('Usage: node phase124-approved-tenant-migration-dry-run.js <export.json> <approved-mapping.json>');process.exit(2);}const fs=require('fs');const result=buildPlan(JSON.parse(fs.readFileSync(exportPath,'utf8')),JSON.parse(fs.readFileSync(approvalPath,'utf8')));console.log(JSON.stringify(result,null,2));if(result.blockers.length||result.uncovered.length)process.exitCode=3;}catch(e){console.error('Phase 124 dry-run failed: '+e.message);process.exit(1);}}
+   27: module.exports={buildPlan};
+
+--- FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase124-approved-tenant-migration-contract-tests.js ---
+    1: #!/usr/bin/env node
+    2: 'use strict'; const {buildPlan}=require('./phase124-approved-tenant-migration-dry-run'); let passed=0,failed=0;
+    3: function test(n,f){try{if(!f())throw Error('false');passed++;console.log('PASS '+n)}catch(e){failed++;console.error('FAIL '+n+': '+e.message)}}
+    4: const org='aaaaaaaaaaaaaaaaaaaaaaaa', other='bbbbbbbbbbbbbbbbbbbbbbbb';
+    5: const data={salesOrders:[{_id:'s1',orderId:'SO-1'},{_id:'s2',orderId:'SO-2',organizationId:org}],inventoryItems:[{_id:'i1',itemId:'I-1'}]};
+    6: const approval=(domain,recordId,organizationId=org)=>({domain,recordId,organizationId,approvedBy:'reviewer@example.test',evidenceRef:'ledger:page-12'});
+    7: let r=buildPlan(data,{approvals:[approval('sales','s1'),approval('sales','s2'),approval('inventory','i1')]});
+    8: test('dry run never connects or mutates',()=>r.databaseConnection===false&&r.mutationsPerformed===false&&r.mode==='DRY_RUN_ONLY');
+    9: test('proposes backfill only for approved unowned record',()=>r.summary.proposedBackfills===2);
+   10: test('already-matching owner is a no-op',()=>r.summary.noOps===1);
+   11: test('valid approval creates action with evidence',()=>r.actions.every(x=>x.evidenceRef&&x.approvedBy));
+   12: r=buildPlan(data,{approvals:[approval('sales','s1',other)]});
+   13: test('uncovered records are not auto-assigned',()=>r.uncovered.length===2);
+   14: test('existing ownership conflict blocks proposal',()=>buildPlan(data,{approvals:[approval('sales','s2',other)]}).blockers[0].reason==='EXISTING_ORGANIZATION_CONFLICT');
+   15: test('invalid organization id blocked',()=>buildPlan(data,{approvals:[approval('sales','s1','bad')]}).blockers[0].reason==='INVALID_APPROVED_ORGANIZATION_ID');
+   16: test('missing evidence blocked',()=>buildPlan(data,{approvals:[{domain:'sales',recordId:'s1',organizationId:org,approvedBy:'reviewer'}]}).blockers[0].reason==='MISSING_APPROVER_OR_EVIDENCE_REFERENCE');
+   17: test('duplicate approval blocked',()=>buildPlan(data,{approvals:[approval('sales','s1'),approval('sales','s1')]}).blockers.some(x=>x.reason==='DUPLICATE_APPROVAL'));
+   18: test('unknown record blocked',()=>buildPlan(data,{approvals:[approval('sales','missing')]}).blockers[0].reason==='RECORD_NOT_FOUND_IN_EXPORT');
+   19: test('rejects malformed export',()=>{try{buildPlan({}, {approvals:[]});return false}catch(e){return true}});
+   20: test('rejects malformed approval shape',()=>{try{buildPlan(data, {});return false}catch(e){return true}});
+   21: test('reports no production readiness',()=>r.productionReady===false);
+   22: console.log(`Phase 124 contract tests: ${passed}/12 passed`); if(failed)process.exitCode=1;
+
+--- FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase125-schema-index-readiness-audit.js ---
+    1: #!/usr/bin/env node
+    2: 'use strict';
+    3: // Phase 125: read-only static inspection of schema/index migration readiness.
+    4: // This script does not connect to MongoDB and never mutates application data.
+    5: const fs = require('fs');
+    6: const path = require('path');
+    7: const root = path.resolve(__dirname, '..');
+    8: const targets = [
+    9:   {domain:'sales', file:'apps/api/src/sales/sales.schema.ts', model:'SalesOrder', tenantField:'organizationId', keyField:'orderId'},
+   10:   {domain:'inventory', file:'apps/api/src/inventory/inventory.schema.ts', model:'InventoryItem', tenantField:'organizationId', keyField:'itemId'},
+   11:   {domain:'inventory-control', file:'apps/api/src/inventory-control/inventory.schema.ts', model:'StockItem', tenantField:'organizationId', keyField:'itemCode'}
+   12: ];
+   13: const findings = [];
+   14: for (const t of targets) {
+   15:   const full = path.join(root, t.file);
+   16:   if (!fs.existsSync(full)) {
+   17:     findings.push({severity:'P1', code:'SCHEMA_FILE_MISSING', ...t, detail:'Expected schema file was not found.'});
+   18:     continue;
+   19:   }
+   20:   const s = fs.readFileSync(full, 'utf8');
+   21:   const hasTenant = new RegExp(`@Prop\\([^)]*\\b${t.tenantField}\\b`).test(s) ||
+   22:     new RegExp(`\\b${t.tenantField}\\s*[!?]?:`).test(s);
+   23:   const compound = s.includes(`{${t.tenantField}:1,${t.keyField}:1}`) ||
+   24:     s.includes(`{ ${t.tenantField}: 1, ${t.keyField}: 1 }`) ||
+   25:     (s.includes(t.tenantField) && s.includes(t.keyField) &&
+   26:      new RegExp(`index\\s*\\(\\s*\\{[^}]*${t.tenantField}[^}]*${t.keyField}[^}]*\\}`).test(s));
+   27:   const globalUnique = new RegExp(`@Prop\\([^)]*\\bunique\\s*:\\s*true[^)]*\\)[^\\n]*\\b${t.keyField}\\b`).test(s) ||
+   28:     new RegExp(`@Prop\\([^)]*\\bunique\\s*:\\s*true[^)]*\\)[^\\n]*\\bitemCode\\b`).test(s);
+   29:   if (!hasTenant) findings.push({severity:'P1',code:'TENANT_FIELD_NOT_VISIBLE',...t,detail:'No recognizable tenant ownership field found; verify whether this model is tenant-owned or intentionally global.'});
+   30:   if (!compound) findings.push({severity:'P1',code:'TENANT_COMPOUND_UNIQUE_INDEX_NOT_VISIBLE',...t,detail:`No recognizable compound index for ${t.tenantField} + ${t.keyField}; verify intended uniqueness and query patterns.`});
+   31:   if (globalUnique) findings.push({severity:'P1',code:'GLOBAL_UNIQUE_FIELD',...t,detail:`A globally unique field declaration may conflict with tenant-local identifiers; inspect existing MongoDB indexes and data before changing it.`});
+   32:   findings.push({severity:'INFO',code:'STATIC_SCHEMA_REVIEW',...t,detail:'Source-pattern heuristic only; not a live MongoDB index inventory.'});
+   33: }
+   34: const report = {
+   35:   phase:125,
+   36:   title:'MongoDB Schema and Index Migration Readiness',
+   37:   generatedAt:new Date().toISOString(),
+   38:   mode:'static-read-only',
+   39:   databaseConnection:false,
+   40:   dataMutation:false,
+   41:   targets:targets.map(t=>({domain:t.domain,file:t.file,model:t.model})),
+   42:   findings,
+   43:   mandatoryPreflight:[
+   44:     'Take and verify a restorable database backup.',
+   45:     'Capture actual collection indexes using listIndexes in a secured non-production environment.',
+   46:     'Detect duplicate candidate keys before creating compound unique indexes.',
+   47:     'Confirm every tenant-owned record has verified organization ownership.',
+   48:     'Rehearse index creation and rollback on a restored non-production copy.',
+   49:     'Never drop a global unique index until replacement semantics and duplicate checks are approved.'
+   50:   ],
+   51:   caveat:'Static source scan only. Findings are review flags, not confirmed production defects.'
+   52: };
+   53: const outPath = path.join(root,'PHASE125_SCHEMA_INDEX_READINESS.json');
+   54: fs.writeFileSync(outPath, JSON.stringify(report,null,2)+'\\n');
+   55: const counts = findings.reduce((a,f)=>(a[f.severity]=(a[f.severity]||0)+1,a),{});
+   56: console.log(JSON.stringify({report:outPath, targets:targets.length, findings:findings.length, counts, mode:report.mode},null,2));
+
+--- FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase125-schema-index-readiness-contract-tests.js ---
+    1: #!/usr/bin/env node
+    2: 'use strict';
+    3: const fs=require('fs'), path=require('path'), assert=require('assert');
+    4: const root=path.resolve(__dirname,'..');
+    5: const audit=fs.readFileSync(path.join(__dirname,'phase125-schema-index-readiness-audit.js'),'utf8');
+    6: const pkg=JSON.parse(fs.readFileSync(path.join(root,'apps/api/package.json'),'utf8'));
+    7: const sales=fs.readFileSync(path.join(root,'apps/api/src/sales/sales.schema.ts'),'utf8');
+    8: const inv=fs.readFileSync(path.join(root,'apps/api/src/inventory/inventory.schema.ts'),'utf8');
+    9: const ctl=fs.readFileSync(path.join(root,'apps/api/src/inventory-control/inventory.schema.ts'),'utf8');
+   10: const checks=[
+   11:  ['audit is read-only and has no MongoDB connection',()=>{assert.match(audit,/databaseConnection:false|does not connect to MongoDB/);assert.doesNotMatch(audit,/mongoose\.connect|MongoClient\(/)}],
+   12:  ['sales schema declares tenant-aware compound index',()=>{assert.match(sales,/organizationId:1,orderId:1/)}],
+   13:  ['inventory schema declares tenant-aware compound index',()=>{assert.match(inv,/organizationId:1,itemId:1/)}],
+   14:  ['inventory-control stock item uniqueness is tenant-scoped after Phase 127',()=>{assert.match(ctl,/StockItemSchema\.index\(\{organizationId:1,itemCode:1\},\{unique:true/);assert.doesNotMatch(ctl,/itemCode:\s*string;\s*\n\s*@Prop\(\{required:true,unique:true/) }],
+   15:  ['audit covers sales, inventory, inventory-control',()=>{for(const x of ['sales.schema.ts','inventory.schema.ts','inventory-control/inventory.schema.ts'])assert.ok(audit.includes(x))}],
+   16:  ['audit checks compound indexes',()=>assert.match(audit,/TENANT_COMPOUND_UNIQUE_INDEX_NOT_VISIBLE/)],
+   17:  ['audit checks global unique fields',()=>assert.match(audit,/GLOBAL_UNIQUE_FIELD/)],
+   18:  ['audit emits JSON report',()=>assert.match(audit,/PHASE125_SCHEMA_INDEX_READINESS\.json/)],
+   19:  ['audit includes backup preflight',()=>assert.match(audit,/restorable database backup/)],
+   20:  ['audit includes duplicate-key preflight',()=>assert.match(audit,/Detect duplicate candidate keys/)],
+   21:  ['audit requires non-production rehearsal',()=>assert.match(audit,/non-production copy/)],
+   22:  ['audit warns against premature index drops',()=>assert.match(audit,/Never drop a global unique index/)],
+   23:  ['API package exposes audit command',()=>assert.ok(pkg.scripts['audit:phase125:schema-index'])],
+   24:  ['API package exposes contract command',()=>assert.ok(pkg.scripts['test:phase125:contract'])],
+   25:  ['report explicitly says static-only',()=>assert.match(audit,/Static source scan only/)]
+   26: ];
+   27: let failed=0;
+   28: for(const [name,fn] of checks){try{fn();console.log('PASS '+name)}catch(e){failed++;console.error('FAIL '+name+' â€” '+e.message)}}
+   29: console.log(`${checks.length-failed}/${checks.length} passed`);
+   30: if(failed)process.exit(1);
+
+--- FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase177-audit-tenant-migration-plan.js ---
+    1: #!/usr/bin/env node
+    2: 'use strict';
+    3: // Phase 177: read-only migration planner. Does not connect to MongoDB or modify application source.
+    4: const fs = require('node:fs');
+    5: const path = require('node:path');
+    6: const root = path.resolve(__dirname, '..');
+    7: const read = p => fs.existsSync(path.join(root,p)) ? fs.readFileSync(path.join(root,p),'utf8') : '';
+    8: const auditSchema = read('apps/api/src/audit/audit.schema.ts');
+    9: const auditService = read('apps/api/src/audit/audit.service.ts');
+   10: const financialSchema = read('apps/api/src/financial-audit-trail/financial-audit-trail.schema.ts');
+   11: const financialService = read('apps/api/src/financial-audit-trail/financial-audit-trail.service.ts');
+   12: const auditCallSites = [];
+   13: const apiSrc = path.join(root,'apps/api/src');
+   14: function walk(dir){ for(const e of fs.readdirSync(dir,{withFileTypes:true})){const p=path.join(dir,e.name); if(e.isDirectory()) walk(p); else if(/\.ts$/.test(e.name)){const s=fs.readFileSync(p,'utf8'); const re=/\.record\s*\(/g; let m; while((m=re.exec(s))) auditCallSites.push(path.relative(root,p));}}}
+   15: if(fs.existsSync(apiSrc)) walk(apiSrc);
+   16: const uniqueCallSites = [...new Set(auditCallSites)].sort();
+   17: const phases = [
+   18:  {id:'MIG177-01',name:'Inventory and baseline',status:'PLANNED',actions:['Back up audit collections and record counts/indexes','Inventory every AuditService.record call site and financial snapshot source','Agree tenant ownership source for each source model'],exitCriteria:['Reviewed call-site inventory','Approved source-of-truth mapping']},
+   19:  {id:'MIG177-02',name:'Schema compatibility',status:'PLANNED',actions:['Add optional tenantId to operational and financial audit schemas in a separate reviewed code change','Add compound indexes only after checking query patterns and duplicate/index build impact','Keep legacy entries readable while ownership remains unresolved'],exitCriteria:['Schema review approved','Index plan tested against representative data']},
+   20:  {id:'MIG177-03',name:'Explicit tenant context',status:'PLANNED',actions:['Introduce a typed audit context carrying authenticated tenantId and actor ID','Update each writer to pass validated tenant context; do not infer tenant from email','Trace financial snapshot tenantId from verified source records'],exitCriteria:['All writer call sites classified','Missing-context behavior explicitly defined and tested']},
+   21:  {id:'MIG177-04',name:'Backfill and reconciliation',status:'PLANNED',actions:['Backfill only records whose tenant can be deterministically established from authoritative source data','Mark ambiguous legacy records as unresolved in a controlled migration ledger; never guess','Run dry-run counts, duplicate checks, and tenant distribution reconciliation'],exitCriteria:['Dry-run reviewed','Unresolved records accounted for','Rollback/restore procedure rehearsed']},
+   22:  {id:'MIG177-05',name:'Tenant-scoped reads and authorization',status:'PLANNED',actions:['Require authenticated tenant scope for list/read endpoints','Enforce role policy and tenant scope server-side, not from client-supplied tenant IDs','Add cross-tenant read/write and role-negative runtime tests'],exitCriteria:['Runtime tests pass in disposable environment','No unscoped audit list path remains']},
+   23:  {id:'MIG177-06',name:'Controlled enforcement and release',status:'PLANNED',actions:['Deploy compatible schema first, then writers, then verified backfill, then scoped reads','Monitor missing-tenant events and reconciliation metrics','Only make tenant attribution required after all writers and legacy rows are reconciled'],exitCriteria:['Production build passes','Migration verification passes','Security review signs off']}
+   24: ];
+   25: const checks = [
+   26:  {id:'SRC-01',name:'Operational audit schema has visible tenant field',status:/tenantId|organizationId/.test(auditSchema)?'SIGNAL_PRESENT':'REVIEW_REQUIRED'},
+   27:  {id:'SRC-02',name:'Operational audit writer accepts explicit tenant context',status:/tenantId|organizationId/.test(auditService)&&/record\([^)]*tenantId|record\([^)]*context/i.test(auditService)?'SIGNAL_PRESENT':'REVIEW_REQUIRED'},
+   28:  {id:'SRC-03',name:'Operational audit listing applies tenant filter',status:/find\(\s*\{[^}]*tenantId|find\(\s*\{[^}]*organizationId/.test(auditService)?'SIGNAL_PRESENT':'REVIEW_REQUIRED'},
+   29:  {id:'SRC-04',name:'Financial audit schema has visible tenant field',status:/tenantId|organizationId/.test(financialSchema)?'SIGNAL_PRESENT':'REVIEW_REQUIRED'},
+   30:  {id:'SRC-05',name:'Financial audit service shows tenant-context signal',status:/tenantId|organizationId/.test(financialService)?'SIGNAL_PRESENT':'REVIEW_REQUIRED'},
+   31:  {id:'SRC-06',name:'Call-site inventory was collected',status:uniqueCallSites.length?'SIGNAL_PRESENT':'REVIEW_REQUIRED'}
+   32: ];
+   33: const reviewRequired = checks.filter(c=>c.status==='REVIEW_REQUIRED').length;
+   34: const report = {phase:177,title:'Tenant-Aware Audit Architecture & Migration Planning',generatedAt:new Date().toISOString(),mode:'read-only source inspection and migration planning',decision:'NOT CLEARED FOR PRODUCTION',summary:{checks:checks.length,signalsPresent:checks.length-reviewRequired,reviewRequired,uniqueAuditWriterCallSiteFiles:uniqueCallSites.length},sourceChecks:checks,writerCallSiteFiles:uniqueCallSites,migrationStages:phases,legacyDataPolicy:{rule:'Never infer tenant ownership from actor email or incomplete metadata.',knownTenant:'Backfill only from an authoritative, deterministic source with reconciliation evidence.',unknownTenant:'Leave unresolved, quarantine from tenant-scoped views, and route to an approved manual reconciliation workflow.',destructiveChanges:'No schema field is made required and no data is changed by this planner.'},limitations:['Read-only static inspection; no database connection, API execution, migration, or production build was performed.','A source signal is not proof of runtime enforcement.','Call-site file inventory does not count or prove the correctness of every call path.','Migration stages are a plan requiring engineering, security, data-owner, and operational approval.']};
+   35: const out=path.join(root,'PHASE177_AUDIT_TENANT_MIGRATION_PLAN.json'); fs.writeFileSync(out,JSON.stringify(report,null,2)+'\n');
+   36: console.log(`Phase 177 source checks: ${checks.length-reviewRequired}/${checks.length} signals present; ${reviewRequired} require review.`);
+   37: console.log(`Unique audit writer call-site files inventoried: ${uniqueCallSites.length}`);
+   38: console.log(`Decision: ${report.decision}`); console.log(`Report written: ${path.relative(root,out)}`);
+
+--- FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase177-audit-tenant-migration-plan-contract-tests.js ---
+    1: #!/usr/bin/env node
+    2: 'use strict';
+    3: const fs=require('node:fs'),path=require('node:path');const root=path.resolve(__dirname,'..');
+    4: const planner=fs.readFileSync(path.join(root,'scripts/phase177-audit-tenant-migration-plan.js'),'utf8');
+    5: const reportPath=path.join(root,'PHASE177_AUDIT_TENANT_MIGRATION_PLAN.json');
+    6: require('./phase177-audit-tenant-migration-plan.js');
+    7: const report=JSON.parse(fs.readFileSync(reportPath,'utf8'));
+    8: const notes=fs.readFileSync(path.join(root,'PHASE177_NOTES.md'),'utf8');
+    9: const pkg=JSON.parse(fs.readFileSync(path.join(root,'apps/api/package.json'),'utf8'));
+   10: const checks=[
+   11:  ['planner is explicitly read-only',/read-only migration planner/.test(planner)&&!/mongoose\.connect|MongoClient|\.save\(|\.updateOne\(|\.deleteMany\(/.test(planner)],
+   12:  ['report declares production uncleared',report.decision==='NOT CLEARED FOR PRODUCTION'],
+   13:  ['report identifies itself as planning, not execution',report.mode.includes('planning')],
+   14:  ['migration has staged phases',report.migrationStages.length>=6],
+   15:  ['schema compatibility precedes enforcement',report.migrationStages.findIndex(x=>x.id==='MIG177-02')<report.migrationStages.findIndex(x=>x.id==='MIG177-05')],
+   16:  ['tenant context must be explicit',report.migrationStages.some(x=>x.actions.some(a=>/typed audit context/i.test(a)))],
+   17:  ['email is not accepted as tenant identity',/Never infer tenant ownership from actor email/.test(report.legacyDataPolicy.rule)],
+   18:  ['unknown legacy tenant records remain unresolved',/Leave unresolved/.test(report.legacyDataPolicy.unknownTenant)],
+   19:  ['no automatic destructive migration occurs',/no data is changed/.test(report.legacyDataPolicy.destructiveChanges)],
+   20:  ['call-site inventory is reported',Array.isArray(report.writerCallSiteFiles)&&Number.isInteger(report.summary.uniqueAuditWriterCallSiteFiles)],
+   21:  ['operational schema and writer are inspected',/audit\.schema\.ts/.test(planner)&&/audit\.service\.ts/.test(planner)],
+   22:  ['financial schema and writer are inspected',/financial-audit-trail\.schema\.ts/.test(planner)&&/financial-audit-trail\.service\.ts/.test(planner)],
+   23:  ['report contains explicit limitations',report.limitations.length>=4],
+   24:  ['notes warn about static evidence limitations',/does not connect to MongoDB|does not.*database/i.test(notes)],
+   25:  ['npm commands registered',!!pkg.scripts['test:phase177:contract']&&!!pkg.scripts['plan:phase177:audit-migration']],
+   26:  ['no credential values are emitted by planner',!/console\.log\([^\n]*(?:process\.env|authorization|bearer|token)/i.test(planner)]
+   27: ];let fail=0;for(const [n,ok] of checks){console.log(`${ok?'PASS':'FAIL'} ${n}`);if(!ok)fail++;}console.log(`Phase 177 migration-planning contract tests: ${checks.length-fail}/${checks.length} passed`);if(fail)process.exitCode=1;
+
+--- FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase178-explicit-tenant-audit-context-contract-tests.js ---
+    1: #!/usr/bin/env node
+    2: 'use strict';
+    3: const fs=require('node:fs'),path=require('node:path');
+    4: const root=path.resolve(__dirname,'..');
+    5: const service=fs.readFileSync(path.join(root,'apps/api/src/audit/audit.service.ts'),'utf8');
+    6: const schema=fs.readFileSync(path.join(root,'apps/api/src/audit/audit.schema.ts'),'utf8');
+    7: const controller=fs.readFileSync(path.join(root,'apps/api/src/audit/audit.controller.ts'),'utf8');
+    8: const pkg=JSON.parse(fs.readFileSync(path.join(root,'apps/api/package.json'),'utf8'));
+    9: const notes=fs.readFileSync(path.join(root,'PHASE178_NOTES.md'),'utf8');
+   10: const checks=[
+   11:  ['typed tenant context is declared',/export interface AuditTenantContext/.test(service)&&/tenantId:\s*string/.test(service)],
+   12:  ['tenant-aware writer requires explicit tenant and actor',/recordForTenant\(context:\s*AuditTenantContext/.test(service)&&/Trusted tenant and actor context are required/.test(service)],
+   13:  ['tenant ID is stored as an optional compatibility field',/@Prop\(\{index:true, trim:true\}\) tenantId\?:string/.test(schema)],
+   14:  ['tenant and creation time compound index exists',/index\(\{tenantId:1,createdAt:-1\}\)/.test(schema)],
+   15:  ['tenant-scoped listing filters on tenantId',/find\(\{ tenantId: trustedTenantId \}\)/.test(service)],
+   16:  ['missing tenant context fails closed in service',/Tenant context is required to list audit events/.test(service)],
+   17:  ['controller derives tenant only from authenticated claims',/req\.user\?\.organizationId \|\| req\.user\?\.tenantId/.test(controller)&&!/Query\('tenantId'\)/.test(controller)],
+   18:  ['controller rejects missing tenant context',/Authenticated tenant context is required/.test(controller)],
+   19:  ['owner role policy remains declared',/@Roles\('owner'\)/.test(controller)],
+   20:  ['legacy writer explicitly documents unattributed compatibility',/Events written here have no tenantId/.test(service)],
+   21:  ['legacy events are excluded by tenant-scoped query',/find\(\{ tenantId: trustedTenantId \}\)/.test(service)],
+   22:  ['notes warn legacy writers need migration',/Existing writers have not all been converted/.test(notes)],
+   23:  ['npm contract command registered',!!pkg.scripts['test:phase178:contract']],
+   24:  ['no database migration or connection is executed by tests',! /mongoose\.connect|MongoClient/.test(service)]
+   25: ];let failed=0;for(const [name,ok] of checks){console.log(`${ok?'PASS':'FAIL'} ${name}`);if(!ok)failed++;}console.log(`Phase 178 contract tests: ${checks.length-failed}/${checks.length} passed`);if(failed)process.exitCode=1;
+
+--- 3. EXISTING MIGRATION NOTES AND DOCUMENTATION ---
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\PHASE123_NOTES.md
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\PHASE124_NOTES.md
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\PHASE125_NOTES.md
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\PHASE125_SCHEMA_INDEX_READINESS.json
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\PHASE177_AUDIT_TENANT_MIGRATION_PLAN.json
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\PHASE177_NOTES.md
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\PHASE177_VALIDATION.json
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase123-legacy-tenant-data-migration-audit.js
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase123-legacy-tenant-data-migration-contract-tests.js
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase124-approved-tenant-migration-contract-tests.js
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase124-approved-tenant-migration-dry-run.js
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase125-schema-index-readiness-audit.js
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase125-schema-index-readiness-contract-tests.js
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase177-audit-tenant-migration-plan-contract-tests.js
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase177-audit-tenant-migration-plan.js
+
+--- 4. FIELD INSPECTION REFERENCES ACROSS SOURCE AND TESTS ---
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\app.module.ts:30: import { FieldInspectionsModule } from './field-inspections/field-inspections.module';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\app.module.ts:44: FieldInspectionsModule,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.module.ts:6: import { FieldInspection, FieldInspectionSchema } from '../field-inspections/field-inspection.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.module.ts:7: @Module({imports:[MongooseModule.forFeature([{name:CorrectiveAction.name,schema:CorrectiveActionSchema},{name:FieldInspection.name,schema:FieldInspectionSchema}])],controllers:[CorrectiveActionsController],providers:[CorrectiveActionsService]})
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:5: import { FieldInspection, FieldInspectionDocument } from '../field-inspections/field-inspection.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:9: constructor(@InjectModel(CorrectiveAction.name) private readonly model:Model<CorrectiveActionDocument>, @InjectModel(FieldInspection.name) private readonly inspections:Model<FieldInspectionDocument>){}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\dto.ts:4: export class CreateFieldInspectionDto {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\dto.ts:18: export class SubmitFieldInspectionDto {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\dto.ts:24: export class ReviewFieldInspectionDto {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspection.schema.ts:4: export type FieldInspectionDocument = HydratedDocument<FieldInspection>;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspection.schema.ts:6: @Schema({ timestamps: true, collection: 'field_inspections' })
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspection.schema.ts:7: export class FieldInspection {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspection.schema.ts:63: export const FieldInspectionSchema = SchemaFactory.createForClass(FieldInspection);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.controller.ts:2: import { FieldInspectionsService } from './field-inspections.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.controller.ts:3: import { CreateFieldInspectionDto, ReviewFieldInspectionDto, SubmitFieldInspectionDto } from './dto';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.controller.ts:6: export class FieldInspectionsController {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.controller.ts:7: constructor(private readonly service: FieldInspectionsService) {}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.controller.ts:15: create(@Body() dto: CreateFieldInspectionDto, @Req() req: any) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.controller.ts:20: submit(@Param('id') id: string, @Body() dto: SubmitFieldInspectionDto, @Req() req: any) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.controller.ts:25: review(@Param('id') id: string, @Body() dto: ReviewFieldInspectionDto, @Req() req: any) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.module.ts:3: import { FieldInspectionsController } from './field-inspections.controller';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.module.ts:4: import { FieldInspectionsService } from './field-inspections.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.module.ts:5: import { FieldInspection, FieldInspectionSchema } from './field-inspection.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.module.ts:8: imports: [MongooseModule.forFeature([{ name: FieldInspection.name, schema: FieldInspectionSchema }])],
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.module.ts:9: controllers: [FieldInspectionsController],
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.module.ts:10: providers: [FieldInspectionsService],
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.module.ts:12: export class FieldInspectionsModule {}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:4: import { CreateFieldInspectionDto, ReviewFieldInspectionDto, SubmitFieldInspectionDto } from './dto';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:5: import { FieldInspection, FieldInspectionDocument } from './field-inspection.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:8: export class FieldInspectionsService {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:9: constructor(@InjectModel(FieldInspection.name) private readonly model: Model<FieldInspectionDocument>) {}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:24: async create(dto: CreateFieldInspectionDto, user: any) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:41: async submit(id: string, dto: SubmitFieldInspectionDto, user: any) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:60: async review(id: string, dto: ReviewFieldInspectionDto, user: any) {
+
+--- 5. CORRECTIVE ACTION REFERENCES ACROSS SOURCE AND TESTS ---
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\app.module.ts:29: import { CorrectiveActionsModule } from './corrective-actions/corrective-actions.module';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\app.module.ts:43: CorrectiveActionsModule,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-action.schema.ts:3: export type CorrectiveActionDocument = HydratedDocument<CorrectiveAction>;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-action.schema.ts:4: @Schema({ timestamps: true, collection: 'corrective_actions' })
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-action.schema.ts:5: export class CorrectiveAction {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-action.schema.ts:22: export const CorrectiveActionSchema=SchemaFactory.createForClass(CorrectiveAction);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.controller.ts:2: import { CorrectiveActionsService } from './corrective-actions.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.controller.ts:3: import { CreateCorrectiveActionDto, CreateFromInspectionDto, ReviewCorrectiveActionDto, UpdateCorrectiveActionDto } from './dto';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.controller.ts:5: export class CorrectiveActionsController {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.controller.ts:6: constructor(private readonly service:CorrectiveActionsService){}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.controller.ts:9: @Post() create(@Body() dto:CreateCorrectiveActionDto,@Req() req:any){return this.service.create(dto,req.user)}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.controller.ts:11: @Post(':id/update') update(@Param('id') id:string,@Body() dto:UpdateCorrectiveActionDto,@Req() req:any){return this.service.update(id,dto,req.user)}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.controller.ts:12: @Post(':id/review') review(@Param('id') id:string,@Body() dto:ReviewCorrectiveActionDto,@Req() req:any){return this.service.review(id,dto,req.user)}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.module.ts:3: import { CorrectiveActionsController } from './corrective-actions.controller';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.module.ts:4: import { CorrectiveActionsService } from './corrective-actions.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.module.ts:5: import { CorrectiveAction, CorrectiveActionSchema } from './corrective-action.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.module.ts:7: @Module({imports:[MongooseModule.forFeature([{name:CorrectiveAction.name,schema:CorrectiveActionSchema},{name:FieldInspection.name,schema:FieldInspectionSchema}])],controllers:[CorrectiveActionsController],providers:[CorrectiveActionsService]})
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.module.ts:8: export class CorrectiveActionsModule{}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:4: import { CreateCorrectiveActionDto, CreateFromInspectionDto, ReviewCorrectiveActionDto, UpdateCorrectiveActionDto } from './dto';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:6: import { CorrectiveAction, CorrectiveActionDocument } from './corrective-action.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:8: export class CorrectiveActionsService {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:9: constructor(@InjectModel(CorrectiveAction.name) private readonly model:Model<CorrectiveActionDocument>, @InjectModel(FieldInspection.name) private readonly inspections:Model<FieldInspectionDocument>){}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:12: async create(d:CreateCorrectiveActionDto,u:any){
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:28: const findings=String(inspection.findings||'').trim();const recommendation=String(inspection.correctiveAction||'').trim();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:34: async update(id:string,d:UpdateCorrectiveActionDto,u:any){
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:43: async review(id:string,d:ReviewCorrectiveActionDto,u:any){
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\dto.ts:2: export class CreateCorrectiveActionDto {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\dto.ts:12: export class UpdateCorrectiveActionDto {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\dto.ts:16: export class ReviewCorrectiveActionDto {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\dto.ts:20: @IsOptional() @IsString() @MaxLength(1000) correctiveAction?: string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspection.schema.ts:42: correctiveAction?: string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:51: record.correctiveAction = dto.correctiveAction?.trim() || '';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\dto.ts:15: @IsOptional() @IsString() correctiveAction?:string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspection.schema.ts:49: correctiveAction?: string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspection.schema.ts:87: //  @Prop() correctiveAction?:string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.service.ts:92: !['status', 'findings', 'correctiveAction', 'photoReference'].includes(k),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.service.ts:160: //           !['status', 'findings', 'correctiveAction', 'photoReference'].includes(k),
+
+--- 6. ORGANISATION-SCOPED TEST EXAMPLES ---
+
+--- FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-authorization.spec.ts ---
+    1: import { ForbiddenException } from '@nestjs/common';
+    2: import {
+    3:   FINANCE_ORGANIZATION_ROLES,
+    4:   requireFinanceOrganizationAccess,
+    5: } from './organization-authorization';
+    6: import { OrganizationContext } from './organization-context';
+    7:
+    8: describe('Finance organization authorization', () => {
+    9:   const baseContext = {
+   10:     organizationId: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+   11:     userId: '111111111111111111111111',
+   12:     roles: [],
+   13:   } as OrganizationContext;
+   14:
+   15:   it.each(['owner', 'admin', 'finance'])(
+   16:     'allows the %s organization role',
+   17:     (role) => {
+   18:       const context = { ...baseContext, roles: [role] };
+   19:
+   20:       expect(requireFinanceOrganizationAccess(context)).toBe(context);
+   21:     },
+   22:   );
+   23:
+   24:   it.each(['manager', 'field_worker', 'viewer', 'unknown_role'])(
+   25:     'denies the %s organization role',
+   26:     (role) => {
+   27:       const context = { ...baseContext, roles: [role] };
+   28:
+   29:       expect(() => requireFinanceOrganizationAccess(context))
+   30:         .toThrow(ForbiddenException);
+   31:     },
+   32:   );
+   33:
+   34:   it('denies an empty membership role list', () => {
+   35:     const context = { ...baseContext, roles: [] };
+   36:
+   37:     expect(() => requireFinanceOrganizationAccess(context))
+   38:       .toThrow(ForbiddenException);
+   39:   });
+   40:
+   41:   it('exposes exactly the approved finance roles', () => {
+   42:     expect([...FINANCE_ORGANIZATION_ROLES]).toEqual([
+   43:       'owner',
+   44:       'admin',
+   45:       'finance',
+   46:     ]);
+   47:   });
+   48: });
+
+--- FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.service.spec.ts ---
+NOT FOUND
+
+--- FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.service.spec.ts ---
+NOT FOUND
+
+--- FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.service.spec.ts ---
+NOT FOUND
+
+--- 7. FINAL GIT STATUS ---
+
+
+========== STAGE 4BE-10H COMPLETE ==========
+**********************
+Windows PowerShell transcript end
+End time: 20261210124131
+**********************

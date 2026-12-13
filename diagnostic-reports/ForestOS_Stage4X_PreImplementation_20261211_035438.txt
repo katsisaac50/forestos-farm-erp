@@ -1,0 +1,216 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261211035438
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\katon\AppData\Local\Programs\Microsoft VS Code\fd90a6deb0\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 12800
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+
+========== STAGE 4X: BACKUP AND IMPLEMENTATION READINESS ==========
+Repository: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity
+Backup: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\backups\Stage4X_20261211_035438
+BACKUP VERIFIED: apps\api\src\tasks\tasks.schema.ts
+BACKUP VERIFIED: apps\api\src\tasks\tasks.module.ts
+BACKUP VERIFIED: apps\api\src\tasks\tasks.service.ts
+BACKUP VERIFIED: apps\api\src\tasks\tasks.controller.ts
+BACKUP VERIFIED: apps\api\src\tasks\dto.ts
+BACKUP VERIFIED: apps\api\src\workforce\workforce.schema.ts
+BACKUP VERIFIED: apps\api\src\workforce\workforce.controller.ts
+BACKUP VERIFIED: apps\api\src\workforce\workforce.service.ts
+
+--- Existing worker API routes ---
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:18:  }
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:19:
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:20:  @Get('dashboard')
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:21:  async dashboard(@Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:22:    return this.service.dashboard(await this.org(req, organizationId));
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:23:  }
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:24:
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:25:  @Get('workers')
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:26:  async workers(@Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:27:    return this.service.listWorkers(await this.org(req, organizationId));
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:28:  }
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:29:
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:30:  @Post('workers')
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:31:  async createWorker(@Body() body: any, @Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:32:    return this.service.createWorker(body, req.user, await this.org(req, organizationId));
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:33:  }
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:34:
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:35:  @Get('tasks')
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:36:  async tasks(@Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:37:    return this.service.listTasks(await this.org(req, organizationId));
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:38:  }
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:39:
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:53:  }
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:54:
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:55:  @Get('entries')
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:56:  async entries(
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:57:    @Req() req: any,
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:58:    @Query('taskId') taskId?: string,
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:59:    @Headers('x-organization-id') organizationId?: string,
+
+--- Worker service methods ---
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:2:import { InjectModel } from '@nestjs/mongoose';
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:3:import { Model } from 'mongoose';
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:4:import { FarmWorker, FarmWorkerDocument, LabourTask, LabourTaskDocument, LabourEntry, LabourEntryDocument } from './workforce.schema';
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:5:import { WorkforceGlService } from './workforce-gl.service';
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:6:import { AuditService } from '../audit/audit.service';
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:7:import { OrganizationContext } from '../organizations/organization-context';
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:8:
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:9:@Injectable()
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:12:
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:13:  constructor(
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:14:    @InjectModel(FarmWorker.name) private workers: Model<FarmWorkerDocument>,
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:15:    @InjectModel(LabourTask.name) private tasks: Model<LabourTaskDocument>,
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:16:    @InjectModel(LabourEntry.name) private entries: Model<LabourEntryDocument>,
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:17:    private readonly gl: WorkforceGlService,
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:18:    private readonly audit: AuditService,
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:19:  ) {}
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:25:    if (dto.defaultDailyRateUgx !== undefined && Number(dto.defaultDailyRateUgx) < 0)
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:26:      throw new BadRequestException('Daily rate cannot be negative.');
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:27:    if (await this.workers.findOne({ organizationId, workerCode: dto.workerCode }).lean())
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:28:      throw new BadRequestException('Worker code already exists.');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:29:
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:30:    const row: any = await this.workers.create({
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:31:      ...dto,
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:32:      organizationId,
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:48:  }
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:49:
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:50:  listWorkers(organizationId: string) {
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:51:    return this.workers.find({ organizationId }).lean();
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:52:  }
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:53:
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:54:  listTasks(organizationId: string) {
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:55:    return this.tasks.find({ organizationId }).sort({ plannedDate: -1 }).lean();
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:117:    const task = await this.tasks.findOne({ _id: dto.taskId, organizationId }).lean();
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:118:    if (!task) throw new NotFoundException('Labour task not found.');
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:119:    if (!await this.workers.findOne({ organizationId, workerCode: dto.workerCode }).lean())
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:120:      throw new NotFoundException('Worker code not found.');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:121:
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:122:    const hours = Number(dto.hoursWorked), output = Number(dto.outputQuantity), cost = Number(dto.labourCostUgx);
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:123:    if (![hours, output, cost].every(Number.isFinite) || hours < 0 || output < 0 || cost < 0)
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:124:      throw new BadRequestException('Hours, output and labour cost must be non-negative numbers.');
+
+--- Task API references ---
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\dto.ts:3: @IsString() taskId!:string; @IsString() title!:string; @IsIn(['Forestry','Beekeeping','Finance','Sales','Admin','Compliance']) workstream!:string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\dto.ts:4: @IsString() responsiblePerson!:string; @IsDateString() dueDate!:string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.module.ts:3: import { ManagementTask, ManagementTaskSchema } from './tasks.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.module.ts:10: MongooseModule.forFeature([{ name: ManagementTask.name, schema: ManagementTaskSchema }]),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.module.ts:18: // import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {ManagementTask,ManagementTaskSchema} from './tasks.schema';import {TasksController} from './tasks.controller';import {TasksService} from './tasks.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.module.ts:19: // @Module({imports:[MongooseModule.forFeature([{name:ManagementTask.name,schema:ManagementTaskSchema}])],controllers:[TasksController],providers:[TasksService]}) export class TasksModule{}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:4: export type ManagementTaskDocument = HydratedDocument<ManagementTask>;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:6: @Schema({ timestamps: true, collection: 'managementtasks' })
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:7: export class ManagementTask {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:12: taskId!: string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:24: responsiblePerson!: string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:54: export const ManagementTaskSchema = SchemaFactory.createForClass(ManagementTask);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:57: ManagementTaskSchema.index(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:58: { organizationId: 1, taskId: 1 },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:62: ManagementTaskSchema.index({ organizationId: 1, status: 1 });
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:63: ManagementTaskSchema.index({ organizationId: 1, dueDate: 1 });
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:69: // @Schema({timestamps:true}) export class ManagementTask {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:70: //  @Prop({required:true,unique:true,trim:true}) taskId!:string; @Prop({required:true,trim:true}) title!:string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:72: //  @Prop({required:true,trim:true}) responsiblePerson!:string; @Prop({required:true}) dueDate!:Date;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:78: // export const ManagementTaskSchema=SchemaFactory.createForClass(ManagementTask);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.ts:4: import { ManagementTask } from './tasks.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.ts:18: @InjectModel(ManagementTask.name) private model: Model<ManagementTask>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.ts:59: // import {Injectable,NotFoundException} from '@nestjs/common';import {InjectModel} from '@nestjs/mongoose';import {Model} from 'mongoose';import {ManagementTask} from './tasks.schema';import {CreateTaskDto} from './dto';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.ts:60: // @Injectable() export class TasksService {constructor(@InjectModel(ManagementTask.name) private model:Model<ManagementTask>){} findAll(){return this.model.find().sort({dueDate:1}).limit(500).lean();} create(dto:CreateTaskDto){return this.model.create(dto);} async update(id:string,dto:Partial<CreateTaskDto>){const x=await this.model.findByIdAndUpdate(id,dto,{new:true,runValidators:true}).lean();if(!x)throw new NotFoundException('Task not found');return x;}}
+
+--- Existing task-related frontend worker calls ---
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:25:  _id: string;
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:26:  taskId: string;
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:27:  organizationId: string;
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:28:  title: string;
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:29:  workstream: string;
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:30:  responsiblePerson: string;
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:31:  dueDate: string;
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:32:  priority: string;
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:33:  status: string;
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:41:
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:42:type FormState = {
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:43:  taskId: string;
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:44:  title: string;
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:45:  workstream: string;
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:46:  responsiblePerson: string;
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:47:  dueDate: string;
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:48:  priority: string;
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:49:  status: string;
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:67:
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:68:const blank = (): FormState => ({
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:69:  taskId: '',
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:70:  title: '',
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:71:  workstream: 'Forestry',
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:72:  responsiblePerson: '',
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:73:  dueDate: new Date().toISOString().slice(0, 10),
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:74:  priority: 'Medium',
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:75:  status: 'Not started',
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:120:  const [notice, setNotice] = useState('');
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:121:  const [form, setForm] = useState<FormState>(blank());
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:122:  const [formOpen, setFormOpen] = useState(false);
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:123:  const [busy, setBusy] = useState(false);
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:124:  const [filter, setFilter] = useState<'all' | 'open' | 'overdue' | 'completed' | 'blocked'>('all');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:147:
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:148:  async function save(e: React.FormEvent) {
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:149:    e.preventDefault();
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:150:    setError('');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:151:    setNotice('');
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:154:      await postData('/tasks', {
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:155:        taskId: form.taskId.trim(),
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:156:        title: form.title.trim(),
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:157:        workstream: form.workstream,
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:158:        responsiblePerson: form.responsiblePerson.trim(),
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:159:        dueDate: form.dueDate,
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:160:        priority: form.priority,
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:161:        status: form.status,
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:192:
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:193:  async function saveEdit(id: string) {
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:194:    try {
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:195:      await patchData(`/tasks/${id}`, {
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:196:        status: editState.status,
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:220:
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:221:  function update<K extends keyof FormState>(key: K, value: FormState[K]) {
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:222:    setForm(prev => ({ ...prev, [key]: value }));
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:223:  }
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:224:
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:321:                <input
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:322:                  value={form.taskId}
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:323:                  onChange={e => update('taskId', e.target.value)}
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:324:                  placeholder="TK-001"
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:325:                  required
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:326:                />
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:345:                <input
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:346:                  value={form.responsiblePerson}
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:347:                  onChange={e => update('responsiblePerson', e.target.value)}
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:348:                  placeholder="Field crew lead"
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:349:                  required
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:350:                />
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:523:                          <div style={{ fontWeight: 500 }}>{x.title}</div>
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:524:                          <div style={{ ...mono, color: '#6b7280', fontSize: 12 }}>{x.taskId}</div>
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:525:                        </td>
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:526:                        <td style={tdLeft}>{x.workstream}</td>
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:527:                        <td style={tdLeft}>{x.responsiblePerson}</td>
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:528:                        <td style={{ ...tdLeft, whiteSpace: 'nowrap' }}>
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:529:                          <span style={{ color: overdue ? '#b91c1c' : undefined, fontWeight: overdue ? 600 : undefined }}>
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\web\src\app\(app)\tasks\page.tsx:530:                            {x.dueDate?.slice(0, 10)}
+
+--- Git status ---
+
+
+STAGE 4X PREPARATION COMPLETE.
+No source files were modified.
+**********************
+Windows PowerShell transcript end
+End time: 20261211035439
+**********************

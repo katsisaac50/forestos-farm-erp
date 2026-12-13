@@ -1,0 +1,2159 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261212022724
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\katon\AppData\Local\Programs\Microsoft VS Code\fd90a6deb0\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 15164
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+
+========== STAGE H15 ==========
+FINANCIAL WORKFLOW CONSUMER AUDIT
+
+========== REPOSITORY STATE ==========
+Branch: main
+HEAD: 4357f2e84a7d23c64a1adc8520c17846e05dd3b7
+
+Latest commit:
+
+
+Latest commit files:
+
+
+Working tree:
+
+
+============================================================
+MODULE: financial-governance
+============================================================
+TypeScript files: 3
+
+FILE: apps\api\src\financial-governance\financial-governance.controller.ts
+SHA256: 27756F6670E88B28D92DB5A588EB4F01B887CFBF87C8D999A35681482021C73D
+
+FILE: apps\api\src\financial-governance\financial-governance.module.ts
+SHA256: C2D19ED6D2D3B70A9DB532E670EA0A78F6EC425459764AA506A18CCC11A003DC
+
+FILE: apps\api\src\financial-governance\financial-governance.service.ts
+SHA256: 4DA71D4E4A17E93919BA7596B5E94AA8454F949FC26EBC4E4DBB772C2916942E
+
+--- PATTERN: organizationId ---
+[NO MATCH]
+
+--- PATTERN: organizationFilter ---
+[NO MATCH]
+
+--- PATTERN: organizationDocument ---
+[NO MATCH]
+
+--- PATTERN: resolveContext ---
+[NO MATCH]
+
+--- PATTERN: findById\( ---
+[NO MATCH]
+
+--- PATTERN: findOne\( ---
+[NO MATCH]
+
+--- PATTERN: find\( ---
+apps\api\src\financial-governance\financial-governance.service.ts:26: this.investigations.find({ month }).sort({ dueDate: 1 }).limit(1000).lean(),
+apps\api\src\financial-governance\financial-governance.service.ts:27: this.reconciliations.find({ month }).sort({ accountName: 1 }).limit(500).lean(),
+apps\api\src\financial-governance\financial-governance.service.ts:28: this.transactions.find({ date: { $gte: start, $lt: end } }).sort({ date: -1 }).limit(2000).lean(),
+apps\api\src\financial-governance\financial-governance.service.ts:29: this.imports.find({ month }).sort({ createdAt: -1 }).limit(100).lean(),
+apps\api\src\financial-governance\financial-governance.service.ts:33: ? await this.rows.find({ importId: { $in: importIds } }).sort({ date: -1 }).limit(5000).lean()
+
+--- PATTERN: findOneAndUpdate\( ---
+[NO MATCH]
+
+--- PATTERN: updateOne\( ---
+[NO MATCH]
+
+--- PATTERN: updateMany\( ---
+[NO MATCH]
+
+--- PATTERN: deleteOne\( ---
+[NO MATCH]
+
+--- PATTERN: deleteMany\( ---
+[NO MATCH]
+
+--- PATTERN: aggregate\( ---
+[NO MATCH]
+
+--- PATTERN: sourceReference ---
+[NO MATCH]
+
+--- PATTERN: investigationId ---
+apps\api\src\financial-governance\financial-governance.service.ts:76: investigationId: x.investigationId, title: x.title, priority: x.priority, status: x.status,
+
+--- PATTERN: actionId ---
+[NO MATCH]
+
+--- PATTERN: evidenceId ---
+[NO MATCH]
+
+--- PATTERN: proposalId ---
+[NO MATCH]
+
+--- PATTERN: spendRecordId ---
+[NO MATCH]
+
+--- PATTERN: month ---
+apps\api\src\financial-governance\financial-governance.controller.ts:10: getScorecard(@Query('month') month?: string) {
+apps\api\src\financial-governance\financial-governance.controller.ts:11: return this.service.getScorecard(month);
+apps\api\src\financial-governance\financial-governance.service.ts:19: async getScorecard(requestedMonth?: string) {
+apps\api\src\financial-governance\financial-governance.service.ts:20: const month = requestedMonth || new Date().toISOString().slice(0, 7);
+apps\api\src\financial-governance\financial-governance.service.ts:21: if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new BadRequestException('month must use YYYY-MM format');
+apps\api\src\financial-governance\financial-governance.service.ts:22: const start = new Date(`${month}-01T00:00:00.000Z`);
+apps\api\src\financial-governance\financial-governance.service.ts:23: const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1));
+apps\api\src\financial-governance\financial-governance.service.ts:26: this.investigations.find({ month }).sort({ dueDate: 1 }).limit(1000).lean(),
+apps\api\src\financial-governance\financial-governance.service.ts:27: this.reconciliations.find({ month }).sort({ accountName: 1 }).limit(500).lean(),
+apps\api\src\financial-governance\financial-governance.service.ts:29: this.imports.find({ month }).sort({ createdAt: -1 }).limit(100).lean(),
+apps\api\src\financial-governance\financial-governance.service.ts:57: month, generatedAt: now.toISOString(),
+apps\api\src\financial-governance\financial-governance.service.ts:91: 'Matching rate excludes rows marked Ignored and is based on the statement rows retrieved for this month.',
+apps\api\src\financial-governance\financial-governance.service.ts:93: 'The month filter uses the record month for investigations/reconciliations/imports and UTC transaction dates for ledger entries.',
+
+============================================================
+MODULE: financial-audit-trail
+============================================================
+TypeScript files: 4
+
+FILE: apps\api\src\financial-audit-trail\financial-audit-trail.controller.ts
+SHA256: 2D91F883C5C759C72B8E27A37A5E18042C393E89C36657A046E2CF1071974464
+
+FILE: apps\api\src\financial-audit-trail\financial-audit-trail.module.ts
+SHA256: F6ABE25E4CF84F7A4DDBB1E3DBB0F5B6B4E6E3BC642E75C135326A263A883FC2
+
+FILE: apps\api\src\financial-audit-trail\financial-audit-trail.schema.ts
+SHA256: A2D02EBFEE787E4E2F7D9AC24162DB1B33FF2B0188D07D9015B5DE5363AE56BE
+
+FILE: apps\api\src\financial-audit-trail\financial-audit-trail.service.ts
+SHA256: 0CCB9B57E8CEFC9F5C505296CDECB429E4598061586CA12DBEF38957389954C2
+
+--- PATTERN: organizationId ---
+[NO MATCH]
+
+--- PATTERN: organizationFilter ---
+[NO MATCH]
+
+--- PATTERN: organizationDocument ---
+[NO MATCH]
+
+--- PATTERN: resolveContext ---
+[NO MATCH]
+
+--- PATTERN: findById\( ---
+[NO MATCH]
+
+--- PATTERN: findOne\( ---
+[NO MATCH]
+
+--- PATTERN: find\( ---
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:30: return this.entries.find(query).sort({ occurredAt: -1, createdAt: -1 }).limit(2000).lean();
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:35: this.transactions.find({ date: { $gte: new Date(`${month}-01T00:00:00.000Z`), $lt: new Date(Date.UTC(Number(month.slice(0,4)), Number(month.slice(5,7)), 1)) } }).limit(2000).lean(),
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:36: this.investigations.find({ month }).limit(1000).lean(),
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:37: this.actions.find({ month }).limit(1000).lean(),
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:38: this.evidence.find({ month }).limit(1000).lean(),
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:39: this.reconciliations.find({ month }).limit(500).lean(),
+
+--- PATTERN: findOneAndUpdate\( ---
+[NO MATCH]
+
+--- PATTERN: updateOne\( ---
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:63: await this.entries.updateOne({ auditEntryId }, { $setOnInsert: {
+
+--- PATTERN: updateMany\( ---
+[NO MATCH]
+
+--- PATTERN: deleteOne\( ---
+[NO MATCH]
+
+--- PATTERN: deleteMany\( ---
+[NO MATCH]
+
+--- PATTERN: aggregate\( ---
+[NO MATCH]
+
+--- PATTERN: sourceReference ---
+[NO MATCH]
+
+--- PATTERN: investigationId ---
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:44: docs.push({ entityType:'Investigation', entityReference:String(x.investigationId), eventType:'Investigation snapshot', summary:x.title || 'Financial investigation', sourceStatus:x.status, occurredAt:x.updatedAt || x.createdAt, details:{priority:x.priority,assignedTo:x.assignedTo,dueDate:x.dueDate,resolutionNote:x.resolutionNote} });
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:45: for (const h of (x.history || [])) docs.push({ entityType:'Investigation', entityReference:String(x.investigationId), eventType:String(h.event || 'Investigation history'), summary:String(h.note || h.event || 'Investigation update'), occurredAt:h.at ? new Date(h.at) : x.updatedAt, details:{history:h} });
+
+--- PATTERN: actionId ---
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:42: for (const x of transactions as any[]) docs.push({ entityType:'Transaction', entityReference:String(x.transactionId), eventType:'Transaction snapshot', summary:`${x.direction} ${x.amountUgx} UGX — ${x.description || x.category || 'No description'}`, occurredAt:x.date, details:{amountUgx:x.amountUgx,direction:x.direction,category:x.category,receiptReference:x.receiptReference} });
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:48: docs.push({ entityType:'Corrective action', entityReference:String(x.actionId), eventType:'Action snapshot', summary:x.title || 'Corrective action', sourceStatus:x.status, actionStatus:x.status, occurredAt:x.updatedAt || x.createdAt, details:{priority:x.priority,assignedTo:x.assignedTo,dueDate:x.dueDate,actionNote:x.actionNote,verificationNote:x.verificationNote} });
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:49: for (const h of (x.history || [])) docs.push({ entityType:'Corrective action', entityReference:String(x.actionId), eventType:String(h.event || 'Action history'), summary:String(h.note || h.event || 'Action update'), actionStatus:String(h.to || x.status), occurredAt:h.at ? new Date(h.at) : x.updatedAt, details:{history:h} });
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:52: docs.push({ entityType:'Evidence', entityReference:String(x.evidenceId), eventType:'Evidence snapshot', summary:x.title || 'Evidence reference', evidenceStatus:x.reviewStatus, reviewer:x.reviewedBy, occurredAt:x.updatedAt || x.createdAt, details:{evidenceType:x.evidenceType,reference:x.reference,sourceActionId:x.sourceActionId,reviewNote:x.reviewNote} });
+
+--- PATTERN: evidenceId ---
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:52: docs.push({ entityType:'Evidence', entityReference:String(x.evidenceId), eventType:'Evidence snapshot', summary:x.title || 'Evidence reference', evidenceStatus:x.reviewStatus, reviewer:x.reviewedBy, occurredAt:x.updatedAt || x.createdAt, details:{evidenceType:x.evidenceType,reference:x.reference,sourceActionId:x.sourceActionId,reviewNote:x.reviewNote} });
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:53: for (const h of (x.history || [])) docs.push({ entityType:'Evidence', entityReference:String(x.evidenceId), eventType:String(h.event || 'Evidence history'), summary:String(h.note || h.event || 'Evidence update'), evidenceStatus:String(h.to || x.reviewStatus), reviewer:x.reviewedBy, occurredAt:h.at ? new Date(h.at) : x.updatedAt, details:{history:h} });
+
+--- PATTERN: proposalId ---
+[NO MATCH]
+
+--- PATTERN: spendRecordId ---
+[NO MATCH]
+
+--- PATTERN: month ---
+apps\api\src\financial-audit-trail\financial-audit-trail.controller.ts:10: list(@Query('month') month?: string, @Query('entityType') entityType?: string, @Query('entityReference') entityReference?: string) {
+apps\api\src\financial-audit-trail\financial-audit-trail.controller.ts:11: return this.service.list(month, entityType, entityReference);
+apps\api\src\financial-audit-trail\financial-audit-trail.schema.ts:8: @Prop({ required: true, index: true }) month: string;
+apps\api\src\financial-audit-trail\financial-audit-trail.schema.ts:21: FinancialAuditEntrySchema.index({ month: 1, occurredAt: -1 });
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:23: async list(requestedMonth?: string, entityType?: string, entityReference?: string) {
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:24: const month = requestedMonth || new Date().toISOString().slice(0,7);
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:25: if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new BadRequestException('month must use YYYY-MM format');
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:26: const query: Record<string, any> = { month };
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:29: await this.syncSnapshotEvents(month);
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:33: private async syncSnapshotEvents(month: string) {
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:35: this.transactions.find({ date: { $gte: new Date(`${month}-01T00:00:00.000Z`), $lt: new Date(Date.UTC(Number(month.slice(0,4)), Number(month.slice(5,7)), 1)) } }).limit(2000).lean(),
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:36: this.investigations.find({ month }).limit(1000).lean(),
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:37: this.actions.find({ month }).limit(1000).lean(),
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:38: this.evidence.find({ month }).limit(1000).lean(),
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:39: this.reconciliations.find({ month }).limit(500).lean(),
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:55: for (const x of reconciliations as any[]) docs.push({ entityType:'Reconciliation', entityReference:`${x.accountName}-${month}`, eventType:'Reconciliation snapshot', summary:`${x.accountName}: ${x.status}; difference ${x.closingDifferenceUgx ?? 'not recorded'} UGX`, sourceStatus:x.status, reviewer:x.reviewedBy, occurredAt:x.updatedAt || x.createdAt, details:{accountType:x.accountType,closingDifferenceUgx:x.closingDifferenceUgx,reviewed:x.reviewed,reviewedAt:x.reviewedAt} });
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:60: const identity = `${month}|${d.entityType}|${d.entityReference}|${eventType}|${occurredAt.toISOString()}|${d.summary}`;
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:64: auditEntryId, month, entityType:d.entityType, entityReference:d.entityReference, eventType,
+
+============================================================
+MODULE: financial-control-performance
+============================================================
+TypeScript files: 4
+
+FILE: apps\api\src\financial-control-performance\financial-control-performance.controller.ts
+SHA256: D1BFA15B040D854F7CEA00568F64191F56983AA5D4F725F32B09A313B8CEEF04
+
+FILE: apps\api\src\financial-control-performance\financial-control-performance.module.ts
+SHA256: 93EA0053309C80DFF682C7A6498E9BBEB23FDFFEC0D9450FD670D0166827314A
+
+FILE: apps\api\src\financial-control-performance\financial-control-performance.schema.ts
+SHA256: C88CB4D7C4165CE3158901E3354C8A670EB60F21AE18106862AC88DC189195EE
+
+FILE: apps\api\src\financial-control-performance\financial-control-performance.service.ts
+SHA256: 5B96B07292C8A0959FD5FFE2C73FB3E0C00A1D6A1546A1B003A0A8803FB8ABC2
+
+--- PATTERN: organizationId ---
+[NO MATCH]
+
+--- PATTERN: organizationFilter ---
+[NO MATCH]
+
+--- PATTERN: organizationDocument ---
+[NO MATCH]
+
+--- PATTERN: resolveContext ---
+[NO MATCH]
+
+--- PATTERN: findById\( ---
+[NO MATCH]
+
+--- PATTERN: findOne\( ---
+[NO MATCH]
+
+--- PATTERN: find\( ---
+apps\api\src\financial-control-performance\financial-control-performance.service.ts:18: this.escalations.find({month}).sort({createdAt:-1}).limit(1000).lean(),
+apps\api\src\financial-control-performance\financial-control-performance.service.ts:19: this.escalations.find({month:compareTo}).sort({createdAt:-1}).limit(1000).lean(),
+apps\api\src\financial-control-performance\financial-control-performance.service.ts:20: this.actions.find({month}).sort({createdAt:-1}).limit(1000).lean(),
+apps\api\src\financial-control-performance\financial-control-performance.service.ts:21: this.actions.find({month:compareTo}).sort({createdAt:-1}).limit(1000).lean(),
+
+--- PATTERN: findOneAndUpdate\( ---
+[NO MATCH]
+
+--- PATTERN: updateOne\( ---
+[NO MATCH]
+
+--- PATTERN: updateMany\( ---
+[NO MATCH]
+
+--- PATTERN: deleteOne\( ---
+[NO MATCH]
+
+--- PATTERN: deleteMany\( ---
+[NO MATCH]
+
+--- PATTERN: aggregate\( ---
+[NO MATCH]
+
+--- PATTERN: sourceReference ---
+apps\api\src\financial-control-performance\financial-control-performance.service.ts:79: escalationId:x.escalationId,title:x.title,reason:x.reason,sourceType:x.sourceType,sourceReference:x.sourceReference,
+
+--- PATTERN: investigationId ---
+[NO MATCH]
+
+--- PATTERN: actionId ---
+[NO MATCH]
+
+--- PATTERN: evidenceId ---
+[NO MATCH]
+
+--- PATTERN: proposalId ---
+[NO MATCH]
+
+--- PATTERN: spendRecordId ---
+[NO MATCH]
+
+--- PATTERN: month ---
+apps\api\src\financial-control-performance\financial-control-performance.controller.ts:8: @Get() report(@Query('month') month?: string,@Query('compareTo') compareTo?: string){return this.service.report(month,compareTo);}
+apps\api\src\financial-control-performance\financial-control-performance.service.ts:13: async report(requestedMonth?: string, requestedCompareTo?: string) {
+apps\api\src\financial-control-performance\financial-control-performance.service.ts:14: const month=requestedMonth || new Date().toISOString().slice(0,7);
+apps\api\src\financial-control-performance\financial-control-performance.service.ts:15: const compareTo=requestedCompareTo || this.previousMonth(month);
+apps\api\src\financial-control-performance\financial-control-performance.service.ts:16: this.validateMonth(month); this.validateMonth(compareTo);
+apps\api\src\financial-control-performance\financial-control-performance.service.ts:18: this.escalations.find({month}).sort({createdAt:-1}).limit(1000).lean(),
+apps\api\src\financial-control-performance\financial-control-performance.service.ts:19: this.escalations.find({month:compareTo}).sort({createdAt:-1}).limit(1000).lean(),
+apps\api\src\financial-control-performance\financial-control-performance.service.ts:20: this.actions.find({month}).sort({createdAt:-1}).limit(1000).lean(),
+apps\api\src\financial-control-performance\financial-control-performance.service.ts:21: this.actions.find({month:compareTo}).sort({createdAt:-1}).limit(1000).lean(),
+apps\api\src\financial-control-performance\financial-control-performance.service.ts:61: warnings.push('Only records already stored for the selected month are analysed; this report does not refresh or create escalations.');
+apps\api\src\financial-control-performance\financial-control-performance.service.ts:63: month,compareTo,generatedAt:now.toISOString(),
+apps\api\src\financial-control-performance\financial-control-performance.service.ts:85: private previousMonth(month:string){const [y,m]=month.split('-').map(Number);const d=new Date(Date.UTC(y,m-2,1));return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}`;}
+apps\api\src\financial-control-performance\financial-control-performance.service.ts:86: private validateMonth(month:string){if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw new BadRequestException('Month values must use YYYY-MM format');}
+
+============================================================
+MODULE: financial-control-report
+============================================================
+TypeScript files: 3
+
+FILE: apps\api\src\financial-control-report\financial-control-report.controller.ts
+SHA256: 05F7944092397E797206D11F19D9D3B5BED1C8603BDE36A9176695E2B1EDB3CB
+
+FILE: apps\api\src\financial-control-report\financial-control-report.module.ts
+SHA256: 73F110787EA613A5674F7C64FBF4D9D3506EF1519D5CB87ED2CF2731E5AE902D
+
+FILE: apps\api\src\financial-control-report\financial-control-report.service.ts
+SHA256: 37E78A15EDD8BDC9DBFF50944B8A2F1C5E276C993674423650FDB58BD2C0D870
+
+--- PATTERN: organizationId ---
+[NO MATCH]
+
+--- PATTERN: organizationFilter ---
+[NO MATCH]
+
+--- PATTERN: organizationDocument ---
+[NO MATCH]
+
+--- PATTERN: resolveContext ---
+[NO MATCH]
+
+--- PATTERN: findById\( ---
+[NO MATCH]
+
+--- PATTERN: findOne\( ---
+[NO MATCH]
+
+--- PATTERN: find\( ---
+apps\api\src\financial-control-report\financial-control-report.service.ts:24: this.escalations.find({ month }).limit(1000).lean(),
+apps\api\src\financial-control-report\financial-control-report.service.ts:25: this.escalations.find({ month: compareTo }).limit(1000).lean(),
+apps\api\src\financial-control-report\financial-control-report.service.ts:26: this.actions.find({ month }).limit(1000).lean(),
+apps\api\src\financial-control-report\financial-control-report.service.ts:27: this.investigations.find({ month }).limit(1000).lean(),
+apps\api\src\financial-control-report\financial-control-report.service.ts:28: this.evidence.find({ month }).limit(1000).lean(),
+apps\api\src\financial-control-report\financial-control-report.service.ts:29: this.reconciliations.find({ month }).limit(500).lean(),
+
+--- PATTERN: findOneAndUpdate\( ---
+[NO MATCH]
+
+--- PATTERN: updateOne\( ---
+[NO MATCH]
+
+--- PATTERN: updateMany\( ---
+[NO MATCH]
+
+--- PATTERN: deleteOne\( ---
+[NO MATCH]
+
+--- PATTERN: deleteMany\( ---
+[NO MATCH]
+
+--- PATTERN: aggregate\( ---
+[NO MATCH]
+
+--- PATTERN: sourceReference ---
+apps\api\src\financial-control-report\financial-control-report.service.ts:66: topOpenEscalations:active.sort((a:any,b:any)=>['Critical','High','Medium'].indexOf(a.priority)-['Critical','High','Medium'].indexOf(b.priority)).slice(0,25).map((x:any)=>({escalationId:x.escalationId,title:x.title,sourceType:x.sourceType,sourceReference:x.sourceReference,priority:x.priority,status:x.status,dueDate:x.dueDate,reason:x.reason})),
+
+--- PATTERN: investigationId ---
+[NO MATCH]
+
+--- PATTERN: actionId ---
+[NO MATCH]
+
+--- PATTERN: evidenceId ---
+[NO MATCH]
+
+--- PATTERN: proposalId ---
+[NO MATCH]
+
+--- PATTERN: spendRecordId ---
+[NO MATCH]
+
+--- PATTERN: month ---
+apps\api\src\financial-control-report\financial-control-report.controller.ts:8: @Get() report(@Query('month') month?: string, @Query('compareTo') compareTo?: string) {
+apps\api\src\financial-control-report\financial-control-report.controller.ts:9: return this.service.report(month, compareTo);
+apps\api\src\financial-control-report\financial-control-report.service.ts:19: async report(requestedMonth?: string, requestedCompareTo?: string) {
+apps\api\src\financial-control-report\financial-control-report.service.ts:20: const month = requestedMonth || new Date().toISOString().slice(0,7);
+apps\api\src\financial-control-report\financial-control-report.service.ts:21: const compareTo = requestedCompareTo || this.previousMonth(month);
+apps\api\src\financial-control-report\financial-control-report.service.ts:22: this.validateMonth(month); this.validateMonth(compareTo);
+apps\api\src\financial-control-report\financial-control-report.service.ts:24: this.escalations.find({ month }).limit(1000).lean(),
+apps\api\src\financial-control-report\financial-control-report.service.ts:25: this.escalations.find({ month: compareTo }).limit(1000).lean(),
+apps\api\src\financial-control-report\financial-control-report.service.ts:26: this.actions.find({ month }).limit(1000).lean(),
+apps\api\src\financial-control-report\financial-control-report.service.ts:27: this.investigations.find({ month }).limit(1000).lean(),
+apps\api\src\financial-control-report\financial-control-report.service.ts:28: this.evidence.find({ month }).limit(1000).lean(),
+apps\api\src\financial-control-report\financial-control-report.service.ts:29: this.reconciliations.find({ month }).limit(500).lean(),
+apps\api\src\financial-control-report\financial-control-report.service.ts:51: month, compareTo, generatedAt:new Date().toISOString(),
+apps\api\src\financial-control-report\financial-control-report.service.ts:54: resolvedEscalations:escalations.length-active.length, activeEscalationChangeVsPriorMonth:change,
+apps\api\src\financial-control-report\financial-control-report.service.ts:55: priorMonthActiveEscalations:priorActive.length,
+apps\api\src\financial-control-report\financial-control-report.service.ts:70: 'The month-over-month change compares active escalation records assigned to each month; it is not a count of new incidents created during the month.',
+apps\api\src\financial-control-report\financial-control-report.service.ts:71: 'Action completion rate is completed corrective-action records divided by all corrective-action records for the selected month.',
+apps\api\src\financial-control-report\financial-control-report.service.ts:77: private previousMonth(month:string) {
+apps\api\src\financial-control-report\financial-control-report.service.ts:78: const [y,m]=month.split('-').map(Number);
+apps\api\src\financial-control-report\financial-control-report.service.ts:80: return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}`;
+apps\api\src\financial-control-report\financial-control-report.service.ts:82: private validateMonth(month:string) {
+apps\api\src\financial-control-report\financial-control-report.service.ts:83: if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new BadRequestException('Month values must use YYYY-MM format');
+
+============================================================
+MODULE: financial-escalations
+============================================================
+TypeScript files: 5
+
+FILE: apps\api\src\financial-escalations\financial-escalations.controller.ts
+SHA256: AFA45CFF1205964A9CDA4E0F1428F148CDDF47FE22534408438C34B2C6D413E6
+
+FILE: apps\api\src\financial-escalations\financial-escalations.module.ts
+SHA256: 1E967C2149BD72F05BFFEEA73E7E4BBAB530FC02477127871AEB38796C4E9EFB
+
+FILE: apps\api\src\financial-escalations\financial-escalations.schema.ts
+SHA256: 74C3E7CD1BF3EF4A9541BF44B4B042B1AF8F5D9B8C86B7CB8C6B9C02C7C18F2C
+
+FILE: apps\api\src\financial-escalations\financial-escalations.service.ts
+SHA256: 07DA2FD085FCF2CED86DAC643860446ED3A2529E2CDF5280733C5AED5083AC8E
+
+FILE: apps\api\src\financial-escalations\update-escalation.dto.ts
+SHA256: AA82D33CDE455770D7738363C0F6A8CBC5A4242B4D8962AADAB6CD9CC27BCA7A
+
+--- PATTERN: organizationId ---
+[NO MATCH]
+
+--- PATTERN: organizationFilter ---
+[NO MATCH]
+
+--- PATTERN: organizationDocument ---
+[NO MATCH]
+
+--- PATTERN: resolveContext ---
+[NO MATCH]
+
+--- PATTERN: findById\( ---
+[NO MATCH]
+
+--- PATTERN: findOne\( ---
+apps\api\src\financial-escalations\financial-escalations.service.ts:33: const existing = await this.escalations.findOne({ sourceType, sourceReference });
+apps\api\src\financial-escalations\financial-escalations.service.ts:83: const doc = await this.escalations.findOne({ escalationId: id });
+
+--- PATTERN: find\( ---
+apps\api\src\financial-escalations\financial-escalations.service.ts:29: return this.escalations.find(query).sort({ priority: -1, dueDate: 1, createdAt: -1 }).limit(1000).lean();
+apps\api\src\financial-escalations\financial-escalations.service.ts:53: this.investigations.find({ month, status: { $nin: ['Resolved','Closed - reviewed'] } }).limit(1000).lean(),
+apps\api\src\financial-escalations\financial-escalations.service.ts:54: this.actions.find({ month, status: { $ne: 'Completed' } }).limit(1000).lean(),
+apps\api\src\financial-escalations\financial-escalations.service.ts:55: this.evidence.find({ month, reviewStatus: { $in: ['Rejected','Needs more information'] } }).limit(1000).lean(),
+apps\api\src\financial-escalations\financial-escalations.service.ts:56: this.reconciliations.find({ month, $or: [{ status: { $ne: 'Matched' } }, { reviewed: { $ne: true } }] }).limit(500).lean(),
+
+--- PATTERN: findOneAndUpdate\( ---
+[NO MATCH]
+
+--- PATTERN: updateOne\( ---
+[NO MATCH]
+
+--- PATTERN: updateMany\( ---
+[NO MATCH]
+
+--- PATTERN: deleteOne\( ---
+[NO MATCH]
+
+--- PATTERN: deleteMany\( ---
+[NO MATCH]
+
+--- PATTERN: aggregate\( ---
+[NO MATCH]
+
+--- PATTERN: sourceReference ---
+apps\api\src\financial-escalations\financial-escalations.schema.ts:9: @Prop({ required: true, index: true }) sourceReference: string;
+apps\api\src\financial-escalations\financial-escalations.schema.ts:21: FinancialEscalationSchema.index({ sourceType: 1, sourceReference: 1 }, { unique: true });
+apps\api\src\financial-escalations\financial-escalations.service.ts:32: private async upsert(sourceType: string, sourceReference: string, month: string, title: string, reason: string, priority: string, dueDate?: Date) {
+apps\api\src\financial-escalations\financial-escalations.service.ts:33: const existing = await this.escalations.findOne({ sourceType, sourceReference });
+apps\api\src\financial-escalations\financial-escalations.service.ts:45: escalationId, month, sourceType, sourceReference, title, reason, priority, status: 'Open', dueDate,
+
+--- PATTERN: investigationId ---
+apps\api\src\financial-escalations\financial-escalations.service.ts:61: if (overdue || critical) await this.upsert('Investigation', String(x.investigationId), month,
+
+--- PATTERN: actionId ---
+apps\api\src\financial-escalations\financial-escalations.service.ts:67: if (overdue || x.status === 'Awaiting verification') await this.upsert('Corrective action', String(x.actionId), month,
+
+--- PATTERN: evidenceId ---
+apps\api\src\financial-escalations\financial-escalations.service.ts:71: for (const x of evidence as any[]) await this.upsert('Evidence', String(x.evidenceId), month,
+
+--- PATTERN: proposalId ---
+[NO MATCH]
+
+--- PATTERN: spendRecordId ---
+[NO MATCH]
+
+--- PATTERN: month ---
+apps\api\src\financial-escalations\financial-escalations.controller.ts:9: @Get() list(@Query('month') month?: string, @Query('status') status?: string) { return this.service.list(month, status); }
+apps\api\src\financial-escalations\financial-escalations.schema.ts:7: @Prop({ required: true, index: true }) month: string;
+apps\api\src\financial-escalations\financial-escalations.service.ts:22: async list(requestedMonth?: string, status?: string) {
+apps\api\src\financial-escalations\financial-escalations.service.ts:23: const month = requestedMonth || new Date().toISOString().slice(0,7);
+apps\api\src\financial-escalations\financial-escalations.service.ts:24: this.validateMonth(month);
+apps\api\src\financial-escalations\financial-escalations.service.ts:26: await this.refreshEscalations(month);
+apps\api\src\financial-escalations\financial-escalations.service.ts:27: const query: Record<string, any> = { month };
+apps\api\src\financial-escalations\financial-escalations.service.ts:32: private async upsert(sourceType: string, sourceReference: string, month: string, title: string, reason: string, priority: string, dueDate?: Date) {
+apps\api\src\financial-escalations\financial-escalations.service.ts:45: escalationId, month, sourceType, sourceReference, title, reason, priority, status: 'Open', dueDate,
+apps\api\src\financial-escalations\financial-escalations.service.ts:50: private async refreshEscalations(month: string) {
+apps\api\src\financial-escalations\financial-escalations.service.ts:53: this.investigations.find({ month, status: { $nin: ['Resolved','Closed - reviewed'] } }).limit(1000).lean(),
+apps\api\src\financial-escalations\financial-escalations.service.ts:54: this.actions.find({ month, status: { $ne: 'Completed' } }).limit(1000).lean(),
+apps\api\src\financial-escalations\financial-escalations.service.ts:55: this.evidence.find({ month, reviewStatus: { $in: ['Rejected','Needs more information'] } }).limit(1000).lean(),
+apps\api\src\financial-escalations\financial-escalations.service.ts:56: this.reconciliations.find({ month, $or: [{ status: { $ne: 'Matched' } }, { reviewed: { $ne: true } }] }).limit(500).lean(),
+apps\api\src\financial-escalations\financial-escalations.service.ts:61: if (overdue || critical) await this.upsert('Investigation', String(x.investigationId), month,
+apps\api\src\financial-escalations\financial-escalations.service.ts:67: if (overdue || x.status === 'Awaiting verification') await this.upsert('Corrective action', String(x.actionId), month,
+apps\api\src\financial-escalations\financial-escalations.service.ts:71: for (const x of evidence as any[]) await this.upsert('Evidence', String(x.evidenceId), month,
+apps\api\src\financial-escalations\financial-escalations.service.ts:75: await this.upsert('Reconciliation', `${x.accountName}-${month}`, month,
+apps\api\src\financial-escalations\financial-escalations.service.ts:102: private validateMonth(month: string) {
+apps\api\src\financial-escalations\financial-escalations.service.ts:103: if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new BadRequestException('month must use YYYY-MM format');
+
+============================================================
+MODULE: financial-action-centre
+============================================================
+TypeScript files: 5
+
+FILE: apps\api\src\financial-action-centre\financial-action.schema.ts
+SHA256: AF9D40805E65B3C78D90A01AE428C18812A616C7BFD7586D771460257E9D427F
+
+FILE: apps\api\src\financial-action-centre\financial-action-centre.controller.ts
+SHA256: 2CD6158BF4A9B92FBEE73F64F71E31782FF3138D6AE872C00A8509727BB1575F
+
+FILE: apps\api\src\financial-action-centre\financial-action-centre.module.ts
+SHA256: 4C1B2B84F71645373E14857DABA031F2D507DC41249F5AA907B410AB475232C5
+
+FILE: apps\api\src\financial-action-centre\financial-action-centre.service.ts
+SHA256: C1FCAFD455063B03C97240C19A467B825583DF31DE1628F092788603106A6FD1
+
+FILE: apps\api\src\financial-action-centre\update-action.dto.ts
+SHA256: 013A0A9050D2D6EAFDD5F69E70ED4F3D84F90CBEBB5069822587C81B11BED182
+
+--- PATTERN: organizationId ---
+[NO MATCH]
+
+--- PATTERN: organizationFilter ---
+[NO MATCH]
+
+--- PATTERN: organizationDocument ---
+[NO MATCH]
+
+--- PATTERN: resolveContext ---
+[NO MATCH]
+
+--- PATTERN: findById\( ---
+[NO MATCH]
+
+--- PATTERN: findOne\( ---
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:67: const action = await this.actions.findOne({ actionId });
+
+--- PATTERN: find\( ---
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:26: return this.actions.find(query).sort({ priority: -1, dueDate: 1, createdAt: -1 }).limit(500).lean();
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:31: this.investigations.find({ month, status: { $nin: ['Resolved', 'Closed - reviewed'] } }).limit(1000).lean(),
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:32: this.reconciliations.find({ month }).limit(500).lean(),
+
+--- PATTERN: findOneAndUpdate\( ---
+[NO MATCH]
+
+--- PATTERN: updateOne\( ---
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:37: await this.actions.updateOne(
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:53: await this.actions.updateOne(
+
+--- PATTERN: updateMany\( ---
+[NO MATCH]
+
+--- PATTERN: deleteOne\( ---
+[NO MATCH]
+
+--- PATTERN: deleteMany\( ---
+[NO MATCH]
+
+--- PATTERN: aggregate\( ---
+[NO MATCH]
+
+--- PATTERN: sourceReference ---
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:38: { sourceType: 'Investigation', sourceReference: String(x.investigationId) },
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:40: actionId, sourceType: 'Investigation', sourceReference: String(x.investigationId), month,
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:54: { sourceType: 'Reconciliation', sourceReference: ref },
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:56: actionId, sourceType: 'Reconciliation', sourceReference: ref, month,
+apps\api\src\financial-action-centre\financial-action.schema.ts:9: @Prop({ required: true, index: true }) sourceReference: string;
+apps\api\src\financial-action-centre\financial-action.schema.ts:24: FinancialActionSchema.index({ sourceType: 1, sourceReference: 1 }, { unique: true });
+
+--- PATTERN: investigationId ---
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:35: const actionId = `ACT-${String(x.investigationId || randomUUID()).replace(/[^a-zA-Z0-9-]/g, '').slice(-32)}`;
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:38: { sourceType: 'Investigation', sourceReference: String(x.investigationId) },
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:40: actionId, sourceType: 'Investigation', sourceReference: String(x.investigationId), month,
+
+--- PATTERN: actionId ---
+apps\api\src\financial-action-centre\financial-action-centre.controller.ts:14: @Patch(':actionId')
+apps\api\src\financial-action-centre\financial-action-centre.controller.ts:15: update(@Param('actionId') actionId: string, @Body() dto: UpdateActionDto) {
+apps\api\src\financial-action-centre\financial-action-centre.controller.ts:16: return this.service.update(actionId, dto);
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:35: const actionId = `ACT-${String(x.investigationId || randomUUID()).replace(/[^a-zA-Z0-9-]/g, '').slice(-32)}`;
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:40: actionId, sourceType: 'Investigation', sourceReference: String(x.investigationId), month,
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:52: const actionId = `ACT-REC-${Buffer.from(ref).toString('hex').slice(0, 24)}`;
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:56: actionId, sourceType: 'Reconciliation', sourceReference: ref, month,
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:66: async update(actionId: string, dto: UpdateActionDto) {
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:67: const action = await this.actions.findOne({ actionId });
+apps\api\src\financial-action-centre\financial-action.schema.ts:7: @Prop({ required: true, unique: true, index: true }) actionId: string;
+
+--- PATTERN: evidenceId ---
+[NO MATCH]
+
+--- PATTERN: proposalId ---
+[NO MATCH]
+
+--- PATTERN: spendRecordId ---
+[NO MATCH]
+
+--- PATTERN: month ---
+apps\api\src\financial-action-centre\financial-action-centre.controller.ts:11: list(@Query('month') month?: string, @Query('status') status?: string) {
+apps\api\src\financial-action-centre\financial-action-centre.controller.ts:12: return this.service.list(month, status);
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:18: async list(requestedMonth?: string, status?: string) {
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:19: const month = requestedMonth || new Date().toISOString().slice(0, 7);
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:20: if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new BadRequestException('month must use YYYY-MM format');
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:23: await this.seedActions(month);
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:24: const query: Record<string, any> = { month };
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:29: private async seedActions(month: string) {
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:31: this.investigations.find({ month, status: { $nin: ['Resolved', 'Closed - reviewed'] } }).limit(1000).lean(),
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:32: this.reconciliations.find({ month }).limit(500).lean(),
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:40: actionId, sourceType: 'Investigation', sourceReference: String(x.investigationId), month,
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:51: const ref = `${x.accountName}-${month}`;
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:56: actionId, sourceType: 'Reconciliation', sourceReference: ref, month,
+apps\api\src\financial-action-centre\financial-action.schema.ts:10: @Prop({ required: true, index: true }) month: string;
+
+============================================================
+MODULE: financial-evidence
+============================================================
+TypeScript files: 6
+
+FILE: apps\api\src\financial-evidence\create-evidence.dto.ts
+SHA256: 6BBDE90C0DA7FF245A6A82919B8DB63B73B074C212BBE0D7D549F8FC65279332
+
+FILE: apps\api\src\financial-evidence\financial-evidence.controller.ts
+SHA256: DE9C7E7BCFB712D3D2AFA9AD9986CC7187FDF9870F48965AC41AECF39F18EFA0
+
+FILE: apps\api\src\financial-evidence\financial-evidence.module.ts
+SHA256: 0BB510B2188AF69D38361C69F888CB03EC44E64FC37DEE9165CE7EDD99A11792
+
+FILE: apps\api\src\financial-evidence\financial-evidence.schema.ts
+SHA256: B1F8FF5A6FFAD3D285A0FE0E20341C59D4145ACD8F170F87AD226E51247C2217
+
+FILE: apps\api\src\financial-evidence\financial-evidence.service.ts
+SHA256: A2B4EA29A316C415F43D9B0D7A60B5906525C410ABB3B20C42C016FEF17FE17D
+
+FILE: apps\api\src\financial-evidence\review-evidence.dto.ts
+SHA256: E3CFAA0B5DEEA06169D18CF5BDBF8AFA306C8E8A95846F163E05332ABEC700C9
+
+--- PATTERN: organizationId ---
+[NO MATCH]
+
+--- PATTERN: organizationFilter ---
+[NO MATCH]
+
+--- PATTERN: organizationDocument ---
+[NO MATCH]
+
+--- PATTERN: resolveContext ---
+[NO MATCH]
+
+--- PATTERN: findById\( ---
+[NO MATCH]
+
+--- PATTERN: findOne\( ---
+apps\api\src\financial-evidence\financial-evidence.service.ts:35: const doc = await this.evidence.findOne({ evidenceId });
+
+--- PATTERN: find\( ---
+apps\api\src\financial-evidence\financial-evidence.service.ts:23: return this.evidence.find(query).sort({ reviewStatus: 1, createdAt: -1 }).limit(1000).lean();
+
+--- PATTERN: findOneAndUpdate\( ---
+[NO MATCH]
+
+--- PATTERN: updateOne\( ---
+[NO MATCH]
+
+--- PATTERN: updateMany\( ---
+[NO MATCH]
+
+--- PATTERN: deleteOne\( ---
+[NO MATCH]
+
+--- PATTERN: deleteMany\( ---
+[NO MATCH]
+
+--- PATTERN: aggregate\( ---
+[NO MATCH]
+
+--- PATTERN: sourceReference ---
+[NO MATCH]
+
+--- PATTERN: investigationId ---
+[NO MATCH]
+
+--- PATTERN: actionId ---
+apps\api\src\financial-evidence\create-evidence.dto.ts:8: @IsOptional() @IsString() @MaxLength(80) sourceActionId?: string;
+apps\api\src\financial-evidence\financial-evidence.schema.ts:12: @Prop() sourceActionId?: string;
+apps\api\src\financial-evidence\financial-evidence.service.ts:27: if (dto.sourceActionId && !(await this.actions.exists({ actionId: dto.sourceActionId }))) throw new BadRequestException('sourceActionId must refer to an existing corrective action');
+
+--- PATTERN: evidenceId ---
+apps\api\src\financial-evidence\financial-evidence.controller.ts:12: @Patch(':evidenceId/review') review(@Param('evidenceId') id: string, @Body() dto: ReviewEvidenceDto) { return this.service.review(id, dto); }
+apps\api\src\financial-evidence\financial-evidence.schema.ts:6: @Prop({ required: true, unique: true, index: true }) evidenceId: string;
+apps\api\src\financial-evidence\financial-evidence.service.ts:28: const evidenceId = `EVD-${randomUUID()}`;
+apps\api\src\financial-evidence\financial-evidence.service.ts:29: const doc = new this.evidence({ ...dto, evidenceId, reviewStatus: 'Pending review',
+apps\api\src\financial-evidence\financial-evidence.service.ts:34: async review(evidenceId: string, dto: ReviewEvidenceDto) {
+apps\api\src\financial-evidence\financial-evidence.service.ts:35: const doc = await this.evidence.findOne({ evidenceId });
+
+--- PATTERN: proposalId ---
+[NO MATCH]
+
+--- PATTERN: spendRecordId ---
+[NO MATCH]
+
+--- PATTERN: month ---
+apps\api\src\financial-evidence\create-evidence.dto.ts:3: @IsString() @MinLength(7) @MaxLength(7) month: string;
+apps\api\src\financial-evidence\financial-evidence.controller.ts:10: @Get() list(@Query('month') month?: string, @Query('status') status?: string) { return this.service.list(month, status); }
+apps\api\src\financial-evidence\financial-evidence.schema.ts:7: @Prop({ required: true, index: true }) month: string;
+apps\api\src\financial-evidence\financial-evidence.service.ts:15: async list(requestedMonth?: string, status?: string) {
+apps\api\src\financial-evidence\financial-evidence.service.ts:16: const month = requestedMonth || new Date().toISOString().slice(0,7);
+apps\api\src\financial-evidence\financial-evidence.service.ts:17: this.validateMonth(month);
+apps\api\src\financial-evidence\financial-evidence.service.ts:18: const query: Record<string, any> = { month };
+apps\api\src\financial-evidence\financial-evidence.service.ts:26: this.validateMonth(dto.month);
+apps\api\src\financial-evidence\financial-evidence.service.ts:46: private validateMonth(month: string) {
+apps\api\src\financial-evidence\financial-evidence.service.ts:47: if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new BadRequestException('month must use YYYY-MM format');
+
+============================================================
+MODULE: financial-reconciliation
+============================================================
+TypeScript files: 7
+
+FILE: apps\api\src\financial-reconciliation\dto.ts
+SHA256: BB5F12E8ACE53D4183ABE16CC52895E82203C9A0C6A0F13976265B5E76037ED5
+
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts
+SHA256: 0FBFF70EE817D8AB431B6E6BE9941E2E48198EA2CE51EEEC1244A5E61A96B2EE
+
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts
+SHA256: F9AAEE66FE7B1841D5BE5712D71056384B5E82ED099D3719D051FD2ED1EDC4C8
+
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.module.ts
+SHA256: A5A04D921AFB001070A1ED605228635D57C6EAECB2BD9821DC8D1792B88783BE
+
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.schema.ts
+SHA256: 257723EB902C24F92F92CF994CFDBBFD0149FED4CB3F1C61B62EDC88E2BA8282
+
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts
+SHA256: 0130AADCED7F86293472C431A4D79EADFCB381BB46465019301A7A5BF5F2C72F
+
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.service.ts
+SHA256: DAAC3D9FD6442428FCDA7DBEE0BEB9B372AF91C21BDEF7B8FBB742F3FD49373E
+
+--- PATTERN: organizationId ---
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:10: organizationId: '6aec29f09b731c98872ca3d6',
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:41: controller.list(undefined, { user: {} }, context.organizationId),
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:60: await controller.list('2026-11', req, context.organizationId);
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:64: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:76: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:81: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:89: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:94: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:101: await controller.create(dto as any, req, context.organizationId);
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:111: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:128: controller.list(undefined, req, context.organizationId),
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:144: controller.list(undefined, req, context.organizationId),
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts:26: private async context(req: any, organizationId?: string) {
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts:32: if (!organizationId) {
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts:36: return requireFinanceOrganizationAccess(await this.organizationAccess.resolveContext(String(userId), organizationId));
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts:43: @Headers('x-organization-id') organizationId?: string,
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts:45: return this.service.list(month, await this.context(req, organizationId));
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts:52: @Headers('x-organization-id') organizationId?: string,
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts:54: return this.service.create(dto, req.user, await this.context(req, organizationId));
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts:62: @Headers('x-organization-id') organizationId?: string,
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts:64: return this.service.review(id, req.user, notes, await this.context(req, organizationId));
+apps\api\src\financial-reconciliation\financial-reconciliation.schema.ts:5: @Prop({ required: true, index: true, trim: true }) organizationId!: string;
+apps\api\src\financial-reconciliation\financial-reconciliation.schema.ts:36: organizationId: 1,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:18: organizationId: '6aec29f09b731c98872ca3d6',
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:84: organizationId: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:103: organizationId: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:177: organizationId: 'untrusted-organization',
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:189: organizationId: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:196: expect(transactionFilter.organizationId).toBe(context.organizationId);
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:209: expect(documents[0].organizationId).toBe(context.organizationId);
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:224: tenantId: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:232: organizationId: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:299: organizationId: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:316: tenantId: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:324: organizationId: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:174: organizationId: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:188: tenantId: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:196: organizationId: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:249: tenantId: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:257: organizationId: context.organizationId,
+
+--- PATTERN: organizationFilter ---
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:15: import { organizationFilter } from '../organizations/organization-scope';
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:85: .find(organizationFilter(context, month ? { month } : {}))
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:136: .findOne(organizationFilter(context, {
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:150: .find(organizationFilter(context, {
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:223: .findOne(organizationFilter(context, { _id: id }))
+
+--- PATTERN: organizationDocument ---
+[NO MATCH]
+
+--- PATTERN: resolveContext ---
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:30: resolveContext: jest.fn().mockResolvedValue(context),
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:44: expect(organizationAccess.resolveContext).not.toHaveBeenCalled();
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:53: expect(organizationAccess.resolveContext).not.toHaveBeenCalled();
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:62: expect(organizationAccess.resolveContext).toHaveBeenCalledWith(
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:71: organizationAccess.resolveContext.mockResolvedValue(context);
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:79: expect(organizationAccess.resolveContext).toHaveBeenCalledWith(
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:84: organizationAccess.resolveContext.mockClear();
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:92: expect(organizationAccess.resolveContext).toHaveBeenCalledWith(
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:123: organizationAccess.resolveContext.mockRejectedValue(
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:138: organizationAccess.resolveContext.mockResolvedValue({
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts:36: return requireFinanceOrganizationAccess(await this.organizationAccess.resolveContext(String(userId), organizationId));
+
+--- PATTERN: findById\( ---
+[NO MATCH]
+
+--- PATTERN: findOne\( ---
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:136: .findOne(organizationFilter(context, {
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:223: .findOne(organizationFilter(context, { _id: id }))
+
+--- PATTERN: find\( ---
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:85: .find(organizationFilter(context, month ? { month } : {}))
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:150: .find(organizationFilter(context, {
+
+--- PATTERN: findOneAndUpdate\( ---
+[NO MATCH]
+
+--- PATTERN: updateOne\( ---
+[NO MATCH]
+
+--- PATTERN: updateMany\( ---
+[NO MATCH]
+
+--- PATTERN: deleteOne\( ---
+[NO MATCH]
+
+--- PATTERN: deleteMany\( ---
+[NO MATCH]
+
+--- PATTERN: aggregate\( ---
+[NO MATCH]
+
+--- PATTERN: sourceReference ---
+[NO MATCH]
+
+--- PATTERN: investigationId ---
+[NO MATCH]
+
+--- PATTERN: actionId ---
+[NO MATCH]
+
+--- PATTERN: evidenceId ---
+[NO MATCH]
+
+--- PATTERN: proposalId ---
+[NO MATCH]
+
+--- PATTERN: spendRecordId ---
+[NO MATCH]
+
+--- PATTERN: month ---
+apps\api\src\financial-reconciliation\dto.ts:11: month!: string;
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts:41: @Query('month') month: string | undefined,
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts:45: return this.service.list(month, await this.context(req, organizationId));
+apps\api\src\financial-reconciliation\financial-reconciliation.schema.ts:8: @Prop({ required: true, match: /^\d{4}-(0[1-9]|1[0-2])$/ }) month!: string;
+apps\api\src\financial-reconciliation\financial-reconciliation.schema.ts:30: { accountName: 1, month: 1 },
+apps\api\src\financial-reconciliation\financial-reconciliation.schema.ts:37: month: -1,
+apps\api\src\financial-reconciliation\financial-reconciliation.schema.ts:40: FinancialReconciliationSchema.index({ month: -1, createdAt: -1 });
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:41: month: '2026-11',
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:88: month: -1,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:96: it('applies the month filter within the organization', async () => {
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:104: month: '2026-11',
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:108: it('rejects an invalid month filter', async () => {
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:124: it('rejects an invalid month during creation', async () => {
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:127: { ...validDto(), month: '2026-00' } as any,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:170: month: '2026-11',
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:191: month: '2026-11',
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:233: month: '2026-11',
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:278: month: '2026-11',
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:325: month: '2026-11',
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:359: month: '2026-11',
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:20: const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:53: 'month',
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:71: private validateMonth(month: string): void {
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:72: if (typeof month !== 'string' || !MONTH_PATTERN.test(month)) {
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:73: throw new BadRequestException('month must use YYYY-MM format');
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:77: async list(month: string | undefined, rawContext: OrganizationContext) {
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:80: if (month !== undefined) {
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:81: this.validateMonth(month);
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:85: .find(organizationFilter(context, month ? { month } : {}))
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:86: .sort({ month: -1, accountName: 1 })
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:100: this.validateMonth(safe.month);
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:120: const [year, monthNumber] = safe.month.split('-').map(Number);
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:121: const start = new Date(Date.UTC(year, monthNumber - 1, 1));
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:122: const end = new Date(Date.UTC(year, monthNumber, 1));
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:138: month: safe.month,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:145: 'A reconciliation already exists for this account and month',
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:194: `Created financial reconciliation for ${safe.accountName.trim()} (${safe.month})`,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:197: month: safe.month,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:255: `Reviewed financial reconciliation ${record.accountName} (${record.month})`,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:258: month: record.month,
+
+============================================================
+MODULE: financial-investigations
+============================================================
+TypeScript files: 7
+
+FILE: apps\api\src\financial-investigations\dto.ts
+SHA256: 300DF8DF3FF8029D6BF9C7AA96E715A38A6EAA4ED4905941029D0BC3FE25058C
+
+FILE: apps\api\src\financial-investigations\financial-investigation.controller.spec.ts
+SHA256: AF2C57501B57594147CEF89CB6964D5960B01E9D85287ADE16D3488F14B1C5F8
+
+FILE: apps\api\src\financial-investigations\financial-investigation.controller.ts
+SHA256: 65D9D5296F0825CEE4E01D394CC4A8C08FB75E7C3114BB8C851B7B73D7FB1B06
+
+FILE: apps\api\src\financial-investigations\financial-investigation.module.ts
+SHA256: 9A392E629D6E487C124001F0CA8A2846FA1D61295C7B5CB29982E7F54AF0B015
+
+FILE: apps\api\src\financial-investigations\financial-investigation.schema.ts
+SHA256: B531BEF2FCD6F9F3F65B03243C428DC3EDFD7D0A15906791587333EA80AC200F
+
+FILE: apps\api\src\financial-investigations\financial-investigation.service.spec.ts
+SHA256: 8E25EA23DEBF579CA015F1E8DDC82E52444B64B4EF16DC0AC113CF64B350A4E7
+
+FILE: apps\api\src\financial-investigations\financial-investigation.service.ts
+SHA256: BEC992CE7D72B4BE4B98081A215DF2E7C4238D32B14E9EA3D1CF166FE101DED0
+
+--- PATTERN: organizationId ---
+apps\api\src\financial-investigations\financial-investigation.controller.spec.ts:9: organizationId: orgId,
+apps\api\src\financial-investigations\financial-investigation.controller.ts:28: private async context(req: any, organizationId?: string) {
+apps\api\src\financial-investigations\financial-investigation.controller.ts:35: if (!organizationId) {
+apps\api\src\financial-investigations\financial-investigation.controller.ts:43: organizationId,
+apps\api\src\financial-investigations\financial-investigation.controller.ts:65: @Headers('x-organization-id') organizationId?: string,
+apps\api\src\financial-investigations\financial-investigation.controller.ts:70: await this.context(req, organizationId),
+apps\api\src\financial-investigations\financial-investigation.controller.ts:78: @Headers('x-organization-id') organizationId?: string,
+apps\api\src\financial-investigations\financial-investigation.controller.ts:80: const context = await this.context(req, organizationId);
+apps\api\src\financial-investigations\financial-investigation.controller.ts:89: @Headers('x-organization-id') organizationId?: string,
+apps\api\src\financial-investigations\financial-investigation.controller.ts:91: const context = await this.context(req, organizationId);
+apps\api\src\financial-investigations\financial-investigation.schema.ts:6: organizationId!: string;
+apps\api\src\financial-investigations\financial-investigation.schema.ts:84: organizationId: 1,
+apps\api\src\financial-investigations\financial-investigation.schema.ts:89: organizationId: 1,
+apps\api\src\financial-investigations\financial-investigation.schema.ts:95: organizationId: 1,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:11: organizationId: orgA,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:88: organizationId: orgA,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:111: organizationId: orgA,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:122: organizationId: orgB,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:138: organizationId: orgA,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:163: expect.objectContaining({ organizationId: orgA }),
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:198: organizationId: orgA,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:220: organizationId: orgA,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:236: expect.objectContaining({ organizationId: orgA }),
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:256: organizationId: orgA,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:283: organizationId: orgA,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:311: organizationId: orgA,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:328: organizationId: orgB,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:343: expect(investigation.organizationId).toBe(orgA);
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:352: organizationId: orgA,
+apps\api\src\financial-investigations\financial-investigation.service.ts:117: organizationId: context.organizationId,
+apps\api\src\financial-investigations\financial-investigation.service.ts:136: tenantId: context.organizationId,
+apps\api\src\financial-investigations\financial-investigation.service.ts:144: organizationId: context.organizationId,
+apps\api\src\financial-investigations\financial-investigation.service.ts:265: tenantId: context.organizationId,
+apps\api\src\financial-investigations\financial-investigation.service.ts:273: organizationId: context.organizationId,
+
+--- PATTERN: organizationFilter ---
+apps\api\src\financial-investigations\financial-investigation.service.ts:15: import { organizationFilter } from '../organizations/organization-scope';
+apps\api\src\financial-investigations\financial-investigation.service.ts:74: .find(organizationFilter(context, filter))
+apps\api\src\financial-investigations\financial-investigation.service.ts:180: organizationFilter(context, {
+
+--- PATTERN: organizationDocument ---
+[NO MATCH]
+
+--- PATTERN: resolveContext ---
+apps\api\src\financial-investigations\financial-investigation.controller.spec.ts:26: resolveContext: jest.fn().mockResolvedValue(context),
+apps\api\src\financial-investigations\financial-investigation.controller.spec.ts:40: expect(organizationAccess.resolveContext).toHaveBeenCalledWith(userId, orgId);
+apps\api\src\financial-investigations\financial-investigation.controller.spec.ts:50: expect(organizationAccess.resolveContext).toHaveBeenCalledWith(userId, orgId);
+apps\api\src\financial-investigations\financial-investigation.controller.spec.ts:64: expect(organizationAccess.resolveContext).toHaveBeenCalledWith(userId, orgId);
+apps\api\src\financial-investigations\financial-investigation.controller.spec.ts:81: expect(organizationAccess.resolveContext).toHaveBeenCalledWith(userId, orgId);
+apps\api\src\financial-investigations\financial-investigation.controller.spec.ts:89: expect(organizationAccess.resolveContext).not.toHaveBeenCalled();
+apps\api\src\financial-investigations\financial-investigation.controller.spec.ts:98: expect(organizationAccess.resolveContext).not.toHaveBeenCalled();
+apps\api\src\financial-investigations\financial-investigation.controller.spec.ts:124: organizationAccess.resolveContext.mockRejectedValue(
+apps\api\src\financial-investigations\financial-investigation.controller.spec.ts:139: organizationAccess.resolveContext.mockResolvedValue({
+apps\api\src\financial-investigations\financial-investigation.controller.ts:41: return requireFinanceOrganizationAccess(await this.organizationAccess.resolveContext(
+
+--- PATTERN: findById\( ---
+[NO MATCH]
+
+--- PATTERN: findOne\( ---
+apps\api\src\financial-investigations\financial-investigation.service.ts:179: .findOne(
+
+--- PATTERN: find\( ---
+apps\api\src\financial-investigations\financial-investigation.controller.ts:49: const identity = [user.email, user.username, user.sub].find(
+apps\api\src\financial-investigations\financial-investigation.service.ts:74: .find(organizationFilter(context, filter))
+
+--- PATTERN: findOneAndUpdate\( ---
+[NO MATCH]
+
+--- PATTERN: updateOne\( ---
+[NO MATCH]
+
+--- PATTERN: updateMany\( ---
+[NO MATCH]
+
+--- PATTERN: deleteOne\( ---
+[NO MATCH]
+
+--- PATTERN: deleteMany\( ---
+[NO MATCH]
+
+--- PATTERN: aggregate\( ---
+[NO MATCH]
+
+--- PATTERN: sourceReference ---
+apps\api\src\financial-investigations\dto.ts:13: sourceReference!: string;
+apps\api\src\financial-investigations\financial-investigation.schema.ts:27: sourceReference!: string;
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:27: sourceReference: 'TX-001',
+apps\api\src\financial-investigations\financial-investigation.service.ts:91: 'sourceReference',
+
+--- PATTERN: investigationId ---
+apps\api\src\financial-investigations\financial-investigation.controller.spec.ts:21: create: jest.fn().mockResolvedValue({ investigationId: 'INV-1' }),
+apps\api\src\financial-investigations\financial-investigation.controller.spec.ts:22: update: jest.fn().mockResolvedValue({ investigationId: 'INV-1' }),
+apps\api\src\financial-investigations\financial-investigation.schema.ts:9: investigationId!: string;
+apps\api\src\financial-investigations\financial-investigation.schema.ts:81: // Preserve the existing global investigationId unique constraint.
+apps\api\src\financial-investigations\financial-investigation.schema.ts:85: investigationId: 1,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:8: const investigationId = 'INV-2026-001';
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:77: const rows = [{ investigationId }];
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:110: investigationId,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:124: investigationId: 'SPOOFED-ID',
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:144: expect(documents[0].investigationId).toMatch(
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:161: investigationId,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:197: investigationId,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:213: investigationId,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:221: investigationId,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:234: investigationId,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:247: service.update(investigationId, { priority: 'Low' } as any, actor, context),
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:255: investigationId,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:269: investigationId,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:282: investigationId,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:297: investigationId,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:310: investigationId,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:324: investigationId,
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:351: investigationId,
+apps\api\src\financial-investigations\financial-investigation.service.ts:109: const investigationId = randomUUID();
+apps\api\src\financial-investigations\financial-investigation.service.ts:118: investigationId,
+apps\api\src\financial-investigations\financial-investigation.service.ts:141: created.investigationId,
+apps\api\src\financial-investigations\financial-investigation.service.ts:181: investigationId: id,
+apps\api\src\financial-investigations\financial-investigation.service.ts:270: investigation.investigationId,
+
+--- PATTERN: actionId ---
+[NO MATCH]
+
+--- PATTERN: evidenceId ---
+[NO MATCH]
+
+--- PATTERN: proposalId ---
+[NO MATCH]
+
+--- PATTERN: spendRecordId ---
+[NO MATCH]
+
+--- PATTERN: month ---
+apps\api\src\financial-investigations\dto.ts:5: month!: string;
+apps\api\src\financial-investigations\financial-investigation.controller.ts:62: @Query('month') month?: string,
+apps\api\src\financial-investigations\financial-investigation.controller.ts:68: month,
+apps\api\src\financial-investigations\financial-investigation.schema.ts:12: month!: string;
+apps\api\src\financial-investigations\financial-investigation.schema.ts:96: month: 1,
+apps\api\src\financial-investigations\financial-investigation.schema.ts:102: FinancialInvestigationSchema.index({ month: 1, createdAt: -1 });
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:25: month: '2026-11',
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:89: month: '2026-11',
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:99: it('rejects invalid month filters without querying the database', async () => {
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:102: ).rejects.toThrow('month must use YYYY-MM format');
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:113: month: '2026-11',
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:140: month: '2026-11',
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:168: it('rejects invalid create month before opening a transaction', async () => {
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:169: const dto = { ...validCreateDto(), month: '2026-00' };
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:172: .rejects.toThrow('month must use YYYY-MM format');
+apps\api\src\financial-investigations\financial-investigation.service.ts:59: month: string | undefined,
+apps\api\src\financial-investigations\financial-investigation.service.ts:65: if (month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+apps\api\src\financial-investigations\financial-investigation.service.ts:66: throw new BadRequestException('month must use YYYY-MM format');
+apps\api\src\financial-investigations\financial-investigation.service.ts:70: if (month) filter.month = month;
+apps\api\src\financial-investigations\financial-investigation.service.ts:89: 'month',
+apps\api\src\financial-investigations\financial-investigation.service.ts:100: if (!safe.month || !/^\d{4}-(0[1-9]|1[0-2])$/.test(safe.month)) {
+apps\api\src\financial-investigations\financial-investigation.service.ts:101: throw new BadRequestException('month must use YYYY-MM format');
+apps\api\src\financial-investigations\financial-investigation.service.ts:145: month: created.month,
+
+============================================================
+MODULE: capital-allocation
+============================================================
+TypeScript files: 4
+
+FILE: apps\api\src\capital-allocation\capital-allocation.controller.ts
+SHA256: E46E9B01EEF1A0BEC18FC0C257C0960D615B00DBABFC86488F1776D876569F3C
+
+FILE: apps\api\src\capital-allocation\capital-allocation.module.ts
+SHA256: 09B071EC325F25F777B8892F41D3C165EE067022053CE2E3515A3409437D5335
+
+FILE: apps\api\src\capital-allocation\capital-allocation.schema.ts
+SHA256: 1A25A6394F87953ED271B774ED27A5D6DABFE66C4337570DD27ABAD2F9ADDB5E
+
+FILE: apps\api\src\capital-allocation\capital-allocation.service.ts
+SHA256: 0AEFEE929682DA2B96C2262069BC33B1597077C08057EE03E030D20019255960
+
+--- PATTERN: organizationId ---
+[NO MATCH]
+
+--- PATTERN: organizationFilter ---
+[NO MATCH]
+
+--- PATTERN: organizationDocument ---
+[NO MATCH]
+
+--- PATTERN: resolveContext ---
+[NO MATCH]
+
+--- PATTERN: findById\( ---
+apps\api\src\capital-allocation\capital-allocation.service.ts:62: const row:any=await this.proposals.findById(id);if(!row)throw new NotFoundException('Capital proposal not found.');
+
+--- PATTERN: findOne\( ---
+apps\api\src\capital-allocation\capital-allocation.service.ts:21: this.policies.findOne({policyKey:'default'}).lean(),
+apps\api\src\capital-allocation\capital-allocation.service.ts:56: if(await this.proposals.findOne({proposalCode:dto.proposalCode.trim()}).lean())throw new BadRequestException('Proposal code already exists.');
+
+--- PATTERN: find\( ---
+apps\api\src\capital-allocation\capital-allocation.service.ts:22: this.proposals.find().sort({createdAt:-1}).limit(500).lean(),
+apps\api\src\capital-allocation\capital-allocation.service.ts:23: this.positions.find().sort({asOfDate:-1,createdAt:-1}).limit(1).lean(),
+apps\api\src\capital-allocation\capital-allocation.service.ts:24: this.plans.find().sort({periodStart:1}).limit(1000).lean(),
+apps\api\src\capital-allocation\capital-allocation.service.ts:25: this.decisions.find().sort({decisionDate:-1}).limit(1000).lean(),
+apps\api\src\capital-allocation\capital-allocation.service.ts:26: this.escalations.find({status:{$ne:'Resolved'}}).limit(1000).lean(),
+apps\api\src\capital-allocation\capital-allocation.service.ts:69: const budget=d.budgets.find((x:any)=>x.businessLine===row.businessLine);
+
+--- PATTERN: findOneAndUpdate\( ---
+apps\api\src\capital-allocation\capital-allocation.service.ts:48: const row=await this.policies.findOneAndUpdate({policyKey:'default'},{$set:values},{new:true,upsert:true,runValidators:true});
+
+--- PATTERN: updateOne\( ---
+[NO MATCH]
+
+--- PATTERN: updateMany\( ---
+[NO MATCH]
+
+--- PATTERN: deleteOne\( ---
+[NO MATCH]
+
+--- PATTERN: deleteMany\( ---
+[NO MATCH]
+
+--- PATTERN: aggregate\( ---
+[NO MATCH]
+
+--- PATTERN: sourceReference ---
+[NO MATCH]
+
+--- PATTERN: investigationId ---
+[NO MATCH]
+
+--- PATTERN: actionId ---
+[NO MATCH]
+
+--- PATTERN: evidenceId ---
+[NO MATCH]
+
+--- PATTERN: proposalId ---
+[NO MATCH]
+
+--- PATTERN: spendRecordId ---
+[NO MATCH]
+
+--- PATTERN: month ---
+[NO MATCH]
+
+============================================================
+MODULE: capital-spend-verification
+============================================================
+TypeScript files: 5
+
+FILE: apps\api\src\capital-spend-verification\capital-spend-verification.controller.ts
+SHA256: 3E7D178728E75BDAFA4E1ADB3CAEFA53D0302BACEA36D6545B87B65C996B4EE5
+
+FILE: apps\api\src\capital-spend-verification\capital-spend-verification.module.ts
+SHA256: 813DD58CDDE8EC1B1B37B5D5E2CEC010A1C944188975CA8CFA8063B443613A0A
+
+FILE: apps\api\src\capital-spend-verification\capital-spend-verification.schema.ts
+SHA256: EA7A4D0CA8854C52181D81CC567BB528EB01547F2C248D239F527DB8F277E3B7
+
+FILE: apps\api\src\capital-spend-verification\capital-spend-verification.service.ts
+SHA256: 159BB7B980DE7978E991B41A40C0E78129998298BC5BEEBFFF49AE1380654896
+
+FILE: apps\api\src\capital-spend-verification\spend-evidence-event.schema.ts
+SHA256: 4AE68048C762844AC372E2E72274981850ED64BF1AD144D01E65075803BA9C6A
+
+--- PATTERN: organizationId ---
+[NO MATCH]
+
+--- PATTERN: organizationFilter ---
+[NO MATCH]
+
+--- PATTERN: organizationDocument ---
+[NO MATCH]
+
+--- PATTERN: resolveContext ---
+[NO MATCH]
+
+--- PATTERN: findById\( ---
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:181: const proposal:any=await this.proposals.findById(dto.proposalId).lean();
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:190: const row:any=await this.spends.findById(id);
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:196: const proposal:any=await this.proposals.findById(row.proposalId).lean();
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:225: const row:any=await this.spends.findById(id);
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:246: const row:any=await this.spends.findById(id);
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:259: const original:any=await this.spends.findById(id);
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:271: const proposal:any=await this.proposals.findById(original.proposalId);
+
+--- PATTERN: findOne\( ---
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:184: if(await this.spends.findOne({spendCode:dto.spendCode.trim()}).lean())throw new BadRequestException('Spend code already exists.');
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:270: if(await this.spends.findOne({spendCode:reversalCode}).lean())throw new ConflictException('Reversal code already exists.');
+
+--- PATTERN: find\( ---
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:20: this.spends.find().sort({createdAt: 1, _id: 1}).limit(1001).lean(),
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:21: this.proposals.find().sort({createdAt: 1, _id: 1}).limit(501).lean(),
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:165: this.spends.find().sort({spendDate:-1,createdAt:-1}).limit(1000).lean(),
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:166: this.proposals.find().sort({createdAt:-1}).limit(500).lean(),
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:202: const priorRows:any[]=await this.spends.find({proposalId:row.proposalId,status:'verified'}).select({amountUgx:1}).lean();
+
+--- PATTERN: findOneAndUpdate\( ---
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:212: const reserved:any=await this.proposals.findOneAndUpdate(
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:275: const decremented:any=await this.proposals.findOneAndUpdate(
+
+--- PATTERN: updateOne\( ---
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:204: await this.proposals.updateOne(
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:290: await this.proposals.updateOne({_id:proposal._id},{$inc:{verifiedSpendUgx:Number(original.amountUgx)}});
+
+--- PATTERN: updateMany\( ---
+[NO MATCH]
+
+--- PATTERN: deleteOne\( ---
+[NO MATCH]
+
+--- PATTERN: deleteMany\( ---
+[NO MATCH]
+
+--- PATTERN: aggregate\( ---
+[NO MATCH]
+
+--- PATTERN: sourceReference ---
+[NO MATCH]
+
+--- PATTERN: investigationId ---
+[NO MATCH]
+
+--- PATTERN: actionId ---
+[NO MATCH]
+
+--- PATTERN: evidenceId ---
+[NO MATCH]
+
+--- PATTERN: proposalId ---
+apps\api\src\capital-spend-verification\capital-spend-verification.schema.ts:6: @Prop({required:true}) proposalId!:string;
+apps\api\src\capital-spend-verification\capital-spend-verification.schema.ts:25: CapitalSpendRecordSchema.index({proposalId:1,status:1});
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:35: const proposalId = String(proposal._id);
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:36: const linked = boundedSpends.filter((s) => String(s.proposalId) === proposalId);
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:47: String(original.proposalId) === proposalId &&
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:97: if (!boundedProposals.some((p) => String(p._id) === String(spend.proposalId))) {
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:106: proposalId,
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:122: const proposalIds = new Set(boundedProposals.map((p) => String(p._id)));
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:124: if (!proposalIds.has(String(spend.proposalId))) {
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:126: proposalId: String(spend.proposalId),
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:171: const approvedSpend=verified.filter(s=>String(s.proposalId)===String(p._id));
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:173: const pendingUgx=entries.filter(s=>String(s.proposalId)===String(p._id)&&s.status==='submitted').reduce((n,s)=>n+Number(s.amountUgx||0),0);
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:174: return {proposalId:String(p._id),proposalCode:p.proposalCode,title:p.title,businessLine:p.businessLine,approvedAmountUgx:Number(p.amountUgx||0),verifiedSpendUgx:verifiedUgx,pendingVerificationUgx:pendingUgx,remainingAgainstApprovalUgx:Number(p.amountUgx||0)-verifiedUgx,overrun:verifiedUgx>Number(p.amountUgx||0)};
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:179: if(!dto.spendCode?.trim()||!dto.proposalId||!dto.spendDate||!dto.supplierOrRecipient?.trim()||!dto.evidenceReference?.trim())throw new BadRequestException('Spend code, approved proposal, date, supplier/recipient and evidence reference are required.');
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:181: const proposal:any=await this.proposals.findById(dto.proposalId).lean();
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:185: const row=await this.spends.create({spendCode:dto.spendCode.trim(),proposalId:String(proposal._id),proposalCode:proposal.proposalCode,businessLine:proposal.businessLine,amountUgx:amount,spendDate:dto.spendDate,supplierOrRecipient:dto.supplierOrRecipient.trim(),evidenceReference:dto.evidenceReference.trim(),status:'submitted',recordedBy:user.email});
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:196: const proposal:any=await this.proposals.findById(row.proposalId).lean();
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:202: const priorRows:any[]=await this.spends.find({proposalId:row.proposalId,status:'verified'}).select({amountUgx:1}).lean();
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:271: const proposal:any=await this.proposals.findById(original.proposalId);
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:283: reversal=await this.spends.create({spendCode:reversalCode,proposalId:String(proposal._id),proposalCode:original.proposalCode,businessLine:original.businessLine,amountUgx:Number(original.amountUgx),spendDate,supplierOrRecipient:`REVERSAL: ${original.supplierOrRecipient}`,evidenceReference,status:'rejected',recordedBy:user.email,reviewedBy:user.email,reviewNote:`Reversal of ${original.spendCode}: ${reason}`,reviewedAt:new Date(),correctionState:'reversed',correctionOfSpendId:String(original._id),correctionReason:reason});
+
+--- PATTERN: spendRecordId ---
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:59: spendRecordId: String(reversal._id),
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:60: relatedSpendRecordId: reversal.correctionOfSpendId || null,
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:75: spendRecordId: target,
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:100: spendRecordId: String(spend._id),
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:138: spendRecordId: String(spend._id),
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:234: await this.evidenceEvents.create({spendRecordId:String(row._id),eventType:'evidence_reference_added',actor:user.email,reason,previousValue:previous,newValue:next,isFinancialReversal:false});
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:253: await this.evidenceEvents.create({spendRecordId:String(row._id),eventType:'correction_requested',actor:user.email,reason,previousValue:JSON.stringify({amountUgx:row.amountUgx,status:row.status}),isFinancialReversal:false});
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:285: await this.evidenceEvents.create({spendRecordId:String(original._id),eventType:'reversal_recorded',actor:user.email,reason,previousValue:JSON.stringify({status:original.status,amountUgx:original.amountUgx}),newValue:JSON.stringify({reversalCode,amountUgx:original.amountUgx}),relatedSpendRecordId:String(reversal._id),isFinancialReversal:true});
+apps\api\src\capital-spend-verification\spend-evidence-event.schema.ts:6: @Prop({ required: true, index: true }) spendRecordId!: string;
+apps\api\src\capital-spend-verification\spend-evidence-event.schema.ts:12: @Prop() relatedSpendRecordId?: string;
+apps\api\src\capital-spend-verification\spend-evidence-event.schema.ts:17: SpendEvidenceEventSchema.index({ spendRecordId: 1, createdAt: -1 });
+
+--- PATTERN: month ---
+[NO MATCH]
+
+============================================================
+MODULE: monthly-financial-close
+============================================================
+TypeScript files: 8
+
+FILE: apps\api\src\monthly-financial-close\dto\reopen-monthly-close.dto.ts
+SHA256: ABF321CB0D0BF9BA94437F282812F6C324749D9A7E544DA26DE130A8A49765C7
+
+FILE: apps\api\src\monthly-financial-close\dto\review-monthly-close.dto.ts
+SHA256: 137014EEA28FDB277B84AA704E1341179F1429121E37419743EB1DA2A80F209C
+
+FILE: apps\api\src\monthly-financial-close\dto\save-monthly-close.dto.ts
+SHA256: 8C5A7CA1D7A0C4585BD8109583D4A028D353116B4AA0C0AD34B86C6A5F1AE45C
+
+FILE: apps\api\src\monthly-financial-close\monthly-close-version.schema.ts
+SHA256: 026E35C1B205660A185940045DF9D0B47816C98595DCFEAAE009BC66A354542A
+
+FILE: apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts
+SHA256: D8DC5FF1B9AC07E762DA2FBA9ECE85B59F9FA9F333A985CFD51F2B38E71819C5
+
+FILE: apps\api\src\monthly-financial-close\monthly-financial-close.module.ts
+SHA256: 63DEF82A4B3125CA806526289D0708CD6C864A2989B03A414FAA748506ED76DC
+
+FILE: apps\api\src\monthly-financial-close\monthly-financial-close.schema.ts
+SHA256: 0732D326A16871C1CB8526059E8835A56EB15DEEE71CB3F466DB974F4FA67EB0
+
+FILE: apps\api\src\monthly-financial-close\monthly-financial-close.service.ts
+SHA256: 97A0B1391D3199E2955FB5ECC434E8B246E7AA23FCD931CCF9A35BBBA767AC09
+
+--- PATTERN: organizationId ---
+[NO MATCH]
+
+--- PATTERN: organizationFilter ---
+[NO MATCH]
+
+--- PATTERN: organizationDocument ---
+[NO MATCH]
+
+--- PATTERN: resolveContext ---
+[NO MATCH]
+
+--- PATTERN: findById\( ---
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:173: const record: any = await this.closes.findById(id);
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:212: const record: any = await this.closes.findById(id);
+
+--- PATTERN: findOne\( ---
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:74: this.closes.findOne({ month: selected }).lean(),
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:138: const existing = await this.closes.findOne({ month: body.month });
+
+--- PATTERN: find\( ---
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:75: this.reconciliations.find({ month: selected }).sort({ accountName: 1 }).limit(300).lean(),
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:76: this.escalations.find({ month: selected, status: { $ne: 'Resolved' } }).sort({ priority: 1 }).limit(300).lean(),
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:77: this.spends.find({ spendDate: { $regex: '^' + selected }, status: 'verified' }).limit(1000).lean(),
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:78: this.spends.find({ spendDate: { $regex: '^' + selected }, status: 'submitted' }).limit(1000).lean(),
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:180: this.reconciliations.find({ month: record.month }).limit(300).lean(),
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:181: this.escalations.find({ month: record.month, status: { $ne: 'Resolved' } }).limit(300).lean(),
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:208: return this.versions.find({month}).sort({createdAt: 1, versionNumber: 1}).limit(500).lean();
+
+--- PATTERN: findOneAndUpdate\( ---
+[NO MATCH]
+
+--- PATTERN: updateOne\( ---
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:89: await this.closes.updateOne({_id: close._id, status:'closed', sourceChangedAfterClose:{$ne:true}}, {$set:{sourceChangedAfterClose:true,sourceChangedDetectedAt:new Date()}});
+
+--- PATTERN: updateMany\( ---
+[NO MATCH]
+
+--- PATTERN: deleteOne\( ---
+[NO MATCH]
+
+--- PATTERN: deleteMany\( ---
+[NO MATCH]
+
+--- PATTERN: aggregate\( ---
+[NO MATCH]
+
+--- PATTERN: sourceReference ---
+[NO MATCH]
+
+--- PATTERN: investigationId ---
+[NO MATCH]
+
+--- PATTERN: actionId ---
+[NO MATCH]
+
+--- PATTERN: evidenceId ---
+[NO MATCH]
+
+--- PATTERN: proposalId ---
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:83: verifiedSpend: (verifiedSpend as any[]).map((x:any)=>({_id:String(x._id),amountUgx:x.amountUgx,status:x.status,evidenceReference:x.evidenceReference,spendDate:x.spendDate,proposalId:x.proposalId,correctionState:x.correctionState,reversedBySpendId:x.reversedBySpendId})),
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:84: pendingSpend: (pendingSpend as any[]).map((x:any)=>({_id:String(x._id),amountUgx:x.amountUgx,status:x.status,evidenceReference:x.evidenceReference,spendDate:x.spendDate,proposalId:x.proposalId})),
+
+--- PATTERN: spendRecordId ---
+[NO MATCH]
+
+--- PATTERN: month ---
+apps\api\src\monthly-financial-close\monthly-close-version.schema.ts:5: export class MonthlyCloseVersion {
+apps\api\src\monthly-financial-close\monthly-close-version.schema.ts:7: @Prop({ required: true, index: true }) month!: string;
+apps\api\src\monthly-financial-close\monthly-close-version.schema.ts:15: export type MonthlyCloseVersionDocument = HydratedDocument<MonthlyCloseVersion>;
+apps\api\src\monthly-financial-close\monthly-close-version.schema.ts:16: export const MonthlyCloseVersionSchema = SchemaFactory.createForClass(MonthlyCloseVersion);
+apps\api\src\monthly-financial-close\monthly-close-version.schema.ts:17: MonthlyCloseVersionSchema.index({ closeId: 1, versionNumber: -1 });
+apps\api\src\monthly-financial-close\monthly-close-version.schema.ts:18: MonthlyCloseVersionSchema.index({ month: 1, createdAt: -1 });
+apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts:3: import { MonthlyFinancialCloseService } from './monthly-financial-close.service';
+apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts:4: import { SaveMonthlyCloseDto } from './dto/save-monthly-close.dto';
+apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts:5: import { ReviewMonthlyCloseDto } from './dto/review-monthly-close.dto';
+apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts:6: import { ReopenMonthlyCloseDto } from './dto/reopen-monthly-close.dto';
+apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts:8: @Controller('monthly-financial-close')
+apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts:10: export class MonthlyFinancialCloseController {
+apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts:11: constructor(private readonly service: MonthlyFinancialCloseService) {}
+apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts:14: dashboard(@Query('month') month?: string) { return this.service.dashboard(month); }
+apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts:16: @Get('versions/:month')
+apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts:17: versions(@Param('month') month: string) { return this.service.versionsForMonth(month); }
+apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts:20: saveDraft(@Body() body: SaveMonthlyCloseDto, @Req() req: any) {
+apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts:25: review(@Param('id') id: string, @Body() body: ReviewMonthlyCloseDto, @Req() req: any) {
+apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts:30: reopen(@Param('id') id: string, @Body() body: ReopenMonthlyCloseDto, @Req() req: any) {
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:7: import { MonthlyFinancialClose, MonthlyFinancialCloseSchema } from './monthly-financial-close.schema';
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:8: import { MonthlyFinancialCloseController } from './monthly-financial-close.controller';
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:9: import { MonthlyFinancialCloseService } from './monthly-financial-close.service';
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:10: import { MonthlyCloseVersion, MonthlyCloseVersionSchema } from './monthly-close-version.schema';
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:14: { name: MonthlyFinancialClose.name, schema: MonthlyFinancialCloseSchema },
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:15: { name: MonthlyCloseVersion.name, schema: MonthlyCloseVersionSchema },
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:20: controllers: [MonthlyFinancialCloseController],
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:21: providers: [MonthlyFinancialCloseService],
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:23: export class MonthlyFinancialCloseModule {}
+apps\api\src\monthly-financial-close\monthly-financial-close.schema.ts:5: export class MonthlyFinancialClose {
+apps\api\src\monthly-financial-close\monthly-financial-close.schema.ts:7: month!: string;
+apps\api\src\monthly-financial-close\monthly-financial-close.schema.ts:38: export type MonthlyFinancialCloseDocument = HydratedDocument<MonthlyFinancialClose>;
+apps\api\src\monthly-financial-close\monthly-financial-close.schema.ts:39: export const MonthlyFinancialCloseSchema = SchemaFactory.createForClass(MonthlyFinancialClose);
+apps\api\src\monthly-financial-close\monthly-financial-close.schema.ts:40: MonthlyFinancialCloseSchema.index({ month: -1, status: 1 });
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:9: import { MonthlyFinancialClose } from './monthly-financial-close.schema';
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:10: import { MonthlyCloseVersion } from './monthly-close-version.schema';
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:12: const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:20: export class MonthlyFinancialCloseService {
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:22: @InjectModel(MonthlyFinancialClose.name) private closes: Model<MonthlyFinancialClose>,
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:23: @InjectModel(MonthlyCloseVersion.name) private versions: Model<MonthlyCloseVersion>,
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:49: closeId: String(record._id), month: record.month, eventType, actor,
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:66: private validateMonth(month: string) {
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:67: if (!month || !MONTH_RE.test(month)) throw new BadRequestException('month must use YYYY-MM format');
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:70: async dashboard(month?: string) {
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:71: const selected = month || new Date().toISOString().slice(0, 7);
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:72: this.validateMonth(selected);
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:74: this.closes.findOne({ month: selected }).lean(),
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:75: this.reconciliations.find({ month: selected }).sort({ accountName: 1 }).limit(300).lean(),
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:76: this.escalations.find({ month: selected, status: { $ne: 'Resolved' } }).sort({ priority: 1 }).limit(300).lean(),
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:90: await this.versions.create({closeId:String(close._id),month:selected,eventType:'source_changed',actor:'system',versionNumber:Number(close.closeVersion||1),snapshot:{status:'closed',sourceChangedAfterClose:true,previousFingerprint:close.sourceFingerprint,currentFingerprint:sourceFingerprint},reason:'Current bounded source snapshot differs from the fingerprint captured at close.',sourceFingerprint});
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:91: await this.audit.record('system','monthly_financial_period_source_changed','monthly_financial_close',String(close._id),`Financial source records changed after period ${selected} was closed`,{month:selected});
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:94: month: selected,
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:121: this.validateMonth(String(body.month || ''));
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:138: const existing = await this.closes.findOne({ month: body.month });
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:139: if (existing?.status === 'closed') throw new ConflictException('This month is closed. Reopen it with a reason before editing.');
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:140: const source = await this.dashboard(body.month);
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:142: month: body.month,
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:168: await this.audit.record(actor, 'monthly_financial_close_draft_saved', 'monthly_financial_close', String(record._id), `Saved close checklist for ${body.month}`, { month: body.month, status: payload.status });
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:174: if (!record) throw new NotFoundException('Monthly close record not found');
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:175: if (record.status === 'closed') throw new ConflictException('This month is already closed; reopen with a reason before changing it.');
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:180: this.reconciliations.find({ month: record.month }).limit(300).lean(),
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:181: this.escalations.find({ month: record.month, status: { $ne: 'Resolved' } }).limit(300).lean(),
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:186: throw new BadRequestException('There are unresolved reconciliation items or critical escalations. Record exceptionDisposition to document why the month may be closed with these issues outstanding.');
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:188: const latestSource = await this.dashboard(record.month);
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:202: await this.audit.record(actor, 'monthly_financial_period_closed', 'monthly_financial_close', String(record._id), `Closed financial period ${record.month}`, { month: record.month, unresolvedReconciliations: unresolved.length, criticalOpenEscalations: critical.length });
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:206: async versionsForMonth(month: string) {
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:207: this.validateMonth(month);
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:208: return this.versions.find({month}).sort({createdAt: 1, versionNumber: 1}).limit(500).lean();
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:213: if (!record) throw new NotFoundException('Monthly close record not found');
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:225: await this.audit.record(actor, 'monthly_financial_period_reopened', 'monthly_financial_close', String(record._id), `Reopened financial period ${record.month}`, { month: record.month, reason });
+
+============================================================
+MODULE: cashflow
+============================================================
+TypeScript files: 6
+
+FILE: apps\api\src\cashflow\cashflow.controller.spec.ts
+SHA256: 097B9A083DCDBB291D24CC426E52AC2F367A57EC50C568FB0BC603CA1D98A6A5
+
+FILE: apps\api\src\cashflow\cashflow.controller.ts
+SHA256: 946E801696A863C5AFBE49790340FC6C21ABD9FF7E0A6A493D48C36BCB64F92A
+
+FILE: apps\api\src\cashflow\cashflow.module.ts
+SHA256: 33D9CDF01DC20B619C79A2BDCD35D8D335D1855E37B7954A7172F7F25A929EAA
+
+FILE: apps\api\src\cashflow\cashflow.schema.ts
+SHA256: D60D3125987AAA5F25623F891D114A4C16E211D93E8D018DB8B48B5578A131DC
+
+FILE: apps\api\src\cashflow\cashflow.service.spec.ts
+SHA256: 36DFD7D1495FE76D73E5B00068BBCC417BCED6737C1CFCAFD7BB278F7B2622DA
+
+FILE: apps\api\src\cashflow\cashflow.service.ts
+SHA256: C979F7902C0025B4C6B4ABAEFA702604EF75D69E1BE174CBFDC545CF55328D73
+
+--- PATTERN: organizationId ---
+apps\api\src\cashflow\cashflow.controller.spec.ts:8: organizationId: orgId,
+apps\api\src\cashflow\cashflow.controller.ts:14: private async context(req: any, organizationId?: string) {
+apps\api\src\cashflow\cashflow.controller.ts:17: if (!organizationId) {
+apps\api\src\cashflow\cashflow.controller.ts:20: return requireFinanceOrganizationAccess(await this.organizationAccess.resolveContext(String(userId), organizationId));
+apps\api\src\cashflow\cashflow.controller.ts:26: @Headers('x-organization-id') organizationId?: string,
+apps\api\src\cashflow\cashflow.controller.ts:28: return this.service.dashboard(await this.context(req, organizationId));
+apps\api\src\cashflow\cashflow.controller.ts:34: @Headers('x-organization-id') organizationId?: string,
+apps\api\src\cashflow\cashflow.controller.ts:36: return this.service.listPositions(await this.context(req, organizationId));
+apps\api\src\cashflow\cashflow.controller.ts:43: @Headers('x-organization-id') organizationId?: string,
+apps\api\src\cashflow\cashflow.controller.ts:45: return this.service.createPosition(body, req.user, await this.context(req, organizationId));
+apps\api\src\cashflow\cashflow.controller.ts:51: @Headers('x-organization-id') organizationId?: string,
+apps\api\src\cashflow\cashflow.controller.ts:53: return this.service.listPlans(await this.context(req, organizationId));
+apps\api\src\cashflow\cashflow.controller.ts:60: @Headers('x-organization-id') organizationId?: string,
+apps\api\src\cashflow\cashflow.controller.ts:62: return this.service.createPlan(body, req.user, await this.context(req, organizationId));
+apps\api\src\cashflow\cashflow.controller.ts:68: @Headers('x-organization-id') organizationId?: string,
+apps\api\src\cashflow\cashflow.controller.ts:70: return this.service.listDecisions(await this.context(req, organizationId));
+apps\api\src\cashflow\cashflow.controller.ts:77: @Headers('x-organization-id') organizationId?: string,
+apps\api\src\cashflow\cashflow.controller.ts:79: return this.service.createDecision(body, req.user, await this.context(req, organizationId));
+apps\api\src\cashflow\cashflow.schema.ts:7: organizationId!: string;
+apps\api\src\cashflow\cashflow.schema.ts:23: CashPositionSchema.index({ organizationId: 1, asOfDate: -1, createdAt: -1 });
+apps\api\src\cashflow\cashflow.schema.ts:28: organizationId!: string;
+apps\api\src\cashflow\cashflow.schema.ts:68: CashflowPlanSchema.index({ organizationId: 1, planCode: 1 }, { unique: true });
+apps\api\src\cashflow\cashflow.schema.ts:69: CashflowPlanSchema.index({ organizationId: 1, periodStart: 1, periodEnd: 1, status: 1 });
+apps\api\src\cashflow\cashflow.schema.ts:74: organizationId!: string;
+apps\api\src\cashflow\cashflow.schema.ts:117: CapitalDecisionSchema.index({ organizationId: 1, decisionCode: 1 }, { unique: true });
+apps\api\src\cashflow\cashflow.schema.ts:118: CapitalDecisionSchema.index({ organizationId: 1, decisionDate: -1, createdAt: -1 });
+apps\api\src\cashflow\cashflow.service.spec.ts:10: organizationId: orgA,
+apps\api\src\cashflow\cashflow.service.spec.ts:79: expect(positions.find).toHaveBeenCalledWith({ organizationId: orgA });
+apps\api\src\cashflow\cashflow.service.spec.ts:93: expect(plans.find).toHaveBeenCalledWith({ organizationId: orgA });
+apps\api\src\cashflow\cashflow.service.spec.ts:104: expect(decisions.find).toHaveBeenCalledWith({ organizationId: orgA });
+apps\api\src\cashflow\cashflow.service.spec.ts:128: expect(positions.find).toHaveBeenCalledWith({ organizationId: orgA });
+apps\api\src\cashflow\cashflow.service.spec.ts:129: expect(plans.find).toHaveBeenCalledWith({ organizationId: orgA });
+apps\api\src\cashflow\cashflow.service.spec.ts:130: expect(decisions.find).toHaveBeenCalledWith({ organizationId: orgA });
+apps\api\src\cashflow\cashflow.service.spec.ts:160: organizationId: orgB,
+apps\api\src\cashflow\cashflow.service.spec.ts:174: organizationId: orgA,
+apps\api\src\cashflow\cashflow.service.spec.ts:185: { organizationId: orgA },
+apps\api\src\cashflow\cashflow.service.spec.ts:219: organizationId: orgB,
+apps\api\src\cashflow\cashflow.service.spec.ts:229: organizationId: orgA,
+apps\api\src\cashflow\cashflow.service.spec.ts:235: organizationId: orgA,
+apps\api\src\cashflow\cashflow.service.spec.ts:242: expect(document.organizationId).not.toBe(orgB);
+apps\api\src\cashflow\cashflow.service.spec.ts:253: { organizationId: orgA },
+apps\api\src\cashflow\cashflow.service.spec.ts:296: organizationId: orgA,
+apps\api\src\cashflow\cashflow.service.spec.ts:314: organizationId: orgB,
+apps\api\src\cashflow\cashflow.service.spec.ts:325: organizationId: orgA,
+apps\api\src\cashflow\cashflow.service.spec.ts:331: organizationId: orgA,
+apps\api\src\cashflow\cashflow.service.spec.ts:342: expect(document.organizationId).not.toBe(orgB);
+apps\api\src\cashflow\cashflow.service.spec.ts:354: organizationId: orgA,
+apps\api\src\cashflow\cashflow.service.ts:126: organizationId: context.organizationId,
+apps\api\src\cashflow\cashflow.service.ts:132: { tenantId: context.organizationId, actorEmail },
+apps\api\src\cashflow\cashflow.service.ts:137: { organizationId: context.organizationId },
+apps\api\src\cashflow\cashflow.service.ts:192: organizationId: context.organizationId,
+apps\api\src\cashflow\cashflow.service.ts:199: { tenantId: context.organizationId, actorEmail },
+apps\api\src\cashflow\cashflow.service.ts:204: { organizationId: context.organizationId },
+apps\api\src\cashflow\cashflow.service.ts:276: organizationId: context.organizationId,
+apps\api\src\cashflow\cashflow.service.ts:283: { tenantId: context.organizationId, actorEmail },
+apps\api\src\cashflow\cashflow.service.ts:289: organizationId: context.organizationId,
+
+--- PATTERN: organizationFilter ---
+apps\api\src\cashflow\cashflow.service.ts:10: import { organizationFilter } from '../organizations/organization-scope';
+apps\api\src\cashflow\cashflow.service.ts:47: this.positions.find(organizationFilter(context))
+apps\api\src\cashflow\cashflow.service.ts:49: this.plans.find(organizationFilter(context))
+apps\api\src\cashflow\cashflow.service.ts:51: this.decisions.find(organizationFilter(context))
+apps\api\src\cashflow\cashflow.service.ts:101: return this.positions.find(organizationFilter(context))
+apps\api\src\cashflow\cashflow.service.ts:146: return this.plans.find(organizationFilter(context))
+apps\api\src\cashflow\cashflow.service.ts:185: organizationFilter(context, { planCode }),
+apps\api\src\cashflow\cashflow.service.ts:213: return this.decisions.find(organizationFilter(context))
+apps\api\src\cashflow\cashflow.service.ts:268: organizationFilter(context, { decisionCode }),
+
+--- PATTERN: organizationDocument ---
+[NO MATCH]
+
+--- PATTERN: resolveContext ---
+apps\api\src\cashflow\cashflow.controller.spec.ts:29: resolveContext: jest.fn().mockResolvedValue(context),
+apps\api\src\cashflow\cashflow.controller.spec.ts:40: expect(organizationAccess.resolveContext).not.toHaveBeenCalled();
+apps\api\src\cashflow\cashflow.controller.spec.ts:49: expect(organizationAccess.resolveContext).not.toHaveBeenCalled();
+apps\api\src\cashflow\cashflow.controller.spec.ts:59: expect(organizationAccess.resolveContext).toHaveBeenCalledWith(
+apps\api\src\cashflow\cashflow.controller.spec.ts:72: expect(organizationAccess.resolveContext).toHaveBeenCalledWith(
+apps\api\src\cashflow\cashflow.controller.spec.ts:85: expect(organizationAccess.resolveContext).toHaveBeenCalledWith(
+apps\api\src\cashflow\cashflow.controller.spec.ts:100: expect(organizationAccess.resolveContext).toHaveBeenCalledWith(userId, orgId);
+apps\api\src\cashflow\cashflow.controller.spec.ts:126: expect(organizationAccess.resolveContext).toHaveBeenCalledWith(userId, orgId);
+apps\api\src\cashflow\cashflow.controller.spec.ts:135: organizationAccess.resolveContext.mockRejectedValue(
+apps\api\src\cashflow\cashflow.controller.spec.ts:150: organizationAccess.resolveContext.mockResolvedValue({
+apps\api\src\cashflow\cashflow.controller.ts:20: return requireFinanceOrganizationAccess(await this.organizationAccess.resolveContext(String(userId), organizationId));
+
+--- PATTERN: findById\( ---
+[NO MATCH]
+
+--- PATTERN: findOne\( ---
+apps\api\src\cashflow\cashflow.service.ts:184: const existing = await this.plans.findOne(
+apps\api\src\cashflow\cashflow.service.ts:267: const existing = await this.decisions.findOne(
+
+--- PATTERN: find\( ---
+apps\api\src\cashflow\cashflow.service.ts:47: this.positions.find(organizationFilter(context))
+apps\api\src\cashflow\cashflow.service.ts:49: this.plans.find(organizationFilter(context))
+apps\api\src\cashflow\cashflow.service.ts:51: this.decisions.find(organizationFilter(context))
+apps\api\src\cashflow\cashflow.service.ts:101: return this.positions.find(organizationFilter(context))
+apps\api\src\cashflow\cashflow.service.ts:146: return this.plans.find(organizationFilter(context))
+apps\api\src\cashflow\cashflow.service.ts:213: return this.decisions.find(organizationFilter(context))
+
+--- PATTERN: findOneAndUpdate\( ---
+[NO MATCH]
+
+--- PATTERN: updateOne\( ---
+[NO MATCH]
+
+--- PATTERN: updateMany\( ---
+[NO MATCH]
+
+--- PATTERN: deleteOne\( ---
+[NO MATCH]
+
+--- PATTERN: deleteMany\( ---
+[NO MATCH]
+
+--- PATTERN: aggregate\( ---
+[NO MATCH]
+
+--- PATTERN: sourceReference ---
+[NO MATCH]
+
+--- PATTERN: investigationId ---
+[NO MATCH]
+
+--- PATTERN: actionId ---
+[NO MATCH]
+
+--- PATTERN: evidenceId ---
+[NO MATCH]
+
+--- PATTERN: proposalId ---
+[NO MATCH]
+
+--- PATTERN: spendRecordId ---
+[NO MATCH]
+
+--- PATTERN: month ---
+[NO MATCH]
+
+============================================================
+MODULE: reinvestment-decision-engine
+============================================================
+TypeScript files: 3
+
+FILE: apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.controller.ts
+SHA256: 2E4BA2D6E15A7EB43D81DD4C55B2C3D04F1B20FAB9AF231F8ECF2D992F15EFD2
+
+FILE: apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.module.ts
+SHA256: 27DBA11113406DA62ADDA0CF98E2F0EF3A705D47ED78C6C4104256D6EF97152A
+
+FILE: apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.service.ts
+SHA256: C8F29844874364654B49258B0FFF40A76F65B003E217C99E7CE62847B728DE35
+
+--- PATTERN: organizationId ---
+[NO MATCH]
+
+--- PATTERN: organizationFilter ---
+[NO MATCH]
+
+--- PATTERN: organizationDocument ---
+[NO MATCH]
+
+--- PATTERN: resolveContext ---
+[NO MATCH]
+
+--- PATTERN: findById\( ---
+[NO MATCH]
+
+--- PATTERN: findOne\( ---
+[NO MATCH]
+
+--- PATTERN: find\( ---
+apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.service.ts:17: this.positions.find().sort({asOfDate:-1,createdAt:-1}).limit(1).lean(),
+apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.service.ts:18: this.plans.find().sort({periodStart:1}).limit(1000).lean(),
+apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.service.ts:19: this.decisions.find().sort({decisionDate:-1}).limit(1000).lean(),
+apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.service.ts:20: this.escalations.find({status:{$ne:'Resolved'}}).sort({createdAt:-1}).limit(1000).lean(),
+
+--- PATTERN: findOneAndUpdate\( ---
+[NO MATCH]
+
+--- PATTERN: updateOne\( ---
+[NO MATCH]
+
+--- PATTERN: updateMany\( ---
+[NO MATCH]
+
+--- PATTERN: deleteOne\( ---
+[NO MATCH]
+
+--- PATTERN: deleteMany\( ---
+[NO MATCH]
+
+--- PATTERN: aggregate\( ---
+[NO MATCH]
+
+--- PATTERN: sourceReference ---
+[NO MATCH]
+
+--- PATTERN: investigationId ---
+[NO MATCH]
+
+--- PATTERN: actionId ---
+[NO MATCH]
+
+--- PATTERN: evidenceId ---
+[NO MATCH]
+
+--- PATTERN: proposalId ---
+[NO MATCH]
+
+--- PATTERN: spendRecordId ---
+[NO MATCH]
+
+--- PATTERN: month ---
+[NO MATCH]
+
+============================================================
+MODULE: financial-reports
+============================================================
+TypeScript files: 3
+
+FILE: apps\api\src\financial-reports\financial-reports.controller.ts
+SHA256: 193B4B258F685AF246C3B117CAF459A2D6C74B6BD53EE694E1838B585F263E5E
+
+FILE: apps\api\src\financial-reports\financial-reports.module.ts
+SHA256: 1F83241516727FD13B5B0E39E50FBC633913B4FAC38425106A6C6BFCB4DBCF25
+
+FILE: apps\api\src\financial-reports\financial-reports.service.ts
+SHA256: A24CEC1D00E3303EFAE911F124FA80FF5DDEE723712DE4D4DA81742AA3D6837F
+
+--- PATTERN: organizationId ---
+[NO MATCH]
+
+--- PATTERN: organizationFilter ---
+[NO MATCH]
+
+--- PATTERN: organizationDocument ---
+[NO MATCH]
+
+--- PATTERN: resolveContext ---
+[NO MATCH]
+
+--- PATTERN: findById\( ---
+[NO MATCH]
+
+--- PATTERN: findOne\( ---
+[NO MATCH]
+
+--- PATTERN: find\( ---
+apps\api\src\financial-reports\financial-reports.service.ts:19: const records = await this.model.find({ date: { $gte: start, $lt: end } })
+
+--- PATTERN: findOneAndUpdate\( ---
+[NO MATCH]
+
+--- PATTERN: updateOne\( ---
+[NO MATCH]
+
+--- PATTERN: updateMany\( ---
+[NO MATCH]
+
+--- PATTERN: deleteOne\( ---
+[NO MATCH]
+
+--- PATTERN: deleteMany\( ---
+[NO MATCH]
+
+--- PATTERN: aggregate\( ---
+[NO MATCH]
+
+--- PATTERN: sourceReference ---
+[NO MATCH]
+
+--- PATTERN: investigationId ---
+[NO MATCH]
+
+--- PATTERN: actionId ---
+apps\api\src\financial-reports\financial-reports.service.ts:20: .sort({ date: 1, transactionId: 1 })
+apps\api\src\financial-reports\financial-reports.service.ts:72: transactionId: r.transactionId,
+
+--- PATTERN: evidenceId ---
+[NO MATCH]
+
+--- PATTERN: proposalId ---
+[NO MATCH]
+
+--- PATTERN: spendRecordId ---
+[NO MATCH]
+
+--- PATTERN: month ---
+apps\api\src\financial-reports\financial-reports.controller.ts:10: @Get('monthly')
+apps\api\src\financial-reports\financial-reports.controller.ts:11: monthly(@Query('month') month?: string) {
+apps\api\src\financial-reports\financial-reports.controller.ts:12: return this.service.monthly(month);
+apps\api\src\financial-reports\financial-reports.service.ts:10: async monthly(month?: string) {
+apps\api\src\financial-reports\financial-reports.service.ts:11: const selectedMonth = month || new Date().toISOString().slice(0, 7);
+apps\api\src\financial-reports\financial-reports.service.ts:12: if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(selectedMonth)) {
+apps\api\src\financial-reports\financial-reports.service.ts:13: throw new BadRequestException('month must use YYYY-MM format');
+apps\api\src\financial-reports\financial-reports.service.ts:15: const [year, monthNumber] = selectedMonth.split('-').map(Number);
+apps\api\src\financial-reports\financial-reports.service.ts:16: const start = new Date(Date.UTC(year, monthNumber - 1, 1));
+apps\api\src\financial-reports\financial-reports.service.ts:17: const end = new Date(Date.UTC(year, monthNumber, 1));
+apps\api\src\financial-reports\financial-reports.service.ts:63: month: selectedMonth,
+
+========== CROSS-MODULE CONSUMER MAP ==========
+
+--- CONSUMERS OF FinancialInvestigation ---
+apps\api\src\financial-governance\financial-governance.module.ts:5: import { FinancialInvestigation, FinancialInvestigationSchema } from '../financial-investigations/financial-investigation.schema';
+apps\api\src\financial-governance\financial-governance.module.ts:12: { name: FinancialInvestigation.name, schema: FinancialInvestigationSchema },
+apps\api\src\financial-governance\financial-governance.service.ts:4: import { FinancialInvestigation } from '../financial-investigations/financial-investigation.schema';
+apps\api\src\financial-governance\financial-governance.service.ts:12: @InjectModel(FinancialInvestigation.name) private readonly investigations: Model<FinancialInvestigation>,
+apps\api\src\financial-audit-trail\financial-audit-trail.module.ts:8: import { FinancialInvestigation, FinancialInvestigationSchema } from '../financial-investigations/financial-investigation.schema';
+apps\api\src\financial-audit-trail\financial-audit-trail.module.ts:17: { name: FinancialInvestigation.name, schema: FinancialInvestigationSchema },
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:8: import { FinancialInvestigation } from '../financial-investigations/financial-investigation.schema';
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:18: @InjectModel(FinancialInvestigation.name) private readonly investigations: Model<FinancialInvestigation>,
+apps\api\src\financial-control-report\financial-control-report.module.ts:7: import { FinancialInvestigation, FinancialInvestigationSchema } from '../financial-investigations/financial-investigation.schema';
+apps\api\src\financial-control-report\financial-control-report.module.ts:15: { name: FinancialInvestigation.name, schema: FinancialInvestigationSchema },
+apps\api\src\financial-control-report\financial-control-report.service.ts:6: import { FinancialInvestigation } from '../financial-investigations/financial-investigation.schema';
+apps\api\src\financial-control-report\financial-control-report.service.ts:15: @InjectModel(FinancialInvestigation.name) private readonly investigations: Model<FinancialInvestigation>,
+apps\api\src\financial-escalations\financial-escalations.module.ts:6: import { FinancialInvestigation, FinancialInvestigationSchema } from '../financial-investigations/financial-investigation.schema';
+apps\api\src\financial-escalations\financial-escalations.module.ts:15: { name: FinancialInvestigation.name, schema: FinancialInvestigationSchema },
+apps\api\src\financial-escalations\financial-escalations.service.ts:6: import { FinancialInvestigation } from '../financial-investigations/financial-investigation.schema';
+apps\api\src\financial-escalations\financial-escalations.service.ts:16: @InjectModel(FinancialInvestigation.name) private readonly investigations: Model<FinancialInvestigation>,
+apps\api\src\financial-action-centre\financial-action-centre.module.ts:6: import { FinancialInvestigation, FinancialInvestigationSchema } from '../financial-investigations/financial-investigation.schema';
+apps\api\src\financial-action-centre\financial-action-centre.module.ts:12: { name: FinancialInvestigation.name, schema: FinancialInvestigationSchema },
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:5: import { FinancialInvestigation } from '../financial-investigations/financial-investigation.schema';
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:14: @InjectModel(FinancialInvestigation.name) private readonly investigations: Model<FinancialInvestigation>,
+apps\api\src\financial-investigations\dto.ts:3: export class CreateFinancialInvestigationDto {
+apps\api\src\financial-investigations\dto.ts:42: export class UpdateFinancialInvestigationDto {
+apps\api\src\financial-investigations\financial-investigation.controller.spec.ts:2: import { FinancialInvestigationController } from './financial-investigation.controller';
+apps\api\src\financial-investigations\financial-investigation.controller.spec.ts:4: describe('FinancialInvestigationController tenant boundary', () => {
+apps\api\src\financial-investigations\financial-investigation.controller.spec.ts:14: let controller: FinancialInvestigationController;
+apps\api\src\financial-investigations\financial-investigation.controller.spec.ts:29: controller = new FinancialInvestigationController(
+apps\api\src\financial-investigations\financial-investigation.controller.ts:15: import { FinancialInvestigationService } from './financial-investigation.service';
+apps\api\src\financial-investigations\financial-investigation.controller.ts:17: CreateFinancialInvestigationDto,
+apps\api\src\financial-investigations\financial-investigation.controller.ts:18: UpdateFinancialInvestigationDto,
+apps\api\src\financial-investigations\financial-investigation.controller.ts:22: export class FinancialInvestigationController {
+apps\api\src\financial-investigations\financial-investigation.controller.ts:24: private readonly service: FinancialInvestigationService,
+apps\api\src\financial-investigations\financial-investigation.controller.ts:76: @Body() dto: CreateFinancialInvestigationDto,
+apps\api\src\financial-investigations\financial-investigation.controller.ts:87: @Body() dto: UpdateFinancialInvestigationDto,
+apps\api\src\financial-investigations\financial-investigation.module.ts:6: FinancialInvestigation,
+apps\api\src\financial-investigations\financial-investigation.module.ts:7: FinancialInvestigationSchema,
+apps\api\src\financial-investigations\financial-investigation.module.ts:9: import { FinancialInvestigationController } from './financial-investigation.controller';
+apps\api\src\financial-investigations\financial-investigation.module.ts:10: import { FinancialInvestigationService } from './financial-investigation.service';
+apps\api\src\financial-investigations\financial-investigation.module.ts:16: name: FinancialInvestigation.name,
+apps\api\src\financial-investigations\financial-investigation.module.ts:17: schema: FinancialInvestigationSchema,
+apps\api\src\financial-investigations\financial-investigation.module.ts:23: controllers: [FinancialInvestigationController],
+apps\api\src\financial-investigations\financial-investigation.module.ts:24: providers: [FinancialInvestigationService],
+apps\api\src\financial-investigations\financial-investigation.module.ts:26: export class FinancialInvestigationModule {}
+apps\api\src\financial-investigations\financial-investigation.schema.ts:4: export class FinancialInvestigation {
+apps\api\src\financial-investigations\financial-investigation.schema.ts:78: export const FinancialInvestigationSchema =
+apps\api\src\financial-investigations\financial-investigation.schema.ts:79: SchemaFactory.createForClass(FinancialInvestigation);
+apps\api\src\financial-investigations\financial-investigation.schema.ts:83: FinancialInvestigationSchema.index({
+apps\api\src\financial-investigations\financial-investigation.schema.ts:88: FinancialInvestigationSchema.index({
+apps\api\src\financial-investigations\financial-investigation.schema.ts:94: FinancialInvestigationSchema.index({
+apps\api\src\financial-investigations\financial-investigation.schema.ts:101: FinancialInvestigationSchema.index({ status: 1, dueDate: 1 });
+apps\api\src\financial-investigations\financial-investigation.schema.ts:102: FinancialInvestigationSchema.index({ month: 1, createdAt: -1 });
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:2: import { FinancialInvestigationService } from './financial-investigation.service';
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:5: describe('FinancialInvestigationService tenant isolation', () => {
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:22: let service: FinancialInvestigationService;
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:65: service = new FinancialInvestigationService(model, audit, uow);
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:160: 'FinancialInvestigation',
+apps\api\src\financial-investigations\financial-investigation.service.spec.ts:233: 'FinancialInvestigation',
+apps\api\src\financial-investigations\financial-investigation.service.ts:17: CreateFinancialInvestigationDto,
+apps\api\src\financial-investigations\financial-investigation.service.ts:18: UpdateFinancialInvestigationDto,
+apps\api\src\financial-investigations\financial-investigation.service.ts:20: import { FinancialInvestigation } from './financial-investigation.schema';
+apps\api\src\financial-investigations\financial-investigation.service.ts:23: export class FinancialInvestigationService {
+apps\api\src\financial-investigations\financial-investigation.service.ts:25: @InjectModel(FinancialInvestigation.name)
+apps\api\src\financial-investigations\financial-investigation.service.ts:26: private readonly model: Model<FinancialInvestigation>,
+apps\api\src\financial-investigations\financial-investigation.service.ts:81: dto: CreateFinancialInvestigationDto,
+apps\api\src\financial-investigations\financial-investigation.service.ts:140: 'FinancialInvestigation',
+apps\api\src\financial-investigations\financial-investigation.service.ts:160: dto: UpdateFinancialInvestigationDto,
+apps\api\src\financial-investigations\financial-investigation.service.ts:269: 'FinancialInvestigation',
+
+--- CONSUMERS OF FinancialAction ---
+apps\api\src\financial-audit-trail\financial-audit-trail.module.ts:7: import { FinancialAction, FinancialActionSchema } from '../financial-action-centre/financial-action.schema';
+apps\api\src\financial-audit-trail\financial-audit-trail.module.ts:16: { name: FinancialAction.name, schema: FinancialActionSchema },
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:7: import { FinancialAction } from '../financial-action-centre/financial-action.schema';
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:17: @InjectModel(FinancialAction.name) private readonly actions: Model<FinancialAction>,
+apps\api\src\financial-control-performance\financial-control-performance.module.ts:6: import { FinancialAction, FinancialActionSchema } from '../financial-action-centre/financial-action.schema';
+apps\api\src\financial-control-performance\financial-control-performance.module.ts:10: {name:FinancialAction.name,schema:FinancialActionSchema},
+apps\api\src\financial-control-performance\financial-control-performance.service.ts:5: import { FinancialAction } from '../financial-action-centre/financial-action.schema';
+apps\api\src\financial-control-performance\financial-control-performance.service.ts:11: @InjectModel(FinancialAction.name) private readonly actions: Model<FinancialAction>,
+apps\api\src\financial-control-report\financial-control-report.module.ts:6: import { FinancialAction, FinancialActionSchema } from '../financial-action-centre/financial-action.schema';
+apps\api\src\financial-control-report\financial-control-report.module.ts:14: { name: FinancialAction.name, schema: FinancialActionSchema },
+apps\api\src\financial-control-report\financial-control-report.service.ts:5: import { FinancialAction } from '../financial-action-centre/financial-action.schema';
+apps\api\src\financial-control-report\financial-control-report.service.ts:14: @InjectModel(FinancialAction.name) private readonly actions: Model<FinancialAction>,
+apps\api\src\financial-escalations\financial-escalations.module.ts:7: import { FinancialAction, FinancialActionSchema } from '../financial-action-centre/financial-action.schema';
+apps\api\src\financial-escalations\financial-escalations.module.ts:16: { name: FinancialAction.name, schema: FinancialActionSchema },
+apps\api\src\financial-escalations\financial-escalations.service.ts:7: import { FinancialAction } from '../financial-action-centre/financial-action.schema';
+apps\api\src\financial-escalations\financial-escalations.service.ts:17: @InjectModel(FinancialAction.name) private readonly actions: Model<FinancialAction>,
+apps\api\src\financial-action-centre\financial-action-centre.controller.ts:3: import { FinancialActionCentreService } from './financial-action-centre.service';
+apps\api\src\financial-action-centre\financial-action-centre.controller.ts:8: export class FinancialActionCentreController {
+apps\api\src\financial-action-centre\financial-action-centre.controller.ts:9: constructor(private readonly service: FinancialActionCentreService) {}
+apps\api\src\financial-action-centre\financial-action-centre.module.ts:3: import { FinancialActionCentreController } from './financial-action-centre.controller';
+apps\api\src\financial-action-centre\financial-action-centre.module.ts:4: import { FinancialAction, FinancialActionSchema } from './financial-action.schema';
+apps\api\src\financial-action-centre\financial-action-centre.module.ts:5: import { FinancialActionCentreService } from './financial-action-centre.service';
+apps\api\src\financial-action-centre\financial-action-centre.module.ts:11: { name: FinancialAction.name, schema: FinancialActionSchema },
+apps\api\src\financial-action-centre\financial-action-centre.module.ts:15: controllers: [FinancialActionCentreController],
+apps\api\src\financial-action-centre\financial-action-centre.module.ts:16: providers: [FinancialActionCentreService],
+apps\api\src\financial-action-centre\financial-action-centre.module.ts:18: export class FinancialActionCentreModule {}
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:8: import { FinancialAction } from './financial-action.schema';
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:11: export class FinancialActionCentreService {
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:13: @InjectModel(FinancialAction.name) private readonly actions: Model<FinancialAction>,
+apps\api\src\financial-action-centre\financial-action.schema.ts:4: export type FinancialActionDocument = HydratedDocument<FinancialAction>;
+apps\api\src\financial-action-centre\financial-action.schema.ts:6: export class FinancialAction {
+apps\api\src\financial-action-centre\financial-action.schema.ts:23: export const FinancialActionSchema = SchemaFactory.createForClass(FinancialAction);
+apps\api\src\financial-action-centre\financial-action.schema.ts:24: FinancialActionSchema.index({ sourceType: 1, sourceReference: 1 }, { unique: true });
+apps\api\src\financial-evidence\financial-evidence.module.ts:6: import { FinancialAction, FinancialActionSchema } from '../financial-action-centre/financial-action.schema';
+apps\api\src\financial-evidence\financial-evidence.module.ts:9: { name: FinancialAction.name, schema: FinancialActionSchema },
+apps\api\src\financial-evidence\financial-evidence.service.ts:5: import { FinancialAction } from '../financial-action-centre/financial-action.schema';
+apps\api\src\financial-evidence\financial-evidence.service.ts:13: @InjectModel(FinancialAction.name) private readonly actions: Model<FinancialAction>,
+
+--- CONSUMERS OF FinancialEvidence ---
+apps\api\src\financial-audit-trail\financial-audit-trail.module.ts:6: import { FinancialEvidence, FinancialEvidenceSchema } from '../financial-evidence/financial-evidence.schema';
+apps\api\src\financial-audit-trail\financial-audit-trail.module.ts:15: { name: FinancialEvidence.name, schema: FinancialEvidenceSchema },
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:6: import { FinancialEvidence } from '../financial-evidence/financial-evidence.schema';
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:16: @InjectModel(FinancialEvidence.name) private readonly evidence: Model<FinancialEvidence>,
+apps\api\src\financial-control-report\financial-control-report.module.ts:8: import { FinancialEvidence, FinancialEvidenceSchema } from '../financial-evidence/financial-evidence.schema';
+apps\api\src\financial-control-report\financial-control-report.module.ts:16: { name: FinancialEvidence.name, schema: FinancialEvidenceSchema },
+apps\api\src\financial-control-report\financial-control-report.service.ts:7: import { FinancialEvidence } from '../financial-evidence/financial-evidence.schema';
+apps\api\src\financial-control-report\financial-control-report.service.ts:16: @InjectModel(FinancialEvidence.name) private readonly evidence: Model<FinancialEvidence>,
+apps\api\src\financial-escalations\financial-escalations.module.ts:8: import { FinancialEvidence, FinancialEvidenceSchema } from '../financial-evidence/financial-evidence.schema';
+apps\api\src\financial-escalations\financial-escalations.module.ts:17: { name: FinancialEvidence.name, schema: FinancialEvidenceSchema },
+apps\api\src\financial-escalations\financial-escalations.service.ts:8: import { FinancialEvidence } from '../financial-evidence/financial-evidence.schema';
+apps\api\src\financial-escalations\financial-escalations.service.ts:18: @InjectModel(FinancialEvidence.name) private readonly evidence: Model<FinancialEvidence>,
+apps\api\src\financial-evidence\financial-evidence.controller.ts:3: import { FinancialEvidenceService } from './financial-evidence.service';
+apps\api\src\financial-evidence\financial-evidence.controller.ts:8: export class FinancialEvidenceController {
+apps\api\src\financial-evidence\financial-evidence.controller.ts:9: constructor(private readonly service: FinancialEvidenceService) {}
+apps\api\src\financial-evidence\financial-evidence.module.ts:3: import { FinancialEvidenceController } from './financial-evidence.controller';
+apps\api\src\financial-evidence\financial-evidence.module.ts:4: import { FinancialEvidenceService } from './financial-evidence.service';
+apps\api\src\financial-evidence\financial-evidence.module.ts:5: import { FinancialEvidence, FinancialEvidenceSchema } from './financial-evidence.schema';
+apps\api\src\financial-evidence\financial-evidence.module.ts:8: { name: FinancialEvidence.name, schema: FinancialEvidenceSchema },
+apps\api\src\financial-evidence\financial-evidence.module.ts:10: ])], controllers: [FinancialEvidenceController], providers: [FinancialEvidenceService] })
+apps\api\src\financial-evidence\financial-evidence.module.ts:11: export class FinancialEvidenceModule {}
+apps\api\src\financial-evidence\financial-evidence.schema.ts:3: export type FinancialEvidenceDocument = HydratedDocument<FinancialEvidence>;
+apps\api\src\financial-evidence\financial-evidence.schema.ts:5: export class FinancialEvidence {
+apps\api\src\financial-evidence\financial-evidence.schema.ts:19: export const FinancialEvidenceSchema = SchemaFactory.createForClass(FinancialEvidence);
+apps\api\src\financial-evidence\financial-evidence.service.ts:6: import { FinancialEvidence } from './financial-evidence.schema';
+apps\api\src\financial-evidence\financial-evidence.service.ts:10: export class FinancialEvidenceService {
+apps\api\src\financial-evidence\financial-evidence.service.ts:12: @InjectModel(FinancialEvidence.name) private readonly evidence: Model<FinancialEvidence>,
+
+--- CONSUMERS OF FinancialEscalation ---
+apps\api\src\financial-control-performance\financial-control-performance.module.ts:5: import { FinancialEscalation, FinancialEscalationSchema } from '../financial-escalations/financial-escalations.schema';
+apps\api\src\financial-control-performance\financial-control-performance.module.ts:9: {name:FinancialEscalation.name,schema:FinancialEscalationSchema},
+apps\api\src\financial-control-performance\financial-control-performance.service.ts:4: import { FinancialEscalation } from '../financial-escalations/financial-escalations.schema';
+apps\api\src\financial-control-performance\financial-control-performance.service.ts:10: @InjectModel(FinancialEscalation.name) private readonly escalations: Model<FinancialEscalation>,
+apps\api\src\financial-control-report\financial-control-report.module.ts:5: import { FinancialEscalation, FinancialEscalationSchema } from '../financial-escalations/financial-escalations.schema';
+apps\api\src\financial-control-report\financial-control-report.module.ts:13: { name: FinancialEscalation.name, schema: FinancialEscalationSchema },
+apps\api\src\financial-control-report\financial-control-report.service.ts:4: import { FinancialEscalation } from '../financial-escalations/financial-escalations.schema';
+apps\api\src\financial-control-report\financial-control-report.service.ts:13: @InjectModel(FinancialEscalation.name) private readonly escalations: Model<FinancialEscalation>,
+apps\api\src\financial-escalations\financial-escalations.controller.ts:3: import { FinancialEscalationsService } from './financial-escalations.service';
+apps\api\src\financial-escalations\financial-escalations.controller.ts:7: export class FinancialEscalationsController {
+apps\api\src\financial-escalations\financial-escalations.controller.ts:8: constructor(private readonly service: FinancialEscalationsService) {}
+apps\api\src\financial-escalations\financial-escalations.module.ts:3: import { FinancialEscalationsController } from './financial-escalations.controller';
+apps\api\src\financial-escalations\financial-escalations.module.ts:4: import { FinancialEscalationsService } from './financial-escalations.service';
+apps\api\src\financial-escalations\financial-escalations.module.ts:5: import { FinancialEscalation, FinancialEscalationSchema } from './financial-escalations.schema';
+apps\api\src\financial-escalations\financial-escalations.module.ts:13: { name: FinancialEscalation.name, schema: FinancialEscalationSchema },
+apps\api\src\financial-escalations\financial-escalations.module.ts:14: { name: FinancialEscalation.name, schema: FinancialEscalationSchema },
+apps\api\src\financial-escalations\financial-escalations.module.ts:20: controllers: [FinancialEscalationsController],
+apps\api\src\financial-escalations\financial-escalations.module.ts:21: providers: [FinancialEscalationsService],
+apps\api\src\financial-escalations\financial-escalations.module.ts:23: export class FinancialEscalationsModule {}
+apps\api\src\financial-escalations\financial-escalations.schema.ts:3: export type FinancialEscalationDocument = HydratedDocument<FinancialEscalation>;
+apps\api\src\financial-escalations\financial-escalations.schema.ts:5: export class FinancialEscalation {
+apps\api\src\financial-escalations\financial-escalations.schema.ts:20: export const FinancialEscalationSchema = SchemaFactory.createForClass(FinancialEscalation);
+apps\api\src\financial-escalations\financial-escalations.schema.ts:21: FinancialEscalationSchema.index({ sourceType: 1, sourceReference: 1 }, { unique: true });
+apps\api\src\financial-escalations\financial-escalations.service.ts:5: import { FinancialEscalation } from './financial-escalations.schema';
+apps\api\src\financial-escalations\financial-escalations.service.ts:13: export class FinancialEscalationsService {
+apps\api\src\financial-escalations\financial-escalations.service.ts:15: @InjectModel(FinancialEscalation.name) private readonly escalations: Model<FinancialEscalation>,
+apps\api\src\capital-allocation\capital-allocation.module.ts:5: import { FinancialEscalation,FinancialEscalationSchema } from '../financial-escalations/financial-escalations.schema';
+apps\api\src\capital-allocation\capital-allocation.module.ts:15: {name:FinancialEscalation.name,schema:FinancialEscalationSchema},
+apps\api\src\capital-allocation\capital-allocation.service.ts:7: import { FinancialEscalation } from '../financial-escalations/financial-escalations.schema';
+apps\api\src\capital-allocation\capital-allocation.service.ts:16: @InjectModel(FinancialEscalation.name) private escalations:Model<FinancialEscalation>,
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:5: import { FinancialEscalation, FinancialEscalationSchema } from '../financial-escalations/financial-escalations.schema';
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:17: { name: FinancialEscalation.name, schema: FinancialEscalationSchema },
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:7: import { FinancialEscalation } from '../financial-escalations/financial-escalations.schema';
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:25: @InjectModel(FinancialEscalation.name) private escalations: Model<FinancialEscalation>,
+apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.module.ts:6: import { FinancialEscalation,FinancialEscalationSchema } from '../financial-escalations/financial-escalations.schema';
+apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.module.ts:12: {name:FinancialEscalation.name,schema:FinancialEscalationSchema},
+apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.service.ts:5: import { FinancialEscalation } from '../financial-escalations/financial-escalations.schema';
+apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.service.ts:13: @InjectModel(FinancialEscalation.name) private escalations:Model<FinancialEscalation>,
+
+--- CONSUMERS OF FinancialReconciliation ---
+apps\api\src\financial-governance\financial-governance.module.ts:6: import { FinancialReconciliation, FinancialReconciliationSchema } from '../financial-reconciliation/financial-reconciliation.schema';
+apps\api\src\financial-governance\financial-governance.module.ts:13: { name: FinancialReconciliation.name, schema: FinancialReconciliationSchema },
+apps\api\src\financial-governance\financial-governance.service.ts:5: import { FinancialReconciliation } from '../financial-reconciliation/financial-reconciliation.schema';
+apps\api\src\financial-governance\financial-governance.service.ts:13: @InjectModel(FinancialReconciliation.name) private readonly reconciliations: Model<FinancialReconciliation>,
+apps\api\src\financial-audit-trail\financial-audit-trail.module.ts:9: import { FinancialReconciliation, FinancialReconciliationSchema } from '../financial-reconciliation/financial-reconciliation.schema';
+apps\api\src\financial-audit-trail\financial-audit-trail.module.ts:18: { name: FinancialReconciliation.name, schema: FinancialReconciliationSchema },
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:9: import { FinancialReconciliation } from '../financial-reconciliation/financial-reconciliation.schema';
+apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:19: @InjectModel(FinancialReconciliation.name) private readonly reconciliations: Model<FinancialReconciliation>,
+apps\api\src\financial-control-report\financial-control-report.module.ts:9: import { FinancialReconciliation, FinancialReconciliationSchema } from '../financial-reconciliation/financial-reconciliation.schema';
+apps\api\src\financial-control-report\financial-control-report.module.ts:17: { name: FinancialReconciliation.name, schema: FinancialReconciliationSchema },
+apps\api\src\financial-control-report\financial-control-report.service.ts:8: import { FinancialReconciliation } from '../financial-reconciliation/financial-reconciliation.schema';
+apps\api\src\financial-control-report\financial-control-report.service.ts:17: @InjectModel(FinancialReconciliation.name) private readonly reconciliations: Model<FinancialReconciliation>,
+apps\api\src\financial-escalations\financial-escalations.module.ts:9: import { FinancialReconciliation, FinancialReconciliationSchema } from '../financial-reconciliation/financial-reconciliation.schema';
+apps\api\src\financial-escalations\financial-escalations.module.ts:18: { name: FinancialReconciliation.name, schema: FinancialReconciliationSchema },
+apps\api\src\financial-escalations\financial-escalations.service.ts:9: import { FinancialReconciliation } from '../financial-reconciliation/financial-reconciliation.schema';
+apps\api\src\financial-escalations\financial-escalations.service.ts:19: @InjectModel(FinancialReconciliation.name) private readonly reconciliations: Model<FinancialReconciliation>,
+apps\api\src\financial-action-centre\financial-action-centre.module.ts:7: import { FinancialReconciliation, FinancialReconciliationSchema } from '../financial-reconciliation/financial-reconciliation.schema';
+apps\api\src\financial-action-centre\financial-action-centre.module.ts:13: { name: FinancialReconciliation.name, schema: FinancialReconciliationSchema },
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:6: import { FinancialReconciliation } from '../financial-reconciliation/financial-reconciliation.schema';
+apps\api\src\financial-action-centre\financial-action-centre.service.ts:15: @InjectModel(FinancialReconciliation.name) private readonly reconciliations: Model<FinancialReconciliation>,
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:2: import { FinancialReconciliationController } from './financial-reconciliation.controller';
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:4: describe('FinancialReconciliationController', () => {
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:5: let controller: FinancialReconciliationController;
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:33: controller = new FinancialReconciliationController(
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts:16: import { FinancialReconciliationService } from './financial-reconciliation.service';
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts:20: export class FinancialReconciliationController {
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts:22: private readonly service: FinancialReconciliationService,
+apps\api\src\financial-reconciliation\financial-reconciliation.module.ts:6: FinancialReconciliation,
+apps\api\src\financial-reconciliation\financial-reconciliation.module.ts:7: FinancialReconciliationSchema,
+apps\api\src\financial-reconciliation\financial-reconciliation.module.ts:9: import { FinancialReconciliationController } from './financial-reconciliation.controller';
+apps\api\src\financial-reconciliation\financial-reconciliation.module.ts:10: import { FinancialReconciliationService } from './financial-reconciliation.service';
+apps\api\src\financial-reconciliation\financial-reconciliation.module.ts:16: { name: FinancialReconciliation.name, schema: FinancialReconciliationSchema },
+apps\api\src\financial-reconciliation\financial-reconciliation.module.ts:22: controllers: [FinancialReconciliationController],
+apps\api\src\financial-reconciliation\financial-reconciliation.module.ts:23: providers: [FinancialReconciliationService],
+apps\api\src\financial-reconciliation\financial-reconciliation.module.ts:25: export class FinancialReconciliationModule {}
+apps\api\src\financial-reconciliation\financial-reconciliation.schema.ts:4: export class FinancialReconciliation {
+apps\api\src\financial-reconciliation\financial-reconciliation.schema.ts:25: export const FinancialReconciliationSchema =
+apps\api\src\financial-reconciliation\financial-reconciliation.schema.ts:26: SchemaFactory.createForClass(FinancialReconciliation);
+apps\api\src\financial-reconciliation\financial-reconciliation.schema.ts:29: FinancialReconciliationSchema.index(
+apps\api\src\financial-reconciliation\financial-reconciliation.schema.ts:35: FinancialReconciliationSchema.index({
+apps\api\src\financial-reconciliation\financial-reconciliation.schema.ts:40: FinancialReconciliationSchema.index({ month: -1, createdAt: -1 });
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:6: import { FinancialReconciliationService } from './financial-reconciliation.service';
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:8: describe('FinancialReconciliationService', () => {
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:9: let service: FinancialReconciliationService;
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:68: service = new FinancialReconciliationService(
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:16: import { FinancialReconciliation } from './financial-reconciliation.schema';
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:23: export class FinancialReconciliationService {
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:25: @InjectModel(FinancialReconciliation.name)
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:26: private readonly reconciliations: Model<FinancialReconciliation>,
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:4: import { FinancialReconciliation, FinancialReconciliationSchema } from '../financial-reconciliation/financial-reconciliation.schema';
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:16: { name: FinancialReconciliation.name, schema: FinancialReconciliationSchema },
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:6: import { FinancialReconciliation } from '../financial-reconciliation/financial-reconciliation.schema';
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:24: @InjectModel(FinancialReconciliation.name) private reconciliations: Model<FinancialReconciliation>,
+
+--- CONSUMERS OF CapitalAllocationProposal ---
+apps\api\src\capital-allocation\capital-allocation.module.ts:6: import { CapitalAllocationPolicy,CapitalAllocationPolicySchema,CapitalAllocationProposal,CapitalAllocationProposalSchema } from './capital-allocation.schema';
+apps\api\src\capital-allocation\capital-allocation.module.ts:11: {name:CapitalAllocationProposal.name,schema:CapitalAllocationProposalSchema},
+apps\api\src\capital-allocation\capital-allocation.schema.ts:16: export class CapitalAllocationProposal {
+apps\api\src\capital-allocation\capital-allocation.schema.ts:30: export type CapitalAllocationProposalDocument=HydratedDocument<CapitalAllocationProposal>;
+apps\api\src\capital-allocation\capital-allocation.schema.ts:31: export const CapitalAllocationProposalSchema=SchemaFactory.createForClass(CapitalAllocationProposal);
+apps\api\src\capital-allocation\capital-allocation.schema.ts:32: CapitalAllocationProposalSchema.index({businessLine:1,status:1});
+apps\api\src\capital-allocation\capital-allocation.service.ts:6: import { CapitalAllocationPolicy, CapitalAllocationProposal } from './capital-allocation.schema';
+apps\api\src\capital-allocation\capital-allocation.service.ts:12: @InjectModel(CapitalAllocationProposal.name) private proposals:Model<CapitalAllocationProposal>,
+apps\api\src\capital-spend-verification\capital-spend-verification.module.ts:4: import { CapitalAllocationProposal,CapitalAllocationProposalSchema } from '../capital-allocation/capital-allocation.schema';
+apps\api\src\capital-spend-verification\capital-spend-verification.module.ts:10: {name:CapitalAllocationProposal.name,schema:CapitalAllocationProposalSchema},
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:5: import { CapitalAllocationProposal } from '../capital-allocation/capital-allocation.schema';
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:12: @InjectModel(CapitalAllocationProposal.name) private proposals:Model<CapitalAllocationProposal>,
+
+--- CONSUMERS OF CapitalSpendRecord ---
+apps\api\src\capital-spend-verification\capital-spend-verification.module.ts:5: import { CapitalSpendRecord,CapitalSpendRecordSchema } from './capital-spend-verification.schema';
+apps\api\src\capital-spend-verification\capital-spend-verification.module.ts:11: {name:CapitalSpendRecord.name,schema:CapitalSpendRecordSchema},
+apps\api\src\capital-spend-verification\capital-spend-verification.schema.ts:4: export class CapitalSpendRecord {
+apps\api\src\capital-spend-verification\capital-spend-verification.schema.ts:23: export type CapitalSpendRecordDocument=HydratedDocument<CapitalSpendRecord>;
+apps\api\src\capital-spend-verification\capital-spend-verification.schema.ts:24: export const CapitalSpendRecordSchema=SchemaFactory.createForClass(CapitalSpendRecord);
+apps\api\src\capital-spend-verification\capital-spend-verification.schema.ts:25: CapitalSpendRecordSchema.index({proposalId:1,status:1});
+apps\api\src\capital-spend-verification\capital-spend-verification.schema.ts:26: CapitalSpendRecordSchema.index({businessLine:1,spendDate:1});
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:6: import { CapitalSpendRecord } from './capital-spend-verification.schema';
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:11: @InjectModel(CapitalSpendRecord.name) private spends:Model<CapitalSpendRecord>,
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:6: import { CapitalSpendRecord, CapitalSpendRecordSchema } from '../capital-spend-verification/capital-spend-verification.schema';
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:18: { name: CapitalSpendRecord.name, schema: CapitalSpendRecordSchema },
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:8: import { CapitalSpendRecord } from '../capital-spend-verification/capital-spend-verification.schema';
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:26: @InjectModel(CapitalSpendRecord.name) private spends: Model<CapitalSpendRecord>,
+
+--- CONSUMERS OF MonthlyFinancialClose ---
+apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts:3: import { MonthlyFinancialCloseService } from './monthly-financial-close.service';
+apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts:10: export class MonthlyFinancialCloseController {
+apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts:11: constructor(private readonly service: MonthlyFinancialCloseService) {}
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:7: import { MonthlyFinancialClose, MonthlyFinancialCloseSchema } from './monthly-financial-close.schema';
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:8: import { MonthlyFinancialCloseController } from './monthly-financial-close.controller';
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:9: import { MonthlyFinancialCloseService } from './monthly-financial-close.service';
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:14: { name: MonthlyFinancialClose.name, schema: MonthlyFinancialCloseSchema },
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:20: controllers: [MonthlyFinancialCloseController],
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:21: providers: [MonthlyFinancialCloseService],
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:23: export class MonthlyFinancialCloseModule {}
+apps\api\src\monthly-financial-close\monthly-financial-close.schema.ts:5: export class MonthlyFinancialClose {
+apps\api\src\monthly-financial-close\monthly-financial-close.schema.ts:38: export type MonthlyFinancialCloseDocument = HydratedDocument<MonthlyFinancialClose>;
+apps\api\src\monthly-financial-close\monthly-financial-close.schema.ts:39: export const MonthlyFinancialCloseSchema = SchemaFactory.createForClass(MonthlyFinancialClose);
+apps\api\src\monthly-financial-close\monthly-financial-close.schema.ts:40: MonthlyFinancialCloseSchema.index({ month: -1, status: 1 });
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:9: import { MonthlyFinancialClose } from './monthly-financial-close.schema';
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:20: export class MonthlyFinancialCloseService {
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:22: @InjectModel(MonthlyFinancialClose.name) private closes: Model<MonthlyFinancialClose>,
+
+--- CONSUMERS OF CashPosition ---
+apps\api\src\capital-allocation\capital-allocation.module.ts:4: import { CashPosition,CashPositionSchema,CashflowPlan,CashflowPlanSchema,CapitalDecision,CapitalDecisionSchema } from '../cashflow/cashflow.schema';
+apps\api\src\capital-allocation\capital-allocation.module.ts:12: {name:CashPosition.name,schema:CashPositionSchema},
+apps\api\src\capital-allocation\capital-allocation.service.ts:5: import { CashPosition, CashflowPlan, CapitalDecision } from '../cashflow/cashflow.schema';
+apps\api\src\capital-allocation\capital-allocation.service.ts:13: @InjectModel(CashPosition.name) private positions:Model<CashPosition>,
+apps\api\src\cashflow\cashflow.module.ts:8: CashPosition,
+apps\api\src\cashflow\cashflow.module.ts:9: CashPositionSchema,
+apps\api\src\cashflow\cashflow.module.ts:19: { name: CashPosition.name, schema: CashPositionSchema },
+apps\api\src\cashflow\cashflow.schema.ts:5: export class CashPosition {
+apps\api\src\cashflow\cashflow.schema.ts:21: export type CashPositionDocument = HydratedDocument<CashPosition>;
+apps\api\src\cashflow\cashflow.schema.ts:22: export const CashPositionSchema = SchemaFactory.createForClass(CashPosition);
+apps\api\src\cashflow\cashflow.schema.ts:23: CashPositionSchema.index({ organizationId: 1, asOfDate: -1, createdAt: -1 });
+apps\api\src\cashflow\cashflow.service.spec.ts:133: expect(result.latestCashPosition).toBe(positionRows[0]);
+apps\api\src\cashflow\cashflow.service.ts:11: import { CashPosition, CashflowPlan, CapitalDecision } from './cashflow.schema';
+apps\api\src\cashflow\cashflow.service.ts:16: @InjectModel(CashPosition.name) private readonly positions: Model<CashPosition>,
+apps\api\src\cashflow\cashflow.service.ts:77: latestCashPosition: latest || null,
+apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.module.ts:5: import { CashPosition,CashPositionSchema,CashflowPlan,CashflowPlanSchema,CapitalDecision,CapitalDecisionSchema } from '../cashflow/cashflow.schema';
+apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.module.ts:9: {name:CashPosition.name,schema:CashPositionSchema},
+apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.service.ts:4: import { CashPosition, CashflowPlan, CapitalDecision } from '../cashflow/cashflow.schema';
+apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.service.ts:10: @InjectModel(CashPosition.name) private positions:Model<CashPosition>,
+
+--- CONSUMERS OF CashflowPlan ---
+apps\api\src\capital-allocation\capital-allocation.module.ts:4: import { CashPosition,CashPositionSchema,CashflowPlan,CashflowPlanSchema,CapitalDecision,CapitalDecisionSchema } from '../cashflow/cashflow.schema';
+apps\api\src\capital-allocation\capital-allocation.module.ts:13: {name:CashflowPlan.name,schema:CashflowPlanSchema},
+apps\api\src\capital-allocation\capital-allocation.service.ts:5: import { CashPosition, CashflowPlan, CapitalDecision } from '../cashflow/cashflow.schema';
+apps\api\src\capital-allocation\capital-allocation.service.ts:14: @InjectModel(CashflowPlan.name) private plans:Model<CashflowPlan>,
+apps\api\src\cashflow\cashflow.module.ts:10: CashflowPlan,
+apps\api\src\cashflow\cashflow.module.ts:11: CashflowPlanSchema,
+apps\api\src\cashflow\cashflow.module.ts:20: { name: CashflowPlan.name, schema: CashflowPlanSchema },
+apps\api\src\cashflow\cashflow.schema.ts:26: export class CashflowPlan {
+apps\api\src\cashflow\cashflow.schema.ts:63: export type CashflowPlanDocument = HydratedDocument<CashflowPlan>;
+apps\api\src\cashflow\cashflow.schema.ts:64: export const CashflowPlanSchema = SchemaFactory.createForClass(CashflowPlan);
+apps\api\src\cashflow\cashflow.schema.ts:67: CashflowPlanSchema.index({ planCode: 1 }, { unique: true });
+apps\api\src\cashflow\cashflow.schema.ts:68: CashflowPlanSchema.index({ organizationId: 1, planCode: 1 }, { unique: true });
+apps\api\src\cashflow\cashflow.schema.ts:69: CashflowPlanSchema.index({ organizationId: 1, periodStart: 1, periodEnd: 1, status: 1 });
+apps\api\src\cashflow\cashflow.service.ts:11: import { CashPosition, CashflowPlan, CapitalDecision } from './cashflow.schema';
+apps\api\src\cashflow\cashflow.service.ts:17: @InjectModel(CashflowPlan.name) private readonly plans: Model<CashflowPlan>,
+apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.module.ts:5: import { CashPosition,CashPositionSchema,CashflowPlan,CashflowPlanSchema,CapitalDecision,CapitalDecisionSchema } from '../cashflow/cashflow.schema';
+apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.module.ts:10: {name:CashflowPlan.name,schema:CashflowPlanSchema},
+apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.service.ts:4: import { CashPosition, CashflowPlan, CapitalDecision } from '../cashflow/cashflow.schema';
+apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.service.ts:11: @InjectModel(CashflowPlan.name) private plans:Model<CashflowPlan>,
+
+--- CONSUMERS OF CapitalDecision ---
+apps\api\src\capital-allocation\capital-allocation.module.ts:4: import { CashPosition,CashPositionSchema,CashflowPlan,CashflowPlanSchema,CapitalDecision,CapitalDecisionSchema } from '../cashflow/cashflow.schema';
+apps\api\src\capital-allocation\capital-allocation.module.ts:14: {name:CapitalDecision.name,schema:CapitalDecisionSchema},
+apps\api\src\capital-allocation\capital-allocation.service.ts:5: import { CashPosition, CashflowPlan, CapitalDecision } from '../cashflow/cashflow.schema';
+apps\api\src\capital-allocation\capital-allocation.service.ts:15: @InjectModel(CapitalDecision.name) private decisions:Model<CapitalDecision>,
+apps\api\src\cashflow\cashflow.module.ts:12: CapitalDecision,
+apps\api\src\cashflow\cashflow.module.ts:13: CapitalDecisionSchema,
+apps\api\src\cashflow\cashflow.module.ts:21: { name: CapitalDecision.name, schema: CapitalDecisionSchema },
+apps\api\src\cashflow\cashflow.schema.ts:72: export class CapitalDecision {
+apps\api\src\cashflow\cashflow.schema.ts:112: export type CapitalDecisionDocument = HydratedDocument<CapitalDecision>;
+apps\api\src\cashflow\cashflow.schema.ts:113: export const CapitalDecisionSchema = SchemaFactory.createForClass(CapitalDecision);
+apps\api\src\cashflow\cashflow.schema.ts:116: CapitalDecisionSchema.index({ decisionCode: 1 }, { unique: true });
+apps\api\src\cashflow\cashflow.schema.ts:117: CapitalDecisionSchema.index({ organizationId: 1, decisionCode: 1 }, { unique: true });
+apps\api\src\cashflow\cashflow.schema.ts:118: CapitalDecisionSchema.index({ organizationId: 1, decisionDate: -1, createdAt: -1 });
+apps\api\src\cashflow\cashflow.service.spec.ts:136: expect(result.capitalDecisionSummary.draftOrApprovedCount).toBe(1);
+apps\api\src\cashflow\cashflow.service.spec.ts:137: expect(result.capitalDecisionSummary.proposedAmountUgx).toBe(15000);
+apps\api\src\cashflow\cashflow.service.ts:11: import { CashPosition, CashflowPlan, CapitalDecision } from './cashflow.schema';
+apps\api\src\cashflow\cashflow.service.ts:18: @InjectModel(CapitalDecision.name) private readonly decisions: Model<CapitalDecision>,
+apps\api\src\cashflow\cashflow.service.ts:87: capitalDecisionSummary: {
+apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.module.ts:5: import { CashPosition,CashPositionSchema,CashflowPlan,CashflowPlanSchema,CapitalDecision,CapitalDecisionSchema } from '../cashflow/cashflow.schema';
+apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.module.ts:11: {name:CapitalDecision.name,schema:CapitalDecisionSchema},
+apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.service.ts:4: import { CashPosition, CashflowPlan, CapitalDecision } from '../cashflow/cashflow.schema';
+apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.service.ts:12: @InjectModel(CapitalDecision.name) private decisions:Model<CapitalDecision>,
+
+========== AUDIT BOUNDARIES ==========
+No source files modified.
+No tests executed.
+No Git staging or commits.
+No database, migration or index operations.
+No unrelated working-tree files modified.
+
+[PASS] H15 read-only consumer audit completed.
+Report: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\reports\ForestOS_Stage4BE-11F5-H15_FINANCIAL_CONSUMER_AUDIT_20261212_022724.txt
+Transcript: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\reports\ForestOS_Stage4BE-11F5-H15_TRANSCRIPT_20261212_022724.txt
+**********************
+Windows PowerShell transcript end
+End time: 20261212022728
+**********************

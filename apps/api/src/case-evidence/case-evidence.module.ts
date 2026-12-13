@@ -1,4 +1,7 @@
 import {Module} from '@nestjs/common';
+import {AuditModule} from '../audit/audit.module';
+import {CommonModule} from '../common/common.module';
+import {OrganizationsModule} from '../organizations/organizations.module';
 import {MongooseModule} from '@nestjs/mongoose';
 import {CaseEvidence,CaseEvidenceSchema} from './case-evidence.schema';
 import {CaseEvidenceEvent,CaseEvidenceEventSchema} from './case-evidence-event.schema';
@@ -8,7 +11,7 @@ import {RecoverySchedulerState,RecoverySchedulerStateSchema} from './recovery-sc
 import {FinancialInvestigationCase,FinancialInvestigationCaseSchema} from '../financial-investigation-cases/financial-investigation-case.schema';
 import {CaseEvidenceController} from './case-evidence.controller';
 import {CaseEvidenceService} from './case-evidence.service';
-@Module({imports:[MongooseModule.forFeature([
+@Module({imports:[CommonModule,AuditModule,OrganizationsModule,MongooseModule.forFeature([
  {name:CaseEvidence.name,schema:CaseEvidenceSchema},
  {name:CaseEvidenceEvent.name,schema:CaseEvidenceEventSchema},
  {name:EvidenceRecoveryIncident.name,schema:EvidenceRecoveryIncidentSchema},

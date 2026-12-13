@@ -1,0 +1,152 @@
+﻿========== COMPLETE STAGED PATCH ==========
+diff --git a/apps/api/src/investment/investment.schema.spec.ts b/apps/api/src/investment/investment.schema.spec.ts
+new file mode 100644
+index 00000000..7d396802
+--- /dev/null
++++ b/apps/api/src/investment/investment.schema.spec.ts
+@@ -0,0 +1,46 @@
++import {
++  InvestmentScenarioSchema,
++  InvestmentDecisionSchema,
++} from './investment.schema';
++
++describe('Investment tenant-scoped index governance', () => {
++  describe('InvestmentScenarioSchema', () => {
++    it('disables automatic index creation', () => {
++      expect(InvestmentScenarioSchema.options.autoIndex).toBe(false);
++    });
++
++    it('declares a unique organization-scoped scenario code index', () => {
++      expect(InvestmentScenarioSchema.indexes()).toEqual(
++        expect.arrayContaining([
++          [
++            { organizationId: 1, scenarioCode: 1 },
++            expect.objectContaining({
++              unique: true,
++              name: 'organizationId_1_scenarioCode_1',
++            }),
++          ],
++        ]),
++      );
++    });
++  });
++
++  describe('InvestmentDecisionSchema', () => {
++    it('disables automatic index creation', () => {
++      expect(InvestmentDecisionSchema.options.autoIndex).toBe(false);
++    });
++
++    it('declares a unique organization-scoped decision code index', () => {
++      expect(InvestmentDecisionSchema.indexes()).toEqual(
++        expect.arrayContaining([
++          [
++            { organizationId: 1, decisionCode: 1 },
++            expect.objectContaining({
++              unique: true,
++              name: 'organizationId_1_decisionCode_1',
++            }),
++          ],
++        ]),
++      );
++    });
++  });
++});
+\ No newline at end of file
+diff --git a/apps/api/src/investment/investment.schema.ts b/apps/api/src/investment/investment.schema.ts
+index 4b8e458d..839cff2b 100644
+--- a/apps/api/src/investment/investment.schema.ts
++++ b/apps/api/src/investment/investment.schema.ts
+@@ -1,7 +1,7 @@
+ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+ import { HydratedDocument } from 'mongoose';
+ 
+-@Schema({ timestamps: true })
++@Schema({ timestamps: true, autoIndex: false })
+ export class InvestmentScenario {
+   @Prop({ required: true, trim: true }) scenarioCode!: string;
+   @Prop({ required: true, trim: true }) name!: string;
+@@ -25,12 +25,18 @@ export class InvestmentScenario {
+ export type InvestmentScenarioDocument = HydratedDocument<InvestmentScenario>;
+ export const InvestmentScenarioSchema = SchemaFactory.createForClass(InvestmentScenario);
+ 
++// Tenant-scoped uniqueness. Database migration is performed separately.
++InvestmentScenarioSchema.index(
++  { organizationId: 1, scenarioCode: 1 },
++  { unique: true, name: 'organizationId_1_scenarioCode_1' },
++);
++
+ // Non-unique query indexes only. Existing deployed global unique indexes are
+ // intentionally not migrated or dropped in this source-only implementation.
+ InvestmentScenarioSchema.index({ organizationId: 1, businessLine: 1, status: 1 });
+ InvestmentScenarioSchema.index({ organizationId: 1, createdAt: -1 });
+ 
+-@Schema({ timestamps: true })
++@Schema({ timestamps: true, autoIndex: false })
+ export class InvestmentDecision {
+   @Prop({ required: true, trim: true }) decisionCode!: string;
+   @Prop({ required: true, index: true }) organizationId!: string;
+@@ -45,5 +51,11 @@ export class InvestmentDecision {
+ export type InvestmentDecisionDocument = HydratedDocument<InvestmentDecision>;
+ export const InvestmentDecisionSchema = SchemaFactory.createForClass(InvestmentDecision);
+ 
++// Tenant-scoped uniqueness. Database migration is performed separately.
++InvestmentDecisionSchema.index(
++  { organizationId: 1, decisionCode: 1 },
++  { unique: true, name: 'organizationId_1_decisionCode_1' },
++);
++
+ InvestmentDecisionSchema.index({ organizationId: 1, decisionDate: -1 });
+ InvestmentDecisionSchema.index({ organizationId: 1, scenarioId: 1 });
+\ No newline at end of file
+
+========== COMPLETE STAGED SCHEMA TEST ==========
+import {
+  InvestmentScenarioSchema,
+  InvestmentDecisionSchema,
+} from './investment.schema';
+
+describe('Investment tenant-scoped index governance', () => {
+  describe('InvestmentScenarioSchema', () => {
+    it('disables automatic index creation', () => {
+      expect(InvestmentScenarioSchema.options.autoIndex).toBe(false);
+    });
+
+    it('declares a unique organization-scoped scenario code index', () => {
+      expect(InvestmentScenarioSchema.indexes()).toEqual(
+        expect.arrayContaining([
+          [
+            { organizationId: 1, scenarioCode: 1 },
+            expect.objectContaining({
+              unique: true,
+              name: 'organizationId_1_scenarioCode_1',
+            }),
+          ],
+        ]),
+      );
+    });
+  });
+
+  describe('InvestmentDecisionSchema', () => {
+    it('disables automatic index creation', () => {
+      expect(InvestmentDecisionSchema.options.autoIndex).toBe(false);
+    });
+
+    it('declares a unique organization-scoped decision code index', () => {
+      expect(InvestmentDecisionSchema.indexes()).toEqual(
+        expect.arrayContaining([
+          [
+            { organizationId: 1, decisionCode: 1 },
+            expect.objectContaining({
+              unique: true,
+              name: 'organizationId_1_decisionCode_1',
+            }),
+          ],
+        ]),
+      );
+    });
+  });
+});
+
+========== STAGED FILE LIST ==========
+A	apps/api/src/investment/investment.schema.spec.ts
+M	apps/api/src/investment/investment.schema.ts

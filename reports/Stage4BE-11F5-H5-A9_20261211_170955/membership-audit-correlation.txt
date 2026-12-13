@@ -1,0 +1,31 @@
+﻿STAGE4BE-11F5-H5-A9: MEMBERSHIP/AUDIT CORRELATION
+Generated: 2026-12-11T17:09:56.2668051+01:00
+Mode: READ ONLY
+
+DATABASE: forestos
+MODE: READ ONLY
+MEMBERSHIP DOCUMENTS: 5
+MEMBERSHIP-ADDED AUDIT EVENTS: 5
+
+PER-MEMBERSHIP CORRELATION (MASKED):
+membership#1 | user=FP-eb3f1ddb | org=FP-a8bc383f | role=owner | audit=MEMBERSHIP_ID | result=MATCH | timestampDeltaMs=2
+membership#2 | user=FP-7a5194ff | org=FP-a8bc383f | role=owner | audit=MEMBERSHIP_ID | result=MATCH | timestampDeltaMs=2
+membership#3 | user=FP-a604a1de | org=FP-a8bc383f | role=field_worker | audit=MEMBERSHIP_ID | result=MATCH | timestampDeltaMs=2
+membership#4 | user=FP-09c813a4 | org=FP-a8bc383f | role=field_worker | audit=MEMBERSHIP_ID | result=MATCH | timestampDeltaMs=4
+membership#5 | user=FP-7a5194ff | org=FP-38750f97 | role=admin | audit=MEMBERSHIP_ID | result=MATCH | timestampDeltaMs=35
+
+SUMMARY:
+Matched by membershipId: 5
+Matched by organization+user+role fallback: 0
+Unmatched membership documents: 0
+Unmatched membership audit events: 0
+Ambiguous match sets: 0
+Matches with exact org/user/role agreement: 5
+Timestamp delta <= 2000 ms: 5
+Timestamp delta > 2000 ms: 0
+Missing/unparseable timestamps: 0
+Matched field conflicts: 0
+
+INTERPRETATION:
+CORRELATION CHECK PASSED: all membership and membership-added audit records paired.
+No database writes were performed.

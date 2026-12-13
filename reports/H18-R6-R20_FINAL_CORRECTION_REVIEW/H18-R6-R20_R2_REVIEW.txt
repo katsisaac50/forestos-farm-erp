@@ -1,0 +1,407 @@
+﻿========== H18-R6-R20-R2 REVIEW ==========
+Timestamp: 2026-12-12 04:08:18
+
+SERVICE DIFF EXIT CODE: 0
+SERVICE DIFF FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\reports\H18-R6-R20_FINAL_CORRECTION_REVIEW\investment-service-diff.txt
+
+DIFF CHECK EXIT CODE: 0
+DIFF CHECK FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\reports\H18-R6-R20_FINAL_CORRECTION_REVIEW\git-diff-check.txt
+
+========== SERVICE DIFF ==========
+diff --git a/apps/api/src/investment/investment.service.ts b/apps/api/src/investment/investment.service.ts
+index db8bac82..ff54cc6a 100644
+--- a/apps/api/src/investment/investment.service.ts
++++ b/apps/api/src/investment/investment.service.ts
+@@ -1,19 +1,44 @@
+-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
++import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+ import { InjectModel } from '@nestjs/mongoose';
+ import { Model } from 'mongoose';
+ import { AuditService } from '../audit/audit.service';
++import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
++import { organizationFilter } from '../organizations/organization-scope';
+ import { InvestmentScenario, InvestmentDecision } from './investment.schema';
+ 
+ @Injectable()
+ export class InvestmentService {
+   constructor(
+     @InjectModel(InvestmentScenario.name) private scenarios: Model<InvestmentScenario>,
+     @InjectModel(InvestmentDecision.name) private decisions: Model<InvestmentDecision>,
+     private audit: AuditService,
+   ) {}
+ 
++  private context(rawContext: OrganizationContext): OrganizationContext {
++    return requireOrganizationContext(rawContext);
++  }
++
++  private actorEmail(user: any): string {
++    const email = typeof user?.email === 'string' ? user.email.trim().toLowerCase() : '';
++    if (!email) throw new BadRequestException('Authenticated user email is required.');
++    return email;
++  }
++
++  private handleDuplicateKey(error: any, message: string): never {
++    if (error?.code === 11000) {
++      throw new ConflictException(message);
++    }
++    throw error;
++  }
++  private auditContext(context: OrganizationContext, user: any) {
++    return {
++      tenantId: context.organizationId,
++      actorEmail: this.actorEmail(user),
++    };
++  }
++
+   private calculate(s: any) {
+     const years = Math.max(1, Math.min(40, Math.floor(Number(s.horizonYears))));
+     const initial = Number(s.initialInvestmentUgx || 0);
+     const contingency = Number(s.contingencyPct || 0) / 100;
+     const initialWithContingency = initial * (1 + contingency);
+@@ -46,53 +71,160 @@ export class InvestmentService {
+       npvUgx:Math.round(npv), paybackYear, discountedBenefitCostRatio:discountedOutflow>0?Number((discountedInflow/discountedOutflow).toFixed(3)):null,
+       yearly,
+     };
+   }
+ 
+-  async dashboard() {
+-    const rows: any[] = await this.scenarios.find().sort({ createdAt: -1 }).lean();
+-    const decisions: any[] = await this.decisions.find().sort({ decisionDate: -1 }).lean();
++  async dashboard(rawContext: OrganizationContext) {
++    const context = this.context(rawContext);
++    const rows: any[] = await this.scenarios.find(organizationFilter(context)).sort({ createdAt: -1 }).lean();
++    const decisions: any[] = await this.decisions.find(organizationFilter(context)).sort({ decisionDate: -1 }).lean();
+     const scenarios = rows.map(s=>({...s, analysis:this.calculate(s)}));
+     return { scenarios, decisions, summary: {
+       scenarioCount: scenarios.length,
+       approvedScenarioCount: scenarios.filter(s=>s.status==='approved').length,
+       positiveNpvCount: scenarios.filter(s=>s.analysis.npvUgx>0).length,
+       negativeNpvCount: scenarios.filter(s=>s.analysis.npvUgx<0).length,
+     }, note:'All metrics are model outputs based on user-entered assumptions, not predictions or guaranteed returns.' };
+   }
+-  async listScenarios() {
+-    const rows: any[] = await this.scenarios.find().sort({ createdAt: -1 }).lean();
++
++  async listScenarios(rawContext: OrganizationContext) {
++    const context = this.context(rawContext);
++    const rows: any[] = await this.scenarios.find(organizationFilter(context)).sort({ createdAt: -1 }).lean();
+     return rows.map(s=>({...s,analysis:this.calculate(s)}));
+   }
+-  async createScenario(dto: any, user: any) {
+-    if (!dto.scenarioCode?.trim() || !dto.name?.trim() || !dto.businessLine || !dto.startDate) throw new BadRequestException('Scenario code, name, business line and start date are required.');
++
++  async createScenario(dto: any, user: any, rawContext: OrganizationContext) {
++    const context = this.context(rawContext);
++    const actorEmail = this.actorEmail(user);
++
++    if (!dto.scenarioCode?.trim() || !dto.name?.trim() || !dto.businessLine || !dto.startDate) {
++      throw new BadRequestException('Scenario code, name, business line and start date are required.');
++    }
++
+     const numberFields=['horizonYears','initialInvestmentUgx','annualOperatingCostUgx','annualRevenueUgx','annualRevenueGrowthPct','annualCostGrowthPct','discountRatePct','contingencyPct'];
+     const numeric: any={};
+     for (const f of numberFields) {
+       const n=Number(dto[f]);
+       if (!Number.isFinite(n) || n<0) throw new BadRequestException(`${f} must be a valid non-negative number.`);
+       numeric[f]=n;
+     }
+-    if (!Number.isInteger(numeric.horizonYears) || numeric.horizonYears<1 || numeric.horizonYears>40) throw new BadRequestException('Horizon must be a whole number between 1 and 40 years.');
+-    for (const f of ['annualRevenueGrowthPct','annualCostGrowthPct','discountRatePct','contingencyPct']) if (numeric[f]>100) throw new BadRequestException(`${f} cannot exceed 100%.`);
+-    if (dto.residualValueUgx!==undefined && dto.residualValueUgx!=='' && (!Number.isFinite(Number(dto.residualValueUgx)) || Number(dto.residualValueUgx)<0)) throw new BadRequestException('Residual value must be non-negative.');
+-    if (await this.scenarios.findOne({scenarioCode:dto.scenarioCode.trim()}).lean()) throw new BadRequestException('Scenario code already exists.');
+-    const row: any=await this.scenarios.create({...dto,...numeric,scenarioCode:dto.scenarioCode.trim(),residualValueUgx:dto.residualValueUgx===''||dto.residualValueUgx==null?undefined:Number(dto.residualValueUgx),createdBy:user.email});
+-    await this.audit.record(user.email,'created','investment_scenario',String(row._id),`Created investment scenario ${row.scenarioCode}`,{businessLine:row.businessLine});
++    if (!Number.isInteger(numeric.horizonYears) || numeric.horizonYears<1 || numeric.horizonYears>40) {
++      throw new BadRequestException('Horizon must be a whole number between 1 and 40 years.');
++    }
++    for (const f of ['annualRevenueGrowthPct','annualCostGrowthPct','discountRatePct','contingencyPct']) {
++      if (numeric[f]>100) throw new BadRequestException(`${f} cannot exceed 100%.`);
++    }
++    if (dto.residualValueUgx!==undefined && dto.residualValueUgx!=='' &&
++      (!Number.isFinite(Number(dto.residualValueUgx)) || Number(dto.residualValueUgx)<0)) {
++      throw new BadRequestException('Residual value must be non-negative.');
++    }
++
++    const scenarioCode = dto.scenarioCode.trim();
++    if (await this.scenarios.findOne(organizationFilter(context, { scenarioCode })).lean()) {
++      throw new BadRequestException('Scenario code already exists in this organization.');
++    }
++
++    let row: any;
++    try {
++      row = await this.scenarios.create({
++        scenarioCode,
++        name: dto.name.trim(),
++        businessLine: dto.businessLine,
++        startDate: dto.startDate,
++        ...numeric,
++        residualValueUgx: dto.residualValueUgx==='' || dto.residualValueUgx==null ? undefined : Number(dto.residualValueUgx),
++        assumptions: typeof dto.assumptions === 'string' ? dto.assumptions : undefined,
++        status: 'draft',
++        organizationId: context.organizationId,
++        createdBy: actorEmail,
++      });
++    } catch (error) {
++      this.handleDuplicateKey(error, 'Scenario code is already in use.');
++    }
++
++    await this.audit.recordForTenant(
++      this.auditContext(context, user),
++      'created',
++      'investment_scenario',
++      String(row._id),
++      `Created investment scenario ${row.scenarioCode}`,
++      { businessLine: row.businessLine },
++    );
++
+     return {...row.toObject(),analysis:this.calculate(row)};
+   }
+-  async updateStatus(id: string, dto: any, user: any) {
+-    if (!['draft','reviewed','approved','rejected'].includes(dto.status)) throw new BadRequestException('Status must be draft, reviewed, approved or rejected.');
+-    const row: any=await this.scenarios.findByIdAndUpdate(id,{status:dto.status},{new:true,runValidators:true}).lean();
++
++  async updateStatus(id: string, dto: any, user: any, rawContext: OrganizationContext) {
++    const context = this.context(rawContext);
++    this.actorEmail(user);
++
++    if (!['draft','reviewed','approved','rejected'].includes(dto.status)) {
++      throw new BadRequestException('Status must be draft, reviewed, approved or rejected.');
++    }
++
++    const row: any = await this.scenarios.findOne(
++      organizationFilter(context, { _id: id }),
++    );
++
+     if (!row) throw new NotFoundException('Investment scenario not found.');
+-    await this.audit.record(user.email,'updated','investment_scenario',String(row._id),`Changed scenario ${row.scenarioCode} status to ${row.status}`);
+-    return {...row,analysis:this.calculate(row)};
++
++    row.status = dto.status;
++    await row.save();
++
++    await this.audit.recordForTenant(
++      this.auditContext(context, user),
++      'updated',
++      'investment_scenario',
++      String(row._id),
++      `Changed scenario ${row.scenarioCode} status to ${row.status}`,
++    );
++
++    return {...row.toObject(),analysis:this.calculate(row)};
+   }
+-  async createDecision(dto: any, user: any) {
+-    if (!dto.decisionCode?.trim() || !dto.scenarioId || !dto.decisionDate || !dto.decision || !dto.rationale?.trim()) throw new BadRequestException('Decision code, scenario, date, decision and rationale are required.');
+-    if (!await this.scenarios.findById(dto.scenarioId).lean()) throw new BadRequestException('Scenario not found.');
+-    if (await this.decisions.findOne({decisionCode:dto.decisionCode.trim()}).lean()) throw new BadRequestException('Decision code already exists.');
+-    const row: any=await this.decisions.create({...dto,decisionCode:dto.decisionCode.trim(),recordedBy:user.email});
+-    await this.audit.record(user.email,'created','investment_decision',String(row._id),`Recorded investment decision ${row.decisionCode}`,{scenarioId:row.scenarioId,decision:row.decision});
++
++  async createDecision(dto: any, user: any, rawContext: OrganizationContext) {
++    const context = this.context(rawContext);
++    const actorEmail = this.actorEmail(user);
++
++    if (!dto.decisionCode?.trim() || !dto.scenarioId || !dto.decisionDate || !dto.decision || !dto.rationale?.trim()) {
++      throw new BadRequestException('Decision code, scenario, date, decision and rationale are required.');
++    }
++
++    const scenario = await this.scenarios.findOne(
++      organizationFilter(context, { _id: dto.scenarioId }),
++    ).lean();
++
++    if (!scenario) throw new BadRequestException('Scenario not found in this organization.');
++
++    const decisionCode = dto.decisionCode.trim();
++    if (await this.decisions.findOne(organizationFilter(context, { decisionCode })).lean()) {
++      throw new BadRequestException('Decision code already exists in this organization.');
++    }
++
++    let row: any;
++    try {
++      row = await this.decisions.create({
++        decisionCode,
++        organizationId: context.organizationId,
++        scenarioId: String(dto.scenarioId),
++        decisionDate: dto.decisionDate,
++        decision: dto.decision,
++        rationale: dto.rationale.trim(),
++        conditions: typeof dto.conditions === 'string' ? dto.conditions : undefined,
++        recordedBy: actorEmail,
++      });
++    } catch (error) {
++      this.handleDuplicateKey(error, 'Decision code is already in use.');
++    }
++
++    await this.audit.recordForTenant(
++      this.auditContext(context, user),
++      'created',
++      'investment_decision',
++      String(row._id),
++      `Recorded investment decision ${row.decisionCode}`,
++      { scenarioId: row.scenarioId, decision: row.decision },
++    );
++
+     return row;
+   }
+-}
++}
+\ No newline at end of file
+
+
+========== DIFF STDERR ==========
+warning: in the working copy of 'apps/api/src/investment/investment.service.ts', LF will be replaced by CRLF the next time Git touches it
+
+
+========== DIFF CHECK OUTPUT ==========
+
+
+========== DIFF CHECK STDERR ==========
+warning: in the working copy of 'PHASE199_BUILD_EVIDENCE_REPORT.json', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/accounting/accounting.controller.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/case-evidence/case-evidence-event.schema.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/case-evidence/case-evidence.controller.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/case-evidence/case-evidence.module.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/case-evidence/case-evidence.schema.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/case-evidence/case-evidence.service.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/case-evidence/evidence-recovery-incident.schema.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/case-evidence/recovery-escalation-event.schema.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/case-evidence/recovery-scheduler-state.schema.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/cashflow/cashflow.controller.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/dashboard/dashboard.module.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/dashboard/dashboard.service.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/finance/finance.controller.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/financial-exceptions/financial-exceptions.controller.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/financial-exceptions/financial-exceptions.module.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/financial-exceptions/financial-exceptions.service.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/financial-investigation-cases/financial-investigation-case-event.schema.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/financial-investigation-cases/financial-investigation-case.schema.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/financial-investigation-cases/financial-investigation-cases.controller.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/financial-investigation-cases/financial-investigation-cases.module.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/financial-investigation-cases/financial-investigation-cases.service.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/financial-investigations/dto.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/financial-investigations/financial-investigation.controller.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/financial-investigations/financial-investigation.module.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/financial-investigations/financial-investigation.schema.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/financial-investigations/financial-investigation.service.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/financial-reconciliation/financial-reconciliation.controller.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/investment/investment.controller.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/investment/investment.module.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/investment/investment.schema.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/investment/investment.service.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/notification-policies/notification-policies.controller.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/notification-policies/notification-policies.module.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/notification-policies/notification-policies.service.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/organizations/organizations.module.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/statement-matching/statement-matching.controller.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/statement-matching/statement-matching.module.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/statement-matching/statement-matching.schema.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/api/src/statement-matching/statement-matching.service.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/web/src/lib/api.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'apps/web/src/lib/session-context.tsx', LF will be replaced by CRLF the next time Git touches it
+
+
+========== DUPLICATE KEY HANDLER ==========
+
+  apps\api\src\investment\investment.service.ts:22:    const email = typeof user?.email === 'string' ? user.email.trim().toLowerCase() : '';
+  apps\api\src\investment\investment.service.ts:23:    if (!email) throw new BadRequestException('Authenticated user email is required.');
+  apps\api\src\investment\investment.service.ts:24:    return email;
+  apps\api\src\investment\investment.service.ts:25:  }
+  apps\api\src\investment\investment.service.ts:26:
+> apps\api\src\investment\investment.service.ts:27:  private handleDuplicateKey(error: any, message: string): never {
+  apps\api\src\investment\investment.service.ts:28:    if (error?.code === 11000) {
+  apps\api\src\investment\investment.service.ts:29:      throw new ConflictException(message);
+  apps\api\src\investment\investment.service.ts:30:    }
+  apps\api\src\investment\investment.service.ts:31:    throw error;
+  apps\api\src\investment\investment.service.ts:32:  }
+  apps\api\src\investment\investment.service.ts:33:  private auditContext(context: OrganizationContext, user: any) {
+  apps\api\src\investment\investment.service.ts:34:    return {
+  apps\api\src\investment\investment.service.ts:35:      tenantId: context.organizationId,
+  apps\api\src\investment\investment.service.ts:136:        status: 'draft',
+  apps\api\src\investment\investment.service.ts:137:        organizationId: context.organizationId,
+  apps\api\src\investment\investment.service.ts:138:        createdBy: actorEmail,
+  apps\api\src\investment\investment.service.ts:139:      });
+  apps\api\src\investment\investment.service.ts:140:    } catch (error) {
+> apps\api\src\investment\investment.service.ts:141:      this.handleDuplicateKey(error, 'Scenario code is already in use.');
+  apps\api\src\investment\investment.service.ts:142:    }
+  apps\api\src\investment\investment.service.ts:143:
+  apps\api\src\investment\investment.service.ts:144:    await this.audit.recordForTenant(
+  apps\api\src\investment\investment.service.ts:145:      this.auditContext(context, user),
+  apps\api\src\investment\investment.service.ts:146:      'created',
+  apps\api\src\investment\investment.service.ts:147:      'investment_scenario',
+  apps\api\src\investment\investment.service.ts:148:      String(row._id),
+  apps\api\src\investment\investment.service.ts:149:      `Created investment scenario ${row.scenarioCode}`,
+  apps\api\src\investment\investment.service.ts:211:        rationale: dto.rationale.trim(),
+  apps\api\src\investment\investment.service.ts:212:        conditions: typeof dto.conditions === 'string' ? dto.conditions : undefined,
+  apps\api\src\investment\investment.service.ts:213:        recordedBy: actorEmail,
+  apps\api\src\investment\investment.service.ts:214:      });
+  apps\api\src\investment\investment.service.ts:215:    } catch (error) {
+> apps\api\src\investment\investment.service.ts:216:      this.handleDuplicateKey(error, 'Decision code is already in use.');
+  apps\api\src\investment\investment.service.ts:217:    }
+  apps\api\src\investment\investment.service.ts:218:
+  apps\api\src\investment\investment.service.ts:219:    await this.audit.recordForTenant(
+  apps\api\src\investment\investment.service.ts:220:      this.auditContext(context, user),
+  apps\api\src\investment\investment.service.ts:221:      'created',
+  apps\api\src\investment\investment.service.ts:222:      'investment_decision',
+  apps\api\src\investment\investment.service.ts:223:      String(row._id),
+  apps\api\src\investment\investment.service.ts:224:      `Recorded investment decision ${row.decisionCode}`,
+
+
+
+
+========== DUPLICATE KEY TESTS ==========
+
+  apps\api\src\investment\investment.service.spec.ts:351:    }, {}, ctx)).rejects.toThrow(BadRequestException);
+  apps\api\src\investment\investment.service.spec.ts:352:
+  apps\api\src\investment\investment.service.spec.ts:353:    expect(scenarios.create).not.toHaveBeenCalled();
+  apps\api\src\investment\investment.service.spec.ts:354:  });
+  apps\api\src\investment\investment.service.spec.ts:355:
+> apps\api\src\investment\investment.service.spec.ts:356:  it('handles a concurrent scenario duplicate-key error', async () => {
+  apps\api\src\investment\investment.service.spec.ts:357:    scenarios.findOne.mockReturnValue(query(null));
+  apps\api\src\investment\investment.service.spec.ts:358:    scenarios.create.mockRejectedValue({ code: 11000 });
+  apps\api\src\investment\investment.service.spec.ts:359:
+  apps\api\src\investment\investment.service.spec.ts:360:    await expect(service.createScenario({
+  apps\api\src\investment\investment.service.spec.ts:361:      scenarioCode: 'EUC-003',
+  apps\api\src\investment\investment.service.spec.ts:362:      name: 'Concurrent duplicate',
+  apps\api\src\investment\investment.service.spec.ts:363:      businessLine: 'eucalyptus',
+  apps\api\src\investment\investment.service.spec.ts:364:      startDate: '2027-01-01',
+  apps\api\src\investment\investment.service.spec.ts:365:      horizonYears: 1,
+  apps\api\src\investment\investment.service.spec.ts:366:      initialInvestmentUgx: 100,
+  apps\api\src\investment\investment.service.spec.ts:367:      annualOperatingCostUgx: 10,
+  apps\api\src\investment\investment.service.spec.ts:368:      annualRevenueUgx: 20,
+  apps\api\src\investment\investment.service.spec.ts:369:      annualRevenueGrowthPct: 0,
+  apps\api\src\investment\investment.service.spec.ts:370:      annualCostGrowthPct: 0,
+  apps\api\src\investment\investment.service.spec.ts:371:      discountRatePct: 0,
+  apps\api\src\investment\investment.service.spec.ts:372:      contingencyPct: 0,
+  apps\api\src\investment\investment.service.spec.ts:373:    }, user, ctx)).rejects.toThrow(ConflictException);
+  apps\api\src\investment\investment.service.spec.ts:374:
+  apps\api\src\investment\investment.service.spec.ts:375:    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  apps\api\src\investment\investment.service.spec.ts:376:  });
+  apps\api\src\investment\investment.service.spec.ts:377:
+> apps\api\src\investment\investment.service.spec.ts:378:  it('handles a concurrent decision duplicate-key error', async () => {
+  apps\api\src\investment\investment.service.spec.ts:379:    scenarios.findOne.mockReturnValue(query({
+  apps\api\src\investment\investment.service.spec.ts:380:      _id: 'scenario-a',
+  apps\api\src\investment\investment.service.spec.ts:381:      organizationId: orgA,
+  apps\api\src\investment\investment.service.spec.ts:382:    }));
+  apps\api\src\investment\investment.service.spec.ts:383:    decisions.findOne.mockReturnValue(query(null));
+  apps\api\src\investment\investment.service.spec.ts:384:    decisions.create.mockRejectedValue({ code: 11000 });
+  apps\api\src\investment\investment.service.spec.ts:385:
+  apps\api\src\investment\investment.service.spec.ts:386:    await expect(service.createDecision({
+  apps\api\src\investment\investment.service.spec.ts:387:      decisionCode: 'DEC-003',
+  apps\api\src\investment\investment.service.spec.ts:388:      scenarioId: 'scenario-a',
+  apps\api\src\investment\investment.service.spec.ts:389:      decisionDate: '2026-12-12',
+  apps\api\src\investment\investment.service.spec.ts:390:      decision: 'approved',
+  apps\api\src\investment\investment.service.spec.ts:391:      rationale: 'Concurrent duplicate test',
+  apps\api\src\investment\investment.service.spec.ts:392:    }, user, ctx)).rejects.toThrow(ConflictException);
+  apps\api\src\investment\investment.service.spec.ts:393:
+  apps\api\src\investment\investment.service.spec.ts:394:    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  apps\api\src\investment\investment.service.spec.ts:395:  });});
+
+
+
+
+========== SHA256 HASHES ==========
+7801A316E3EBFD68EE50E601C7A4D9DF9DA9AD998557D9F858EF9FA4B814C912  apps\api\src\investment\investment.schema.ts
+1F791DE396B2B53A545EBC32B670A3B7159E3C7C5845F4749BE0D3E83046ADD7  apps\api\src\investment\investment.service.ts
+AF178BA90A8F5E07E99CB11371D4304FCF2FD574E5E76FEB531801A0CB9C3F6A  apps\api\src\investment\investment.controller.ts
+E463DC0BBCEEE5EF58DBAC1BAAD5F2CEA951D9D88DAD88396956DD0786332E98  apps\api\src\investment\investment.module.ts
+42CAFFB1203744D856E78C022161F5E6692E722AB0621990A7BD4810385696AB  apps\api\src\investment\investment.service.spec.ts
+5F016D1A4A7007B5104FF8F881F770878ED847CDE0BA15B8A82AC2A41383F4C6  apps\api\src\investment\investment.controller.spec.ts

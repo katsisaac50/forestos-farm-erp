@@ -1,0 +1,1897 @@
+FORESTOS — STAGE 31G CASE TEST-PATTERN INSPECTION
+Generated: 2026-12-05 00:11:08 +01:00
+Working directory: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api
+Inspection mode: READ ONLY
+
+PURPOSE
+Inspect the complete Case DTO, schemas, controller and service,
+alongside established Financial Investigations and authorization test patterns.
+
+============================================================
+
+
+############################################################
+FILE: src/financial-investigation-cases/dto.ts
+############################################################
+SIZE: 1198 bytes
+SHA256: 65C51D4B74BBE81DA5C2F84FF1A98587248306B47CE5AEF2FA0554A67CDAD52C
+
+    1: import { IsIn, IsInt, IsOptional, IsString, MaxLength, MinLength, Min } from 'class-validator';
+    2: import { Type } from 'class-transformer';
+    3: export class CreateInvestigationCaseDto {
+    4:  @IsString() @MinLength(3) @MaxLength(80) caseCode!: string;
+    5:  @IsString() @MinLength(3) @MaxLength(160) title!: string;
+    6:  @IsIn(['critical','high','review','medium','low']) severity!: string;
+    7:  @IsString() @MinLength(5) @MaxLength(2000) description!: string;
+    8:  @IsString() @MinLength(2) @MaxLength(80) sourceType!: string;
+    9:  @IsString() @MinLength(1) @MaxLength(160) sourceReference!: string;
+   10:  @IsOptional() @IsString() @MaxLength(160) assignedTo?: string;
+   11: }
+   12: export class UpdateInvestigationCaseDto {
+   13:  @IsOptional() @IsString() @MaxLength(160) assignedTo?: string;
+   14:  @IsOptional() @IsString() @MaxLength(2000) note?: string;
+   15:  @IsOptional() @IsString() @MaxLength(300) evidenceReference?: string;
+   16:  @IsOptional() @IsIn(['open','under_investigation','awaiting_evidence','resolved','closed']) status?: string;
+   17:  @IsOptional() @IsString() @MaxLength(2000) resolutionSummary?: string;
+   18:  @IsOptional() @IsString() @MaxLength(500) closeReason?: string;
+   19:  @IsOptional() @Type(() => Number) @IsInt() @Min(1) expectedVersion?: number;
+   20: }
+
+
+############################################################
+FILE: src/financial-investigation-cases/financial-investigation-case.schema.ts
+############################################################
+SIZE: 1953 bytes
+SHA256: C6415ABF4B2B9604EB1F1648497B6632F16BCAF4CDBDCFB34F0FA87B7D2176EB
+
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    2: import { HydratedDocument } from 'mongoose';
+    3: 
+    4: export type FinancialInvestigationCaseDocument =
+    5:   HydratedDocument<FinancialInvestigationCase>;
+    6: 
+    7: @Schema({ timestamps: true, versionKey: false })
+    8: export class FinancialInvestigationCase {
+    9:   @Prop({ required: true, index: true }) organizationId!: string;
+   10:   @Prop({ required: true, unique: true, trim: true }) caseCode!: string;
+   11:   @Prop({ required: true, trim: true }) title!: string;
+   12:   @Prop({ required: true, enum: ['critical','high','review','medium','low'], default: 'review' }) severity!: string;
+   13:   @Prop({ required: true, enum: ['open','under_investigation','awaiting_evidence','resolved','closed'], default: 'open', index: true }) status!: string;
+   14:   @Prop({ required: true, trim: true }) description!: string;
+   15:   @Prop({ required: true, trim: true }) sourceType!: string;
+   16:   @Prop({ required: true, trim: true }) sourceReference!: string;
+   17:   @Prop({ required: true, trim: true }) createdBy!: string;
+   18:   @Prop({ trim: true }) assignedTo?: string;
+   19:   @Prop({ trim: true }) evidenceReference?: string;
+   20:   @Prop({ trim: true }) resolutionSummary?: string;
+   21:   @Prop({ trim: true }) closeReason?: string;
+   22:   @Prop({ required: true, default: 1, min: 1 }) recordVersion!: number;
+   23:   @Prop({ required: true, default: false }) secondReviewRequired!: boolean;
+   24:   @Prop({ trim: true }) secondReviewedBy?: string;
+   25:   @Prop() secondReviewedAt?: Date;
+   26:   @Prop({ trim: true }) lastUpdatedBy?: string;
+   27: }
+   28: 
+   29: export const FinancialInvestigationCaseSchema =
+   30:   SchemaFactory.createForClass(FinancialInvestigationCase);
+   31: 
+   32: // Retain the existing global unique caseCode index pending a separately
+   33: // approved collision review and tenant-aware index migration.
+   34: FinancialInvestigationCaseSchema.index({
+   35:   organizationId: 1,
+   36:   status: 1,
+   37:   severity: 1,
+   38:   updatedAt: -1,
+   39: });
+   40: FinancialInvestigationCaseSchema.index({
+   41:   organizationId: 1,
+   42:   sourceType: 1,
+   43:   sourceReference: 1,
+   44: });
+
+
+############################################################
+FILE: src/financial-investigation-cases/financial-investigation-case-event.schema.ts
+############################################################
+SIZE: 964 bytes
+SHA256: 5206DA473A11BD5F4100AD019750C2DFA049B9101C3AB0277885A261ED9592C6
+
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    2: 
+    3: @Schema({ timestamps: true, versionKey: false })
+    4: export class FinancialInvestigationCaseEvent {
+    5:   @Prop({ required: true, index: true }) organizationId!: string;
+    6:   @Prop({ required: true, index: true }) caseId!: string;
+    7:   @Prop({ required: true, trim: true }) caseCode!: string;
+    8:   @Prop({ required: true, enum: ['created','assigned','status_changed','note_added','evidence_added','resolution_proposed','second_reviewed','closed','reopened'] }) eventType!: string;
+    9:   @Prop({ required: true, trim: true }) actor!: string;
+   10:   @Prop({ required: true, trim: true }) reason!: string;
+   11:   @Prop() previousValue?: string;
+   12:   @Prop() newValue?: string;
+   13:   @Prop() evidenceReference?: string;
+   14: }
+   15: 
+   16: export const FinancialInvestigationCaseEventSchema =
+   17:   SchemaFactory.createForClass(FinancialInvestigationCaseEvent);
+   18: 
+   19: FinancialInvestigationCaseEventSchema.index({
+   20:   organizationId: 1,
+   21:   caseId: 1,
+   22:   createdAt: 1,
+   23: });
+
+
+############################################################
+FILE: src/financial-investigation-cases/financial-investigation-cases.controller.ts
+############################################################
+SIZE: 3446 bytes
+SHA256: BDBF0334AC5CB077FFA4A4C600E086F632DBFD6F1EBA97DF26F42A7BAC10654F
+
+    1: import {
+    2:   BadRequestException,
+    3:   Body,
+    4:   Controller,
+    5:   Get,
+    6:   Headers,
+    7:   Param,
+    8:   Patch,
+    9:   Post,
+   10:   Query,
+   11:   Req,
+   12: } from '@nestjs/common';
+   13: import { Roles } from '../auth/roles.decorator';
+   14: import { OrganizationAccessService } from '../organizations/organization-access.service';
+   15: import { CreateInvestigationCaseDto, UpdateInvestigationCaseDto } from './dto';
+   16: import { FinancialInvestigationCasesService } from './financial-investigation-cases.service';
+   17: 
+   18: @Controller('financial-investigation-cases')
+   19: @Roles('owner')
+   20: export class FinancialInvestigationCasesController {
+   21:   constructor(
+   22:     private readonly service: FinancialInvestigationCasesService,
+   23:     private readonly organizationAccess: OrganizationAccessService,
+   24:   ) {}
+   25: 
+   26:   @Get()
+   27:   async list(
+   28:     @Query('status') status: string | undefined,
+   29:     @Query('severity') severity: string | undefined,
+   30:     @Req() req: any,
+   31:     @Headers('x-organization-id') organizationId: string,
+   32:   ) {
+   33:     const context = await this.resolveContext(req, organizationId);
+   34:     return this.service.list(status, severity, context);
+   35:   }
+   36: 
+   37:   @Get(':id')
+   38:   async get(
+   39:     @Param('id') id: string,
+   40:     @Req() req: any,
+   41:     @Headers('x-organization-id') organizationId: string,
+   42:   ) {
+   43:     const context = await this.resolveContext(req, organizationId);
+   44:     return this.service.get(id, context);
+   45:   }
+   46: 
+   47:   @Post()
+   48:   async create(
+   49:     @Body() dto: CreateInvestigationCaseDto,
+   50:     @Req() req: any,
+   51:     @Headers('x-organization-id') organizationId: string,
+   52:   ) {
+   53:     const context = await this.resolveContext(req, organizationId);
+   54:     return this.service.create(dto, this.actorEmail(req), context);
+   55:   }
+   56: 
+   57:   @Patch(':id')
+   58:   async update(
+   59:     @Param('id') id: string,
+   60:     @Body() dto: UpdateInvestigationCaseDto,
+   61:     @Req() req: any,
+   62:     @Headers('x-organization-id') organizationId: string,
+   63:   ) {
+   64:     const context = await this.resolveContext(req, organizationId);
+   65:     return this.service.update(id, dto, this.actorEmail(req), context);
+   66:   }
+   67: 
+   68:   @Post(':id/second-review')
+   69:   async secondReview(
+   70:     @Param('id') id: string,
+   71:     @Body('reason') reason: string,
+   72:     @Req() req: any,
+   73:     @Headers('x-organization-id') organizationId: string,
+   74:   ) {
+   75:     const context = await this.resolveContext(req, organizationId);
+   76:     return this.service.secondReview(id, this.actorEmail(req), reason, context);
+   77:   }
+   78: 
+   79:   @Post(':id/reopen')
+   80:   async reopen(
+   81:     @Param('id') id: string,
+   82:     @Body('reason') reason: string,
+   83:     @Req() req: any,
+   84:     @Headers('x-organization-id') organizationId: string,
+   85:   ) {
+   86:     const context = await this.resolveContext(req, organizationId);
+   87:     return this.service.reopen(id, this.actorEmail(req), reason, context);
+   88:   }
+   89: 
+   90:   private async resolveContext(req: any, organizationId: string) {
+   91:     const user = req?.user || {};
+   92:     const userId = String(user.sub || user.userId || user.id || '').trim();
+   93:     const requestedOrganization = String(organizationId || '').trim();
+   94: 
+   95:     if (!userId) {
+   96:       throw new BadRequestException('Authenticated user ID is missing');
+   97:     }
+   98: 
+   99:     if (!requestedOrganization) {
+  100:       throw new BadRequestException('Set X-Organization-Id to an active organization.');
+  101:     }
+  102: 
+  103:     return this.organizationAccess.resolveContext(userId, requestedOrganization);
+  104:   }
+  105: 
+  106:   private actorEmail(req: any): string {
+  107:     const email = String(req?.user?.email || '').trim().toLowerCase();
+  108: 
+  109:     if (!email) {
+  110:       throw new BadRequestException('Authenticated user email is missing');
+  111:     }
+  112: 
+  113:     return email;
+  114:   }
+  115: }
+
+
+############################################################
+FILE: src/financial-investigation-cases/financial-investigation-cases.module.ts
+############################################################
+SIZE: 1140 bytes
+SHA256: 586EEECBF6073EE175093AD8B35F54F5B71A41029FB89D7970BCAE58CAE634BA
+
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { AuditModule } from '../audit/audit.module';
+    4: import { OrganizationsModule } from '../organizations/organizations.module';
+    5: import {
+    6:   FinancialInvestigationCase,
+    7:   FinancialInvestigationCaseSchema,
+    8: } from './financial-investigation-case.schema';
+    9: import {
+   10:   FinancialInvestigationCaseEvent,
+   11:   FinancialInvestigationCaseEventSchema,
+   12: } from './financial-investigation-case-event.schema';
+   13: import { FinancialInvestigationCasesController } from './financial-investigation-cases.controller';
+   14: import { FinancialInvestigationCasesService } from './financial-investigation-cases.service';
+   15: 
+   16: @Module({
+   17:   imports: [
+   18:     MongooseModule.forFeature([
+   19:       { name: FinancialInvestigationCase.name, schema: FinancialInvestigationCaseSchema },
+   20:       { name: FinancialInvestigationCaseEvent.name, schema: FinancialInvestigationCaseEventSchema },
+   21:     ]),
+   22:     AuditModule,
+   23:     OrganizationsModule,
+   24:   ],
+   25:   controllers: [FinancialInvestigationCasesController],
+   26:   providers: [FinancialInvestigationCasesService],
+   27: })
+   28: export class FinancialInvestigationCasesModule {}
+
+
+############################################################
+FILE: src/financial-investigation-cases/financial-investigation-cases.service.ts
+############################################################
+SIZE: 12764 bytes
+SHA256: 88D26EA1F69A815F7F1B5B5E8387D35A3CF4D1A9C2C91EC8EB339EEAD296C715
+
+    1: import {
+    2:   BadRequestException,
+    3:   ConflictException,
+    4:   Injectable,
+    5:   NotFoundException,
+    6: } from '@nestjs/common';
+    7: import { InjectModel } from '@nestjs/mongoose';
+    8: import { ClientSession, Model } from 'mongoose';
+    9: import { AuditService } from '../audit/audit.service';
+   10: import { UnitOfWork } from '../common/unit-of-work';
+   11: import {
+   12:   OrganizationContext,
+   13:   requireOrganizationContext,
+   14: } from '../organizations/organization-context';
+   15: import { organizationFilter } from '../organizations/organization-scope';
+   16: import { FinancialInvestigationCase } from './financial-investigation-case.schema';
+   17: import { FinancialInvestigationCaseEvent } from './financial-investigation-case-event.schema';
+   18: import { CreateInvestigationCaseDto, UpdateInvestigationCaseDto } from './dto';
+   19: 
+   20: @Injectable()
+   21: export class FinancialInvestigationCasesService {
+   22:   constructor(
+   23:     @InjectModel(FinancialInvestigationCase.name)
+   24:     private readonly cases: Model<FinancialInvestigationCase>,
+   25:     @InjectModel(FinancialInvestigationCaseEvent.name)
+   26:     private readonly events: Model<FinancialInvestigationCaseEvent>,
+   27:     private readonly audit: AuditService,
+   28:     private readonly uow: UnitOfWork,
+   29:   ) {}
+   30: 
+   31:   private actorEmail(value: string): string {
+   32:     const actor = typeof value === 'string' ? value.trim().toLowerCase() : '';
+   33:     if (!actor) throw new BadRequestException('Authenticated actor email is required.');
+   34:     return actor;
+   35:   }
+   36: 
+   37:   private async loadCaseWithEvents(
+   38:     id: string,
+   39:     context: OrganizationContext,
+   40:     session?: ClientSession,
+   41:   ) {
+   42:     const caseQuery = this.cases.findOne(
+   43:       organizationFilter(context, { _id: id }),
+   44:     );
+   45: 
+   46:     if (session) caseQuery.session(session);
+   47: 
+   48:     const record = await caseQuery.lean();
+   49:     if (!record) throw new NotFoundException('Case not found');
+   50: 
+   51:     const eventQuery = this.events.find(
+   52:       organizationFilter(context, { caseId: String(record._id) }),
+   53:     ).sort({ createdAt: 1 }).limit(1000);
+   54: 
+   55:     if (session) eventQuery.session(session);
+   56: 
+   57:     const events = await eventQuery.lean();
+   58:     return { ...record, events };
+   59:   }
+   60: 
+   61:   private async recordAudit(
+   62:     context: OrganizationContext,
+   63:     actorEmail: string,
+   64:     action: string,
+   65:     caseId: string,
+   66:     summary: string,
+   67:     metadata: Record<string, unknown>,
+   68:     session: ClientSession,
+   69:   ) {
+   70:     await this.audit.recordForTenant(
+   71:       { tenantId: context.organizationId, actorEmail },
+   72:       action,
+   73:       'financial_investigation_case',
+   74:       caseId,
+   75:       summary,
+   76:       { organizationId: context.organizationId, ...metadata },
+   77:       session,
+   78:     );
+   79:   }
+   80: 
+   81:   async list(
+   82:     status: string | undefined,
+   83:     severity: string | undefined,
+   84:     rawContext: OrganizationContext,
+   85:   ) {
+   86:     const context = requireOrganizationContext(rawContext);
+   87: 
+   88:     if (status && !['open','under_investigation','awaiting_evidence','resolved','closed'].includes(status)) {
+   89:       throw new BadRequestException('Invalid status filter');
+   90:     }
+   91: 
+   92:     if (severity && !['critical','high','review','medium','low'].includes(severity)) {
+   93:       throw new BadRequestException('Invalid severity filter');
+   94:     }
+   95: 
+   96:     const filter: Record<string, any> = {};
+   97:     if (status) filter.status = status;
+   98:     if (severity) filter.severity = severity;
+   99: 
+  100:     return this.cases.find(organizationFilter(context, filter))
+  101:       .sort({ updatedAt: -1 })
+  102:       .limit(500)
+  103:       .lean();
+  104:   }
+  105: 
+  106:   async get(id: string, rawContext: OrganizationContext) {
+  107:     const context = requireOrganizationContext(rawContext);
+  108:     return this.loadCaseWithEvents(id, context);
+  109:   }
+  110: 
+  111:   async create(
+  112:     dto: CreateInvestigationCaseDto,
+  113:     rawActor: string,
+  114:     rawContext: OrganizationContext,
+  115:   ) {
+  116:     const context = requireOrganizationContext(rawContext);
+  117:     const actor = this.actorEmail(rawActor);
+  118: 
+  119:     // Explicit allowlist: never accept organizationId or createdBy from the payload.
+  120:     const safe = {
+  121:       caseCode: dto.caseCode.trim(),
+  122:       title: dto.title.trim(),
+  123:       severity: dto.severity,
+  124:       description: dto.description.trim(),
+  125:       sourceType: dto.sourceType.trim(),
+  126:       sourceReference: dto.sourceReference.trim(),
+  127:       assignedTo: dto.assignedTo?.trim() || undefined,
+  128:     };
+  129: 
+  130:     const needsReview = safe.severity === 'critical' || safe.severity === 'high';
+  131: 
+  132:     return this.uow.run(async (session: ClientSession) => {
+  133:       const [record] = await this.cases.create([{
+  134:         ...safe,
+  135:         organizationId: context.organizationId,
+  136:         status: 'open',
+  137:         createdBy: actor,
+  138:         lastUpdatedBy: actor,
+  139:         recordVersion: 1,
+  140:         secondReviewRequired: needsReview,
+  141:       }], { session });
+  142: 
+  143:       const caseId = String(record._id);
+  144:       const eventRows: any[] = [{
+  145:         organizationId: context.organizationId,
+  146:         caseId,
+  147:         caseCode: record.caseCode,
+  148:         eventType: 'created',
+  149:         actor,
+  150:         reason: 'Investigation case created',
+  151:         newValue: 'open',
+  152:       }];
+  153: 
+  154:       if (record.assignedTo) {
+  155:         eventRows.push({
+  156:           organizationId: context.organizationId,
+  157:           caseId,
+  158:           caseCode: record.caseCode,
+  159:           eventType: 'assigned',
+  160:           actor,
+  161:           reason: 'Initial assignment',
+  162:           newValue: record.assignedTo,
+  163:         });
+  164:       }
+  165: 
+  166:       await this.events.create(eventRows, { session });
+  167: 
+  168:       await this.recordAudit(
+  169:         context,
+  170:         actor,
+  171:         'created',
+  172:         caseId,
+  173:         `Created investigation case ${record.caseCode}`,
+  174:         { caseCode: record.caseCode, severity: record.severity },
+  175:         session,
+  176:       );
+  177: 
+  178:       return this.loadCaseWithEvents(caseId, context, session);
+  179:     });
+  180:   }
+  181: 
+  182:   async update(
+  183:     id: string,
+  184:     dto: UpdateInvestigationCaseDto,
+  185:     rawActor: string,
+  186:     rawContext: OrganizationContext,
+  187:   ) {
+  188:     const context = requireOrganizationContext(rawContext);
+  189:     const actor = this.actorEmail(rawActor);
+  190: 
+  191:     return this.uow.run(async (session: ClientSession) => {
+  192:       const record = await this.cases.findOne(
+  193:         organizationFilter(context, { _id: id }),
+  194:       ).session(session);
+  195: 
+  196:       if (!record) throw new NotFoundException('Case not found');
+  197: 
+  198:       if (
+  199:         dto.expectedVersion !== undefined &&
+  200:         dto.expectedVersion !== record.recordVersion
+  201:       ) {
+  202:         throw new ConflictException('Case changed. Refresh and retry.');
+  203:       }
+  204: 
+  205:       if (record.status === 'closed' && dto.status && dto.status !== 'closed') {
+  206:         throw new ConflictException('Use reopen action for closed cases.');
+  207:       }
+  208: 
+  209:       if (
+  210:         dto.status === 'closed' &&
+  211:         record.secondReviewRequired &&
+  212:         !record.secondReviewedBy
+  213:       ) {
+  214:         throw new BadRequestException('Independent second review required before closure.');
+  215:       }
+  216: 
+  217:       const pendingEvents: any[] = [];
+  218: 
+  219:       if (dto.assignedTo !== undefined && dto.assignedTo !== record.assignedTo) {
+  220:         pendingEvents.push({
+  221:           eventType: 'assigned',
+  222:           reason: 'Assignment updated',
+  223:           previousValue: record.assignedTo || '',
+  224:           newValue: dto.assignedTo,
+  225:         });
+  226:         record.assignedTo = dto.assignedTo;
+  227:       }
+  228: 
+  229:       if (dto.status && dto.status !== record.status) {
+  230:         pendingEvents.push({
+  231:           eventType: dto.status === 'closed' ? 'closed' : 'status_changed',
+  232:           reason: dto.note || 'Status updated',
+  233:           previousValue: record.status,
+  234:           newValue: dto.status,
+  235:         });
+  236:         record.status = dto.status;
+  237:       }
+  238: 
+  239:       if (dto.evidenceReference?.trim()) {
+  240:         pendingEvents.push({
+  241:           eventType: 'evidence_added',
+  242:           reason: dto.note || 'Evidence reference added',
+  243:           evidenceReference: dto.evidenceReference.trim(),
+  244:         });
+  245:         record.evidenceReference = dto.evidenceReference.trim();
+  246:       }
+  247: 
+  248:       if (dto.resolutionSummary?.trim()) {
+  249:         if (!['resolved', 'closed'].includes(dto.status || record.status)) {
+  250:           throw new BadRequestException(
+  251:             'Set status to resolved or closed before adding resolution summary.',
+  252:           );
+  253:         }
+  254: 
+  255:         pendingEvents.push({
+  256:           eventType: 'resolution_proposed',
+  257:           reason: dto.note || 'Resolution summary added',
+  258:           newValue: dto.resolutionSummary.trim(),
+  259:         });
+  260:         record.resolutionSummary = dto.resolutionSummary.trim();
+  261:       }
+  262: 
+  263:       if (dto.closeReason?.trim()) {
+  264:         record.closeReason = dto.closeReason.trim();
+  265:       }
+  266: 
+  267:       if (dto.note?.trim()) {
+  268:         pendingEvents.push({
+  269:           eventType: 'note_added',
+  270:           reason: dto.note.trim(),
+  271:         });
+  272:       }
+  273: 
+  274:       if (!pendingEvents.length && dto.closeReason === undefined) {
+  275:         throw new BadRequestException('No case changes supplied.');
+  276:       }
+  277: 
+  278:       record.recordVersion += 1;
+  279:       record.lastUpdatedBy = actor;
+  280:       await record.save({ session });
+  281: 
+  282:       if (pendingEvents.length) {
+  283:         await this.events.create(
+  284:           pendingEvents.map((event) => ({
+  285:             ...event,
+  286:             organizationId: context.organizationId,
+  287:             caseId: String(record._id),
+  288:             caseCode: record.caseCode,
+  289:             actor,
+  290:           })),
+  291:           { session },
+  292:         );
+  293:       }
+  294: 
+  295:       await this.recordAudit(
+  296:         context,
+  297:         actor,
+  298:         'updated',
+  299:         String(record._id),
+  300:         `Updated investigation case ${record.caseCode}`,
+  301:         {
+  302:           recordVersion: record.recordVersion,
+  303:           eventTypes: pendingEvents.map((event) => event.eventType),
+  304:         },
+  305:         session,
+  306:       );
+  307: 
+  308:       return this.loadCaseWithEvents(String(record._id), context, session);
+  309:     });
+  310:   }
+  311: 
+  312:   async secondReview(
+  313:     id: string,
+  314:     rawActor: string,
+  315:     reason: string,
+  316:     rawContext: OrganizationContext,
+  317:   ) {
+  318:     const context = requireOrganizationContext(rawContext);
+  319:     const actor = this.actorEmail(rawActor);
+  320: 
+  321:     if (!reason?.trim()) {
+  322:       throw new BadRequestException('Second-review reason required.');
+  323:     }
+  324: 
+  325:     return this.uow.run(async (session: ClientSession) => {
+  326:       const record = await this.cases.findOne(
+  327:         organizationFilter(context, { _id: id }),
+  328:       ).session(session);
+  329: 
+  330:       if (!record) throw new NotFoundException('Case not found');
+  331:       if (!record.secondReviewRequired) {
+  332:         throw new BadRequestException('Second review not required.');
+  333:       }
+  334:       if (record.createdBy === actor) {
+  335:         throw new BadRequestException('Creator cannot independently review own case.');
+  336:       }
+  337: 
+  338:       record.secondReviewedBy = actor;
+  339:       record.secondReviewedAt = new Date();
+  340:       record.recordVersion += 1;
+  341:       record.lastUpdatedBy = actor;
+  342:       await record.save({ session });
+  343: 
+  344:       await this.events.create([{
+  345:         organizationId: context.organizationId,
+  346:         caseId: String(record._id),
+  347:         caseCode: record.caseCode,
+  348:         eventType: 'second_reviewed',
+  349:         actor,
+  350:         reason: reason.trim(),
+  351:       }], { session });
+  352: 
+  353:       await this.recordAudit(
+  354:         context,
+  355:         actor,
+  356:         'second_reviewed',
+  357:         String(record._id),
+  358:         `Second review completed for case ${record.caseCode}`,
+  359:         { recordVersion: record.recordVersion },
+  360:         session,
+  361:       );
+  362: 
+  363:       return this.loadCaseWithEvents(String(record._id), context, session);
+  364:     });
+  365:   }
+  366: 
+  367:   async reopen(
+  368:     id: string,
+  369:     rawActor: string,
+  370:     reason: string,
+  371:     rawContext: OrganizationContext,
+  372:   ) {
+  373:     const context = requireOrganizationContext(rawContext);
+  374:     const actor = this.actorEmail(rawActor);
+  375: 
+  376:     if (!reason?.trim()) {
+  377:       throw new BadRequestException('Reopen reason required.');
+  378:     }
+  379: 
+  380:     return this.uow.run(async (session: ClientSession) => {
+  381:       const record = await this.cases.findOne(
+  382:         organizationFilter(context, { _id: id }),
+  383:       ).session(session);
+  384: 
+  385:       if (!record) throw new NotFoundException('Case not found');
+  386: 
+  387:       if (!['resolved', 'closed'].includes(record.status)) {
+  388:         throw new BadRequestException('Only resolved/closed cases can be reopened.');
+  389:       }
+  390: 
+  391:       const previous = record.status;
+  392:       record.status = 'open';
+  393:       record.secondReviewedBy = undefined;
+  394:       record.secondReviewedAt = undefined;
+  395:       record.recordVersion += 1;
+  396:       record.lastUpdatedBy = actor;
+  397:       await record.save({ session });
+  398: 
+  399:       await this.events.create([{
+  400:         organizationId: context.organizationId,
+  401:         caseId: String(record._id),
+  402:         caseCode: record.caseCode,
+  403:         eventType: 'reopened',
+  404:         actor,
+  405:         reason: reason.trim(),
+  406:         previousValue: previous,
+  407:         newValue: 'open',
+  408:       }], { session });
+  409: 
+  410:       await this.recordAudit(
+  411:         context,
+  412:         actor,
+  413:         'reopened',
+  414:         String(record._id),
+  415:         `Reopened investigation case ${record.caseCode}`,
+  416:         { previousStatus: previous, recordVersion: record.recordVersion },
+  417:         session,
+  418:       );
+  419: 
+  420:       return this.loadCaseWithEvents(String(record._id), context, session);
+  421:     });
+  422:   }
+  423: }
+
+
+############################################################
+FILE: src/financial-investigations/financial-investigation.controller.spec.ts
+############################################################
+SIZE: 4033 bytes
+SHA256: E572C8EBD393328F63CD189989E9A0E07BA8981C2CBF44FBDC02F75F639AC395
+
+    1: import { BadRequestException } from '@nestjs/common';
+    2: import { FinancialInvestigationController } from './financial-investigation.controller';
+    3: 
+    4: describe('FinancialInvestigationController tenant boundary', () => {
+    5:   const orgId = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+    6:   const userId = '111111111111111111111111';
+    7: 
+    8:   const context = {
+    9:     organizationId: orgId,
+   10:     userId,
+   11:     roles: ['owner'],
+   12:   };
+   13: 
+   14:   let controller: FinancialInvestigationController;
+   15:   let service: any;
+   16:   let organizationAccess: any;
+   17: 
+   18:   beforeEach(() => {
+   19:     service = {
+   20:       list: jest.fn().mockResolvedValue([]),
+   21:       create: jest.fn().mockResolvedValue({ investigationId: 'INV-1' }),
+   22:       update: jest.fn().mockResolvedValue({ investigationId: 'INV-1' }),
+   23:     };
+   24: 
+   25:     organizationAccess = {
+   26:       resolveContext: jest.fn().mockResolvedValue(context),
+   27:     };
+   28: 
+   29:     controller = new FinancialInvestigationController(
+   30:       service,
+   31:       organizationAccess,
+   32:     );
+   33:   });
+   34: 
+   35:   it('resolves membership and passes canonical context for list', async () => {
+   36:     const req = { user: { sub: userId, email: 'owner@example.com' } };
+   37: 
+   38:     await controller.list('2026-11', 'Open', req, orgId);
+   39: 
+   40:     expect(organizationAccess.resolveContext).toHaveBeenCalledWith(userId, orgId);
+   41:     expect(service.list).toHaveBeenCalledWith('2026-11', 'Open', context);
+   42:   });
+   43: 
+   44:   it('resolves membership and passes the authenticated actor for create', async () => {
+   45:     const req = { user: { sub: userId, email: ' OWNER@EXAMPLE.COM ' } };
+   46:     const dto = { title: 'Review missing receipt' };
+   47: 
+   48:     await controller.create(dto as any, req, orgId);
+   49: 
+   50:     expect(organizationAccess.resolveContext).toHaveBeenCalledWith(userId, orgId);
+   51:     expect(service.create).toHaveBeenCalledWith(
+   52:       dto,
+   53:       'owner@example.com',
+   54:       context,
+   55:     );
+   56:   });
+   57: 
+   58:   it('resolves membership and passes the authenticated actor for update', async () => {
+   59:     const req = { user: { sub: userId, email: ' OWNER@EXAMPLE.COM ' } };
+   60:     const dto = { status: 'Under investigation' };
+   61: 
+   62:     await controller.update('INV-1', dto as any, req, orgId);
+   63: 
+   64:     expect(organizationAccess.resolveContext).toHaveBeenCalledWith(userId, orgId);
+   65:     expect(service.update).toHaveBeenCalledWith(
+   66:       'INV-1',
+   67:       dto,
+   68:       'owner@example.com',
+   69:       context,
+   70:     );
+   71:   });
+   72: 
+   73:   it.each([
+   74:     ['userId', { userId }],
+   75:     ['id', { id: userId }],
+   76:   ])('accepts the authenticated identity fallback %s', async (_label, identity) => {
+   77:     const req = { user: { ...identity, email: 'owner@example.com' } };
+   78: 
+   79:     await controller.list(undefined, undefined, req, orgId);
+   80: 
+   81:     expect(organizationAccess.resolveContext).toHaveBeenCalledWith(userId, orgId);
+   82:   });
+   83: 
+   84:   it('rejects a missing authenticated user ID before service access', async () => {
+   85:     await expect(
+   86:       controller.list(undefined, undefined, { user: {} }, orgId),
+   87:     ).rejects.toThrow('Authenticated user ID is missing');
+   88: 
+   89:     expect(organizationAccess.resolveContext).not.toHaveBeenCalled();
+   90:     expect(service.list).not.toHaveBeenCalled();
+   91:   });
+   92: 
+   93:   it('rejects a missing organization header before service access', async () => {
+   94:     await expect(
+   95:       controller.list(undefined, undefined, { user: { sub: userId } }, undefined),
+   96:     ).rejects.toThrow('Set X-Organization-Id');
+   97: 
+   98:     expect(organizationAccess.resolveContext).not.toHaveBeenCalled();
+   99:     expect(service.list).not.toHaveBeenCalled();
+  100:   });
+  101: 
+  102:   it('rejects a missing email for create', async () => {
+  103:     await expect(
+  104:       controller.create({} as any, { user: { sub: userId } }, orgId),
+  105:     ).rejects.toThrow('Authenticated user email is missing');
+  106: 
+  107:     expect(service.create).not.toHaveBeenCalled();
+  108:   });
+  109: 
+  110:   it('propagates membership rejection without calling the service', async () => {
+  111:     organizationAccess.resolveContext.mockRejectedValue(
+  112:       new BadRequestException('Membership is inactive'),
+  113:     );
+  114: 
+  115:     await expect(
+  116:       controller.list(undefined, undefined, { user: { sub: userId } }, orgId),
+  117:     ).rejects.toThrow('Membership is inactive');
+  118: 
+  119:     expect(service.list).not.toHaveBeenCalled();
+  120:   });
+  121: });
+
+
+############################################################
+FILE: src/financial-investigations/financial-investigation.service.spec.ts
+############################################################
+SIZE: 10759 bytes
+SHA256: 8E25EA23DEBF579CA015F1E8DDC82E52444B64B4EF16DC0AC113CF64B350A4E7
+
+    1: import { BadRequestException, NotFoundException } from '@nestjs/common';
+    2: import { FinancialInvestigationService } from './financial-investigation.service';
+    3: import { OrganizationContext } from '../organizations/organization-context';
+    4: 
+    5: describe('FinancialInvestigationService tenant isolation', () => {
+    6:   const orgA = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+    7:   const orgB = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+    8:   const investigationId = 'INV-2026-001';
+    9: 
+   10:   const context = {
+   11:     organizationId: orgA,
+   12:     userId: '111111111111111111111111',
+   13:     roles: ['owner'],
+   14:   } as OrganizationContext;
+   15: 
+   16:   const actor = ' OWNER@EXAMPLE.COM ';
+   17: 
+   18:   let model: any;
+   19:   let audit: any;
+   20:   let uow: any;
+   21:   let session: any;
+   22:   let service: FinancialInvestigationService;
+   23: 
+   24:   const validCreateDto = () => ({
+   25:     month: '2026-11',
+   26:     exceptionType: 'Missing receipt',
+   27:     sourceReference: 'TX-001',
+   28:     title: 'Review missing receipt',
+   29:     description: 'Investigate the missing supporting receipt.',
+   30:     priority: 'High',
+   31:     assignedTo: 'finance@example.com',
+   32:     dueDate: '2026-12-20T00:00:00.000Z',
+   33:     evidenceReference: 'DOC-001',
+   34:   });
+   35: 
+   36:   const makeDocument = (values: any) => {
+   37:     const document: any = {
+   38:       ...values,
+   39:       save: jest.fn().mockResolvedValue(undefined),
+   40:       toObject: jest.fn(() => {
+   41:         const { save, toObject, ...plain } = document;
+   42:         return { ...plain, history: [...(plain.history || [])] };
+   43:       }),
+   44:     };
+   45:     return document;
+   46:   };
+   47: 
+   48:   beforeEach(() => {
+   49:     model = {
+   50:       find: jest.fn(),
+   51:       findOne: jest.fn(),
+   52:       create: jest.fn(),
+   53:     };
+   54: 
+   55:     audit = {
+   56:       recordForTenant: jest.fn().mockResolvedValue(undefined),
+   57:     };
+   58: 
+   59:     session = {};
+   60: 
+   61:     uow = {
+   62:       run: jest.fn(async (work: any) => work(session)),
+   63:     };
+   64: 
+   65:     service = new FinancialInvestigationService(model, audit, uow);
+   66:   });
+   67: 
+   68:   it('requires a valid organization context before listing', async () => {
+   69:     await expect(
+   70:       service.list(undefined, undefined, undefined as any),
+   71:     ).rejects.toThrow();
+   72: 
+   73:     expect(model.find).not.toHaveBeenCalled();
+   74:   });
+   75: 
+   76:   it('scopes list filters to the resolved organization', async () => {
+   77:     const rows = [{ investigationId }];
+   78:     const query: any = {
+   79:       sort: jest.fn().mockReturnThis(),
+   80:       limit: jest.fn().mockReturnThis(),
+   81:       lean: jest.fn().mockResolvedValue(rows),
+   82:     };
+   83:     model.find.mockReturnValue(query);
+   84: 
+   85:     await expect(service.list('2026-11', 'Open', context)).resolves.toBe(rows);
+   86: 
+   87:     expect(model.find).toHaveBeenCalledWith({
+   88:       organizationId: orgA,
+   89:       month: '2026-11',
+   90:       status: 'Open',
+   91:     });
+   92:     expect(query.sort).toHaveBeenCalledWith({
+   93:       dueDate: 1,
+   94:       createdAt: -1,
+   95:     });
+   96:     expect(query.limit).toHaveBeenCalledWith(500);
+   97:   });
+   98: 
+   99:   it('rejects invalid month filters without querying the database', async () => {
+  100:     await expect(
+  101:       service.list('2026-13', undefined, context),
+  102:     ).rejects.toThrow('month must use YYYY-MM format');
+  103: 
+  104:     expect(model.find).not.toHaveBeenCalled();
+  105:   });
+  106: 
+  107:   it('creates a tenant-owned investigation and tenant audit in one session', async () => {
+  108:     const created = makeDocument({
+  109:       _id: 'mongo-id-1',
+  110:       investigationId,
+  111:       organizationId: orgA,
+  112:       title: 'Review missing receipt',
+  113:       month: '2026-11',
+  114:       status: 'Open',
+  115:       history: [],
+  116:     });
+  117: 
+  118:     model.create.mockResolvedValue([created]);
+  119: 
+  120:     const dto: any = {
+  121:       ...validCreateDto(),
+  122:       organizationId: orgB,
+  123:       tenantId: orgB,
+  124:       investigationId: 'SPOOFED-ID',
+  125:       status: 'Closed - reviewed',
+  126:       history: [{ action: 'SPOOFED' }],
+  127:       createdBy: 'attacker@example.com',
+  128:     };
+  129: 
+  130:     await service.create(dto, actor, context);
+  131: 
+  132:     expect(uow.run).toHaveBeenCalledTimes(1);
+  133:     expect(model.create).toHaveBeenCalledTimes(1);
+  134: 
+  135:     const [documents, options] = model.create.mock.calls[0];
+  136:     expect(options).toEqual({ session });
+  137:     expect(documents[0]).toMatchObject({
+  138:       organizationId: orgA,
+  139:       status: 'Open',
+  140:       month: '2026-11',
+  141:       exceptionType: 'Missing receipt',
+  142:       title: 'Review missing receipt',
+  143:     });
+  144:     expect(documents[0].investigationId).toMatch(
+  145:       /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+  146:     );
+  147:     expect(documents[0].tenantId).toBeUndefined();
+  148:     expect(documents[0].history).toHaveLength(1);
+  149:     expect(documents[0].history[0]).toMatchObject({
+  150:       actor: 'owner@example.com',
+  151:       action: 'CREATED',
+  152:     });
+  153: 
+  154:     expect(audit.recordForTenant).toHaveBeenCalledWith(
+  155:       {
+  156:         tenantId: orgA,
+  157:         actorEmail: 'owner@example.com',
+  158:       },
+  159:       'created',
+  160:       'FinancialInvestigation',
+  161:       investigationId,
+  162:       expect.stringContaining('Opened investigation'),
+  163:       expect.objectContaining({ organizationId: orgA }),
+  164:       session,
+  165:     );
+  166:   });
+  167: 
+  168:   it('rejects invalid create month before opening a transaction', async () => {
+  169:     const dto = { ...validCreateDto(), month: '2026-00' };
+  170: 
+  171:     await expect(service.create(dto as any, actor, context))
+  172:       .rejects.toThrow('month must use YYYY-MM format');
+  173: 
+  174:     expect(uow.run).not.toHaveBeenCalled();
+  175:     expect(model.create).not.toHaveBeenCalled();
+  176:   });
+  177: 
+  178:   it('rejects missing actor email before writing', async () => {
+  179:     await expect(
+  180:       service.create(validCreateDto() as any, ' ', context),
+  181:     ).rejects.toThrow('Authenticated user email is missing');
+  182: 
+  183:     expect(uow.run).not.toHaveBeenCalled();
+  184:   });
+  185: 
+  186:   it('rejects an invalid due date before writing', async () => {
+  187:     const dto = { ...validCreateDto(), dueDate: 'not-a-date' };
+  188: 
+  189:     await expect(service.create(dto as any, actor, context))
+  190:       .rejects.toThrow('Invalid due date');
+  191: 
+  192:     expect(uow.run).not.toHaveBeenCalled();
+  193:   });
+  194: 
+  195:   it('scopes investigation updates by organization and investigation ID', async () => {
+  196:     const investigation = makeDocument({
+  197:       investigationId,
+  198:       organizationId: orgA,
+  199:       title: 'Review missing receipt',
+  200:       status: 'Open',
+  201:       priority: 'High',
+  202:       assignedTo: 'finance@example.com',
+  203:       dueDate: new Date('2026-12-20T00:00:00.000Z'),
+  204:       history: [],
+  205:     });
+  206: 
+  207:     const query = {
+  208:       session: jest.fn().mockResolvedValue(investigation),
+  209:     };
+  210:     model.findOne.mockReturnValue(query);
+  211: 
+  212:     await service.update(
+  213:       investigationId,
+  214:       { priority: 'Medium' } as any,
+  215:       actor,
+  216:       context,
+  217:     );
+  218: 
+  219:     expect(model.findOne).toHaveBeenCalledWith({
+  220:       organizationId: orgA,
+  221:       investigationId,
+  222:     });
+  223:     expect(query.session).toHaveBeenCalledWith(session);
+  224:     expect(investigation.save).toHaveBeenCalledWith({ session });
+  225:     expect(investigation.priority).toBe('Medium');
+  226:     expect(investigation.history).toHaveLength(1);
+  227:     expect(audit.recordForTenant).toHaveBeenCalledWith(
+  228:       expect.objectContaining({
+  229:         tenantId: orgA,
+  230:         actorEmail: 'owner@example.com',
+  231:       }),
+  232:       'updated',
+  233:       'FinancialInvestigation',
+  234:       investigationId,
+  235:       expect.any(String),
+  236:       expect.objectContaining({ organizationId: orgA }),
+  237:       session,
+  238:     );
+  239:   });
+  240: 
+  241:   it('rejects updates when the investigation is not in the active organization', async () => {
+  242:     model.findOne.mockReturnValue({
+  243:       session: jest.fn().mockResolvedValue(null),
+  244:     });
+  245: 
+  246:     await expect(
+  247:       service.update(investigationId, { priority: 'Low' } as any, actor, context),
+  248:     ).rejects.toThrow(NotFoundException);
+  249: 
+  250:     expect(audit.recordForTenant).not.toHaveBeenCalled();
+  251:   });
+  252: 
+  253:   it('requires a resolution note before marking an investigation resolved', async () => {
+  254:     const investigation = makeDocument({
+  255:       investigationId,
+  256:       organizationId: orgA,
+  257:       title: 'Review missing receipt',
+  258:       status: 'Open',
+  259:       priority: 'High',
+  260:       history: [],
+  261:     });
+  262: 
+  263:     model.findOne.mockReturnValue({
+  264:       session: jest.fn().mockResolvedValue(investigation),
+  265:     });
+  266: 
+  267:     await expect(
+  268:       service.update(
+  269:         investigationId,
+  270:         { status: 'Resolved' } as any,
+  271:         actor,
+  272:         context,
+  273:       ),
+  274:     ).rejects.toThrow('A resolution note is required before marking resolved');
+  275: 
+  276:     expect(investigation.save).not.toHaveBeenCalled();
+  277:     expect(audit.recordForTenant).not.toHaveBeenCalled();
+  278:   });
+  279: 
+  280:   it('requires a review note before closing an investigation', async () => {
+  281:     const investigation = makeDocument({
+  282:       investigationId,
+  283:       organizationId: orgA,
+  284:       title: 'Review missing receipt',
+  285:       status: 'Resolved',
+  286:       priority: 'High',
+  287:       resolutionNote: 'Receipt verified',
+  288:       history: [],
+  289:     });
+  290: 
+  291:     model.findOne.mockReturnValue({
+  292:       session: jest.fn().mockResolvedValue(investigation),
+  293:     });
+  294: 
+  295:     await expect(
+  296:       service.update(
+  297:         investigationId,
+  298:         { status: 'Closed - reviewed' } as any,
+  299:         actor,
+  300:         context,
+  301:       ),
+  302:     ).rejects.toThrow('A review note is required before closing');
+  303: 
+  304:     expect(investigation.save).not.toHaveBeenCalled();
+  305:     expect(audit.recordForTenant).not.toHaveBeenCalled();
+  306:   });
+  307: 
+  308:   it('records resolution history and review metadata for a valid closure', async () => {
+  309:     const investigation = makeDocument({
+  310:       investigationId,
+  311:       organizationId: orgA,
+  312:       title: 'Review missing receipt',
+  313:       status: 'Resolved',
+  314:       priority: 'High',
+  315:       resolutionNote: 'Receipt verified',
+  316:       history: [],
+  317:     });
+  318: 
+  319:     model.findOne.mockReturnValue({
+  320:       session: jest.fn().mockResolvedValue(investigation),
+  321:     });
+  322: 
+  323:     await service.update(
+  324:       investigationId,
+  325:       {
+  326:         status: 'Closed - reviewed',
+  327:         reviewNote: 'Independent review completed',
+  328:         organizationId: orgB,
+  329:         tenantId: orgB,
+  330:       } as any,
+  331:       actor,
+  332:       context,
+  333:     );
+  334: 
+  335:     expect(investigation.status).toBe('Closed - reviewed');
+  336:     expect(investigation.reviewedBy).toBe('owner@example.com');
+  337:     expect(investigation.reviewedAt).toBeInstanceOf(Date);
+  338:     expect(investigation.history[0]).toMatchObject({
+  339:       actor: 'owner@example.com',
+  340:       action: 'UPDATED',
+  341:       reviewNote: 'Independent review completed',
+  342:     });
+  343:     expect(investigation.organizationId).toBe(orgA);
+  344:     expect(investigation.save).toHaveBeenCalledWith({ session });
+  345:     expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+  346:   });
+  347: 
+  348:   it('propagates audit failure so the UnitOfWork can roll back the create', async () => {
+  349:     model.create.mockResolvedValue([
+  350:       makeDocument({
+  351:         investigationId,
+  352:         organizationId: orgA,
+  353:         title: 'Review missing receipt',
+  354:         toObject: jest.fn(),
+  355:       }),
+  356:     ]);
+  357: 
+  358:     audit.recordForTenant.mockRejectedValue(new Error('Audit storage unavailable'));
+  359: 
+  360:     await expect(
+  361:       service.create(validCreateDto() as any, actor, context),
+  362:     ).rejects.toThrow('Audit storage unavailable');
+  363: 
+  364:     expect(uow.run).toHaveBeenCalledTimes(1);
+  365:     expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+  366:   });
+  367: });
+
+
+############################################################
+FILE: src/financial-investigations/financial-investigation.controller.ts
+############################################################
+SIZE: 2414 bytes
+SHA256: 8343A1785361EE75B9C4A0B32254F0D81CCF0AA56E4A4B328E2FC98408DC08B1
+
+    1: import {
+    2:   BadRequestException,
+    3:   Body,
+    4:   Controller,
+    5:   Get,
+    6:   Headers,
+    7:   Param,
+    8:   Patch,
+    9:   Post,
+   10:   Query,
+   11:   Req,
+   12: } from '@nestjs/common';
+   13: import { Roles } from '../auth/roles.decorator';
+   14: import { OrganizationAccessService } from '../organizations/organization-access.service';
+   15: import { FinancialInvestigationService } from './financial-investigation.service';
+   16: import {
+   17:   CreateFinancialInvestigationDto,
+   18:   UpdateFinancialInvestigationDto,
+   19: } from './dto';
+   20: 
+   21: @Controller('financial-investigations')
+   22: @Roles('owner')
+   23: export class FinancialInvestigationController {
+   24:   constructor(
+   25:     private readonly service: FinancialInvestigationService,
+   26:     private readonly organizationAccess: OrganizationAccessService,
+   27:   ) {}
+   28: 
+   29:   private async context(req: any, organizationId?: string) {
+   30:     const userId = req.user?.sub || req.user?.userId || req.user?.id;
+   31: 
+   32:     if (!userId) {
+   33:       throw new BadRequestException('Authenticated user ID is missing');
+   34:     }
+   35: 
+   36:     if (!organizationId) {
+   37:       throw new BadRequestException(
+   38:         'Set X-Organization-Id to an organization you belong to',
+   39:       );
+   40:     }
+   41: 
+   42:     return this.organizationAccess.resolveContext(
+   43:       String(userId),
+   44:       organizationId,
+   45:     );
+   46:   }
+   47: 
+   48:   private actorEmail(req: any): string {
+   49:     const email =
+   50:       typeof req.user?.email === 'string'
+   51:         ? req.user.email.trim().toLowerCase()
+   52:         : '';
+   53: 
+   54:     if (!email) {
+   55:       throw new BadRequestException('Authenticated user email is missing');
+   56:     }
+   57: 
+   58:     return email;
+   59:   }
+   60: 
+   61:   @Get()
+   62:   async list(
+   63:     @Query('month') month?: string,
+   64:     @Query('status') status?: string,
+   65:     @Req() req?: any,
+   66:     @Headers('x-organization-id') organizationId?: string,
+   67:   ) {
+   68:     return this.service.list(
+   69:       month,
+   70:       status,
+   71:       await this.context(req, organizationId),
+   72:     );
+   73:   }
+   74: 
+   75:   @Post()
+   76:   async create(
+   77:     @Body() dto: CreateFinancialInvestigationDto,
+   78:     @Req() req: any,
+   79:     @Headers('x-organization-id') organizationId?: string,
+   80:   ) {
+   81:     const context = await this.context(req, organizationId);
+   82:     return this.service.create(dto, this.actorEmail(req), context);
+   83:   }
+   84: 
+   85:   @Patch(':id')
+   86:   async update(
+   87:     @Param('id') id: string,
+   88:     @Body() dto: UpdateFinancialInvestigationDto,
+   89:     @Req() req: any,
+   90:     @Headers('x-organization-id') organizationId?: string,
+   91:   ) {
+   92:     const context = await this.context(req, organizationId);
+   93:     return this.service.update(id, dto, this.actorEmail(req), context);
+   94:   }
+   95: }
+
+
+############################################################
+FILE: src/financial-investigations/financial-investigation.service.ts
+############################################################
+SIZE: 7306 bytes
+SHA256: BEC992CE7D72B4BE4B98081A215DF2E7C4238D32B14E9EA3D1CF166FE101DED0
+
+    1: import {
+    2:   BadRequestException,
+    3:   Injectable,
+    4:   NotFoundException,
+    5: } from '@nestjs/common';
+    6: import { InjectModel } from '@nestjs/mongoose';
+    7: import { Model } from 'mongoose';
+    8: import { randomUUID } from 'crypto';
+    9: import { AuditService } from '../audit/audit.service';
+   10: import { UnitOfWork } from '../common/unit-of-work';
+   11: import {
+   12:   OrganizationContext,
+   13:   requireOrganizationContext,
+   14: } from '../organizations/organization-context';
+   15: import { organizationFilter } from '../organizations/organization-scope';
+   16: import {
+   17:   CreateFinancialInvestigationDto,
+   18:   UpdateFinancialInvestigationDto,
+   19: } from './dto';
+   20: import { FinancialInvestigation } from './financial-investigation.schema';
+   21: 
+   22: @Injectable()
+   23: export class FinancialInvestigationService {
+   24:   constructor(
+   25:     @InjectModel(FinancialInvestigation.name)
+   26:     private readonly model: Model<FinancialInvestigation>,
+   27:     private readonly audit: AuditService,
+   28:     private readonly uow: UnitOfWork,
+   29:   ) {}
+   30: 
+   31:   private actorEmail(actor: string): string {
+   32:     const email =
+   33:       typeof actor === 'string' ? actor.trim().toLowerCase() : '';
+   34: 
+   35:     if (!email) {
+   36:       throw new BadRequestException('Authenticated user email is missing');
+   37:     }
+   38: 
+   39:     return email;
+   40:   }
+   41: 
+   42:   private safeDto(dto: any, allowedFields: readonly string[]): Record<string, any> {
+   43:     if (!dto || typeof dto !== 'object' || Array.isArray(dto)) {
+   44:       throw new BadRequestException('A valid request body is required');
+   45:     }
+   46: 
+   47:     const safe: Record<string, any> = {};
+   48: 
+   49:     for (const field of allowedFields) {
+   50:       if (dto[field] !== undefined) {
+   51:         safe[field] = dto[field];
+   52:       }
+   53:     }
+   54: 
+   55:     return safe;
+   56:   }
+   57: 
+   58:   async list(
+   59:     month: string | undefined,
+   60:     status: string | undefined,
+   61:     rawContext: OrganizationContext,
+   62:   ) {
+   63:     const context = requireOrganizationContext(rawContext);
+   64: 
+   65:     if (month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+   66:       throw new BadRequestException('month must use YYYY-MM format');
+   67:     }
+   68: 
+   69:     const filter: Record<string, any> = {};
+   70:     if (month) filter.month = month;
+   71:     if (status) filter.status = status;
+   72: 
+   73:     return this.model
+   74:       .find(organizationFilter(context, filter))
+   75:       .sort({ dueDate: 1, createdAt: -1 })
+   76:       .limit(500)
+   77:       .lean();
+   78:   }
+   79: 
+   80:   async create(
+   81:     dto: CreateFinancialInvestigationDto,
+   82:     actor: string,
+   83:     rawContext: OrganizationContext,
+   84:   ) {
+   85:     const context = requireOrganizationContext(rawContext);
+   86:     const email = this.actorEmail(actor);
+   87: 
+   88:     const safe = this.safeDto(dto, [
+   89:       'month',
+   90:       'exceptionType',
+   91:       'sourceReference',
+   92:       'title',
+   93:       'description',
+   94:       'priority',
+   95:       'assignedTo',
+   96:       'dueDate',
+   97:       'evidenceReference',
+   98:     ]);
+   99: 
+  100:     if (!safe.month || !/^\d{4}-(0[1-9]|1[0-2])$/.test(safe.month)) {
+  101:       throw new BadRequestException('month must use YYYY-MM format');
+  102:     }
+  103: 
+  104:     const due = new Date(safe.dueDate);
+  105:     if (!Number.isFinite(due.getTime())) {
+  106:       throw new BadRequestException('Invalid due date');
+  107:     }
+  108: 
+  109:     const investigationId = randomUUID();
+  110:     const now = new Date();
+  111: 
+  112:     const item = await this.uow.run(async (session) => {
+  113:       const [created] = await this.model.create(
+  114:         [
+  115:           {
+  116:             ...safe,
+  117:             organizationId: context.organizationId,
+  118:             investigationId,
+  119:             dueDate: due,
+  120:             status: 'Open',
+  121:             history: [
+  122:               {
+  123:                 at: now,
+  124:                 actor: email,
+  125:                 action: 'CREATED',
+  126:                 details: 'Investigation opened',
+  127:               },
+  128:             ],
+  129:           },
+  130:         ],
+  131:         { session },
+  132:       );
+  133: 
+  134:       await this.audit.recordForTenant(
+  135:         {
+  136:           tenantId: context.organizationId,
+  137:           actorEmail: email,
+  138:         },
+  139:         'created',
+  140:         'FinancialInvestigation',
+  141:         created.investigationId,
+  142:         `Opened investigation: ${created.title}`,
+  143:         {
+  144:           organizationId: context.organizationId,
+  145:           month: created.month,
+  146:           exceptionType: created.exceptionType,
+  147:           priority: created.priority,
+  148:         },
+  149:         session,
+  150:       );
+  151: 
+  152:       return created;
+  153:     });
+  154: 
+  155:     return item.toObject();
+  156:   }
+  157: 
+  158:   async update(
+  159:     id: string,
+  160:     dto: UpdateFinancialInvestigationDto,
+  161:     actor: string,
+  162:     rawContext: OrganizationContext,
+  163:   ) {
+  164:     const context = requireOrganizationContext(rawContext);
+  165:     const email = this.actorEmail(actor);
+  166: 
+  167:     const safe = this.safeDto(dto, [
+  168:       'priority',
+  169:       'status',
+  170:       'assignedTo',
+  171:       'dueDate',
+  172:       'evidenceReference',
+  173:       'resolutionNote',
+  174:       'reviewNote',
+  175:     ]);
+  176: 
+  177:     const item = await this.uow.run(async (session) => {
+  178:       const investigation = await this.model
+  179:         .findOne(
+  180:           organizationFilter(context, {
+  181:             investigationId: id,
+  182:           }),
+  183:         )
+  184:         .session(session);
+  185: 
+  186:       if (!investigation) {
+  187:         throw new NotFoundException('Investigation not found');
+  188:       }
+  189: 
+  190:       if (
+  191:         safe.status === 'Resolved' &&
+  192:         !String(safe.resolutionNote || investigation.resolutionNote || '').trim()
+  193:       ) {
+  194:         throw new BadRequestException(
+  195:           'A resolution note is required before marking resolved',
+  196:         );
+  197:       }
+  198: 
+  199:       if (
+  200:         safe.status === 'Closed - reviewed' &&
+  201:         !String(safe.reviewNote || '').trim()
+  202:       ) {
+  203:         throw new BadRequestException(
+  204:           'A review note is required before closing',
+  205:         );
+  206:       }
+  207: 
+  208:       const before = {
+  209:         status: investigation.status,
+  210:         priority: investigation.priority,
+  211:         assignedTo: investigation.assignedTo,
+  212:         dueDate: investigation.dueDate,
+  213:       };
+  214: 
+  215:       const allowed: Record<string, any> = {};
+  216: 
+  217:       for (const key of [
+  218:         'priority',
+  219:         'status',
+  220:         'assignedTo',
+  221:         'evidenceReference',
+  222:         'resolutionNote',
+  223:       ] as const) {
+  224:         if (safe[key] !== undefined) {
+  225:           allowed[key] = safe[key];
+  226:         }
+  227:       }
+  228: 
+  229:       if (safe.dueDate !== undefined) {
+  230:         const due = new Date(safe.dueDate);
+  231:         if (!Number.isFinite(due.getTime())) {
+  232:           throw new BadRequestException('Invalid due date');
+  233:         }
+  234:         allowed.dueDate = due;
+  235:       }
+  236: 
+  237:       if (safe.status === 'Resolved') {
+  238:         allowed.resolvedBy = email;
+  239:         allowed.resolvedAt = new Date();
+  240:       }
+  241: 
+  242:       if (safe.status === 'Closed - reviewed') {
+  243:         allowed.reviewedBy = email;
+  244:         allowed.reviewedAt = new Date();
+  245:       }
+  246: 
+  247:       Object.assign(investigation, allowed);
+  248: 
+  249:       investigation.history = [
+  250:         ...(investigation.history || []),
+  251:         {
+  252:           at: new Date(),
+  253:           actor: email,
+  254:           action: 'UPDATED',
+  255:           before,
+  256:           changes: allowed,
+  257:           reviewNote: safe.reviewNote || '',
+  258:         },
+  259:       ];
+  260: 
+  261:       await investigation.save({ session });
+  262: 
+  263:       await this.audit.recordForTenant(
+  264:         {
+  265:           tenantId: context.organizationId,
+  266:           actorEmail: email,
+  267:         },
+  268:         'updated',
+  269:         'FinancialInvestigation',
+  270:         investigation.investigationId,
+  271:         `Updated investigation: ${investigation.title}`,
+  272:         {
+  273:           organizationId: context.organizationId,
+  274:           before,
+  275:           changes: allowed,
+  276:           reviewNote: safe.reviewNote || '',
+  277:         },
+  278:         session,
+  279:       );
+  280: 
+  281:       return investigation;
+  282:     });
+  283: 
+  284:     return item.toObject();
+  285:   }
+  286: }
+
+
+############################################################
+FILE: src/organizations/tenant-operation-authorization.controller.spec.ts
+############################################################
+SIZE: 12088 bytes
+SHA256: 68BA2AFAC162BEFD21C6AC61471EACEF85B842752EC36709C7655512537C964A
+
+    1: import { BadRequestException, ForbiddenException } from '@nestjs/common';
+    2: import { ProcurementController } from '../procurement/procurement.controller';
+    3: import { WorkforceController } from '../workforce/workforce.controller';
+    4: import { MaintenanceController } from '../maintenance/maintenance.controller';
+    5: import { RegistryPersistenceController } from '../registry-persistence/registry-persistence.controller';
+    6: 
+    7: describe('Tenant operation authorization controllers', () => {
+    8:   const requestedOrgId = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+    9:   const canonicalOrgId = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+   10:   const userId = '111111111111111111111111';
+   11: 
+   12:   const req: any = {
+   13:     user: {
+   14:       sub: userId,
+   15:       email: 'owner@example.com',
+   16:       role: 'owner',
+   17:     },
+   18:   };
+   19: 
+   20:   const context = {
+   21:     organizationId: canonicalOrgId,
+   22:     userId,
+   23:     roles: ['owner'],
+   24:   };
+   25: 
+   26:   const makeService = (names: string[]) =>
+   27:     names.reduce((result: any, name) => {
+   28:       result[name] = jest.fn().mockResolvedValue({});
+   29:       return result;
+   30:     }, {});
+   31: 
+   32:   const makeAccess = () => ({
+   33:     resolveContext: jest.fn().mockResolvedValue(context),
+   34:   });
+   35: 
+   36:   async function verifyEndpointMatrix(
+   37:     access: any,
+   38:     service: any,
+   39:     endpoints: Array<{
+   40:       name: string;
+   41:       serviceMethod: string;
+   42:       organizationArgumentIndex: number;
+   43:       invoke: () => Promise<any>;
+   44:     }>,
+   45:   ) {
+   46:     for (const endpoint of endpoints) {
+   47:       jest.clearAllMocks();
+   48: 
+   49:       await endpoint.invoke();
+   50: 
+   51:       expect(access.resolveContext).toHaveBeenCalledTimes(1);
+   52:       expect(access.resolveContext).toHaveBeenCalledWith(
+   53:         userId,
+   54:         requestedOrgId,
+   55:       );
+   56: 
+   57:       const calls = service[endpoint.serviceMethod].mock.calls;
+   58:       expect(calls).toHaveLength(1);
+   59:       expect(calls[0][endpoint.organizationArgumentIndex]).toBe(
+   60:         canonicalOrgId,
+   61:       );
+   62:     }
+   63:   }
+   64: 
+   65:   describe('ProcurementController', () => {
+   66:     let service: any;
+   67:     let access: any;
+   68:     let controller: ProcurementController;
+   69: 
+   70:     beforeEach(() => {
+   71:       service = makeService([
+   72:         'dashboard',
+   73:         'listSuppliers',
+   74:         'createSupplier',
+   75:         'updateSupplier',
+   76:         'listRequests',
+   77:         'createRequest',
+   78:         'updateRequest',
+   79:         'listOrders',
+   80:         'createOrder',
+   81:         'updateOrder',
+   82:         'listReceipts',
+   83:         'createReceipt',
+   84:       ]);
+   85:       access = makeAccess();
+   86:       controller = new ProcurementController(service, access);
+   87:     });
+   88: 
+   89:     it('resolves membership for all 12 operations and forwards the canonical organization ID', async () => {
+   90:       const body = { name: 'Test' };
+   91:       const endpoints = [
+   92:         { name: 'dashboard', serviceMethod: 'dashboard', organizationArgumentIndex: 0, invoke: () => controller.dashboard(req, requestedOrgId) },
+   93:         { name: 'suppliers', serviceMethod: 'listSuppliers', organizationArgumentIndex: 1, invoke: () => controller.suppliers(req, {}, requestedOrgId) },
+   94:         { name: 'createSupplier', serviceMethod: 'createSupplier', organizationArgumentIndex: 2, invoke: () => controller.createSupplier(body, req, requestedOrgId) },
+   95:         { name: 'updateSupplier', serviceMethod: 'updateSupplier', organizationArgumentIndex: 2, invoke: () => controller.updateSupplier('id-1', body, req, requestedOrgId) },
+   96:         { name: 'requests', serviceMethod: 'listRequests', organizationArgumentIndex: 0, invoke: () => controller.requests(req, requestedOrgId) },
+   97:         { name: 'createRequest', serviceMethod: 'createRequest', organizationArgumentIndex: 2, invoke: () => controller.createRequest(body, req, requestedOrgId) },
+   98:         { name: 'updateRequest', serviceMethod: 'updateRequest', organizationArgumentIndex: 2, invoke: () => controller.updateRequest('id-1', body, req, requestedOrgId) },
+   99:         { name: 'orders', serviceMethod: 'listOrders', organizationArgumentIndex: 0, invoke: () => controller.orders(req, requestedOrgId) },
+  100:         { name: 'createOrder', serviceMethod: 'createOrder', organizationArgumentIndex: 2, invoke: () => controller.createOrder(body, req, requestedOrgId) },
+  101:         { name: 'updateOrder', serviceMethod: 'updateOrder', organizationArgumentIndex: 2, invoke: () => controller.updateOrder('id-1', body, req, requestedOrgId) },
+  102:         { name: 'receipts', serviceMethod: 'listReceipts', organizationArgumentIndex: 1, invoke: () => controller.receipts(req, 'order-1', requestedOrgId) },
+  103:         { name: 'createReceipt', serviceMethod: 'createReceipt', organizationArgumentIndex: 2, invoke: () => controller.createReceipt(body, req, requestedOrgId) },
+  104:       ];
+  105: 
+  106:       await verifyEndpointMatrix(access, service, endpoints);
+  107:     });
+  108: 
+  109:     it('rejects a missing organization header before calling the service', async () => {
+  110:       await expect(controller.dashboard(req, undefined)).rejects.toThrow(BadRequestException);
+  111:       expect(access.resolveContext).not.toHaveBeenCalled();
+  112:       expect(service.dashboard).not.toHaveBeenCalled();
+  113:     });
+  114: 
+  115:     it('does not call the service when membership is rejected', async () => {
+  116:       access.resolveContext.mockRejectedValue(new ForbiddenException());
+  117: 
+  118:       await expect(controller.createOrder({}, req, requestedOrgId)).rejects.toThrow(ForbiddenException);
+  119: 
+  120:       expect(service.createOrder).not.toHaveBeenCalled();
+  121:     });
+  122:   });
+  123: 
+  124:   describe('WorkforceController', () => {
+  125:     let service: any;
+  126:     let access: any;
+  127:     let controller: WorkforceController;
+  128: 
+  129:     beforeEach(() => {
+  130:       service = makeService([
+  131:         'dashboard',
+  132:         'listWorkers',
+  133:         'createWorker',
+  134:         'listTasks',
+  135:         'createTask',
+  136:         'updateTask',
+  137:         'listEntries',
+  138:         'createEntry',
+  139:       ]);
+  140:       access = makeAccess();
+  141:       controller = new WorkforceController(service, access);
+  142:     });
+  143: 
+  144:     it('resolves membership for all 8 operations and forwards the canonical organization ID', async () => {
+  145:       const body = { name: 'Test' };
+  146:       const endpoints = [
+  147:         { name: 'dashboard', serviceMethod: 'dashboard', organizationArgumentIndex: 0, invoke: () => controller.dashboard(req, requestedOrgId) },
+  148:         { name: 'workers', serviceMethod: 'listWorkers', organizationArgumentIndex: 0, invoke: () => controller.workers(req, requestedOrgId) },
+  149:         { name: 'createWorker', serviceMethod: 'createWorker', organizationArgumentIndex: 2, invoke: () => controller.createWorker(body, req, requestedOrgId) },
+  150:         { name: 'tasks', serviceMethod: 'listTasks', organizationArgumentIndex: 0, invoke: () => controller.tasks(req, requestedOrgId) },
+  151:         { name: 'createTask', serviceMethod: 'createTask', organizationArgumentIndex: 2, invoke: () => controller.createTask(body, req, requestedOrgId) },
+  152:         { name: 'updateTask', serviceMethod: 'updateTask', organizationArgumentIndex: 3, invoke: () => controller.updateTask('task-1', body, req, requestedOrgId) },
+  153:         { name: 'entries', serviceMethod: 'listEntries', organizationArgumentIndex: 0, invoke: () => controller.entries(req, 'task-1', requestedOrgId) },
+  154:         { name: 'createEntry', serviceMethod: 'createEntry', organizationArgumentIndex: 2, invoke: () => controller.createEntry(body, req, requestedOrgId) },
+  155:       ];
+  156: 
+  157:       await verifyEndpointMatrix(access, service, endpoints);
+  158:     });
+  159: 
+  160:     it('rejects a missing organization header before calling the service', async () => {
+  161:       await expect(controller.workers(req, undefined)).rejects.toThrow(BadRequestException);
+  162:       expect(access.resolveContext).not.toHaveBeenCalled();
+  163:       expect(service.listWorkers).not.toHaveBeenCalled();
+  164:     });
+  165: 
+  166:     it('does not call the service when membership is rejected', async () => {
+  167:       access.resolveContext.mockRejectedValue(new ForbiddenException());
+  168: 
+  169:       await expect(controller.createTask({}, req, requestedOrgId)).rejects.toThrow(ForbiddenException);
+  170: 
+  171:       expect(service.createTask).not.toHaveBeenCalled();
+  172:     });
+  173:   });
+  174: 
+  175:   describe('MaintenanceController', () => {
+  176:     let service: any;
+  177:     let access: any;
+  178:     let controller: MaintenanceController;
+  179: 
+  180:     beforeEach(() => {
+  181:       service = makeService([
+  182:         'dashboard',
+  183:         'listAssets',
+  184:         'createAsset',
+  185:         'updateAsset',
+  186:         'listRecords',
+  187:         'createRecord',
+  188:         'updateRecord',
+  189:         'listParts',
+  190:         'createPart',
+  191:         'adjustPart',
+  192:       ]);
+  193:       access = makeAccess();
+  194:       controller = new MaintenanceController(service, access);
+  195:     });
+  196: 
+  197:     it('resolves membership for all 10 operations and forwards the canonical organization ID', async () => {
+  198:       const body = { name: 'Test' };
+  199:       const endpoints = [
+  200:         { name: 'dashboard', serviceMethod: 'dashboard', organizationArgumentIndex: 0, invoke: () => controller.dashboard(req, requestedOrgId) },
+  201:         { name: 'assets', serviceMethod: 'listAssets', organizationArgumentIndex: 0, invoke: () => controller.assets(req, {}, requestedOrgId) },
+  202:         { name: 'createAsset', serviceMethod: 'createAsset', organizationArgumentIndex: 2, invoke: () => controller.createAsset(body, req, requestedOrgId) },
+  203:         { name: 'updateAsset', serviceMethod: 'updateAsset', organizationArgumentIndex: 2, invoke: () => controller.updateAsset('asset-1', body, req, requestedOrgId) },
+  204:         { name: 'records', serviceMethod: 'listRecords', organizationArgumentIndex: 0, invoke: () => controller.records(req, 'asset-1', requestedOrgId) },
+  205:         { name: 'createRecord', serviceMethod: 'createRecord', organizationArgumentIndex: 2, invoke: () => controller.createRecord(body, req, requestedOrgId) },
+  206:         { name: 'updateRecord', serviceMethod: 'updateRecord', organizationArgumentIndex: 3, invoke: () => controller.updateRecord('record-1', body, req, requestedOrgId) },
+  207:         { name: 'parts', serviceMethod: 'listParts', organizationArgumentIndex: 0, invoke: () => controller.parts(req, requestedOrgId) },
+  208:         { name: 'createPart', serviceMethod: 'createPart', organizationArgumentIndex: 2, invoke: () => controller.createPart(body, req, requestedOrgId) },
+  209:         { name: 'adjustPart', serviceMethod: 'adjustPart', organizationArgumentIndex: 3, invoke: () => controller.adjustPart('part-1', body, req, requestedOrgId) },
+  210:       ];
+  211: 
+  212:       await verifyEndpointMatrix(access, service, endpoints);
+  213:     });
+  214: 
+  215:     it('rejects a missing organization header before calling the service', async () => {
+  216:       await expect(controller.parts(req, undefined)).rejects.toThrow(BadRequestException);
+  217:       expect(access.resolveContext).not.toHaveBeenCalled();
+  218:       expect(service.listParts).not.toHaveBeenCalled();
+  219:     });
+  220: 
+  221:     it('does not call the service when membership is rejected', async () => {
+  222:       access.resolveContext.mockRejectedValue(new ForbiddenException());
+  223: 
+  224:       await expect(controller.createAsset({}, req, requestedOrgId)).rejects.toThrow(ForbiddenException);
+  225: 
+  226:       expect(service.createAsset).not.toHaveBeenCalled();
+  227:     });
+  228:   });
+  229: 
+  230:   describe('RegistryPersistenceController', () => {
+  231:     let service: any;
+  232:     let access: any;
+  233:     let controller: RegistryPersistenceController;
+  234: 
+  235:     beforeEach(() => {
+  236:       service = makeService(['commit']);
+  237:       access = makeAccess();
+  238:       controller = new RegistryPersistenceController(service, access);
+  239:     });
+  240: 
+  241:     it('resolves active membership and forwards the canonical organization ID', async () => {
+  242:       const body: any = { batchId: 'batch-1' };
+  243: 
+  244:       await controller.commit(req, requestedOrgId, body);
+  245: 
+  246:       expect(access.resolveContext).toHaveBeenCalledWith(userId, requestedOrgId);
+  247:       expect(service.commit).toHaveBeenCalledWith(canonicalOrgId, body);
+  248:     });
+  249: 
+  250:     it('rejects a missing organization header before calling the service', async () => {
+  251:       await expect(controller.commit(req, undefined, {} as any)).rejects.toThrow(BadRequestException);
+  252:       expect(access.resolveContext).not.toHaveBeenCalled();
+  253:       expect(service.commit).not.toHaveBeenCalled();
+  254:     });
+  255: 
+  256:     it('does not commit when membership is rejected', async () => {
+  257:       access.resolveContext.mockRejectedValue(new ForbiddenException());
+  258: 
+  259:       await expect(controller.commit(req, requestedOrgId, {} as any)).rejects.toThrow(ForbiddenException);
+  260: 
+  261:       expect(service.commit).not.toHaveBeenCalled();
+  262:     });
+  263:   });
+  264: });
+
+
+============================================================
+CASE-DOMAIN TEST FILE INVENTORY
+============================================================
+dto.ts | 1198 bytes
+financial-investigation-case.schema.ts | 1953 bytes
+financial-investigation-case-event.schema.ts | 964 bytes
+financial-investigation-cases.controller.ts | 3446 bytes
+financial-investigation-cases.module.ts | 1140 bytes
+financial-investigation-cases.service.ts | 12764 bytes
+
+END OF REPORT

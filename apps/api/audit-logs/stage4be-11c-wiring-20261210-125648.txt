@@ -1,0 +1,1466 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261210125648
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\katon\AppData\Local\Programs\Microsoft VS Code\fd90a6deb0\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 12800
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+Transcript started, output file is C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\audit-logs\stage4be-11c-wiring-20261210-125648.txt
+
+========== src\organizations\organizations.module.ts ==========
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { Organization, OrganizationSchema } from './organization.schema';
+import { OrganizationMembership, OrganizationMembershipSchema } from './organization-membership.schema';
+import { OrganizationAudit, OrganizationAuditSchema } from './organization-audit.schema';
+import { User, UserSchema } from '../auth/user.schema';
+import { OrganizationsController } from './organizations.controller';
+import { OrganizationAccessController } from './organization-access.controller';
+import { OrganizationsService } from './organizations.service';
+import { OrganizationAccessService } from './organization-access.service';
+import { OrganizationRegistryWorkerService } from './organization-registry-worker.service';
+
+@Module({
+  imports: [
+    MongooseModule.forFeature([
+      { name: Organization.name, schema: OrganizationSchema },
+      { name: OrganizationMembership.name, schema: OrganizationMembershipSchema },
+      { name: OrganizationAudit.name, schema: OrganizationAuditSchema },
+      { name: User.name, schema: UserSchema },
+    ]),
+  ],
+  controllers: [OrganizationsController, OrganizationAccessController],
+  providers: [OrganizationsService, OrganizationAccessService, OrganizationRegistryWorkerService],
+  exports: [OrganizationAccessService, OrganizationRegistryWorkerService],
+})
+export class OrganizationsModule {}
+
+========== src\organizations\organization-access.service.ts ==========
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import { Organization, OrganizationDocument } from './organization.schema';
+import {
+  OrganizationMembership,
+  OrganizationMembershipDocument,
+} from './organization-membership.schema';
+import { OrganizationContext } from './organization-context';
+
+@Injectable()
+export class OrganizationAccessService {
+  constructor(
+    @InjectModel(Organization.name)
+    private readonly organizations: Model<OrganizationDocument>,
+    @InjectModel(OrganizationMembership.name)
+    private readonly memberships: Model<OrganizationMembershipDocument>,
+  ) {}
+
+  /**
+   * Resolve a verified active organization context for a user.
+   * The organization ID is only a selector: membership and organization status
+   * are checked against the database on every call.
+   */
+  async resolveContext(userId: string, requestedOrganizationId: string): Promise<OrganizationContext> {
+    if (!Types.ObjectId.isValid(userId) || !Types.ObjectId.isValid(requestedOrganizationId)) {
+      throw new NotFoundException('Organization or membership not found');
+    }
+
+    const organization = await this.organizations.findOne({
+      _id: new Types.ObjectId(requestedOrganizationId),
+      status: 'active',
+    }).lean();
+
+    if (!organization) {
+      throw new NotFoundException('Organization or membership not found');
+    }
+
+    // Membership schema stores both references as strings, so query with the
+    // canonical string IDs rather than BSON ObjectId values.
+    const membership = await this.memberships.findOne({
+      userId: String(userId),
+      organizationId: String(requestedOrganizationId),
+      status: 'active',
+    }).lean();
+
+    if (!membership) {
+      throw new ForbiddenException('No active membership for the selected organization');
+    }
+
+    return {
+      organizationId: String(organization._id),
+      userId: String(userId),
+      roles: Array.isArray((membership as any).roles)
+        ? (membership as any).roles
+        : (typeof (membership as any).role === 'string' && (membership as any).role
+            ? [(membership as any).role]
+            : []),
+    };
+  }
+
+  async listMyOrganizations(userId: string) {
+    if (!Types.ObjectId.isValid(userId)) return [];
+    const memberships = await this.memberships.find({
+      userId: String(userId),
+      status: 'active',
+    }).lean();
+
+    const organizationIds = memberships
+      .map((m: any) => String(m.organizationId))
+      .filter((id: string) => Types.ObjectId.isValid(id));
+    if (!organizationIds.length) return [];
+
+    const organizations = await this.organizations.find({
+      _id: { $in: organizationIds.map((id: string) => new Types.ObjectId(id)) },
+      status: 'active',
+    }).lean();
+
+    const byId = new Map(organizations.map((o: any) => [String(o._id), o]));
+    return memberships.flatMap((m: any) => {
+      const org = byId.get(String(m.organizationId));
+      return org ? [{
+        organizationId: String(org._id),
+        slug: org.slug,
+        name: org.name,
+        roles: Array.isArray(m.roles)
+          ? m.roles
+          : (typeof m.role === 'string' && m.role ? [m.role] : []),
+      }] : [];
+    });
+  }
+}
+
+========== src\organizations\organization-context.ts ==========
+/**
+ * Phase 86 â€” request-scoped organization context primitives.
+ *
+ * Security note:
+ * These primitives do not themselves establish tenant isolation. They provide
+ * a typed, fail-closed boundary for modules to adopt. Never trust an
+ * organization ID supplied by a query string/body/header without resolving
+ * the authenticated user's active membership server-side.
+ */
+export interface OrganizationContext {
+  organizationId: string;
+  userId: string;
+  roles: string[];
+}
+
+export const ORGANIZATION_CONTEXT_KEY = 'forestOS.organizationContext';
+
+export class OrganizationContextError extends Error {
+  constructor(message = 'An active organization context is required') {
+    super(message);
+    this.name = 'OrganizationContextError';
+  }
+}
+
+export function requireOrganizationContext(
+  context: OrganizationContext | undefined | null,
+): OrganizationContext {
+  if (!context || !context.organizationId || !context.userId || !Array.isArray(context.roles)) {
+    throw new OrganizationContextError();
+  }
+  return context;
+}
+
+export function hasOrganizationRole(
+  context: OrganizationContext,
+  allowedRoles: string[],
+): boolean {
+  return context.roles.some((role) => allowedRoles.includes(role));
+}
+
+========== src\organizations\organization-scope.ts ==========
+/**
+ * Helpers for consistently applying organization scoping to Mongo queries.
+ *
+ * Adoption guidance:
+ * - Use organizationFilter(context, filters) for reads and updates.
+ * - Use organizationDocument(context, payload) for creates.
+ * - Do not spread user-provided objects after organizationId; that could
+ *   override the trusted tenant ID.
+ * - These helpers are not a substitute for membership resolution or tests.
+ */
+import {
+  OrganizationContext,
+  requireOrganizationContext,
+} from './organization-context';
+
+export type OrganizationFilter = Record<string, unknown> & { organizationId: string };
+
+export function organizationFilter(
+  rawContext: OrganizationContext | undefined | null,
+  filters: Record<string, unknown> = {},
+): OrganizationFilter {
+  const context = requireOrganizationContext(rawContext);
+  const { organizationId: _untrustedOrganizationId, ...safeFilters } = filters;
+  return { ...safeFilters, organizationId: context.organizationId };
+}
+
+export function organizationDocument<T extends Record<string, unknown>>(
+  rawContext: OrganizationContext | undefined | null,
+  payload: T,
+): T & { organizationId: string; createdBy: string } {
+  const context = requireOrganizationContext(rawContext);
+  const { organizationId: _untrustedOrganizationId, createdBy: _untrustedCreatedBy, ...safePayload } = payload;
+  return {
+    ...safePayload,
+    organizationId: context.organizationId,
+    createdBy: context.userId,
+  } as T & { organizationId: string; createdBy: string };
+}
+
+========== src\organizations\organization-authorization.ts ==========
+import { ForbiddenException } from '@nestjs/common';
+import {
+  hasOrganizationRole,
+  OrganizationContext,
+  requireOrganizationContext,
+} from './organization-context';
+
+export const FINANCE_ORGANIZATION_ROLES = [
+  'owner',
+  'admin',
+  'finance',
+] as const;
+
+/**
+ * Enforces finance access using the resolved active organization membership.
+ * Global account roles must not be used as a substitute for tenant membership.
+ */
+export function requireFinanceOrganizationAccess(
+  context: OrganizationContext,
+): OrganizationContext {
+  const validContext = requireOrganizationContext(context);
+
+  if (!hasOrganizationRole(validContext, [...FINANCE_ORGANIZATION_ROLES])) {
+    throw new ForbiddenException(
+      'Your organization membership does not permit access to finance operations',
+    );
+  }
+
+  return validContext;
+}
+
+========== src\auth\auth.module.ts ==========
+import {Module} from '@nestjs/common';
+import {MongooseModule} from '@nestjs/mongoose';
+import {JwtModule} from '@nestjs/jwt';
+import {APP_GUARD} from '@nestjs/core';
+import {User,UserSchema} from './user.schema';
+import {AuthController} from './auth.controller';
+import {AuthGuard} from './roles.guard';
+import {resolveJwtSecret} from './jwt-secret-policy';
+@Module({imports:[MongooseModule.forFeature([{name:User.name,schema:UserSchema}]),JwtModule.register({secret:resolveJwtSecret(process.env),signOptions:{expiresIn:'8h'}})],controllers:[AuthController],providers:[AuthGuard,{provide:APP_GUARD,useClass:AuthGuard}],exports:[JwtModule]})
+export class AuthModule{}
+
+========== src\auth\roles.guard.ts ==========
+
+import {
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Reflector } from '@nestjs/core';
+import { JwtService } from '@nestjs/jwt';
+import { Model } from 'mongoose';
+import { IS_PUBLIC_KEY, ROLES_KEY } from './roles.decorator';
+import { User } from './user.schema';
+
+@Injectable()
+export class AuthGuard implements CanActivate {
+  constructor(
+    private readonly jwt: JwtService,
+    private readonly reflector: Reflector,
+    @InjectModel(User.name)
+    private readonly users: Model<User>,
+  ) {}
+
+  async canActivate(ctx: ExecutionContext): Promise<boolean> {
+    const isPublic = this.reflector.getAllAndOverride<boolean>(
+      IS_PUBLIC_KEY,
+      [ctx.getHandler(), ctx.getClass()],
+    );
+
+    if (isPublic) {
+      return true;
+    }
+
+    const req = ctx.switchToHttp().getRequest();
+    const authorization = req.headers?.authorization;
+
+    if (typeof authorization !== 'string') {
+      throw new UnauthorizedException('Sign in required');
+    }
+
+    const bearerMatch = /^Bearer\s+(\S+)$/i.exec(authorization.trim());
+
+    if (!bearerMatch) {
+      throw new UnauthorizedException('Sign in required');
+    }
+
+    const token = bearerMatch[1];
+
+    let claims: Record<string, unknown>;
+
+    try {
+      claims = await this.jwt.verifyAsync<Record<string, unknown>>(token);
+    } catch {
+      throw new UnauthorizedException('Invalid or expired session');
+    }
+
+    const subject = claims.sub;
+
+    if (
+      typeof subject !== 'string' ||
+      !/^[a-fA-F0-9]{24}$/.test(subject)
+    ) {
+      throw new UnauthorizedException('Invalid or expired session');
+    }
+
+    // The database is authoritative for current account status and role.
+    // Database failures intentionally propagate rather than being
+    // incorrectly reported as invalid JWTs.
+    const account = await this.users
+      .findById(subject)
+      .select('_id email role active')
+      .exec();
+
+    if (!account || account.active !== true) {
+      throw new UnauthorizedException('Account is unavailable');
+    }
+
+    req.user = {
+      ...claims,
+      sub: String(account._id),
+      email: account.email,
+      role: account.role,
+    };
+
+    const roles = this.reflector.getAllAndOverride<string[]>(
+      ROLES_KEY,
+      [ctx.getHandler(), ctx.getClass()],
+    );
+
+    if (roles?.length && !roles.includes(account.role)) {
+      throw new ForbiddenException(
+        'Your account cannot access this action',
+      );
+    }
+
+    return true;
+  }
+}
+
+export { AuthGuard as RolesGuard };
+
+========== src\app.module.ts ==========
+import { RegistryPersistenceModule } from './registry-persistence/registry-persistence.module';
+import {SalesModule} from './sales/sales.module';
+import {InventoryModule} from './inventory/inventory.module';
+import { FieldCaptureModule } from './field-capture/field-capture.module';
+import { FieldWorkforceModule } from './field-workforce/field-workforce.module';
+import { ApiaryActionsModule } from './apiary-actions/apiary-actions.module';
+import { ApiaryIntelligenceModule } from './apiary-intelligence/apiary-intelligence.module';
+import { ApiaryOperationsModule } from './apiary-operations/apiary-operations.module';
+import {OrganizationsModule} from './organizations/organizations.module';
+import {NotificationPoliciesModule} from './notification-policies/notification-policies.module';
+import {CaseEvidenceModule} from './case-evidence/case-evidence.module';
+import { FinancialInvestigationCasesModule } from './financial-investigation-cases/financial-investigation-cases.module';
+import { MonthlyFinancialCloseModule } from './monthly-financial-close/monthly-financial-close.module';
+import { CapitalSpendVerificationModule } from './capital-spend-verification/capital-spend-verification.module';
+import { CapitalAllocationModule } from './capital-allocation/capital-allocation.module';
+import { ReinvestmentDecisionEngineModule } from './reinvestment-decision-engine/reinvestment-decision-engine.module';
+import { FinancialControlPerformanceModule } from './financial-control-performance/financial-control-performance.module';
+import { FinancialControlReportModule } from './financial-control-report/financial-control-report.module';
+import { FinancialEscalationsModule } from './financial-escalations/financial-escalations.module';
+import { FinancialAuditTrailModule } from './financial-audit-trail/financial-audit-trail.module';
+import { FinancialEvidenceModule } from './financial-evidence/financial-evidence.module';
+import { FinancialActionCentreModule } from './financial-action-centre/financial-action-centre.module';
+import { FinancialGovernanceModule } from './financial-governance/financial-governance.module';
+import { FinancialInvestigationModule } from './financial-investigations/financial-investigation.module';
+import { FinancialExceptionsModule } from './financial-exceptions/financial-exceptions.module';
+import { StatementMatchingModule } from './statement-matching/statement-matching.module';
+import { FinancialReconciliationModule } from './financial-reconciliation/financial-reconciliation.module';
+import { FinancialReportsModule } from './financial-reports/financial-reports.module';
+import { CorrectiveActionsModule } from './corrective-actions/corrective-actions.module';
+import { FieldInspectionsModule } from './field-inspections/field-inspections.module';
+import { FieldNavigationModule } from './field-navigation/field-navigation.module';
+import { FarmMapModule } from './farm-map/farm-map.module';
+import { PhotoEvidenceModule } from './photo-evidence/photo-evidence.module';
+import { FieldVerificationModule } from './field-verification/field-verification.module';
+import { FinanceModule } from './finance/finance.module';
+import { FieldLogsModule } from './field-logs/field-logs.module';
+import { TasksModule } from './tasks/tasks.module';
+import { VideoEvidenceModule } from './video-evidence/video-evidence.module';
+import {HarvestIntakeModule} from './harvest-intake/harvest-intake.module';
+import { BiologicalAssetsModule } from './biological-assets/biological-assets.module';
+import { CommonModule } from './common/common.module';
+import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {HealthController} from './health.controller';import {PlantationsModule} from './plantations/plantations.module';import {HivesModule} from './hives/hives.module';import {AuthModule} from './auth/auth.module';import {InspectionsModule} from './inspections/inspections.module';import {EvidenceModule} from './evidence/evidence.module';import {AuditModule} from './audit/audit.module';import {DashboardModule} from './dashboard/dashboard.module';import {GrowthModule} from './growth/growth.module';import {HarvestModule} from './harvest/harvest.module';import {RegenerationModule} from './regeneration/regeneration.module';import {NurseryModule} from './nursery/nursery.module';import {WorkforceModule} from './workforce/workforce.module';import {CostIntelligenceModule} from './cost-intelligence/cost-intelligence.module';import {CashflowModule} from './cashflow/cashflow.module';import {InvestmentModule} from './investment/investment.module';import {RiskManagementModule} from './risk-management/risk-management.module';import {MaintenanceModule} from './maintenance/maintenance.module';import {ProcurementModule} from './procurement/procurement.module';import {InventoryControlModule} from './inventory-control/inventory-control.module';import {IntegrationWorkflowsModule} from './integration-workflows/integration-workflows.module';import {ManagementIntelligenceModule} from './management-intelligence/management-intelligence.module';import {DataIntegrityModule} from './data-integrity/data-integrity.module';import {BackupContinuityModule} from './backup-continuity/backup-continuity.module';import {PerformanceStrategyModule} from './performance-strategy/performance-strategy.module';import {PerformanceIntelligenceModule} from './performance-intelligence/performance-intelligence.module';import {AlertCenterModule} from './alert-center/alert-center.module';import {CommandCentreModule} from './command-centre/command-centre.module';import {StandardOperatingProceduresModule} from './standard-operating-procedures/standard-operating-procedures.module';@Module({imports:[CommonModule,SalesModule,InventoryModule,FieldCaptureModule,FieldWorkforceModule,ApiaryActionsModule,ApiaryIntelligenceModule,ApiaryOperationsModule,OrganizationsModule,NotificationPoliciesModule,CaseEvidenceModule, FinancialInvestigationCasesModule, MonthlyFinancialCloseModule, CapitalSpendVerificationModule, CapitalAllocationModule, ReinvestmentDecisionEngineModule, FinancialControlPerformanceModule, FinancialControlReportModule, FinancialEscalationsModule, FinancialAuditTrailModule, FinancialEvidenceModule, FinancialActionCentreModule, FinancialGovernanceModule, FinancialInvestigationModule, FinancialExceptionsModule, StatementMatchingModule, FinancialReconciliationModule,
+    CorrectiveActionsModule,
+    FieldInspectionsModule,
+    FieldLogsModule,
+    TasksModule,
+    VideoEvidenceModule,
+    FieldNavigationModule,
+    FarmMapModule,MongooseModule.forRoot(process.env.MONGODB_URI||'mongodb://127.0.0.1:27017/forestos'),AuthModule,PlantationsModule,HivesModule,InspectionsModule,EvidenceModule,AuditModule,DashboardModule,GrowthModule,HarvestModule, HarvestIntakeModule, RegenerationModule,NurseryModule,WorkforceModule,CostIntelligenceModule,CashflowModule,InvestmentModule,RiskManagementModule,MaintenanceModule,ProcurementModule,BiologicalAssetsModule,InventoryControlModule,IntegrationWorkflowsModule,ManagementIntelligenceModule,DataIntegrityModule,BackupContinuityModule,PerformanceStrategyModule,PerformanceIntelligenceModule,AlertCenterModule,CommandCentreModule,StandardOperatingProceduresModule, RegistryPersistenceModule, FinancialReportsModule, FieldVerificationModule, PhotoEvidenceModule, FinanceModule],controllers:[HealthController]}) export class AppModule{}
+
+========== package.json ==========
+{
+  "name": "forestos-api",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "start:dev": "nest start --watch",
+    "build": "nest build",
+    "start:prod": "node dist/main",
+    "test:phase112": "node ../../scripts/phase112-model-fixture-contract-tests.js",
+    "test:phase113:preflight": "node ../../scripts/phase113-mongodb-runtime-preflight.js",
+    "test:phase114:integrity": "node ../../scripts/phase114-fixture-integrity-audit.js",
+    "test:phase114:contract": "node ../../scripts/phase114-fixture-integrity-contract-tests.js",
+    "test:phase115:contract": "node ../../scripts/phase115-auth-membership-contract-tests.js",
+    "test:phase115:live": "node ../../scripts/phase115-live-auth-membership-probe.js",
+    "audit:phase116:tenant-routes": "node ../../scripts/phase116-tenant-route-audit.js",
+    "test:phase116:contract": "node ../../scripts/phase116-tenant-route-audit-contract-tests.js",
+    "audit:phase117:tenant-queries": "node ../../scripts/phase117-service-tenant-query-audit.js",
+    "test:phase117:contract": "node ../../scripts/phase117-service-tenant-query-contract-tests.js",
+    "audit:phase118:remediation-matrix": "node ../../scripts/phase118-route-service-remediation-matrix.js",
+    "test:phase118:contract": "node ../../scripts/phase118-route-service-contract-tests.js",
+    "test:phase119:live": "node ../../scripts/phase119-plantation-tenant-read-probe.js",
+    "test:phase119:contract": "node ../../scripts/phase119-plantation-tenant-contract-tests.js",
+    "audit:phase120:tenant-coverage": "node ../../scripts/phase120-critical-domain-tenant-coverage.js",
+    "test:phase120:contract": "node ../../scripts/phase120-critical-domain-tenant-contract-tests.js",
+    "audit:phase121:sales-inventory": "node ../../scripts/phase121-sales-inventory-remediation-readiness.js",
+    "test:phase121:contract": "node ../../scripts/phase121-sales-inventory-contract-tests.js",
+    "test:phase122:contract": "node ../../scripts/phase122-sales-inventory-tenant-contract-tests.js",
+    "audit:phase122:tenant-remediation": "node ../../scripts/phase122-sales-inventory-tenant-contract-tests.js",
+    "audit:phase123:legacy-tenant-data": "node ../../scripts/phase123-legacy-tenant-data-migration-audit.js",
+    "test:phase123:contract": "node ../../scripts/phase123-legacy-tenant-data-migration-contract-tests.js",
+    "dryrun:phase124:tenant-migration": "node ../../scripts/phase124-approved-tenant-migration-dry-run.js",
+    "test:phase124:contract": "node ../../scripts/phase124-approved-tenant-migration-contract-tests.js",
+    "audit:phase125:schema-index": "node ../../scripts/phase125-schema-index-readiness-audit.js",
+    "test:phase125:contract": "node ../../scripts/phase125-schema-index-readiness-contract-tests.js",
+    "audit:phase126:inventory-tenant": "node ../../scripts/phase126-inventory-control-tenant-ownership-audit.js",
+    "test:phase126:contract": "node ../../scripts/phase126-inventory-control-tenant-contract-tests.js",
+    "test:phase127:contract": "node ../../scripts/phase127-inventory-control-tenant-contract-tests.js",
+    "audit:phase127:tenant-contract": "node ../../scripts/phase127-inventory-control-tenant-contract-tests.js",
+    "test:phase128:contract": "node ../../scripts/phase128-inventory-migration-preflight-contract-tests.js",
+    "preflight:phase128:inventory": "node ../../scripts/phase128-inventory-migration-preflight.js",
+    "test:phase129:contract": "node ../../scripts/phase129-inventory-migration-rehearsal-contract-tests.js",
+    "rehearse:phase129:inventory": "node ../../scripts/phase129-inventory-migration-rehearsal.js",
+    "test:phase130:contract": "node ../../scripts/phase130-inventory-migration-execution-guard-contract-tests.js",
+    "guard:phase130:inventory-migration": "node ../../scripts/phase130-inventory-migration-execution-guard.js",
+    "test:phase131:contract": "node ../../scripts/phase131-inventory-migration-reconciliation-contract-tests.js",
+    "reconcile:phase131:inventory": "node ../../scripts/phase131-inventory-migration-reconciliation.js",
+    "test:phase132:contract": "node ../../scripts/phase132-inventory-migration-release-decision-contract-tests.js",
+    "decision:phase132:inventory": "node ../../scripts/phase132-inventory-migration-release-decision.js",
+    "test:phase133:contract": "node ../../scripts/phase133-post-change-verification-contract-tests.js",
+    "verify:phase133:post-change": "node ../../scripts/phase133-post-change-verification.js",
+    "test:phase134:contract": "node ../../scripts/phase134-incident-response-rollback-decision-contract-tests.js",
+    "incident:phase134:review": "node ../../scripts/phase134-incident-response-rollback-decision.js",
+    "test:phase135:contract": "node ../../scripts/phase135-incident-register-corrective-actions-contract-tests.js",
+    "incidents:phase135:review": "node ../../scripts/phase135-incident-register-corrective-actions.js",
+    "test:phase136:contract": "node ../../scripts/phase136-corrective-action-effectiveness-contract-tests.js",
+    "improvement:phase136:review": "node ../../scripts/phase136-corrective-action-effectiveness.js",
+    "test:phase137:contract": "node ../../scripts/phase137-improvement-action-plan-contract-tests.js",
+    "improvement:phase137:plan": "node ../../scripts/phase137-improvement-action-plan.js",
+    "test:phase138:contract": "node ../../scripts/phase138-management-kpi-analytics-contract-tests.js",
+    "analytics:phase138:kpi": "node ../../scripts/phase138-management-kpi-analytics.js",
+    "test:phase139:contract": "node ../../scripts/phase139-forestry-apiary-scorecards-contract-tests.js",
+    "analytics:phase139:scorecards": "node ../../scripts/phase139-forestry-apiary-scorecards.js",
+    "test:phase140:contract": "node ../../scripts/phase140-farm-operations-inspections-contract-tests.js",
+    "operations:phase140:report": "node ../../scripts/phase140-farm-operations-inspections.js",
+    "test:phase141:contract": "node ../../scripts/phase141-capa-management-contract-tests.js",
+    "capa:phase141:report": "node ../../scripts/phase141-capa-management.js",
+    "test:phase142:contract": "node ../../scripts/phase142-farm-task-execution-contract-tests.js",
+    "tasks:phase142:report": "node ../../scripts/phase142-farm-task-execution.js",
+    "test:phase143:contract": "node ../../scripts/phase143-supervisor-verification-evidence-contract-tests.js",
+    "verification:phase143:report": "node ../../scripts/phase143-supervisor-verification-evidence.js",
+    "test:phase144:contract": "node ../../scripts/phase144-recurring-failure-intelligence-contract-tests.js",
+    "risk:phase144:report": "node ../../scripts/phase144-recurring-failure-intelligence.js",
+    "test:phase145:contract": "node ../../scripts/phase145-unified-farm-operations-dashboard-contract-tests.js",
+    "dashboard:phase145:report": "node ../../scripts/phase145-unified-farm-operations-dashboard.js",
+    "test:phase146:contract": "node ../../scripts/phase146-automated-data-integration-pipeline-contract-tests.js",
+    "integrate:phase146": "node ../../scripts/phase146-automated-data-integration-pipeline.js",
+    "test:phase147:contract": "node ../../scripts/phase147-data-quality-reconciliation-engine-contract-tests.js",
+    "reconcile:phase147": "node ../../scripts/phase147-data-quality-reconciliation-engine.js",
+    "test:phase148:contract": "node ../../scripts/phase148-decision-action-intelligence-engine-contract-tests.js",
+    "decide:phase148": "node ../../scripts/phase148-decision-action-intelligence-engine.js",
+    "test:phase149:contract": "node ../../scripts/phase149-corrective-action-lifecycle-verification-engine-contract-tests.js",
+    "capa:phase149": "node ../../scripts/phase149-corrective-action-lifecycle-verification-engine.js",
+    "test:phase150:contract": "node ../../scripts/phase150-management-command-centre-contract-tests.js",
+    "command:phase150": "node ../../scripts/phase150-management-command-centre.js",
+    "test:phase151:contract": "node ../../scripts/phase151-live-operations-data-integration-gateway-contract-tests.js",
+    "gateway:phase151": "node ../../scripts/phase151-live-operations-data-integration-gateway.js",
+    "test:phase152:contract": "node ../../scripts/phase152-master-data-registry-idempotent-import-contract-tests.js",
+    "registry:phase152": "node ../../scripts/phase152-master-data-registry-idempotent-import.js",
+    "test:phase153:contract": "node ../../scripts/phase153-transactional-persistence-adapter-contract-tests.js",
+    "store:phase153": "node ../../scripts/phase153-transactional-persistence-adapter.js",
+    "test:phase154:contract": "node ../../scripts/phase154-mongodb-transactional-persistence-adapter-contract-tests.js",
+    "adapter:phase154:help": "node -e \"console.log('See PHASE154_NOTES.md; inject Mongoose connection, record model, commit model, tenantId and batch into commitMongoBatch().')\"",
+    "test:phase155:contract": "node ../../scripts/phase155-api-database-integration-contract-tests.js",
+    "test:phase156:contract": "node ../../scripts/phase156-mongodb-reliability-contract-tests.js",
+    "test:phase156:mongodb": "node ../../scripts/phase156-mongodb-integration-tests.js",
+    "audit:phase157:api": "node ../../scripts/phase157-api-reliability-audit.js",
+    "preflight:phase158:build-integration": "node ../../scripts/phase158-build-integration-preflight.js",
+    "test:phase158:contract": "node ../../scripts/phase158-build-integration-preflight-contract-tests.js",
+    "test:phase159:contract": "node ../../scripts/phase159-idempotent-retry-contract-tests.js",
+    "verify:phase160:runtime": "node ../../scripts/phase160-runtime-verification.js",
+    "test:phase160:contract": "node ../../scripts/phase160-runtime-verification-contract-tests.js",
+    "test:phase161:contract": "node ../../scripts/phase161-tenant-isolation-probe-contract-tests.js",
+    "probe:phase161:tenant-isolation": "node ../../scripts/phase161-live-tenant-isolation-probe.js",
+    "test:phase162:contract": "node ../../scripts/phase162-live-api-smoke-contract-tests.js",
+    "test:phase163:contract": "node ../../scripts/phase163-registry-batch-integration-contract-tests.js",
+    "test:phase163:live": "node ../../scripts/phase163-registry-batch-integration-probe.js",
+    "test:phase165:contract": "node ../../scripts/phase165-concurrency-recovery-contract-tests.js",
+    "test:phase165:live": "node ../../scripts/phase165-concurrency-recovery-integration-tests.js",
+    "test:phase166:contract": "node ../../scripts/phase166-transaction-fault-injection-contract-tests.js",
+    "test:phase166:live": "node ../../scripts/phase166-transaction-fault-injection-integration-tests.js",
+    "test:phase167:contract": "node ../../scripts/phase167-recovery-idempotency-contract-tests.js",
+    "test:phase167:live": "node ../../scripts/phase167-recovery-idempotency-integration-tests.js",
+    "release:phase168:gate": "node ../../scripts/phase168-production-release-gate.js",
+    "test:phase168:contract": "node ../../scripts/phase168-production-release-gate-contract-tests.js",
+    "test:phase169:contract": "node ../../scripts/phase169-security-tenant-isolation-contract-tests.js",
+    "audit:phase169:security": "node ../../scripts/phase169-security-tenant-isolation-audit.js",
+    "test:phase170:contract": "node ../../scripts/phase170-runtime-authorization-contract-tests.js",
+    "probe:phase170:authorization": "node ../../scripts/phase170-runtime-authorization-probe.js",
+    "test:phase171:contract": "node ../../scripts/phase171-security-remediation-contract-tests.js",
+    "audit:phase171:security-readiness": "node ../../scripts/phase171-security-remediation-readiness.js",
+    "audit:phase172:tenant-data-access": "node ../../scripts/phase172-tenant-data-access-audit.js",
+    "test:phase172:contract": "node ../../scripts/phase172-tenant-data-access-contract-tests.js",
+    "test:phase173:contract": "node ../../scripts/phase173-registry-tenant-scope-contract-tests.js",
+    "audit:phase173:registry-tenant-scope": "node ../../scripts/phase173-registry-tenant-scope-audit.js",
+    "test:phase174:contract": "node ../../scripts/phase174-live-registry-isolation-contract-tests.js",
+    "test:phase174:live": "node ../../scripts/phase174-live-registry-isolation-probe.js",
+    "test:phase175:contract": "node ../../scripts/phase175-cross-tenant-write-contract-tests.js",
+    "test:phase175:live": "node ../../scripts/phase175-cross-tenant-write-protection-probe.js",
+    "test:phase176:contract": "node ../../scripts/phase176-audit-trail-integrity-contract-tests.js",
+    "audit:phase176:trail-integrity": "node ../../scripts/phase176-audit-trail-integrity-audit.js",
+    "test:phase177:contract": "node ../../scripts/phase177-audit-tenant-migration-plan-contract-tests.js",
+    "plan:phase177:audit-migration": "node ../../scripts/phase177-audit-tenant-migration-plan.js",
+    "test:phase178:contract": "node ../../scripts/phase178-explicit-tenant-audit-context-contract-tests.js",
+    "test:phase179:contract": "node ../../scripts/phase179-audit-writer-conversion-contract-tests.js",
+    "audit:phase179:audit-writers": "node ../../scripts/phase179-audit-writer-coverage-audit.js",
+    "test:phase180:contract": "node ../../scripts/phase180-audit-writer-migration-readiness-contract-tests.js",
+    "audit:phase180:readiness": "node ../../scripts/phase180-audit-writer-migration-readiness.js",
+    "test:phase181:contract": "node ../../scripts/phase181-audit-call-chain-trace-contract-tests.js",
+    "audit:phase181:trace": "node ../../scripts/phase181-audit-call-chain-trace.js",
+    "test:phase182:contract": "node ../../scripts/phase182-auth-guard-configuration-contract-tests.js",
+    "audit:phase182:auth": "node ../../scripts/phase182-auth-guard-configuration-audit.js",
+    "test:phase183:contract": "node ../../scripts/phase183-public-route-and-jwt-startup-gate-contract-tests.js",
+    "audit:phase183:public-routes": "node ../../scripts/phase183-public-route-and-jwt-startup-gate.js",
+    "test:phase184:contract": "node ../../scripts/phase184-jwt-startup-safety-contract-tests.js",
+    "audit:phase184:jwt-startup": "node ../../scripts/phase184-jwt-startup-safety-audit.js",
+    "test:phase185:contract": "node ../../scripts/phase185-auth-runtime-readiness-contract-tests.js",
+    "audit:phase185:auth-runtime-readiness": "node ../../scripts/phase185-auth-runtime-readiness.js",
+    "test:phase186:contract": "node ../../scripts/phase186-jwt-verification-consistency-contract-tests.js",
+    "audit:phase186:jwt-consistency": "node ../../scripts/phase186-jwt-verification-consistency-audit.js",
+    "test:phase187:contract": "node ../../scripts/phase187-jwt-runtime-contract-tests.js",
+    "probe:phase187:jwt-contract": "node ../../scripts/phase187-jwt-runtime-contract-probe.js",
+    "test:phase188:contract": "node ../../scripts/phase188-authentication-http-smoke-contract-tests.js",
+    "preflight:phase188:runtime": "node ../../scripts/phase188-runtime-build-preflight.js",
+    "test:phase188:http": "node ../../scripts/phase188-authentication-http-smoke.js",
+    "preflight:phase189:build": "node ../../scripts/phase189-build-reproducibility-audit.js",
+    "test:phase189:contract": "node ../../scripts/phase189-build-reproducibility-contract-tests.js",
+    "bootstrap:phase190:lockfile": "node ../../scripts/phase190-lockfile-bootstrap.js",
+    "audit:phase190:build": "node ../../scripts/phase190-build-lockfile-readiness.js",
+    "test:phase190:contract": "node ../../scripts/phase190-build-lockfile-contract-tests.js",
+    "preflight:phase191:build": "node ../../scripts/phase191-clean-install-build-gate.js preflight",
+    "install:phase191:clean": "node ../../scripts/phase191-clean-install-build-gate.js install",
+    "build:phase191:verified": "node ../../scripts/phase191-clean-install-build-gate.js build",
+    "test:phase191:contract": "node ../../scripts/phase191-clean-install-build-contract-tests.js",
+    "diagnose:phase192:dependencies": "node ../../scripts/phase192-dependency-recovery-diagnostics.js",
+    "test:phase192:contract": "node ../../scripts/phase192-dependency-recovery-contract-tests.js",
+    "recover:phase193:lockfile": "node ../../scripts/phase193-lockfile-recovery-gate.js --generate-lockfile",
+    "preflight:phase193:lockfile": "node ../../scripts/phase193-lockfile-recovery-gate.js",
+    "test:phase193:contract": "node ../../scripts/phase193-lockfile-recovery-contract-tests.js",
+    "preflight:phase194:api": "node ../../scripts/phase194-api-build-recovery-orchestrator.js --preflight",
+    "install:phase194:api": "node ../../scripts/phase194-api-build-recovery-orchestrator.js --install",
+    "build:phase194:api": "node ../../scripts/phase194-api-build-recovery-orchestrator.js --build",
+    "recover:phase194:api": "node ../../scripts/phase194-api-build-recovery-orchestrator.js --all",
+    "test:phase194:contract": "node ../../scripts/phase194-api-build-recovery-contract-tests.js",
+    "diagnose:phase195:registry": "node ../../scripts/phase195-registry-lockfile-recovery-diagnostics.js",
+    "test:phase195:contract": "node ../../scripts/phase195-registry-lockfile-recovery-contract-tests.js",
+    "preflight:phase196:lockfile": "node ../../scripts/phase196-local-lockfile-recovery.js",
+    "recover:phase196:lockfile": "node ../../scripts/phase196-local-lockfile-recovery.js --recover",
+    "test:phase196:contract": "node ../../scripts/phase196-local-lockfile-recovery-contract-tests.js",
+    "preflight:phase197:lockfile": "node ../../scripts/phase197-trusted-lockfile-provenance-gate.js",
+    "test:phase197:contract": "node ../../scripts/phase197-trusted-lockfile-provenance-contract-tests.js",
+    "preflight:phase198:lockfile": "node ../../scripts/phase198-trusted-lockfile-intake.js",
+    "inspect:phase198:lockfile": "node ../../scripts/phase198-trusted-lockfile-intake.js --candidate <path-to-trusted-package-lock.json>",
+    "import:phase198:lockfile": "node ../../scripts/phase198-trusted-lockfile-intake.js --candidate <path-to-trusted-package-lock.json> --import",
+    "test:phase198:contract": "node ../../scripts/phase198-trusted-lockfile-intake-contract-tests.js",
+    "preflight:phase199:build": "node ../../scripts/phase199-build-evidence-gate.js",
+    "build:phase199:verified": "node ../../scripts/phase199-build-evidence-gate.js --build",
+    "test:phase199:contract": "node ../../scripts/phase199-build-evidence-gate-contract-tests.js",
+    "audit:phase200:release-evidence": "node ../../scripts/phase200_release_evidence_bundle.js",
+    "test:phase200:contract": "node ../../scripts/phase200_release_evidence_bundle_contract_tests.js",
+    "preflight:phase201:build": "node ../../scripts/phase201_trusted_build_execution_gate.js",
+    "install:phase201:verified": "node ../../scripts/phase201_trusted_build_execution_gate.js --install",
+    "build:phase201:verified": "node ../../scripts/phase201_trusted_build_execution_gate.js --build",
+    "test:phase201:contract": "node ../../scripts/phase201_trusted_build_execution_gate_contract_tests.js",
+    "preflight:phase202:lockfile": "node ../../scripts/phase202_trusted_lockfile_acquisition_kit.js",
+    "validate:phase202:lockfile": "node ../../scripts/phase202_trusted_lockfile_acquisition_kit.js --validate-candidate <path-to-package-lock.json>",
+    "test:phase202:contract": "node ../../scripts/phase202_trusted_lockfile_acquisition_kit_contract_tests.js",
+    "test:phase203:provenance": "node ../../scripts/phase203_lockfile_provenance_attestation_contract_tests.js",
+    "audit:phase203:provenance": "node ../../scripts/phase203_lockfile_provenance_attestation.js",
+    "audit:phase204:trusted-sources": "node ../../scripts/phase204_trusted_source_inventory.js",
+    "test:phase204:contract": "node ../../scripts/phase204_trusted_source_inventory_contract_tests.js",
+    "handoff:phase205:lockfile": "node ../../scripts/phase205_authoritative_lockfile_handoff.js",
+    "test:phase205:contract": "node ../../scripts/phase205_authoritative_lockfile_handoff_contract_tests.js",
+    "accept:phase206:lockfile": "node ../../scripts/phase206_lockfile_acceptance_gate.js",
+    "test:phase206:contract": "node ../../scripts/phase206_lockfile_acceptance_gate_contract_tests.js",
+    "preflight:phase207:build-recovery": "node ../../scripts/phase207_registry_build_recovery.js",
+    "probe:phase207:registry": "node ../../scripts/phase207_registry_build_recovery.js --probe-registry",
+    "install:phase207:clean": "node ../../scripts/phase207_registry_build_recovery.js --install",
+    "build:phase207:api": "node ../../scripts/phase207_registry_build_recovery.js --build",
+    "test:phase207:contract": "node ../../scripts/phase207_registry_build_recovery_contract_tests.js",
+    "recover:phase208:ci-lockfile": "node ../../scripts/phase208_ci_lockfile_recovery_contract_tests.js",
+    "test:phase208:contract": "node ../../scripts/phase208_ci_lockfile_recovery_contract_tests.js",
+    "verify:phase209:ci-artifact": "node ../../scripts/phase209_ci_artifact_verifier.js",
+    "test:phase209:contract": "node ../../scripts/phase209_ci_artifact_verifier_contract_tests.js",
+    "test:phase210:contract": "node ../../scripts/phase210_verified_api_build_contract_tests.js",
+    "workflow:phase210:readme": "echo See .github/workflows/forestos-api-verified-build.yml",
+    "test:phase212:contract": "node ../../scripts/phase212_ci_build_outcome_evidence_contract_tests.js",
+    "preflight:phase215:lockfile": "node ../../scripts/phase215_trusted_lockfile_recovery.js --root ../..",
+    "seed:accounts": "ts-node scripts/seed-biological-asset-accounts.ts",
+    "migrate:po-item-type": "ts-node src/procurement/scripts/migrate-po-item-type.ts",
+    "backfill:biological-assets": "ts-node scripts/backfill-hive-biological-assets.ts",
+    "backfill:is-cash": "ts-node scripts/backfill-is-cash.ts",
+    "seed:apiary": "ts-node scripts/seed-apiary-data.ts",
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "test:cov": "jest --coverage"
+  },
+  "dependencies": {
+    "@nestjs/common": "^10.4.15",
+    "@nestjs/core": "^10.4.15",
+    "@nestjs/jwt": "^10.2.0",
+    "@nestjs/mongoose": "^10.1.0",
+    "@nestjs/passport": "^10.0.3",
+    "@nestjs/platform-express": "^10.4.15",
+    "bcryptjs": "^2.4.3",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.14.1",
+    "dotenv": "^18.0.9",
+    "mongoose": "^8.9.5",
+    "multer": "^1.4.5-lts.2",
+    "passport": "^0.7.0",
+    "passport-jwt": "^4.0.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^10.4.9",
+    "@nestjs/testing": "^10.4.22",
+    "@types/bcryptjs": "^2.4.6",
+    "@types/express": "^5.0.6",
+    "@types/jest": "^29.5.14",
+    "@types/multer": "^2.3.0",
+    "@types/node": "^22.20.5",
+    "@types/passport-jwt": "^4.0.1",
+    "jest": "^29.7.0",
+    "mongodb-memory-server": "^10.4.3",
+    "mongodb-memory-server-core": "^10.4.3",
+    "ts-jest": "^29.4.15",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.7.2"
+  },
+  "jest": {
+    "moduleFileExtensions": [
+      "js",
+      "json",
+      "ts"
+    ],
+    "rootDir": "src",
+    "testRegex": ".*\\.spec\\.ts$",
+    "transform": {
+      "^.+\\.(t|j)s$": [
+        "ts-jest",
+        {
+          "tsconfig": "tsconfig.json"
+        }
+      ]
+    },
+    "globals": {
+      "MONGOMS_SYSTEM_BINARY": "C:\\path\\to\\mongod.exe"
+    },
+    "testEnvironment": "node",
+    "testTimeout": 60000
+  },
+  "workflow:phase212:build-evidence": "echo See .github/workflows/forestos-api-verified-build.yml and PHASE212_NOTES.md",
+  "test:phase215:contract": "node ../../scripts/phase215_trusted_lockfile_recovery_contract_tests.js"
+}
+
+========== tsconfig.json ==========
+{
+    "compilerOptions":  {
+                            "module":  "commonjs",
+                            "declaration":  true,
+                            "esModuleInterop":  true,
+                            "types":  [
+                                          "node",
+                                           "jest"
+                                      ],
+                            "removeComments":  true,
+                            "emitDecoratorMetadata":  true,
+                            "experimentalDecorators":  true,
+                            "target":  "ES2022",
+                            "sourceMap":  true,
+                            "outDir":  "./dist",
+                            "rootDir":  "./src",
+                            "strict":  true,
+                            "strictPropertyInitialization":  false,
+                            "skipLibCheck":  true
+                        },
+  "include": [
+    "src/**/*.ts"
+  ],
+    "exclude":  [
+                    "phase192-auth-guard-backup-20261104",
+                    "dist"
+                ]
+}
+
+--- ACTIVE TARGET MODULE DEPENDENCY REFERENCES ---
+
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\app.module.ts
+LineNumber : 9
+Line       : import {OrganizationsModule} from './organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\app.module.ts
+LineNumber : 42
+Line       : import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {HealthController} from './health.controller';import {PlantationsModule} from
+             './plantations/plantations.module';import {HivesModule} from './hives/hives.module';import {AuthModule} from './auth/auth.module';import {InspectionsModule} from
+             './inspections/inspections.module';import {EvidenceModule} from './evidence/evidence.module';import {AuditModule} from './audit/audit.module';import {DashboardModule} from
+             './dashboard/dashboard.module';import {GrowthModule} from './growth/growth.module';import {HarvestModule} from './harvest/harvest.module';import {RegenerationModule} from
+             './regeneration/regeneration.module';import {NurseryModule} from './nursery/nursery.module';import {WorkforceModule} from './workforce/workforce.module';import {CostIntelligenceModule} from
+             './cost-intelligence/cost-intelligence.module';import {CashflowModule} from './cashflow/cashflow.module';import {InvestmentModule} from './investment/investment.module';import
+             {RiskManagementModule} from './risk-management/risk-management.module';import {MaintenanceModule} from './maintenance/maintenance.module';import {ProcurementModule} from
+             './procurement/procurement.module';import {InventoryControlModule} from './inventory-control/inventory-control.module';import {IntegrationWorkflowsModule} from
+             './integration-workflows/integration-workflows.module';import {ManagementIntelligenceModule} from './management-intelligence/management-intelligence.module';import {DataIntegrityModule}
+             from './data-integrity/data-integrity.module';import {BackupContinuityModule} from './backup-continuity/backup-continuity.module';import {PerformanceStrategyModule} from
+             './performance-strategy/performance-strategy.module';import {PerformanceIntelligenceModule} from './performance-intelligence/performance-intelligence.module';import {AlertCenterModule} from
+             './alert-center/alert-center.module';import {CommandCentreModule} from './command-centre/command-centre.module';import {StandardOperatingProceduresModule} from './standard-operating-procedur
+             es/standard-operating-procedures.module';@Module({imports:[CommonModule,SalesModule,InventoryModule,FieldCaptureModule,FieldWorkforceModule,ApiaryActionsModule,ApiaryIntelligenceModule,Apiar
+             yOperationsModule,OrganizationsModule,NotificationPoliciesModule,CaseEvidenceModule, FinancialInvestigationCasesModule, MonthlyFinancialCloseModule, CapitalSpendVerificationModule,
+             CapitalAllocationModule, ReinvestmentDecisionEngineModule, FinancialControlPerformanceModule, FinancialControlReportModule, FinancialEscalationsModule, FinancialAuditTrailModule,
+             FinancialEvidenceModule, FinancialActionCentreModule, FinancialGovernanceModule, FinancialInvestigationModule, FinancialExceptionsModule, StatementMatchingModule,
+             FinancialReconciliationModule,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts
+LineNumber : 2
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts
+LineNumber : 19
+Line       :     private readonly organizationAccess: OrganizationAccessService,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.module.ts
+LineNumber : 20
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.module.ts
+LineNumber : 32
+Line       :     OrganizationsModule,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.controller.ts
+LineNumber : 2
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.controller.ts
+LineNumber : 7
+Line       :   constructor(private readonly actions: ApiaryActionsService, private readonly organizationAccess: OrganizationAccessService) {}
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.module.ts
+LineNumber : 3
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.module.ts
+LineNumber : 18
+Line       :     OrganizationsModule,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-intelligence\apiary-intelligence.controller.ts
+LineNumber : 2
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-intelligence\apiary-intelligence.controller.ts
+LineNumber : 7
+Line       :   constructor(private readonly intelligence: ApiaryIntelligenceService, private readonly organizationAccess: OrganizationAccessService) {}
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-intelligence\apiary-intelligence.module.ts
+LineNumber : 3
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-intelligence\apiary-intelligence.module.ts
+LineNumber : 14
+Line       :   ]), OrganizationsModule],
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-operations\apiary-operations.controller.ts
+LineNumber : 2
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-operations\apiary-operations.controller.ts
+LineNumber : 9
+Line       :     private readonly organizationAccess: OrganizationAccessService,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-operations\apiary-operations.module.ts
+LineNumber : 3
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-operations\apiary-operations.module.ts
+LineNumber : 16
+Line       :     OrganizationsModule,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.controller.ts
+LineNumber : 10
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.controller.ts
+LineNumber : 17
+Line       :     private readonly organizationAccess: OrganizationAccessService,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.module.ts
+LineNumber : 6
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.module.ts
+LineNumber : 11
+Line       :     OrganizationsModule,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\auth\auth.module.ts
+LineNumber : 4
+Line       : import {APP_GUARD} from '@nestjs/core';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\auth\auth.module.ts
+LineNumber : 7
+Line       : import {AuthGuard} from './roles.guard';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\auth\auth.module.ts
+LineNumber : 9
+Line       : @Module({imports:[MongooseModule.forFeature([{name:User.name,schema:UserSchema}]),JwtModule.register({secret:resolveJwtSecret(process.env),signOptions:{expiresIn:'8h'}})],controllers:[AuthCo
+             ntroller],providers:[AuthGuard,{provide:APP_GUARD,useClass:AuthGuard}],exports:[JwtModule]})
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\auth\jwt-auth.guard.ts
+LineNumber : 2
+Line       : import { AuthGuard } from '@nestjs/passport';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\auth\jwt-auth.guard.ts
+LineNumber : 5
+Line       : export class JwtAuthGuard extends AuthGuard('jwt') {}
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\auth\roles.guard.ts
+LineNumber : 17
+Line       : export class AuthGuard implements CanActivate {
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\auth\roles.guard.ts
+LineNumber : 101
+Line       : export { AuthGuard as RolesGuard };
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\auth\guards\jwt-auth.guard.ts
+LineNumber : 1
+Line       : export { JwtAuthGuard } from '../jwt-auth.guard';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets.controller.ts
+LineNumber : 3
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets.controller.ts
+LineNumber : 11
+Line       :     private readonly organizationAccess: OrganizationAccessService,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets.module.ts
+LineNumber : 4
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets.module.ts
+LineNumber : 17
+Line       :     OrganizationsModule,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.controller.ts
+LineNumber : 7
+Line       : import {OrganizationAccessService} from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.controller.ts
+LineNumber : 12
+Line       :  constructor(private service:CaseEvidenceService,private organizationAccess:OrganizationAccessService){}
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.module.ts
+LineNumber : 4
+Line       : import {OrganizationsModule} from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.module.ts
+LineNumber : 14
+Line       : @Module({imports:[CommonModule,AuditModule,OrganizationsModule,MongooseModule.forFeature([
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.controller.ts
+LineNumber : 2
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.controller.ts
+LineNumber : 11
+Line       :     private readonly organizationAccess: OrganizationAccessService,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.module.ts
+LineNumber : 4
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.module.ts
+LineNumber : 24
+Line       :     OrganizationsModule,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.controller.ts
+LineNumber : 4
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.controller.ts
+LineNumber : 10
+Line       :     private readonly organizationAccess: OrganizationAccessService,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.module.ts
+LineNumber : 11
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.module.ts
+LineNumber : 23
+Line       :     OrganizationsModule,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\evidence\evidence.controller.ts
+LineNumber : 17
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\evidence\evidence.controller.ts
+LineNumber : 23
+Line       :     private readonly organizationAccess: OrganizationAccessService,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\evidence\evidence.module.ts
+LineNumber : 7
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\evidence\evidence.module.ts
+LineNumber : 13
+Line       :     OrganizationsModule,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.controller.ts
+LineNumber : 4
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.controller.ts
+LineNumber : 10
+Line       :   constructor(private readonly captures: FieldCaptureService, private readonly evidence: EvidenceStorageService, private readonly access: OrganizationAccessService) {}
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.module.ts
+LineNumber : 3
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.module.ts
+LineNumber : 16
+Line       :   ]), OrganizationsModule],
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.controller.ts
+LineNumber : 2
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.controller.ts
+LineNumber : 7
+Line       :   constructor(private readonly workforce: FieldWorkforceService, private readonly access: OrganizationAccessService) {}
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.module.ts
+LineNumber : 3
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.module.ts
+LineNumber : 15
+Line       :   ]), OrganizationsModule],
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.controller.ts
+LineNumber : 4
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.controller.ts
+LineNumber : 11
+Line       :     private readonly organizationAccess: OrganizationAccessService,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.module.ts
+LineNumber : 7
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.module.ts
+LineNumber : 15
+Line       :     OrganizationsModule,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.controller.ts
+LineNumber : 9
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.controller.ts
+LineNumber : 17
+Line       :     private readonly organizationAccess: OrganizationAccessService,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.module.ts
+LineNumber : 3
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.module.ts
+LineNumber : 23
+Line       :     OrganizationsModule,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.ts
+LineNumber : 13
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.ts
+LineNumber : 22
+Line       :     private readonly organizationAccess: OrganizationAccessService,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.module.ts
+LineNumber : 4
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.module.ts
+LineNumber : 23
+Line       :     OrganizationsModule,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.controller.ts
+LineNumber : 13
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.controller.ts
+LineNumber : 25
+Line       :     private readonly organizationAccess: OrganizationAccessService,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.module.ts
+LineNumber : 4
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.module.ts
+LineNumber : 21
+Line       :     OrganizationsModule,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts
+LineNumber : 13
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts
+LineNumber : 23
+Line       :     private readonly organizationAccess: OrganizationAccessService,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.module.ts
+LineNumber : 4
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.module.ts
+LineNumber : 20
+Line       :     OrganizationsModule,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\growth\growth.controller.ts
+LineNumber : 4
+Line       : import {OrganizationAccessService} from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\growth\growth.controller.ts
+LineNumber : 7
+Line       :  constructor(private service:GrowthService,private access:OrganizationAccessService){}
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\growth\growth.module.ts
+LineNumber : 1
+Line       : import {OrganizationsModule} from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\growth\growth.module.ts
+LineNumber : 3
+Line       : @Module({imports:[MongooseModule.forFeature([{name:GrowthSample.name,schema:GrowthSampleSchema},{name:Plantation.name,schema:PlantationSchema}]),OrganizationsModule],controllers:[GrowthContr
+             oller],providers:[GrowthService]}) export class GrowthModule{}
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.controller.ts
+LineNumber : 14
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.controller.ts
+LineNumber : 22
+Line       :     private organizationAccess: OrganizationAccessService,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.module.ts
+LineNumber : 14
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.module.ts
+LineNumber : 24
+Line       :     OrganizationsModule,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest-intake\harvest-intake.controller.ts
+LineNumber : 3
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest-intake\harvest-intake.controller.ts
+LineNumber : 11
+Line       :     private readonly organizationAccess: OrganizationAccessService,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest-intake\harvest-intake.module.ts
+LineNumber : 4
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest-intake\harvest-intake.module.ts
+LineNumber : 18
+Line       :     OrganizationsModule,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\hives\hives.controller.ts
+LineNumber : 2
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\hives\hives.controller.ts
+LineNumber : 10
+Line       :     private readonly organizationAccess: OrganizationAccessService,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\hives\hives.module.ts
+LineNumber : 6
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\hives\hives.module.ts
+LineNumber : 12
+Line       :     OrganizationsModule,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.controller.ts
+LineNumber : 15
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.controller.ts
+LineNumber : 21
+Line       :     private readonly organizationAccess: OrganizationAccessService,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.module.ts
+LineNumber : 7
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.module.ts
+LineNumber : 13
+Line       :     OrganizationsModule,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.controller.ts
+LineNumber : 15
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.controller.ts
+LineNumber : 23
+Line       :     private readonly organizationAccess: OrganizationAccessService,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.controller.ts
+LineNumber : 102
+Line       : // import {JwtAuthGuard} from '../auth/jwt-auth.guard';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.controller.ts
+LineNumber : 103
+Line       : // import {RolesGuard} from '../auth/roles.guard';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.controller.ts
+LineNumber : 110
+Line       : // import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.controller.ts
+LineNumber : 114
+Line       : // @UseGuards(JwtAuthGuard,RolesGuard)
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.controller.ts
+LineNumber : 119
+Line       : //   private organizationAccess: OrganizationAccessService,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.module.ts
+LineNumber : 7
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.module.ts
+LineNumber : 8
+Line       : @Module({imports:[MongooseModule.forFeature([{name:WorkflowEvent.name,schema:WorkflowEventSchema}]),InventoryControlModule,OrganizationsModule],controllers:[IntegrationWorkflowsController],p
+             roviders:[IntegrationWorkflowsService]})
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory\inventory.controller.ts
+LineNumber : 1
+Line       : import {BadRequestException,Body,Controller,Get,Headers,Patch,Param,Post,Req} from '@nestjs/common';import {InventoryService} from './inventory.service';import {CreateInventoryDto} from
+             './dto';import {OrganizationAccessService} from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory\inventory.controller.ts
+LineNumber : 3
+Line       :  constructor(private service:InventoryService,private organizationAccess:OrganizationAccessService){}
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory\inventory.module.ts
+LineNumber : 1
+Line       : import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {InventoryItem,InventoryItemSchema} from './inventory.schema';import {InventoryController} from
+             './inventory.controller';import {InventoryService} from './inventory.service';import {OrganizationsModule} from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory\inventory.module.ts
+LineNumber : 2
+Line       : @Module({imports:[MongooseModule.forFeature([{name:InventoryItem.name,schema:InventoryItemSchema}]),OrganizationsModule],controllers:[InventoryController],providers:[InventoryService]})
+             export class InventoryModule{}
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory-control\inventory-control.controller.ts
+LineNumber : 3
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory-control\inventory-control.controller.ts
+LineNumber : 11
+Line       :     private readonly organizationAccess: OrganizationAccessService,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory-control\inventory-control.module.ts
+LineNumber : 4
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory-control\inventory-control.module.ts
+LineNumber : 17
+Line       :     OrganizationsModule,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\maintenance\maintenance.controller.ts
+LineNumber : 3
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\maintenance\maintenance.controller.ts
+LineNumber : 11
+Line       :     private readonly organizationAccess: OrganizationAccessService,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\maintenance\maintenance.module.ts
+LineNumber : 4
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\maintenance\maintenance.module.ts
+LineNumber : 18
+Line       :     OrganizationsModule,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\management-intelligence\management-intelligence.controller.ts
+LineNumber : 22
+Line       : // import {JwtAuthGuard} from '../auth/jwt-auth.guard';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\management-intelligence\management-intelligence.controller.ts
+LineNumber : 23
+Line       : // import {RolesGuard} from '../auth/roles.guard';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\management-intelligence\management-intelligence.controller.ts
+LineNumber : 26
+Line       : // @UseGuards(JwtAuthGuard,RolesGuard)
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.controller.ts
+LineNumber : 3
+Line       : import {OrganizationAccessService} from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.controller.ts
+LineNumber : 8
+Line       :  constructor(private service:NotificationPoliciesService,private organizationAccess:OrganizationAccessService){}
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.module.ts
+LineNumber : 3
+Line       : import {OrganizationsModule} from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.module.ts
+LineNumber : 14
+Line       :  ]),OrganizationsModule],
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\nursery\nursery.controller.ts
+LineNumber : 3
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\nursery\nursery.controller.ts
+LineNumber : 11
+Line       :     private readonly organizationAccess: OrganizationAccessService,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\nursery\nursery.module.ts
+LineNumber : 9
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\nursery\nursery.module.ts
+LineNumber : 19
+Line       :     OrganizationsModule,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.controller.ts
+LineNumber : 10
+Line       : import { OrganizationAccessService } from './organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.controller.ts
+LineNumber : 18
+Line       :   constructor(private readonly access: OrganizationAccessService) {}
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts
+LineNumber : 16
+Line       : export class OrganizationAccessService {
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.module.ts
+LineNumber : 10
+Line       : import { OrganizationAccessService } from './organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.module.ts
+LineNumber : 23
+Line       :   providers: [OrganizationsService, OrganizationAccessService, OrganizationRegistryWorkerService],
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.module.ts
+LineNumber : 24
+Line       :   exports: [OrganizationAccessService, OrganizationRegistryWorkerService],
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.module.ts
+LineNumber : 26
+Line       : export class OrganizationsModule {}
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\plantations\plantations.controller.ts
+LineNumber : 6
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\plantations\plantations.controller.ts
+LineNumber : 12
+Line       :     private readonly organizationAccess: OrganizationAccessService,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\plantations\plantations.module.ts
+LineNumber : 1
+Line       : import {OrganizationsModule} from '../organizations/organizations.module';import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import
+             {Plantation,PlantationSchema} from './plantation.schema';import {PlantationsController} from './plantations.controller';import {PlantationsService} from './plantations.service';import
+             {AuditModule} from '../audit/audit.module';import {GrowthSample,GrowthSampleSchema} from '../growth/growth.schema';@Module({imports:[MongooseModule.forFeature([{name:Plantation.name,schema:P
+             lantationSchema},{name:GrowthSample.name,schema:GrowthSampleSchema}]),AuditModule,OrganizationsModule],controllers:[PlantationsController],providers:[PlantationsService]}) export class
+             PlantationsModule{}
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.controller.ts
+LineNumber : 3
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.controller.ts
+LineNumber : 11
+Line       :     private readonly organizationAccess: OrganizationAccessService,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.module.ts
+LineNumber : 16
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.module.ts
+LineNumber : 30
+Line       :     OrganizationsModule,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\regeneration\regeneration.controller.ts
+LineNumber : 3
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\regeneration\regeneration.controller.ts
+LineNumber : 11
+Line       :     private readonly organizationAccess: OrganizationAccessService,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\regeneration\regeneration.module.ts
+LineNumber : 5
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\regeneration\regeneration.module.ts
+LineNumber : 20
+Line       :     OrganizationsModule,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\registry-persistence\registry-persistence.controller.ts
+LineNumber : 3
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\registry-persistence\registry-persistence.controller.ts
+LineNumber : 11
+Line       :     private readonly organizationAccess: OrganizationAccessService,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\registry-persistence\registry-persistence.module.ts
+LineNumber : 3
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\registry-persistence\registry-persistence.module.ts
+LineNumber : 10
+Line       :   imports: [OrganizationsModule, MongooseModule.forFeature([
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\sales\sales.controller.ts
+LineNumber : 1
+Line       : import {BadRequestException,Body,Controller,Get,Headers,Patch,Param,Post,Req} from '@nestjs/common';import {SalesService} from './sales.service';import {CreateSalesDto} from './dto';import
+             {OrganizationAccessService} from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\sales\sales.controller.ts
+LineNumber : 3
+Line       :  constructor(private service:SalesService,private organizationAccess:OrganizationAccessService){}
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\sales\sales.module.ts
+LineNumber : 1
+Line       : import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {SalesOrder,SalesOrderSchema} from './sales.schema';import {SalesController} from
+             './sales.controller';import {SalesService} from './sales.service';import {OrganizationsModule} from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\sales\sales.module.ts
+LineNumber : 2
+Line       : @Module({imports:[MongooseModule.forFeature([{name:SalesOrder.name,schema:SalesOrderSchema}]),OrganizationsModule],controllers:[SalesController],providers:[SalesService]}) export class
+             SalesModule{}
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.controller.ts
+LineNumber : 12
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.controller.ts
+LineNumber : 22
+Line       :     private readonly organizationAccess: OrganizationAccessService,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.module.ts
+LineNumber : 16
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.module.ts
+LineNumber : 26
+Line       :     OrganizationsModule,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.controller.ts
+LineNumber : 14
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.controller.ts
+LineNumber : 20
+Line       :     private readonly organizationAccess: OrganizationAccessService,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.module.ts
+LineNumber : 6
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.module.ts
+LineNumber : 11
+Line       :     OrganizationsModule,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\video-evidence\video-evidence.module.ts
+LineNumber : 6
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\video-evidence\video-evidence.module.ts
+LineNumber : 11
+Line       :     OrganizationsModule,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts
+LineNumber : 3
+Line       : import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts
+LineNumber : 11
+Line       :     private readonly organizationAccess: OrganizationAccessService,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.module.ts
+LineNumber : 5
+Line       : import { OrganizationsModule } from '../organizations/organizations.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.module.ts
+LineNumber : 20
+Line       :     OrganizationsModule,
+
+
+
+
+--- CURRENT WORKTREE STATUS ---
+
+
+========== STAGE 4BE-11C COMPLETE ==========
+Log: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\audit-logs\stage4be-11c-wiring-20261210-125648.txt
+**********************
+Windows PowerShell transcript end
+End time: 20261210125649
+**********************

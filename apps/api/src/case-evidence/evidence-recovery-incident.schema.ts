@@ -1,6 +1,7 @@
 import {Prop,Schema,SchemaFactory} from '@nestjs/mongoose';
 @Schema({timestamps:true,versionKey:false})
 export class EvidenceRecoveryIncident {
+ @Prop({required:true,index:true,trim:true}) organizationId!:string;
  @Prop({required:true,unique:true,trim:true}) incidentCode!:string;
  @Prop({required:true,trim:true}) title!:string;
  @Prop({required:true,trim:true}) description!:string;
@@ -22,4 +23,6 @@ export class EvidenceRecoveryIncident {
 }
 export const EvidenceRecoveryIncidentSchema=SchemaFactory.createForClass(EvidenceRecoveryIncident);
 EvidenceRecoveryIncidentSchema.index({status:1,severity:1,dueDate:1});
+EvidenceRecoveryIncidentSchema.index({organizationId:1,status:1,severity:1,dueDate:1});
 EvidenceRecoveryIncidentSchema.index({caseId:1,evidenceId:1});
+EvidenceRecoveryIncidentSchema.index({organizationId:1,caseId:1,evidenceId:1});

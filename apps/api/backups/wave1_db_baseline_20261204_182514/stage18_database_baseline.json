@@ -1,0 +1,371 @@
+{
+  "generatedAt": "2026-12-04T17:25:15.618Z",
+  "database": "forestos",
+  "inspectionMode": "read-only",
+  "collectionsInDatabase": [
+    "accountingperiods",
+    "alertstates",
+    "apiaryactionevents",
+    "apiaryactions",
+    "apiaryinspections",
+    "auditevents",
+    "backuprecords",
+    "biologicalassets",
+    "biologicalvaluations",
+    "capitalallocationpolicies",
+    "capitalallocationproposals",
+    "capitaldecisions",
+    "capitalspendrecords",
+    "caseevidenceevents",
+    "caseevidences",
+    "cashflowplans",
+    "cashpositions",
+    "chartofaccounts",
+    "corrective_actions",
+    "costallocations",
+    "costbudgetplans",
+    "evidence_access_events",
+    "evidencerecoveryincidents",
+    "evidences",
+    "farm_map_features",
+    "farmassets",
+    "farmrisks",
+    "farmworkers",
+    "field_inspections",
+    "field_navigation_records",
+    "fieldcaptures",
+    "fieldlogs",
+    "fieldtaskevents",
+    "fieldtasks",
+    "fieldverifications",
+    "fieldworkers",
+    "financetransactions",
+    "financialactions",
+    "financialauditentries",
+    "financialescalations",
+    "financialevidences",
+    "financialinvestigationcaseevents",
+    "financialinvestigationcases",
+    "financialinvestigations",
+    "financialreconciliations",
+    "goodsreceiptlines",
+    "goodsreceipts",
+    "growercontracts",
+    "growthsamples",
+    "harvestcosts",
+    "harvestlots",
+    "harvestplans",
+    "hives",
+    "honeyharvests",
+    "inspections",
+    "inventoryitems",
+    "investmentdecisions",
+    "investmentscenarios",
+    "journalentries",
+    "journallines",
+    "journalsequences",
+    "labourentries",
+    "labourtasks",
+    "lotsales",
+    "maintenancerecords",
+    "monthlycloseversions",
+    "monthlyfinancialcloses",
+    "notificationpolicies",
+    "notificationpolicyevents",
+    "nurserybatches",
+    "nurserymovements",
+    "organizationaudits",
+    "organizationmemberships",
+    "organizations",
+    "performancetargets",
+    "performanceupdates",
+    "photoevidences",
+    "plantations",
+    "purchaseorderlines",
+    "purchaseorders",
+    "purchaserequests",
+    "recovery_scheduler_state",
+    "recoveryescalationevents",
+    "regenerationcosts",
+    "regenerationplans",
+    "registrycommits",
+    "registryrecords",
+    "riskactions",
+    "salesorders",
+    "sopruns",
+    "soptemplates",
+    "spareparts",
+    "spendevidenceevents",
+    "statementimports",
+    "statementrows",
+    "stockitems",
+    "stockmovements",
+    "suppliers",
+    "survivalchecks",
+    "timberquotes",
+    "users",
+    "videoevidences",
+    "workflowevents"
+  ],
+  "matchedCollections": [
+    {
+      "collection": "financetransactions",
+      "documentCount": 3,
+      "tenantFieldCounts": {
+        "organizationId": {
+          "presentNonNull": 3,
+          "missingOrNull": 0
+        },
+        "orgId": {
+          "presentNonNull": 0,
+          "missingOrNull": 3
+        },
+        "tenantId": {
+          "presentNonNull": 0,
+          "missingOrNull": 3
+        }
+      },
+      "indexes": [
+        {
+          "v": 2,
+          "key": {
+            "_id": 1
+          },
+          "name": "_id_"
+        },
+        {
+          "v": 2,
+          "key": {
+            "transactionId": 1
+          },
+          "name": "transactionId_1",
+          "background": true,
+          "unique": true
+        },
+        {
+          "v": 2,
+          "key": {
+            "organizationId": 1
+          },
+          "name": "organizationId_1",
+          "background": true
+        },
+        {
+          "v": 2,
+          "key": {
+            "organizationId": 1,
+            "transactionId": 1
+          },
+          "name": "organizationId_1_transactionId_1",
+          "background": true,
+          "unique": true
+        },
+        {
+          "v": 2,
+          "key": {
+            "organizationId": 1,
+            "date": -1
+          },
+          "name": "organizationId_1_date_-1",
+          "background": true
+        }
+      ],
+      "uniqueIndexChecks": [
+        {
+          "indexName": "transactionId_1",
+          "key": {
+            "transactionId": 1
+          },
+          "unique": true,
+          "currentDuplicateGroups": [],
+          "proposedOrganizationIdCompoundDuplicateGroups": [],
+          "note": "Diagnostic only; proposed compound key is not an approved migration."
+        },
+        {
+          "indexName": "organizationId_1_transactionId_1",
+          "key": {
+            "organizationId": 1,
+            "transactionId": 1
+          },
+          "unique": true,
+          "currentDuplicateGroups": [],
+          "proposedOrganizationIdCompoundDuplicateGroups": [],
+          "note": "Diagnostic only; proposed compound key is not an approved migration."
+        }
+      ]
+    },
+    {
+      "collection": "financialreconciliations",
+      "documentCount": 0,
+      "tenantFieldCounts": {
+        "organizationId": {
+          "presentNonNull": 0,
+          "missingOrNull": 0
+        },
+        "orgId": {
+          "presentNonNull": 0,
+          "missingOrNull": 0
+        },
+        "tenantId": {
+          "presentNonNull": 0,
+          "missingOrNull": 0
+        }
+      },
+      "indexes": [
+        {
+          "v": 2,
+          "key": {
+            "_id": 1
+          },
+          "name": "_id_"
+        },
+        {
+          "v": 2,
+          "key": {
+            "accountName": 1,
+            "month": 1
+          },
+          "name": "accountName_1_month_1",
+          "background": true,
+          "unique": true
+        },
+        {
+          "v": 2,
+          "key": {
+            "month": -1,
+            "createdAt": -1
+          },
+          "name": "month_-1_createdAt_-1",
+          "background": true
+        }
+      ],
+      "uniqueIndexChecks": [
+        {
+          "indexName": "accountName_1_month_1",
+          "key": {
+            "accountName": 1,
+            "month": 1
+          },
+          "unique": true,
+          "currentDuplicateGroups": [],
+          "proposedOrganizationIdCompoundDuplicateGroups": [],
+          "note": "Diagnostic only; proposed compound key is not an approved migration."
+        }
+      ]
+    },
+    {
+      "collection": "statementimports",
+      "documentCount": 0,
+      "tenantFieldCounts": {
+        "organizationId": {
+          "presentNonNull": 0,
+          "missingOrNull": 0
+        },
+        "orgId": {
+          "presentNonNull": 0,
+          "missingOrNull": 0
+        },
+        "tenantId": {
+          "presentNonNull": 0,
+          "missingOrNull": 0
+        }
+      },
+      "indexes": [
+        {
+          "v": 2,
+          "key": {
+            "_id": 1
+          },
+          "name": "_id_"
+        },
+        {
+          "v": 2,
+          "key": {
+            "importId": 1
+          },
+          "name": "importId_1",
+          "background": true,
+          "unique": true
+        }
+      ],
+      "uniqueIndexChecks": [
+        {
+          "indexName": "importId_1",
+          "key": {
+            "importId": 1
+          },
+          "unique": true,
+          "currentDuplicateGroups": [],
+          "proposedOrganizationIdCompoundDuplicateGroups": [],
+          "note": "Diagnostic only; proposed compound key is not an approved migration."
+        }
+      ]
+    },
+    {
+      "collection": "statementrows",
+      "documentCount": 0,
+      "tenantFieldCounts": {
+        "organizationId": {
+          "presentNonNull": 0,
+          "missingOrNull": 0
+        },
+        "orgId": {
+          "presentNonNull": 0,
+          "missingOrNull": 0
+        },
+        "tenantId": {
+          "presentNonNull": 0,
+          "missingOrNull": 0
+        }
+      },
+      "indexes": [
+        {
+          "v": 2,
+          "key": {
+            "_id": 1
+          },
+          "name": "_id_"
+        },
+        {
+          "v": 2,
+          "key": {
+            "importId": 1,
+            "rowNumber": 1
+          },
+          "name": "importId_1_rowNumber_1",
+          "background": true,
+          "unique": true
+        },
+        {
+          "v": 2,
+          "key": {
+            "importId": 1,
+            "matchStatus": 1
+          },
+          "name": "importId_1_matchStatus_1",
+          "background": true
+        }
+      ],
+      "uniqueIndexChecks": [
+        {
+          "indexName": "importId_1_rowNumber_1",
+          "key": {
+            "importId": 1,
+            "rowNumber": 1
+          },
+          "unique": true,
+          "currentDuplicateGroups": [],
+          "proposedOrganizationIdCompoundDuplicateGroups": [],
+          "note": "Diagnostic only; proposed compound key is not an approved migration."
+        }
+      ]
+    }
+  ],
+  "expectedButNotFound": [],
+  "warnings": [
+    "This report does not modify records or indexes.",
+    "A missing organizationId is not proof that a record is safe to migrate.",
+    "Duplicate checks are diagnostic and do not authorize index changes.",
+    "Collections not matched by the target patterns were not deeply inspected."
+  ]
+}

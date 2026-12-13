@@ -1,0 +1,697 @@
+﻿STAGE32I-H-R14A SYSTEM WORKER IDENTITY AND AUDIT COMPATIBILITY AUDIT
+
+========== AUDIT SERVICE IMPLEMENTATION ==========
+FILE: src\audit\audit.service.ts
+import { ForbiddenException, Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { ClientSession, Model } from 'mongoose';
+import { AuditEvent } from './audit.schema';
+
+/** Trusted identity must come from the authenticated server-side request context. */
+export interface AuditTenantContext {
+  tenantId: string;
+  actorEmail: string;
+}
+
+@Injectable()
+export class AuditService {
+  constructor(@InjectModel(AuditEvent.name) private readonly model: Model<AuditEvent>) {}
+
+  /**
+   * Compatibility writer for legacy call sites. Events written here have no tenantId
+   * and are intentionally excluded from tenant-scoped listings until reconciled.
+   * New tenant-aware call sites should use recordForTenant().
+   */
+  record(actorEmail:string,action:string,entityType:string,entityId:string,summary:string,metadata?:Record<string,unknown>) {
+    return this.model.create({ actorEmail: actorEmail.toLowerCase(), action, entityType, entityId, summary, metadata });
+  }
+
+  /** Explicitly attributes an event to a validated tenant and actor. */
+  recordForTenant(
+    context: AuditTenantContext,
+    action: string,
+    entityType: string,
+    entityId: string,
+    summary: string,
+    metadata?: Record<string, unknown>,
+    session?: ClientSession,
+  ) {
+    const tenantId = typeof context?.tenantId === 'string' ? context.tenantId.trim() : '';
+    const actorEmail = typeof context?.actorEmail === 'string' ? context.actorEmail.trim().toLowerCase() : '';
+    if (!tenantId || !actorEmail) throw new ForbiddenException('Trusted tenant and actor context are required for tenant-aware audit events');
+
+    const document = { tenantId, actorEmail, action, entityType, entityId, summary, metadata };
+
+    if (session) {
+      return this.model.create([document], { session }).then(([event]) => event);
+    }
+
+    return this.model.create(document);
+  }
+
+  /** Tenant-scoped listing. Missing tenant context fails closed. */
+  list(tenantId: string, limit = 100) {
+    const trustedTenantId = typeof tenantId === 'string' ? tenantId.trim() : '';
+    if (!trustedTenantId) throw new ForbiddenException('Tenant context is required to list audit events');
+    const safeLimit = Math.min(Math.max(Number.isFinite(limit) ? Math.trunc(limit) : 100, 1), 200);
+    return this.model.find({ tenantId: trustedTenantId }).sort({ createdAt: -1 }).limit(safeLimit).lean();
+  }
+}
+
+========== AUDIT SCHEMA DISCOVERY ==========
+
+========== AUDIT SCHEMA: audit.schema.ts ==========
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.schema.ts
+
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { Schema as MongooseSchema } from 'mongoose';
+
+@Schema({ timestamps: true })
+export class AuditEvent {
+  @Prop({ required: true, index: true })
+  actorEmail!: string;
+
+  // Optional during compatibility rollout; legacy events remain
+  // unattributed until reconciled.
+  @Prop({ index: true, trim: true })
+  tenantId?: string;
+
+  @Prop({ required: true })
+  action!: string;
+
+  @Prop({ required: true })
+  entityType!: string;
+
+  @Prop({ required: true })
+  entityId!: string;
+
+  @Prop({ required: true })
+  summary!: string;
+
+  @Prop({ type: MongooseSchema.Types.Mixed, required: false })
+  metadata?: Record<string, unknown>;
+}
+
+export const AuditEventSchema = SchemaFactory.createForClass(AuditEvent);
+
+AuditEventSchema.index({ createdAt: -1 });
+AuditEventSchema.index({ tenantId: 1, createdAt: -1 });
+
+========== AUDIT SCHEMA: financial-audit-trail.schema.ts ==========
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-audit-trail\financial-audit-trail.schema.ts
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
+export type FinancialAuditEntryDocument = HydratedDocument<FinancialAuditEntry>;
+
+@Schema({ timestamps: true })
+export class FinancialAuditEntry {
+ @Prop({ required: true, unique: true, index: true }) auditEntryId: string;
+ @Prop({ required: true, index: true }) month: string;
+ @Prop({ required: true, index: true }) entityType: string;
+ @Prop({ required: true, index: true }) entityReference: string;
+ @Prop({ required: true }) eventType: string;
+ @Prop({ required: true }) summary: string;
+ @Prop() sourceStatus?: string;
+ @Prop() evidenceStatus?: string;
+ @Prop() actionStatus?: string;
+ @Prop() reviewer?: string;
+ @Prop() occurredAt?: Date;
+ @Prop({ type: Object }) details?: Record<string, unknown>;
+}
+export const FinancialAuditEntrySchema = SchemaFactory.createForClass(FinancialAuditEntry);
+FinancialAuditEntrySchema.index({ month: 1, occurredAt: -1 });
+FinancialAuditEntrySchema.index({ entityType: 1, entityReference: 1, occurredAt: -1 });
+
+========== AUDIT SCHEMA: organization-audit.schema.ts ==========
+FILE: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-audit.schema.ts
+import {Prop,Schema,SchemaFactory} from '@nestjs/mongoose';
+@Schema({timestamps:true,versionKey:false})
+export class OrganizationAudit {
+ @Prop({required:true,index:true}) organizationId!:string;
+ @Prop({required:true,trim:true}) actor!:string;
+ @Prop({required:true,enum:['organization_created','membership_added']}) action!:string;
+ @Prop({required:true,trim:true,maxlength:1000}) reason!:string;
+ @Prop({type:Object}) details?:Record<string,unknown>;
+}
+export const OrganizationAuditSchema=SchemaFactory.createForClass(OrganizationAudit);
+OrganizationAuditSchema.index({organizationId:1,createdAt:-1});
+
+========== ORGANIZATION CONTEXT CONTRACT ==========
+FILE: src\organizations\organization-context.ts
+/**
+ * Phase 86 â€” request-scoped organization context primitives.
+ *
+ * Security note:
+ * These primitives do not themselves establish tenant isolation. They provide
+ * a typed, fail-closed boundary for modules to adopt. Never trust an
+ * organization ID supplied by a query string/body/header without resolving
+ * the authenticated user's active membership server-side.
+ */
+export interface OrganizationContext {
+  organizationId: string;
+  userId: string;
+  roles: string[];
+}
+
+export const ORGANIZATION_CONTEXT_KEY = 'forestOS.organizationContext';
+
+export class OrganizationContextError extends Error {
+  constructor(message = 'An active organization context is required') {
+    super(message);
+    this.name = 'OrganizationContextError';
+  }
+}
+
+export function requireOrganizationContext(
+  context: OrganizationContext | undefined | null,
+): OrganizationContext {
+  if (!context || !context.organizationId || !context.userId || !Array.isArray(context.roles)) {
+    throw new OrganizationContextError();
+  }
+  return context;
+}
+
+export function hasOrganizationRole(
+  context: OrganizationContext,
+  allowedRoles: string[],
+): boolean {
+  return context.roles.some((role) => allowedRoles.includes(role));
+}
+
+========== ORGANIZATION SCOPE HELPERS ==========
+FILE: src\organizations\organization-scope.ts
+/**
+ * Helpers for consistently applying organization scoping to Mongo queries.
+ *
+ * Adoption guidance:
+ * - Use organizationFilter(context, filters) for reads and updates.
+ * - Use organizationDocument(context, payload) for creates.
+ * - Do not spread user-provided objects after organizationId; that could
+ *   override the trusted tenant ID.
+ * - These helpers are not a substitute for membership resolution or tests.
+ */
+import {
+  OrganizationContext,
+  requireOrganizationContext,
+} from './organization-context';
+
+export type OrganizationFilter = Record<string, unknown> & { organizationId: string };
+
+export function organizationFilter(
+  rawContext: OrganizationContext | undefined | null,
+  filters: Record<string, unknown> = {},
+): OrganizationFilter {
+  const context = requireOrganizationContext(rawContext);
+  const { organizationId: _untrustedOrganizationId, ...safeFilters } = filters;
+  return { ...safeFilters, organizationId: context.organizationId };
+}
+
+export function organizationDocument<T extends Record<string, unknown>>(
+  rawContext: OrganizationContext | undefined | null,
+  payload: T,
+): T & { organizationId: string; createdBy: string } {
+  const context = requireOrganizationContext(rawContext);
+  const { organizationId: _untrustedOrganizationId, createdBy: _untrustedCreatedBy, ...safePayload } = payload;
+  return {
+    ...safePayload,
+    organizationId: context.organizationId,
+    createdBy: context.userId,
+  } as T & { organizationId: string; createdBy: string };
+}
+
+========== NOTIFICATION POLICY SYSTEM WORKER ==========
+FILE: src\notification-policies\notification-policies.service.ts
+import {BadRequestException,ConflictException,Injectable,NotFoundException} from '@nestjs/common';
+import {InjectModel} from '@nestjs/mongoose';
+import {Model} from 'mongoose';
+import {OrganizationContext,requireOrganizationContext} from '../organizations/organization-context';
+import {organizationFilter} from '../organizations/organization-scope';
+import {NotificationPolicy} from './notification-policy.schema';
+import {NotificationPolicyEvent} from './notification-policy-event.schema';
+import {EvidenceRecoveryIncident} from '../case-evidence/evidence-recovery-incident.schema';
+
+const allowedSeverities=['critical','high','medium','low'];
+const allowedChannels=['webhook','internal_log'];
+@Injectable()
+export class NotificationPoliciesService {
+ constructor(
+  @InjectModel(NotificationPolicy.name) private policies:Model<NotificationPolicy>,
+  @InjectModel(NotificationPolicyEvent.name) private events:Model<NotificationPolicyEvent>,
+  @InjectModel(EvidenceRecoveryIncident.name) private incidents:Model<EvidenceRecoveryIncident>,
+ ){}
+ private clean(body:any, partial=false){
+  if(!body||typeof body!=='object'||Array.isArray(body))throw new BadRequestException('A policy object is required');
+  const out:any={};
+  if(!partial||body.name!==undefined){const v=String(body.name||'').trim();if(!v||v.length>120)throw new BadRequestException('name is required and must be at most 120 characters');out.name=v;}
+  if(!partial||body.description!==undefined){const v=String(body.description||'').trim();if(!v||v.length>500)throw new BadRequestException('description is required and must be at most 500 characters');out.description=v;}
+  if(!partial||body.severity!==undefined){if(!allowedSeverities.includes(body.severity))throw new BadRequestException('severity must be critical, high, medium, or low');out.severity=body.severity;}
+  for(const [key,min,max,def] of [['dueSoonDays',1,30,1],['overdueRepeatHours',1,720,24],['approvalWaitingHours',1,720,24]] as any[]){
+   if(!partial||body[key]!==undefined){const v=Number(body[key]??def);if(!Number.isInteger(v)||v<min||v>max)throw new BadRequestException(`${key} must be an integer between ${min} and ${max}`);out[key]=v;}
+  }
+  if(!partial||body.enabled!==undefined){if(body.enabled!==undefined&&typeof body.enabled!=='boolean')throw new BadRequestException('enabled must be boolean');out.enabled=body.enabled??true;}
+  if(!partial||body.recipients!==undefined){
+   const raw=body.recipients??[];if(!Array.isArray(raw)||raw.length>50)throw new BadRequestException('recipients must be an array with at most 50 entries');
+   const vals=raw.map((x:any)=>String(x).trim().slice(0,160)).filter(Boolean);
+   if(vals.some((x:string)=>/[\r\n]/.test(x)))throw new BadRequestException('recipients cannot contain line breaks');
+   out.recipients=[...new Set(vals)];
+  }
+  if(!partial||body.channels!==undefined){
+   const raw=body.channels??['internal_log'];if(!Array.isArray(raw)||raw.length===0||raw.some((x:any)=>!allowedChannels.includes(x)))throw new BadRequestException('channels must contain webhook and/or internal_log');
+   out.channels=[...new Set(raw)];
+  }
+  return out;
+ }
+ async list(){
+  const rows=await this.policies.find({}).sort({severity:1,policyKey:1}).lean();
+  return {items:rows,total:rows.length,notice:'Policies are configuration records. The escalation evaluator must explicitly consume them before they affect delivery.'};
+ }
+ async create(body:any,actor:string){
+  const policyKey=String(body?.policyKey||'').trim().toLowerCase();
+  if(!/^[a-z0-9][a-z0-9_-]{2,63}$/.test(policyKey))throw new BadRequestException('policyKey must be 3â€“64 lowercase letters, numbers, underscores, or hyphens');
+  const reason=String(body?.reason||'').trim();if(reason.length<10||reason.length>1000)throw new BadRequestException('A change reason of 10â€“1000 characters is required');
+  const data=this.clean(body);
+  try{
+   const doc=await this.policies.create({...data,policyKey,recordVersion:1,updatedBy:actor});
+   await this.events.create({policyKey,actor,action:'created',reason,before:null,after:this.snapshot(doc),newVersion:1});
+   return doc.toObject();
+  }catch(e:any){if(e?.code===11000)throw new ConflictException('A policy with this key already exists');throw e;}
+ }
+ async update(policyKey:string,body:any,actor:string){
+  const key=String(policyKey||'').trim().toLowerCase();const reason=String(body?.reason||'').trim();
+  if(reason.length<10||reason.length>1000)throw new BadRequestException('A change reason of 10â€“1000 characters is required');
+  const expected=Number(body?.expectedVersion);if(!Number.isInteger(expected)||expected<1)throw new BadRequestException('expectedVersion is required for optimistic concurrency');
+  const before:any=await this.policies.findOne({policyKey:key}).lean();if(!before)throw new NotFoundException('Notification policy not found');
+  if(before.recordVersion!==expected)throw new ConflictException('Policy changed since it was loaded; refresh and try again');
+  const patch=this.clean(body,true);if(!Object.keys(patch).length)throw new BadRequestException('No policy fields to update');
+  const after:any=await this.policies.findOneAndUpdate({policyKey:key,recordVersion:expected},{$set:{...patch,updatedBy:actor},$inc:{recordVersion:1}},{new:true,runValidators:true}).lean();
+  if(!after)throw new ConflictException('Policy changed concurrently; refresh and try again');
+  const action=patch.enabled===true?'enabled':patch.enabled===false?'disabled':'updated';
+  await this.events.create({policyKey:key,actor,action,reason,before:this.snapshot(before),after:this.snapshot(after),previousVersion:expected,newVersion:after.recordVersion});
+  return after;
+ }
+ async history(policyKey:string,limit=100){
+  const key=String(policyKey||'').trim().toLowerCase();const n=Math.max(1,Math.min(500,Math.floor(Number(limit)||100)));
+  return this.events.find({policyKey:key}).sort({createdAt:-1}).limit(n).lean();
+ }
+
+ async evaluate(rawContext:OrganizationContext,actor='system:policy-evaluator',dryRun=true){
+   const context=requireOrganizationContext(rawContext);
+  const policies:any[]=await this.policies.find({enabled:true}).sort({severity:1,policyKey:1}).lean();
+  const now=new Date();
+  const openIncidents:any[]=await this.incidents.find(organizationFilter(context,{status:{$ne:'closed'}})).sort({dueDate:1,updatedAt:1}).limit(2000).lean();
+  const results:any[]=[];
+  for(const incident of openIncidents){
+   const due=incident.dueDate?new Date(incident.dueDate):null;
+   const daysOverdue=due&&due<now?Math.floor((now.getTime()-due.getTime())/86400000):0;
+   const daysUntilDue=due&&due>=now?Math.ceil((due.getTime()-now.getTime())/86400000):null;
+   const candidates=policies.filter(p=>p.severity===incident.severity);
+   const matching=candidates.find(p=>{
+    if(incident.status==='awaiting_approval'){
+     const updated=incident.updatedAt?new Date(incident.updatedAt):new Date(incident.createdAt||now);
+     return (now.getTime()-updated.getTime())>=Number(p.approvalWaitingHours||24)*3600000;
+    }
+    if(daysOverdue>0)return daysOverdue*24>=Number(p.overdueRepeatHours||24);
+    if(daysUntilDue!==null)return daysUntilDue<=Number(p.dueSoonDays||1);
+    return !String(incident.assignedTo||'').trim() && ['critical','high'].includes(incident.severity);
+   });
+   if(!matching)continue;
+   results.push({incidentId:String(incident._id),incidentCode:incident.incidentCode,severity:incident.severity,status:incident.status,policyKey:matching.policyKey,policyVersion:matching.recordVersion,recipients:matching.recipients||[],channels:matching.channels||['internal_log'],dueDate:incident.dueDate||null,daysOverdue,reason:incident.status==='awaiting_approval'?'approval_waiting':daysOverdue>0?'overdue':daysUntilDue!==null?'due_soon':'unassigned'});
+  }
+  return {evaluatedAt:now.toISOString(),actor,dryRun:true,mode:'preview_only',policiesEvaluated:policies.length,incidentsScanned:openIncidents.length,scanTruncated:openIncidents.length===2000,matches:results.length,results,notice:'This evaluation previews policy matches. It does not enqueue or send notifications.'};
+ }
+
+ private snapshot(v:any){if(!v)return null;const o:any={};for(const k of ['policyKey','name','description','severity','enabled','dueSoonDays','overdueRepeatHours','approvalWaitingHours','recipients','channels','recordVersion','updatedBy'])o[k]=v[k];return o;}
+}
+
+========== SYSTEM IDENTITY SEARCH ==========
+
+--- PATTERN: isSystem ---
+src\accounting\scripts\seed-inventory-accounts.ts:25: await model.create({ ...acc, organizationId: orgId, active: true, isSystem: true });
+src\accounting\scripts\seed-new-accounts.ts:21: await model.create({ ...acc, organizationId: orgId, active: true, isSystem: true });
+src\accounting\accounting.schema.ts:21: @Prop({ default: false }) isSystem!: boolean;
+src\accounting\finance-gl-adapter.service.ts:110: organizationDocument(ctx, { ...a, active: true, isSystem: true }),
+src\accounting\financial-reports.service.spec.ts:57: { organizationId: orgId, code: '1000', name: 'Cash', type: 'asset', normalSide: 'debit', active: true, isSystem: true, isCash: true },
+src\accounting\financial-reports.service.spec.ts:58: { organizationId: orgId, code: '1310', name: 'Bee Colonies', type: 'asset', normalSide: 'debit', active: true, isSystem: true, isCash: false },
+src\accounting\financial-reports.service.spec.ts:59: { organizationId: orgId, code: '2000', name: 'AP', type: 'liability', normalSide: 'credit', active: true, isSystem: true, isCash: false },
+src\accounting\financial-reports.service.spec.ts:60: { organizationId: orgId, code: '3110', name: 'Reval Surplus', type: 'equity', normalSide: 'credit', active: true, isSystem: true, isCash: false },
+src\accounting\financial-reports.service.spec.ts:61: { organizationId: orgId, code: '4010', name: 'Honey Sales', type: 'revenue', normalSide: 'credit', active: true, isSystem: true, isCash: false },
+src\accounting\financial-reports.service.spec.ts:62: { organizationId: orgId, code: '6120', name: 'BA Loss', type: 'expense', normalSide: 'debit', active: true, isSystem: true, isCash: false },
+src\accounting\periods.service.spec.ts:60: { organizationId: orgId, code: '1000', name: 'Cash', type: 'asset', normalSide: 'debit', active: true, isSystem: true, isCash: true },
+src\accounting\periods.service.spec.ts:61: { organizationId: orgId, code: '2000', name: 'AP', type: 'liability', normalSide: 'credit', active: true, isSystem: true, isCash: false },
+src\accounting\posting.service.spec.ts:91: ].map((a) => ({ ...a, organizationId: orgId, active: true, isSystem: true })),
+src\accounting\trial-balance.service.spec.ts:57: { organizationId: orgId, code: '1000', name: 'Cash', type: 'asset', normalSide: 'debit', active: true, isSystem: true, isCash: true },
+src\accounting\trial-balance.service.spec.ts:58: { organizationId: orgId, code: '2000', name: 'AP', type: 'liability', normalSide: 'credit', active: true, isSystem: true, isCash: false },
+src\apiary\apiary-gl.service.spec.ts:94: active: true, isSystem: true,
+src\hives\hives.service.spec.ts:95: isSystem: true,
+src\procurement\procurement.service.spec.ts:102: active: true, isSystem: true,
+
+--- PATTERN: system: ---
+src\accounting\scripts\seed-inventory-accounts.ts:25: await model.create({ ...acc, organizationId: orgId, active: true, isSystem: true });
+src\accounting\scripts\seed-new-accounts.ts:21: await model.create({ ...acc, organizationId: orgId, active: true, isSystem: true });
+src\accounting\finance-gl-adapter.service.ts:110: organizationDocument(ctx, { ...a, active: true, isSystem: true }),
+src\accounting\financial-reports.service.spec.ts:57: { organizationId: orgId, code: '1000', name: 'Cash', type: 'asset', normalSide: 'debit', active: true, isSystem: true, isCash: true },
+src\accounting\financial-reports.service.spec.ts:58: { organizationId: orgId, code: '1310', name: 'Bee Colonies', type: 'asset', normalSide: 'debit', active: true, isSystem: true, isCash: false },
+src\accounting\financial-reports.service.spec.ts:59: { organizationId: orgId, code: '2000', name: 'AP', type: 'liability', normalSide: 'credit', active: true, isSystem: true, isCash: false },
+src\accounting\financial-reports.service.spec.ts:60: { organizationId: orgId, code: '3110', name: 'Reval Surplus', type: 'equity', normalSide: 'credit', active: true, isSystem: true, isCash: false },
+src\accounting\financial-reports.service.spec.ts:61: { organizationId: orgId, code: '4010', name: 'Honey Sales', type: 'revenue', normalSide: 'credit', active: true, isSystem: true, isCash: false },
+src\accounting\financial-reports.service.spec.ts:62: { organizationId: orgId, code: '6120', name: 'BA Loss', type: 'expense', normalSide: 'debit', active: true, isSystem: true, isCash: false },
+src\accounting\periods.service.spec.ts:60: { organizationId: orgId, code: '1000', name: 'Cash', type: 'asset', normalSide: 'debit', active: true, isSystem: true, isCash: true },
+src\accounting\periods.service.spec.ts:61: { organizationId: orgId, code: '2000', name: 'AP', type: 'liability', normalSide: 'credit', active: true, isSystem: true, isCash: false },
+src\accounting\posting.service.spec.ts:91: ].map((a) => ({ ...a, organizationId: orgId, active: true, isSystem: true })),
+src\accounting\trial-balance.service.spec.ts:57: { organizationId: orgId, code: '1000', name: 'Cash', type: 'asset', normalSide: 'debit', active: true, isSystem: true, isCash: true },
+src\accounting\trial-balance.service.spec.ts:58: { organizationId: orgId, code: '2000', name: 'AP', type: 'liability', normalSide: 'credit', active: true, isSystem: true, isCash: false },
+src\apiary\apiary-gl.service.spec.ts:94: active: true, isSystem: true,
+src\case-evidence\case-evidence.service.ts:39: await this.runRecoveryEscalationEvaluation('system:scheduled-worker',7);
+src\case-evidence\case-evidence.service.ts:40: await this.processQueuedNotifications('system:scheduled-worker',25);
+src\case-evidence\case-evidence.service.ts:86: await this.events.create({evidenceId:String(r._id),evidenceCode:r.evidenceCode,eventType:'quarantined',actor:'system:integrity-check',reason:'Integrity verification failed during download; file withheld',sha256:actual});
+src\hives\hives.service.spec.ts:95: isSystem: true,
+src\notification-policies\notification-policies.service.ts:74: async evaluate(rawContext:OrganizationContext,actor='system:policy-evaluator',dryRun=true){
+src\procurement\procurement.service.spec.ts:102: active: true, isSystem: true,
+
+--- PATTERN: actorEmail ---
+src\audit\audit.schema.ts:8: actorEmail!: string;
+src\audit\audit.service.ts:9: actorEmail: string;
+src\audit\audit.service.ts:21: record(actorEmail:string,action:string,entityType:string,entityId:string,summary:string,metadata?:Record<string,unknown>) {
+src\audit\audit.service.ts:22: return this.model.create({ actorEmail: actorEmail.toLowerCase(), action, entityType, entityId, summary, metadata });
+src\audit\audit.service.ts:36: const actorEmail = typeof context?.actorEmail === 'string' ? context.actorEmail.trim().toLowerCase() : '';
+src\audit\audit.service.ts:37: if (!tenantId || !actorEmail) throw new ForbiddenException('Trusted tenant and actor context are required for tenant-aware audit events');
+src\audit\audit.service.ts:39: const document = { tenantId, actorEmail, action, entityType, entityId, summary, metadata };
+src\cashflow\cashflow.service.spec.ts:180: { tenantId: orgA, actorEmail: 'owner@example.com' },
+src\cashflow\cashflow.service.spec.ts:248: { tenantId: orgA, actorEmail: 'owner@example.com' },
+src\cashflow\cashflow.service.spec.ts:348: { tenantId: orgA, actorEmail: 'owner@example.com' },
+src\cashflow\cashflow.service.ts:23: private actorEmail(user: any): string {
+src\cashflow\cashflow.service.ts:107: const actorEmail = this.actorEmail(user);
+src\cashflow\cashflow.service.ts:128: recordedBy: actorEmail,
+src\cashflow\cashflow.service.ts:132: { tenantId: context.organizationId, actorEmail },
+src\cashflow\cashflow.service.ts:152: const actorEmail = this.actorEmail(user);
+src\cashflow\cashflow.service.ts:195: createdBy: actorEmail,
+src\cashflow\cashflow.service.ts:199: { tenantId: context.organizationId, actorEmail },
+src\cashflow\cashflow.service.ts:219: const actorEmail = this.actorEmail(user);
+src\cashflow\cashflow.service.ts:279: recordedBy: actorEmail,
+src\cashflow\cashflow.service.ts:283: { tenantId: context.organizationId, actorEmail },
+src\finance\finance.service.ts:36: async create(dto: CreateFinanceDto, rawContext: OrganizationContext, actorEmail: string) {
+src\finance\finance.service.ts:73: actorEmail,
+src\finance\finance.service.ts:84: async update(id: string, dto: Partial<CreateFinanceDto>, rawContext: OrganizationContext, actorEmail: string) {
+src\finance\finance.service.ts:134: actorEmail,
+src\financial-investigation-cases\financial-investigation-cases.controller.ts:54: return this.service.create(dto, this.actorEmail(req), context);
+src\financial-investigation-cases\financial-investigation-cases.controller.ts:65: return this.service.update(id, dto, this.actorEmail(req), context);
+src\financial-investigation-cases\financial-investigation-cases.controller.ts:76: return this.service.secondReview(id, this.actorEmail(req), reason, context);
+src\financial-investigation-cases\financial-investigation-cases.controller.ts:87: return this.service.reopen(id, this.actorEmail(req), reason, context);
+src\financial-investigation-cases\financial-investigation-cases.controller.ts:106: private actorEmail(req: any): string {
+src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:237: { tenantId: orgA, actorEmail: 'owner@example.com' },
+src\financial-investigation-cases\financial-investigation-cases.service.ts:31: private actorEmail(value: string): string {
+src\financial-investigation-cases\financial-investigation-cases.service.ts:63: actorEmail: string,
+src\financial-investigation-cases\financial-investigation-cases.service.ts:71: { tenantId: context.organizationId, actorEmail },
+src\financial-investigation-cases\financial-investigation-cases.service.ts:117: const actor = this.actorEmail(rawActor);
+src\financial-investigation-cases\financial-investigation-cases.service.ts:189: const actor = this.actorEmail(rawActor);
+src\financial-investigation-cases\financial-investigation-cases.service.ts:319: const actor = this.actorEmail(rawActor);
+src\financial-investigation-cases\financial-investigation-cases.service.ts:374: const actor = this.actorEmail(rawActor);
+src\financial-investigations\financial-investigation.controller.ts:48: private actorEmail(req: any): string {
+src\financial-investigations\financial-investigation.controller.ts:82: return this.service.create(dto, this.actorEmail(req), context);
+src\financial-investigations\financial-investigation.controller.ts:93: return this.service.update(id, dto, this.actorEmail(req), context);
+src\financial-investigations\financial-investigation.service.spec.ts:157: actorEmail: 'owner@example.com',
+src\financial-investigations\financial-investigation.service.spec.ts:230: actorEmail: 'owner@example.com',
+src\financial-investigations\financial-investigation.service.ts:31: private actorEmail(actor: string): string {
+src\financial-investigations\financial-investigation.service.ts:86: const email = this.actorEmail(actor);
+src\financial-investigations\financial-investigation.service.ts:137: actorEmail: email,
+src\financial-investigations\financial-investigation.service.ts:165: const email = this.actorEmail(actor);
+src\financial-investigations\financial-investigation.service.ts:266: actorEmail: email,
+src\financial-reconciliation\financial-reconciliation.service.spec.ts:225: actorEmail: 'owner@example.invalid',
+src\financial-reconciliation\financial-reconciliation.service.spec.ts:317: actorEmail: 'owner@example.invalid',
+src\financial-reconciliation\financial-reconciliation.service.ts:33: private actorEmail(user: any): string {
+src\financial-reconciliation\financial-reconciliation.service.ts:97: const actorEmail = this.actorEmail(user);
+src\financial-reconciliation\financial-reconciliation.service.ts:180: preparedBy: actorEmail,
+src\financial-reconciliation\financial-reconciliation.service.ts:189: actorEmail,
+src\financial-reconciliation\financial-reconciliation.service.ts:215: const actorEmail = this.actorEmail(user);
+src\financial-reconciliation\financial-reconciliation.service.ts:231: record.reviewedBy = actorEmail;
+src\financial-reconciliation\financial-reconciliation.service.ts:250: actorEmail,
+src\growth\growth.service.ts:12: async create(dto:CreateGrowthSampleDto,context:OrganizationContext,actorEmail:string){
+src\growth\growth.service.ts:17: return this.samples.create({...safe,organizationId:verified.organizationId,recordedBy:String(actorEmail||verified.userId).toLowerCase()});
+src\harvest\harvest.service.spec.ts:119: { tenantId: orgA, actorEmail: 'owner@example.com' },
+src\harvest\harvest.service.spec.ts:192: { tenantId: orgA, actorEmail: 'owner@example.com' },
+src\harvest\harvest.service.spec.ts:302: { tenantId: orgA, actorEmail: 'owner@example.com' },
+src\harvest\harvest.service.spec.ts:366: { tenantId: orgA, actorEmail: 'owner@example.com' },
+src\harvest\harvest.service.ts:22: private actorEmail(user: any): string {
+src\harvest\harvest.service.ts:44: const actorEmail = this.actorEmail(user);
+src\harvest\harvest.service.ts:71: createdBy: actorEmail,
+src\harvest\harvest.service.ts:75: { tenantId: context.organizationId, actorEmail },
+src\harvest\harvest.service.ts:90: const actorEmail = this.actorEmail(user);
+src\harvest\harvest.service.ts:127: { tenantId: context.organizationId, actorEmail },
+src\harvest\harvest.service.ts:149: const actorEmail = this.actorEmail(user);
+src\harvest\harvest.service.ts:172: createdBy: actorEmail,
+src\harvest\harvest.service.ts:176: { tenantId: context.organizationId, actorEmail },
+src\harvest\harvest.service.ts:200: const actorEmail = this.actorEmail(user);
+src\harvest\harvest.service.ts:222: createdBy: actorEmail,
+src\harvest\harvest.service.ts:226: { tenantId: context.organizationId, actorEmail },
+src\notification-policies\notification-policies.controller.ts:18: const actorEmail=String(req.user?.email||'').trim().toLowerCase();
+src\notification-policies\notification-policies.controller.ts:22: if(!actorEmail)throw new BadRequestException('Authenticated user email is missing');
+src\notification-policies\notification-policies.controller.ts:25: return this.service.evaluate(context,actorEmail,true);
+src\plantations\plantations.service.ts:24: async create(dto: CreatePlantationDto, rawContext: OrganizationContext, actorEmail?: string) {
+src\plantations\plantations.service.ts:36: if (actorEmail) {
+src\plantations\plantations.service.ts:38: { tenantId: context.organizationId, actorEmail },
+src\plantations\plantations.service.ts:46: async update(id: string, dto: Partial<CreatePlantationDto>, rawContext: OrganizationContext, actorEmail?: string) {
+src\plantations\plantations.service.ts:58: if (actorEmail) {
+src\plantations\plantations.service.ts:60: { tenantId: context.organizationId, actorEmail },
+src\statement-matching\statement-matching.controller.ts:44: private actorEmail(req: any): string {
+src\statement-matching\statement-matching.controller.ts:87: return this.service.importCsv(dto, this.actorEmail(req), context);
+src\statement-matching\statement-matching.controller.ts:119: this.actorEmail(req),
+src\statement-matching\statement-matching.service.ts:23: private actorEmail(actor: string): string {
+src\statement-matching\statement-matching.service.ts:71: const actorEmail = this.actorEmail(actor);
+src\statement-matching\statement-matching.service.ts:182: uploadedBy: actorEmail,
+src\statement-matching\statement-matching.service.ts:193: { tenantId: context.organizationId, actorEmail },
+src\statement-matching\statement-matching.service.ts:215: const actorEmail = this.actorEmail(actor);
+src\statement-matching\statement-matching.service.ts:277: { tenantId: context.organizationId, actorEmail },
+
+--- PATTERN: recordForTenant ---
+src\audit\audit.service.ts:19: * New tenant-aware call sites should use recordForTenant().
+src\audit\audit.service.ts:26: recordForTenant(
+src\cashflow\cashflow.service.spec.ts:54: recordForTenant: jest.fn().mockResolvedValue(undefined),
+src\cashflow\cashflow.service.spec.ts:179: expect(audit.recordForTenant).toHaveBeenCalledWith(
+src\cashflow\cashflow.service.spec.ts:247: expect(audit.recordForTenant).toHaveBeenCalledWith(
+src\cashflow\cashflow.service.spec.ts:272: expect(audit.recordForTenant).not.toHaveBeenCalled();
+src\cashflow\cashflow.service.spec.ts:347: expect(audit.recordForTenant).toHaveBeenCalledWith(
+src\cashflow\cashflow.service.spec.ts:382: expect(audit.recordForTenant).not.toHaveBeenCalled();
+src\cashflow\cashflow.service.spec.ts:419: audit.recordForTenant.mockRejectedValue(
+src\cashflow\cashflow.service.spec.ts:434: expect(audit.recordForTenant).toHaveBeenCalledWith(
+src\cashflow\cashflow.service.spec.ts:451: audit.recordForTenant.mockRejectedValue(
+src\cashflow\cashflow.service.spec.ts:469: expect(audit.recordForTenant).toHaveBeenCalledWith(
+src\cashflow\cashflow.service.spec.ts:488: audit.recordForTenant.mockRejectedValue(
+src\cashflow\cashflow.service.spec.ts:509: expect(audit.recordForTenant).toHaveBeenCalledWith(
+src\cashflow\cashflow.service.ts:131: await this.audit.recordForTenant(
+src\cashflow\cashflow.service.ts:198: await this.audit.recordForTenant(
+src\cashflow\cashflow.service.ts:282: await this.audit.recordForTenant(
+src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:78: recordForTenant: jest.fn().mockResolvedValue(undefined),
+src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:236: expect(audit.recordForTenant).toHaveBeenCalledWith(
+src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:258: audit.recordForTenant.mockRejectedValue(
+src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:278: expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:302: expect(audit.recordForTenant).not.toHaveBeenCalled();
+src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:326: expect(audit.recordForTenant).not.toHaveBeenCalled();
+src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:375: expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:393: expect(audit.recordForTenant).not.toHaveBeenCalled();
+src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:437: expect(audit.recordForTenant).toHaveBeenCalledWith(
+src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:504: expect(audit.recordForTenant).toHaveBeenCalledWith(
+src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:530: expect(audit.recordForTenant).not.toHaveBeenCalled();
+src\financial-investigation-cases\financial-investigation-cases.service.ts:70: await this.audit.recordForTenant(
+src\financial-investigations\financial-investigation.service.spec.ts:56: recordForTenant: jest.fn().mockResolvedValue(undefined),
+src\financial-investigations\financial-investigation.service.spec.ts:154: expect(audit.recordForTenant).toHaveBeenCalledWith(
+src\financial-investigations\financial-investigation.service.spec.ts:227: expect(audit.recordForTenant).toHaveBeenCalledWith(
+src\financial-investigations\financial-investigation.service.spec.ts:250: expect(audit.recordForTenant).not.toHaveBeenCalled();
+src\financial-investigations\financial-investigation.service.spec.ts:277: expect(audit.recordForTenant).not.toHaveBeenCalled();
+src\financial-investigations\financial-investigation.service.spec.ts:305: expect(audit.recordForTenant).not.toHaveBeenCalled();
+src\financial-investigations\financial-investigation.service.spec.ts:345: expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+src\financial-investigations\financial-investigation.service.spec.ts:358: audit.recordForTenant.mockRejectedValue(new Error('Audit storage unavailable'));
+src\financial-investigations\financial-investigation.service.spec.ts:365: expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+src\financial-investigations\financial-investigation.service.ts:134: await this.audit.recordForTenant(
+src\financial-investigations\financial-investigation.service.ts:263: await this.audit.recordForTenant(
+src\financial-reconciliation\financial-reconciliation.service.spec.ts:61: recordForTenant: jest.fn().mockResolvedValue(undefined),
+src\financial-reconciliation\financial-reconciliation.service.spec.ts:222: expect(audit.recordForTenant).toHaveBeenCalledWith(
+src\financial-reconciliation\financial-reconciliation.service.spec.ts:252: expect(audit.recordForTenant).not.toHaveBeenCalled();
+src\financial-reconciliation\financial-reconciliation.service.spec.ts:262: audit.recordForTenant.mockRejectedValue(
+src\financial-reconciliation\financial-reconciliation.service.spec.ts:271: expect(audit.recordForTenant).toHaveBeenCalled();
+src\financial-reconciliation\financial-reconciliation.service.spec.ts:314: expect(audit.recordForTenant).toHaveBeenCalledWith(
+src\financial-reconciliation\financial-reconciliation.service.spec.ts:344: expect(audit.recordForTenant).not.toHaveBeenCalled();
+src\financial-reconciliation\financial-reconciliation.service.spec.ts:367: audit.recordForTenant.mockRejectedValue(
+src\financial-reconciliation\financial-reconciliation.service.ts:186: await this.audit.recordForTenant(
+src\financial-reconciliation\financial-reconciliation.service.ts:247: await this.audit.recordForTenant(
+src\harvest\harvest.service.spec.ts:48: audit = { recordForTenant: jest.fn().mockResolvedValue(undefined) };
+src\harvest\harvest.service.spec.ts:118: expect(audit.recordForTenant).toHaveBeenCalledWith(
+src\harvest\harvest.service.spec.ts:134: audit.recordForTenant.mockRejectedValue(
+src\harvest\harvest.service.spec.ts:151: expect(audit.recordForTenant).toHaveBeenCalledWith(
+src\harvest\harvest.service.spec.ts:191: expect(audit.recordForTenant).toHaveBeenCalledWith(
+src\harvest\harvest.service.spec.ts:217: expect(audit.recordForTenant).not.toHaveBeenCalled();
+src\harvest\harvest.service.spec.ts:224: audit.recordForTenant.mockRejectedValue(
+src\harvest\harvest.service.spec.ts:240: expect(audit.recordForTenant).toHaveBeenCalledWith(
+src\harvest\harvest.service.spec.ts:266: expect(audit.recordForTenant).not.toHaveBeenCalled();
+src\harvest\harvest.service.spec.ts:301: expect(audit.recordForTenant).toHaveBeenCalledWith(
+src\harvest\harvest.service.spec.ts:319: audit.recordForTenant.mockRejectedValue(new Error('Simulated audit failure'));
+src\harvest\harvest.service.spec.ts:329: expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+src\harvest\harvest.service.spec.ts:330: expect(audit.recordForTenant).toHaveBeenCalledWith(
+src\harvest\harvest.service.spec.ts:365: expect(audit.recordForTenant).toHaveBeenCalledWith(
+src\harvest\harvest.service.spec.ts:381: audit.recordForTenant.mockRejectedValue(
+src\harvest\harvest.service.spec.ts:400: expect(audit.recordForTenant).toHaveBeenCalledWith(
+src\harvest\harvest.service.ts:74: await this.audit.recordForTenant(
+src\harvest\harvest.service.ts:126: await this.audit.recordForTenant(
+src\harvest\harvest.service.ts:175: await this.audit.recordForTenant(
+src\harvest\harvest.service.ts:225: await this.audit.recordForTenant(
+src\plantations\plantations.service.ts:37: await this.audit.recordForTenant(
+src\plantations\plantations.service.ts:59: await this.audit.recordForTenant(
+src\statement-matching\statement-matching.service.spec.ts:50: recordForTenant: jest.fn().mockResolvedValue(undefined),
+src\statement-matching\statement-matching.service.ts:192: await this.audit.recordForTenant(
+src\statement-matching\statement-matching.service.ts:276: await this.audit.recordForTenant(
+
+--- PATTERN: new OrganizationContext ---
+src\organizations\organization-context.ts:29: throw new OrganizationContextError();
+
+--- PATTERN: OrganizationContext ---
+src\accounting\scripts\backfill-hive-biological-assets.ts:14: import { OrganizationContext } from '../../organizations/organization-context';
+src\accounting\scripts\backfill-hive-biological-assets.ts:81: const context: OrganizationContext = {
+src\accounting\backfill.service.ts:7: import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
+src\accounting\backfill.service.ts:30: async backfill(rawContext: OrganizationContext): Promise<BackfillReport> {
+src\accounting\backfill.service.ts:31: const context = requireOrganizationContext(rawContext);
+src\accounting\finance-gl-adapter.service.ts:7: import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
+src\accounting\finance-gl-adapter.service.ts:28: context: OrganizationContext,
+src\accounting\finance-gl-adapter.service.ts:31: const ctx = requireOrganizationContext(context);
+src\accounting\finance-gl-adapter.service.ts:92: async hasPostedEntry(context: OrganizationContext, sourceId: string): Promise<boolean> {
+src\accounting\finance-gl-adapter.service.ts:93: const ctx = requireOrganizationContext(context);
+src\accounting\finance-gl-adapter.service.ts:104: private async ensureChart(context: OrganizationContext): Promise<void> {
+src\accounting\finance-gl-adapter.service.ts:105: const ctx = requireOrganizationContext(context);
+src\accounting\financial-reports.service.spec.ts:15: import { OrganizationContext } from '../organizations/organization-context';
+src\accounting\financial-reports.service.spec.ts:27: const ctx = { organizationId: orgId, userId: 't@t', roles: ['owner'] } as OrganizationContext;
+src\accounting\financial-reports.service.ts:5: import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
+src\accounting\financial-reports.service.ts:71: rawContext: OrganizationContext,
+src\accounting\financial-reports.service.ts:76: const context = requireOrganizationContext(rawContext);
+src\accounting\financial-reports.service.ts:132: rawContext: OrganizationContext,
+src\accounting\financial-reports.service.ts:136: const context = requireOrganizationContext(rawContext);
+src\accounting\financial-reports.service.ts:196: rawContext: OrganizationContext,
+src\accounting\financial-reports.service.ts:200: const context = requireOrganizationContext(rawContext);
+src\accounting\journal-entries.service.ts:6: import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
+src\accounting\journal-entries.service.ts:60: rawContext: OrganizationContext,
+src\accounting\journal-entries.service.ts:65: const context = requireOrganizationContext(rawContext);
+src\accounting\journal-entries.service.ts:118: async detail(rawContext: OrganizationContext, id: string): Promise<JournalDetail> {
+src\accounting\journal-entries.service.ts:119: const context = requireOrganizationContext(rawContext);
+src\accounting\journal-entries.service.ts:169: rawContext: OrganizationContext,
+src\accounting\journal-entries.service.ts:173: const context = requireOrganizationContext(rawContext);
+src\accounting\journal-entries.service.ts:222: rawContext: OrganizationContext,
+src\accounting\journal-entries.service.ts:227: const context = requireOrganizationContext(rawContext);
+src\accounting\periods.service.spec.ts:16: import { OrganizationContext } from '../organizations/organization-context';
+src\accounting\periods.service.spec.ts:28: const ctx = { organizationId: orgId, userId: 't@t', roles: ['owner'] } as OrganizationContext;
+src\accounting\periods.service.ts:5: import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
+src\accounting\periods.service.ts:33: async list(rawContext: OrganizationContext): Promise<PeriodRow[]> {
+src\accounting\periods.service.ts:34: const context = requireOrganizationContext(rawContext);
+src\accounting\periods.service.ts:76: rawContext: OrganizationContext,
+src\accounting\periods.service.ts:81: const context = requireOrganizationContext(rawContext);
+src\accounting\periods.service.ts:145: rawContext: OrganizationContext,
+src\accounting\periods.service.ts:150: const context = requireOrganizationContext(rawContext);
+src\accounting\posting.service.spec.ts:23: import { OrganizationContext } from '../organizations/organization-context';
+src\accounting\posting.service.spec.ts:40: } as OrganizationContext;
+src\accounting\posting.service.ts:11: import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
+src\accounting\posting.service.ts:57: async post(rawContext: OrganizationContext, input: PostEntryInput): Promise<JournalEntry> {
+src\accounting\posting.service.ts:85: rawContext: OrganizationContext,
+src\accounting\posting.service.ts:89: const context = requireOrganizationContext(rawContext);
+src\accounting\posting.service.ts:152: rawContext: OrganizationContext,
+src\accounting\posting.service.ts:156: const context = requireOrganizationContext(rawContext);
+src\accounting\posting.service.ts:177: async ensurePeriod(context: OrganizationContext, date: Date) {
+src\accounting\posting.service.ts:178: const ctx = requireOrganizationContext(context);
+src\accounting\posting.service.ts:245: context: OrganizationContext,
+src\accounting\posting.service.ts:263: context: OrganizationContext,
+src\accounting\posting.service.ts:283: context: OrganizationContext,
+src\accounting\posting.service.ts:300: context: OrganizationContext,
+src\accounting\reports.service.ts:5: import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
+src\accounting\reports.service.ts:43: rawContext: OrganizationContext,
+src\accounting\reports.service.ts:48: const context = requireOrganizationContext(rawContext);
+src\accounting\trial-balance.service.spec.ts:14: import { OrganizationContext } from '../organizations/organization-context';
+src\accounting\trial-balance.service.spec.ts:25: const ctx = { organizationId: orgId, userId: 't@t', roles: ['owner'] } as OrganizationContext;
+src\accounting\trial-balance.service.ts:5: import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
+src\accounting\trial-balance.service.ts:57: rawContext: OrganizationContext,
+src\accounting\trial-balance.service.ts:62: const context = requireOrganizationContext(rawContext);
+src\accounting\trial-balance.service.ts:161: context: OrganizationContext,
+src\apiary\apiary-gl.service.spec.ts:19: import { OrganizationContext } from '../organizations/organization-context';
+src\apiary\apiary-gl.service.spec.ts:38: } as OrganizationContext;
+src\apiary\apiary-gl.service.ts:2: import { OrganizationContext } from '../organizations/organization-context';
+src\apiary\apiary-gl.service.ts:40: async postAcquisition(context: OrganizationContext, hive: HiveLedgerSnapshot): Promise<void> {
+src\apiary\apiary-gl.service.ts:56: context: OrganizationContext,
+src\apiary\apiary-gl.service.ts:103: context: OrganizationContext,
+src\apiary\apiary-gl.service.ts:122: context: OrganizationContext,
+src\apiary\apiary-gl.service.ts:159: context: OrganizationContext,
+src\apiary\apiary-gl.service.ts:191: context: OrganizationContext,
+src\apiary-actions\apiary-actions.service.ts:4: import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
+src\apiary-actions\apiary-actions.service.ts:23: private async assertHive(context: OrganizationContext, hiveId: string) {
+src\apiary-actions\apiary-actions.service.ts:29: private async event(context: OrganizationContext, actionId: string, actorId: string, eventType: string, changes?: any, note?: string) {
+src\apiary-actions\apiary-actions.service.ts:33: async list(rawContext: OrganizationContext, filters: any = {}) {
+src\apiary-actions\apiary-actions.service.ts:34: const context = requireOrganizationContext(rawContext);
+src\apiary-actions\apiary-actions.service.ts:49: async create(dto: any, rawContext: OrganizationContext, actorId: string) {
+src\apiary-actions\apiary-actions.service.ts:50: const context = requireOrganizationContext(rawContext);
+src\apiary-actions\apiary-actions.service.ts:79: async update(id: string, dto: any, rawContext: OrganizationContext, actorId: string) {
+src\apiary-actions\apiary-actions.service.ts:80: const context = requireOrganizationContext(rawContext);
+src\apiary-actions\apiary-actions.service.ts:108: async summary(rawContext: OrganizationContext) {
+src\apiary-actions\apiary-actions.service.ts:109: const context = requireOrganizationContext(rawContext);
+src\apiary-actions\apiary-actions.service.ts:123: async history(id: string, rawContext: OrganizationContext) {
+src\apiary-actions\apiary-actions.service.ts:124: const context = requireOrganizationContext(rawContext);
+src\apiary-intelligence\apiary-intelligence.service.ts:4: import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
+src\apiary-intelligence\apiary-intelligence.service.ts:17: async dashboard(rawContext: OrganizationContext) {
+src\apiary-intelligence\apiary-intelligence.service.ts:18: const context = requireOrganizationContext(rawContext);
+src\apiary-intelligence\apiary-intelligence.service.ts:77: async productivity(rawContext: OrganizationContext) {
+src\apiary-intelligence\apiary-intelligence.service.ts:78: const context = requireOrganizationContext(rawContext);
+src\apiary-operations\apiary-operations.service.ts:4: import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
+src\apiary-operations\apiary-operations.service.ts:17: private async assertHive(context: OrganizationContext, hiveId: string) {
+src\apiary-operations\apiary-operations.service.ts:23: async listInspections(rawContext: OrganizationContext, hiveId?: string) {
+src\apiary-operations\apiary-operations.service.ts:24: const context = requireOrganizationContext(rawContext);
+src\apiary-operations\apiary-operations.service.ts:30: async createInspection(dto: any, rawContext: OrganizationContext, actor: string) {
+src\apiary-operations\apiary-operations.service.ts:31: const context = requireOrganizationContext(rawContext);
+src\apiary-operations\apiary-operations.service.ts:41: async listHarvests(rawContext: OrganizationContext, hiveId?: string) {
+src\apiary-operations\apiary-operations.service.ts:42: const context = requireOrganizationContext(rawContext);
+src\apiary-operations\apiary-operations.service.ts:48: async createHarvest(dto: any, rawContext: OrganizationContext, actor: string) {
+src\apiary-operations\apiary-operations.service.ts:49: const context = requireOrganizationContext(rawContext);
+src\apiary-operations\apiary-operations.service.ts:69: async summary(rawContext: OrganizationContext) {
+
+========== SYSTEM WORKER TEST EXAMPLES ==========
+src\accounting\financial-reports.service.spec.ts:15: import { OrganizationContext } from '../organizations/organization-context';
+src\accounting\financial-reports.service.spec.ts:27: const ctx = { organizationId: orgId, userId: 't@t', roles: ['owner'] } as OrganizationContext;
+src\accounting\financial-reports.service.spec.ts:57: { organizationId: orgId, code: '1000', name: 'Cash', type: 'asset', normalSide: 'debit', active: true, isSystem: true, isCash: true },
+src\accounting\financial-reports.service.spec.ts:58: { organizationId: orgId, code: '1310', name: 'Bee Colonies', type: 'asset', normalSide: 'debit', active: true, isSystem: true, isCash: false },
+src\accounting\financial-reports.service.spec.ts:59: { organizationId: orgId, code: '2000', name: 'AP', type: 'liability', normalSide: 'credit', active: true, isSystem: true, isCash: false },
+src\accounting\financial-reports.service.spec.ts:60: { organizationId: orgId, code: '3110', name: 'Reval Surplus', type: 'equity', normalSide: 'credit', active: true, isSystem: true, isCash: false },
+src\accounting\financial-reports.service.spec.ts:61: { organizationId: orgId, code: '4010', name: 'Honey Sales', type: 'revenue', normalSide: 'credit', active: true, isSystem: true, isCash: false },
+src\accounting\financial-reports.service.spec.ts:62: { organizationId: orgId, code: '6120', name: 'BA Loss', type: 'expense', normalSide: 'debit', active: true, isSystem: true, isCash: false },
+src\accounting\periods.service.spec.ts:16: import { OrganizationContext } from '../organizations/organization-context';
+src\accounting\periods.service.spec.ts:28: const ctx = { organizationId: orgId, userId: 't@t', roles: ['owner'] } as OrganizationContext;
+src\accounting\periods.service.spec.ts:60: { organizationId: orgId, code: '1000', name: 'Cash', type: 'asset', normalSide: 'debit', active: true, isSystem: true, isCash: true },
+src\accounting\periods.service.spec.ts:61: { organizationId: orgId, code: '2000', name: 'AP', type: 'liability', normalSide: 'credit', active: true, isSystem: true, isCash: false },
+src\accounting\posting.service.spec.ts:23: import { OrganizationContext } from '../organizations/organization-context';
+src\accounting\posting.service.spec.ts:40: } as OrganizationContext;
+src\accounting\posting.service.spec.ts:91: ].map((a) => ({ ...a, organizationId: orgId, active: true, isSystem: true })),
+src\accounting\trial-balance.service.spec.ts:14: import { OrganizationContext } from '../organizations/organization-context';
+src\accounting\trial-balance.service.spec.ts:25: const ctx = { organizationId: orgId, userId: 't@t', roles: ['owner'] } as OrganizationContext;
+src\accounting\trial-balance.service.spec.ts:57: { organizationId: orgId, code: '1000', name: 'Cash', type: 'asset', normalSide: 'debit', active: true, isSystem: true, isCash: true },
+src\accounting\trial-balance.service.spec.ts:58: { organizationId: orgId, code: '2000', name: 'AP', type: 'liability', normalSide: 'credit', active: true, isSystem: true, isCash: false },
+src\apiary\apiary-gl.service.spec.ts:19: import { OrganizationContext } from '../organizations/organization-context';
+src\apiary\apiary-gl.service.spec.ts:38: } as OrganizationContext;
+src\apiary\apiary-gl.service.spec.ts:94: active: true, isSystem: true,
+src\cashflow\cashflow.service.spec.ts:3: import { OrganizationContext } from '../organizations/organization-context';
+src\cashflow\cashflow.service.spec.ts:13: } as OrganizationContext;
+src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:7: import { OrganizationContext } from '../organizations/organization-context';
+src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:18: } as OrganizationContext;
+src\financial-investigations\financial-investigation.service.spec.ts:3: import { OrganizationContext } from '../organizations/organization-context';
+src\financial-investigations\financial-investigation.service.spec.ts:14: } as OrganizationContext;
+src\harvest\harvest.controller.spec.ts:3: import { OrganizationContext } from '../organizations/organization-context';
+src\harvest\harvest.controller.spec.ts:11: } as OrganizationContext;
+src\harvest\harvest.service.spec.ts:3: import { OrganizationContext } from '../organizations/organization-context';
+src\harvest\harvest.service.spec.ts:12: } as OrganizationContext;
+src\hives\hives.service.spec.ts:21: import { OrganizationContext } from '../organizations/organization-context';
+src\hives\hives.service.spec.ts:40: } as OrganizationContext;
+src\hives\hives.service.spec.ts:95: isSystem: true,
+src\notification-policies\notification-policies.service.spec.ts:2: import { OrganizationContext } from '../organizations/organization-context';
+src\notification-policies\notification-policies.service.spec.ts:12: } as OrganizationContext;
+src\procurement\procurement.service.spec.ts:29: import { OrganizationContext } from '../organizations/organization-context';
+src\procurement\procurement.service.spec.ts:43: const ctx = { organizationId: orgId, userId: 'owner@test', roles: ['owner'] } as OrganizationContext;
+src\procurement\procurement.service.spec.ts:102: active: true, isSystem: true,
+src\statement-matching\statement-matching.controller.spec.ts:3: import { OrganizationContext } from '../organizations/organization-context';
+src\statement-matching\statement-matching.controller.spec.ts:12: } as OrganizationContext;
+src\statement-matching\statement-matching.service.spec.ts:3: import { OrganizationContext } from '../organizations/organization-context';
+src\statement-matching\statement-matching.service.spec.ts:12: } as OrganizationContext;
+
+========== SOURCE HASHES ==========
+src\audit\audit.service.ts | 298C882FEE7D9ADCBFA24ED9F0F0D21517E906C9F68388E98BAF0863801CB4E6
+src\organizations\organization-context.ts | 61A7C8909445270D130112594C8128B583E9542BB2474F84F870D76B7BF82EA0
+src\organizations\organization-scope.ts | 593D37B2148907BA19BE5CFA9179BA0E648B0F1F8AA57014AC3DD8CF24E2B694
+src\notification-policies\notification-policies.service.ts | 1E26AADE748251357DE4C1C4812D8506008892949AC501DFB32FD06C68CA52E1

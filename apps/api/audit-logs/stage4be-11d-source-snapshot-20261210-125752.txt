@@ -1,0 +1,690 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261210125752
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\katon\AppData\Local\Programs\Microsoft VS Code\fd90a6deb0\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 12800
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+Transcript started, output file is C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\audit-logs\stage4be-11d-source-snapshot-20261210-125752.txt
+
+========== STAGE 4BE-11D: SOURCE SNAPSHOT ==========
+
+========== src\field-inspections\field-inspections.module.ts ==========
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { FieldInspectionsController } from './field-inspections.controller';
+import { FieldInspectionsService } from './field-inspections.service';
+import { FieldInspection, FieldInspectionSchema } from './field-inspection.schema';
+
+@Module({
+  imports: [MongooseModule.forFeature([{ name: FieldInspection.name, schema: FieldInspectionSchema }])],
+  controllers: [FieldInspectionsController],
+  providers: [FieldInspectionsService],
+})
+export class FieldInspectionsModule {}
+
+========== src\field-inspections\field-inspections.controller.ts ==========
+import { Body, Controller, Get, Param, Post, Req } from '@nestjs/common';
+import { FieldInspectionsService } from './field-inspections.service';
+import { CreateFieldInspectionDto, ReviewFieldInspectionDto, SubmitFieldInspectionDto } from './dto';
+
+@Controller('field-inspections')
+export class FieldInspectionsController {
+  constructor(private readonly service: FieldInspectionsService) {}
+
+  @Get()
+  list(@Req() req: any) {
+    return this.service.list(req.user);
+  }
+
+  @Post()
+  create(@Body() dto: CreateFieldInspectionDto, @Req() req: any) {
+    return this.service.create(dto, req.user);
+  }
+
+  @Post(':id/submit')
+  submit(@Param('id') id: string, @Body() dto: SubmitFieldInspectionDto, @Req() req: any) {
+    return this.service.submit(id, dto, req.user);
+  }
+
+  @Post(':id/review')
+  review(@Param('id') id: string, @Body() dto: ReviewFieldInspectionDto, @Req() req: any) {
+    return this.service.review(id, dto, req.user);
+  }
+}
+
+========== src\field-inspections\field-inspections.service.ts ==========
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { CreateFieldInspectionDto, ReviewFieldInspectionDto, SubmitFieldInspectionDto } from './dto';
+import { FieldInspection, FieldInspectionDocument } from './field-inspection.schema';
+
+@Injectable()
+export class FieldInspectionsService {
+  constructor(@InjectModel(FieldInspection.name) private readonly model: Model<FieldInspectionDocument>) {}
+
+  private actor(reqUser: any): string {
+    return String(reqUser?.email || reqUser?.username || reqUser?.sub || '');
+  }
+  private isOwner(user: any): boolean {
+    const roles = user?.roles || (user?.role ? [user.role] : []);
+    return Array.isArray(roles) && roles.includes('owner');
+  }
+  private assertCoords(lat: number, lon: number) {
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) {
+      throw new BadRequestException('Coordinates are outside valid latitude/longitude ranges.');
+    }
+  }
+
+  async create(dto: CreateFieldInspectionDto, user: any) {
+    this.assertCoords(dto.latitude, dto.longitude);
+    const assignedTo = dto.assignedTo.trim();
+    if (!assignedTo) throw new BadRequestException('Assigned worker is required.');
+    return this.model.create({
+      ...dto, title: dto.title.trim(), assignedTo, locationLabel: dto.locationLabel.trim(),
+      blockCode: dto.blockCode?.trim() || undefined,
+      checklistSummary: dto.checklistSummary?.trim() || undefined,
+      createdBy: this.actor(user), status: 'open',
+    });
+  }
+
+  async list(user: any) {
+    const query = this.isOwner(user) ? {} : { assignedTo: this.actor(user) };
+    return this.model.find(query).sort({ createdAt: -1 }).limit(1000).lean();
+  }
+
+  async submit(id: string, dto: SubmitFieldInspectionDto, user: any) {
+    const record = await this.model.findById(id);
+    if (!record) throw new NotFoundException('Field inspection not found.');
+    if (!this.isOwner(user) && record.assignedTo.toLowerCase() !== this.actor(user).toLowerCase()) {
+      throw new ForbiddenException('You can submit only inspections assigned to your account.');
+    }
+    if (!['open', 'rejected'].includes(record.status)) {
+      throw new BadRequestException('Only open or rejected inspections can be submitted.');
+    }
+    record.findings = dto.findings?.trim() || '';
+    record.correctiveAction = dto.correctiveAction?.trim() || '';
+    record.evidenceReference = dto.evidenceReference?.trim() || '';
+    record.status = 'submitted';
+    record.submittedAt = new Date();
+    record.reviewNote = '';
+    await record.save();
+    return record;
+  }
+
+  async review(id: string, dto: ReviewFieldInspectionDto, user: any) {
+    if (!this.isOwner(user)) throw new ForbiddenException('Owner access is required to review inspections.');
+    const record = await this.model.findById(id);
+    if (!record) throw new NotFoundException('Field inspection not found.');
+    if (record.status !== 'submitted') throw new BadRequestException('Only submitted inspections can be reviewed.');
+    if (!dto.reviewNote.trim()) throw new BadRequestException('A review note is required.');
+    record.status = dto.status;
+    record.reviewNote = dto.reviewNote.trim();
+    record.reviewedAt = new Date();
+    record.reviewedBy = this.actor(user);
+    await record.save();
+    return record;
+  }
+}
+
+========== src\field-inspections\field-inspection.schema.ts ==========
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
+
+export type FieldInspectionDocument = HydratedDocument<FieldInspection>;
+
+@Schema({ timestamps: true, collection: 'field_inspections' })
+export class FieldInspection {
+  @Prop({ required: true, trim: true, maxlength: 100, index: true })
+  title!: string;
+
+  @Prop({ required: true, enum: ['eucalyptus', 'beekeeping', 'infrastructure', 'general'], index: true })
+  activityType!: 'eucalyptus' | 'beekeeping' | 'infrastructure' | 'general';
+
+  @Prop({ required: true, enum: ['routine', 'follow_up', 'incident'], index: true })
+  inspectionType!: 'routine' | 'follow_up' | 'incident';
+
+  @Prop({ required: true, enum: ['open', 'submitted', 'verified', 'rejected'], default: 'open', index: true })
+  status!: 'open' | 'submitted' | 'verified' | 'rejected';
+
+  @Prop({ required: true, trim: true, maxlength: 120, index: true })
+  assignedTo!: string;
+
+  @Prop({ required: true, trim: true, maxlength: 100, index: true })
+  locationLabel!: string;
+
+  @Prop({ required: true, min: -90, max: 90 })
+  latitude!: number;
+
+  @Prop({ required: true, min: -180, max: 180 })
+  longitude!: number;
+
+  @Prop({ trim: true, maxlength: 40 })
+  blockCode?: string;
+
+  @Prop({ trim: true, maxlength: 1000 })
+  checklistSummary?: string;
+
+  @Prop({ trim: true, maxlength: 1000 })
+  findings?: string;
+
+  @Prop({ trim: true, maxlength: 1000 })
+  correctiveAction?: string;
+
+  @Prop({ trim: true, maxlength: 500 })
+  evidenceReference?: string;
+
+  @Prop({ trim: true, maxlength: 500 })
+  reviewNote?: string;
+
+  @Prop()
+  submittedAt?: Date;
+
+  @Prop()
+  reviewedAt?: Date;
+
+  @Prop()
+  reviewedBy?: string;
+
+  @Prop({ required: true })
+  createdBy!: string;
+}
+
+export const FieldInspectionSchema = SchemaFactory.createForClass(FieldInspection);
+
+========== src\field-inspections\dto.ts ==========
+import { IsIn, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { Type } from 'class-transformer';
+
+export class CreateFieldInspectionDto {
+  @IsString() @MaxLength(100) title!: string;
+  @IsIn(['eucalyptus', 'beekeeping', 'infrastructure', 'general'])
+  activityType!: 'eucalyptus' | 'beekeeping' | 'infrastructure' | 'general';
+  @IsIn(['routine', 'follow_up', 'incident'])
+  inspectionType!: 'routine' | 'follow_up' | 'incident';
+  @IsString() @MaxLength(120) assignedTo!: string;
+  @IsString() @MaxLength(100) locationLabel!: string;
+  @Type(() => Number) @IsNumber() @Min(-90) @Max(90) latitude!: number;
+  @Type(() => Number) @IsNumber() @Min(-180) @Max(180) longitude!: number;
+  @IsOptional() @IsString() @MaxLength(40) blockCode?: string;
+  @IsOptional() @IsString() @MaxLength(1000) checklistSummary?: string;
+}
+
+export class SubmitFieldInspectionDto {
+  @IsOptional() @IsString() @MaxLength(1000) findings?: string;
+  @IsOptional() @IsString() @MaxLength(1000) correctiveAction?: string;
+  @IsOptional() @IsString() @MaxLength(500) evidenceReference?: string;
+}
+
+export class ReviewFieldInspectionDto {
+  @IsIn(['verified', 'rejected']) status!: 'verified' | 'rejected';
+  @IsString() @MaxLength(500) reviewNote!: string;
+}
+
+========== src\corrective-actions\corrective-actions.module.ts ==========
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { CorrectiveActionsController } from './corrective-actions.controller';
+import { CorrectiveActionsService } from './corrective-actions.service';
+import { CorrectiveAction, CorrectiveActionSchema } from './corrective-action.schema';
+import { FieldInspection, FieldInspectionSchema } from '../field-inspections/field-inspection.schema';
+@Module({imports:[MongooseModule.forFeature([{name:CorrectiveAction.name,schema:CorrectiveActionSchema},{name:FieldInspection.name,schema:FieldInspectionSchema}])],controllers:[CorrectiveActionsController],providers:[CorrectiveActionsService]})
+export class CorrectiveActionsModule{}
+
+========== src\corrective-actions\corrective-actions.controller.ts ==========
+import { Body, Controller, Get, Param, Post, Req } from '@nestjs/common';
+import { CorrectiveActionsService } from './corrective-actions.service';
+import { CreateCorrectiveActionDto, CreateFromInspectionDto, ReviewCorrectiveActionDto, UpdateCorrectiveActionDto } from './dto';
+@Controller('corrective-actions')
+export class CorrectiveActionsController {
+ constructor(private readonly service:CorrectiveActionsService){}
+ @Get() list(@Req() req:any){return this.service.list(req.user)}
+ @Get('analytics') analytics(@Req() req:any){return this.service.analytics(req.user)}
+ @Post() create(@Body() dto:CreateCorrectiveActionDto,@Req() req:any){return this.service.create(dto,req.user)}
+ @Post('from-inspection/:inspectionId') createFromInspection(@Param('inspectionId') inspectionId:string,@Body() dto:CreateFromInspectionDto,@Req() req:any){return this.service.createFromInspection(inspectionId,dto,req.user)}
+ @Post(':id/update') update(@Param('id') id:string,@Body() dto:UpdateCorrectiveActionDto,@Req() req:any){return this.service.update(id,dto,req.user)}
+ @Post(':id/review') review(@Param('id') id:string,@Body() dto:ReviewCorrectiveActionDto,@Req() req:any){return this.service.review(id,dto,req.user)}
+}
+
+========== src\corrective-actions\corrective-actions.service.ts ==========
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { CreateCorrectiveActionDto, CreateFromInspectionDto, ReviewCorrectiveActionDto, UpdateCorrectiveActionDto } from './dto';
+import { FieldInspection, FieldInspectionDocument } from '../field-inspections/field-inspection.schema';
+import { CorrectiveAction, CorrectiveActionDocument } from './corrective-action.schema';
+@Injectable()
+export class CorrectiveActionsService {
+ constructor(@InjectModel(CorrectiveAction.name) private readonly model:Model<CorrectiveActionDocument>, @InjectModel(FieldInspection.name) private readonly inspections:Model<FieldInspectionDocument>){}
+ private actor(u:any):string{return String(u?.email||u?.username||u?.sub||'')}
+ private owner(u:any):boolean{const r=u?.roles||(u?.role?[u.role]:[]);return Array.isArray(r)&&r.includes('owner')}
+ async create(d:CreateCorrectiveActionDto,u:any){
+  const assignedTo=d.assignedTo.trim(); if(!assignedTo)throw new BadRequestException('Assigned worker is required.');
+  const dueAt=new Date(d.dueAt);if(!Number.isFinite(dueAt.getTime()))throw new BadRequestException('Invalid due date.');
+  return this.model.create({...d,title:d.title.trim(),description:d.description.trim(),assignedTo,dueAt,
+   farmBlock:d.farmBlock?.trim()||undefined,locationLabel:d.locationLabel?.trim()||undefined,
+   sourceInspectionId:d.sourceInspectionId?.trim()||undefined,createdBy:this.actor(u),status:'open'});
+ }
+ async createFromInspection(inspectionId:string,d:CreateFromInspectionDto,u:any){
+  const inspection=await this.inspections.findById(inspectionId).lean() as any;
+  if(!inspection)throw new NotFoundException('Field inspection not found.');
+  if(!this.owner(u)&&String(inspection.assignedTo||'').toLowerCase()!==this.actor(u).toLowerCase())throw new ForbiddenException('You can create actions only from inspections assigned to your account.');
+  if(!['submitted','verified','rejected'].includes(inspection.status))throw new BadRequestException('Inspection must be submitted, verified or rejected before an action can be created.');
+  const assignedTo=String(d.assignedTo||'').trim();if(!assignedTo)throw new BadRequestException('Assigned worker is required.');
+  const dueAt=new Date(d.dueAt);if(!Number.isFinite(dueAt.getTime()))throw new BadRequestException('Invalid due date.');
+  const existing=await this.model.findOne({sourceInspectionId:String(inspection._id),status:{$ne:'closed'}}).lean();
+  if(existing)throw new BadRequestException('An unresolved corrective action already exists for this inspection. Close it before creating a follow-up.');
+  const findings=String(inspection.findings||'').trim();const recommendation=String(inspection.correctiveAction||'').trim();
+  const title=('Follow-up: '+String(inspection.title||'Field inspection')).slice(0,120);
+  const description=[findings?`Finding: ${findings}`:'',recommendation?`Recommended action: ${recommendation}`:'',!findings&&!recommendation?'Follow up on the inspection findings and document the corrective work.':''].filter(Boolean).join('\n').slice(0,1000);
+  return this.model.create({title,description,priority:d.priority,assignedTo,dueAt,farmBlock:inspection.blockCode?.trim()||undefined,locationLabel:inspection.locationLabel?.trim()||undefined,sourceInspectionId:String(inspection._id),createdBy:this.actor(u),status:'open'});
+ }
+ async list(u:any){const q=this.owner(u)?{}:{assignedTo:this.actor(u)};const rs=await this.model.find(q).sort({dueAt:1}).limit(2000).lean();const now=Date.now();return rs.map((r:any)=>({...r,overdue:r.status!=='closed'&&new Date(r.dueAt).getTime()<now}))}
+ async update(id:string,d:UpdateCorrectiveActionDto,u:any){
+  const r=await this.model.findById(id);if(!r)throw new NotFoundException('Corrective action not found.');
+  if(!this.owner(u)&&r.assignedTo.toLowerCase()!==this.actor(u).toLowerCase())throw new ForbiddenException('You can update only actions assigned to your account.');
+  if(r.status==='closed')throw new BadRequestException('Closed actions cannot be edited.');
+  if(d.status==='submitted'&&!d.completionNote?.trim())throw new BadRequestException('Add a completion note before submission.');
+  r.status=d.status;if(d.completionNote!==undefined)r.completionNote=d.completionNote.trim();
+  if(d.status==='submitted')r.submittedAt=new Date();if(d.status==='in_progress')r.reviewNote='';
+  await r.save();return r;
+ }
+ async review(id:string,d:ReviewCorrectiveActionDto,u:any){
+  if(!this.owner(u))throw new ForbiddenException('Owner access is required.');
+  const r=await this.model.findById(id);if(!r)throw new NotFoundException('Corrective action not found.');
+  if(r.status!=='submitted')throw new BadRequestException('Only submitted actions can be reviewed.');
+  if(!d.reviewNote.trim())throw new BadRequestException('Review note is required.');
+  r.status=d.status;r.reviewNote=d.reviewNote.trim();
+  if(d.status==='closed'){r.closedAt=new Date();r.closedBy=this.actor(u)}else{r.closedAt=undefined;r.closedBy=undefined}
+  await r.save();return r;
+ }
+ async analytics(u:any){
+  const rs=await this.model.find(this.owner(u)?{}:{assignedTo:this.actor(u)}).limit(5000).lean() as any[];
+  const status:any={open:0,in_progress:0,submitted:0,closed:0},priority:any={low:0,medium:0,high:0,critical:0},blocks:any={};
+  let overdue=0,onTime=0,late=0;const now=Date.now();
+  for(const r of rs){if(status[r.status]!==undefined)status[r.status]++;if(priority[r.priority]!==undefined)priority[r.priority]++;
+   const b=r.farmBlock||r.locationLabel||'Unassigned location';blocks[b]=(blocks[b]||0)+1;
+   if(r.status!=='closed'&&new Date(r.dueAt).getTime()<now)overdue++;
+   if(r.status==='closed'&&r.closedAt){if(new Date(r.closedAt).getTime()<=new Date(r.dueAt).getTime())onTime++;else late++}
+  }
+  return {total:rs.length,byStatus:status,byPriority:priority,byBlock:blocks,overdue,closedOnTime:onTime,closedLate:late,
+   completionRate:rs.length?Math.round(status.closed/rs.length*100):0,onTimeClosureRate:onTime+late?Math.round(onTime/(onTime+late)*100):null,generatedAt:new Date().toISOString()};
+ }
+}
+
+========== src\corrective-actions\corrective-action.schema.ts ==========
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
+export type CorrectiveActionDocument = HydratedDocument<CorrectiveAction>;
+@Schema({ timestamps: true, collection: 'corrective_actions' })
+export class CorrectiveAction {
+ @Prop({required:true,trim:true,maxlength:120,index:true}) title!:string;
+ @Prop({required:true,trim:true,maxlength:1000}) description!:string;
+ @Prop({required:true,enum:['low','medium','high','critical'],default:'medium',index:true}) priority!:'low'|'medium'|'high'|'critical';
+ @Prop({required:true,enum:['open','in_progress','submitted','closed'],default:'open',index:true}) status!:'open'|'in_progress'|'submitted'|'closed';
+ @Prop({required:true,trim:true,maxlength:120,index:true}) assignedTo!:string;
+ @Prop({trim:true,maxlength:100}) farmBlock?:string;
+ @Prop({trim:true,maxlength:120}) locationLabel?:string;
+ @Prop({trim:true,maxlength:80,index:true}) sourceInspectionId?:string;
+ @Prop({trim:true,maxlength:1000}) completionNote?:string;
+ @Prop({trim:true,maxlength:500}) reviewNote?:string;
+ @Prop({required:true}) dueAt!:Date;
+ @Prop() submittedAt?:Date;
+ @Prop() closedAt?:Date;
+ @Prop() closedBy?:string;
+ @Prop({required:true}) createdBy!:string;
+}
+export const CorrectiveActionSchema=SchemaFactory.createForClass(CorrectiveAction);
+
+========== src\corrective-actions\dto.ts ==========
+import { IsDateString, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+export class CreateCorrectiveActionDto {
+ @IsString() @MaxLength(120) title!:string;
+ @IsString() @MaxLength(1000) description!:string;
+ @IsIn(['low','medium','high','critical']) priority!:'low'|'medium'|'high'|'critical';
+ @IsString() @MaxLength(120) assignedTo!:string;
+ @IsDateString() dueAt!:string;
+ @IsOptional() @IsString() @MaxLength(100) farmBlock?:string;
+ @IsOptional() @IsString() @MaxLength(120) locationLabel?:string;
+ @IsOptional() @IsString() @MaxLength(80) sourceInspectionId?:string;
+}
+export class UpdateCorrectiveActionDto {
+ @IsIn(['open','in_progress','submitted']) status!:'open'|'in_progress'|'submitted';
+ @IsOptional() @IsString() @MaxLength(1000) completionNote?:string;
+}
+export class ReviewCorrectiveActionDto {
+ @IsIn(['closed','in_progress']) status!:'closed'|'in_progress';
+ @IsString() @MaxLength(500) reviewNote!:string;
+}
+
+
+/** Explicitly create a corrective action from a persisted field inspection. */
+export class CreateFromInspectionDto {
+ @IsIn(['low','medium','high','critical']) priority!: 'low'|'medium'|'high'|'critical';
+ @IsString() @MaxLength(120) assignedTo!: string;
+ @IsDateString() dueAt!: string;
+}
+
+--- LIVE REFERENCES TO FIELD INSPECTION MODEL ---
+
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\app.module.ts
+LineNumber : 30
+Line       : import { FieldInspectionsModule } from './field-inspections/field-inspections.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\app.module.ts
+LineNumber : 44
+Line       :     FieldInspectionsModule,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.module.ts
+LineNumber : 6
+Line       : import { FieldInspection, FieldInspectionSchema } from '../field-inspections/field-inspection.schema';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.module.ts
+LineNumber : 7
+Line       : @Module({imports:[MongooseModule.forFeature([{name:CorrectiveAction.name,schema:CorrectiveActionSchema},{name:FieldInspection.name,schema:FieldInspectionSchema}])],controllers:[CorrectiveAct
+             ionsController],providers:[CorrectiveActionsService]})
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts
+LineNumber : 5
+Line       : import { FieldInspection, FieldInspectionDocument } from '../field-inspections/field-inspection.schema';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts
+LineNumber : 9
+Line       :  constructor(@InjectModel(CorrectiveAction.name) private readonly model:Model<CorrectiveActionDocument>, @InjectModel(FieldInspection.name) private readonly
+             inspections:Model<FieldInspectionDocument>){}
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\dto.ts
+LineNumber : 4
+Line       : export class CreateFieldInspectionDto {
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\dto.ts
+LineNumber : 18
+Line       : export class SubmitFieldInspectionDto {
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\dto.ts
+LineNumber : 24
+Line       : export class ReviewFieldInspectionDto {
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspection.schema.ts
+LineNumber : 4
+Line       : export type FieldInspectionDocument = HydratedDocument<FieldInspection>;
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspection.schema.ts
+LineNumber : 7
+Line       : export class FieldInspection {
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspection.schema.ts
+LineNumber : 63
+Line       : export const FieldInspectionSchema = SchemaFactory.createForClass(FieldInspection);
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.controller.ts
+LineNumber : 2
+Line       : import { FieldInspectionsService } from './field-inspections.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.controller.ts
+LineNumber : 3
+Line       : import { CreateFieldInspectionDto, ReviewFieldInspectionDto, SubmitFieldInspectionDto } from './dto';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.controller.ts
+LineNumber : 5
+Line       : @Controller('field-inspections')
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.controller.ts
+LineNumber : 6
+Line       : export class FieldInspectionsController {
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.controller.ts
+LineNumber : 7
+Line       :   constructor(private readonly service: FieldInspectionsService) {}
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.controller.ts
+LineNumber : 15
+Line       :   create(@Body() dto: CreateFieldInspectionDto, @Req() req: any) {
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.controller.ts
+LineNumber : 20
+Line       :   submit(@Param('id') id: string, @Body() dto: SubmitFieldInspectionDto, @Req() req: any) {
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.controller.ts
+LineNumber : 25
+Line       :   review(@Param('id') id: string, @Body() dto: ReviewFieldInspectionDto, @Req() req: any) {
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.module.ts
+LineNumber : 3
+Line       : import { FieldInspectionsController } from './field-inspections.controller';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.module.ts
+LineNumber : 4
+Line       : import { FieldInspectionsService } from './field-inspections.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.module.ts
+LineNumber : 5
+Line       : import { FieldInspection, FieldInspectionSchema } from './field-inspection.schema';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.module.ts
+LineNumber : 8
+Line       :   imports: [MongooseModule.forFeature([{ name: FieldInspection.name, schema: FieldInspectionSchema }])],
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.module.ts
+LineNumber : 9
+Line       :   controllers: [FieldInspectionsController],
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.module.ts
+LineNumber : 10
+Line       :   providers: [FieldInspectionsService],
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.module.ts
+LineNumber : 12
+Line       : export class FieldInspectionsModule {}
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts
+LineNumber : 4
+Line       : import { CreateFieldInspectionDto, ReviewFieldInspectionDto, SubmitFieldInspectionDto } from './dto';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts
+LineNumber : 5
+Line       : import { FieldInspection, FieldInspectionDocument } from './field-inspection.schema';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts
+LineNumber : 8
+Line       : export class FieldInspectionsService {
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts
+LineNumber : 9
+Line       :   constructor(@InjectModel(FieldInspection.name) private readonly model: Model<FieldInspectionDocument>) {}
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts
+LineNumber : 24
+Line       :   async create(dto: CreateFieldInspectionDto, user: any) {
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts
+LineNumber : 41
+Line       :   async submit(id: string, dto: SubmitFieldInspectionDto, user: any) {
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts
+LineNumber : 60
+Line       :   async review(id: string, dto: ReviewFieldInspectionDto, user: any) {
+
+
+
+
+--- LIVE REFERENCES TO CORRECTIVE ACTION MODEL ---
+
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\app.module.ts
+LineNumber : 29
+Line       : import { CorrectiveActionsModule } from './corrective-actions/corrective-actions.module';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\app.module.ts
+LineNumber : 43
+Line       :     CorrectiveActionsModule,
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-action.schema.ts
+LineNumber : 3
+Line       : export type CorrectiveActionDocument = HydratedDocument<CorrectiveAction>;
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-action.schema.ts
+LineNumber : 5
+Line       : export class CorrectiveAction {
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-action.schema.ts
+LineNumber : 22
+Line       : export const CorrectiveActionSchema=SchemaFactory.createForClass(CorrectiveAction);
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.controller.ts
+LineNumber : 2
+Line       : import { CorrectiveActionsService } from './corrective-actions.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.controller.ts
+LineNumber : 3
+Line       : import { CreateCorrectiveActionDto, CreateFromInspectionDto, ReviewCorrectiveActionDto, UpdateCorrectiveActionDto } from './dto';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.controller.ts
+LineNumber : 4
+Line       : @Controller('corrective-actions')
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.controller.ts
+LineNumber : 5
+Line       : export class CorrectiveActionsController {
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.controller.ts
+LineNumber : 6
+Line       :  constructor(private readonly service:CorrectiveActionsService){}
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.controller.ts
+LineNumber : 9
+Line       :  @Post() create(@Body() dto:CreateCorrectiveActionDto,@Req() req:any){return this.service.create(dto,req.user)}
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.controller.ts
+LineNumber : 11
+Line       :  @Post(':id/update') update(@Param('id') id:string,@Body() dto:UpdateCorrectiveActionDto,@Req() req:any){return this.service.update(id,dto,req.user)}
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.controller.ts
+LineNumber : 12
+Line       :  @Post(':id/review') review(@Param('id') id:string,@Body() dto:ReviewCorrectiveActionDto,@Req() req:any){return this.service.review(id,dto,req.user)}
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.module.ts
+LineNumber : 3
+Line       : import { CorrectiveActionsController } from './corrective-actions.controller';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.module.ts
+LineNumber : 4
+Line       : import { CorrectiveActionsService } from './corrective-actions.service';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.module.ts
+LineNumber : 5
+Line       : import { CorrectiveAction, CorrectiveActionSchema } from './corrective-action.schema';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.module.ts
+LineNumber : 7
+Line       : @Module({imports:[MongooseModule.forFeature([{name:CorrectiveAction.name,schema:CorrectiveActionSchema},{name:FieldInspection.name,schema:FieldInspectionSchema}])],controllers:[CorrectiveAct
+             ionsController],providers:[CorrectiveActionsService]})
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.module.ts
+LineNumber : 8
+Line       : export class CorrectiveActionsModule{}
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts
+LineNumber : 4
+Line       : import { CreateCorrectiveActionDto, CreateFromInspectionDto, ReviewCorrectiveActionDto, UpdateCorrectiveActionDto } from './dto';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts
+LineNumber : 6
+Line       : import { CorrectiveAction, CorrectiveActionDocument } from './corrective-action.schema';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts
+LineNumber : 8
+Line       : export class CorrectiveActionsService {
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts
+LineNumber : 9
+Line       :  constructor(@InjectModel(CorrectiveAction.name) private readonly model:Model<CorrectiveActionDocument>, @InjectModel(FieldInspection.name) private readonly
+             inspections:Model<FieldInspectionDocument>){}
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts
+LineNumber : 12
+Line       :  async create(d:CreateCorrectiveActionDto,u:any){
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts
+LineNumber : 28
+Line       :   const findings=String(inspection.findings||'').trim();const recommendation=String(inspection.correctiveAction||'').trim();
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts
+LineNumber : 34
+Line       :  async update(id:string,d:UpdateCorrectiveActionDto,u:any){
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts
+LineNumber : 43
+Line       :  async review(id:string,d:ReviewCorrectiveActionDto,u:any){
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\dto.ts
+LineNumber : 2
+Line       : export class CreateCorrectiveActionDto {
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\dto.ts
+LineNumber : 12
+Line       : export class UpdateCorrectiveActionDto {
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\dto.ts
+LineNumber : 16
+Line       : export class ReviewCorrectiveActionDto {
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\dto.ts
+LineNumber : 20
+Line       :   @IsOptional() @IsString() @MaxLength(1000) correctiveAction?: string;
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspection.schema.ts
+LineNumber : 42
+Line       :   correctiveAction?: string;
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts
+LineNumber : 51
+Line       :     record.correctiveAction = dto.correctiveAction?.trim() || '';
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\dto.ts
+LineNumber : 15
+Line       :  @IsOptional() @IsString() correctiveAction?:string;
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspection.schema.ts
+LineNumber : 49
+Line       :   correctiveAction?: string;
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspection.schema.ts
+LineNumber : 87
+Line       : //  @Prop() correctiveAction?:string;
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.service.ts
+LineNumber : 92
+Line       :           !['status', 'findings', 'correctiveAction', 'photoReference'].includes(k),
+
+Path       : C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.service.ts
+LineNumber : 160
+Line       : //           !['status', 'findings', 'correctiveAction', 'photoReference'].includes(k),
+
+
+
+
+--- TARGET MODULE TEST FILES ---
+
+--- WORKTREE STATUS ---
+
+
+========== STAGE 4BE-11D COMPLETE ==========
+Log: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\audit-logs\stage4be-11d-source-snapshot-20261210-125752.txt
+**********************
+Windows PowerShell transcript end
+End time: 20261210125753
+**********************

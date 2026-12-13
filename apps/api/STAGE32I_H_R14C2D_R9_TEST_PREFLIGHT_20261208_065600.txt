@@ -1,0 +1,1492 @@
+R14C2D-R9 TEST PREFLIGHT
+Generated: 2026-12-08T06:56:00.9134467+01:00
+Working directory: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api
+
+========== 1. SERVICE CONSTRUCTOR ==========
+   1: import {BadRequestException,Injectable,NotFoundException,InternalServerErrorException,StreamableFile} from '@nestjs/common';
+   2: import {createHash,randomUUID} from 'crypto';
+   3: import {mkdir,writeFile,readFile,unlink,readdir,stat} from 'fs/promises';
+   4: import {basename,join,resolve} from 'path';
+   5: import {InjectModel} from '@nestjs/mongoose';
+   6: import {Model} from 'mongoose';
+   7: import {CaseEvidence} from './case-evidence.schema';
+   8: import {CaseEvidenceEvent} from './case-evidence-event.schema';
+   9: import {FinancialInvestigationCase} from '../financial-investigation-cases/financial-investigation-case.schema';
+  10: import {EvidenceRecoveryIncident} from './evidence-recovery-incident.schema';
+  11: import {RecoveryEscalationEvent} from './recovery-escalation-event.schema';
+  12: import {ConflictException,OnModuleInit,OnModuleDestroy} from '@nestjs/common';
+  13: import {RecoverySchedulerState} from './recovery-scheduler-state.schema';
+  14: import {OrganizationContext,requireOrganizationContext} from '../organizations/organization-context';
+  15: import {organizationFilter} from '../organizations/organization-scope';
+  16: @Injectable()
+  17: export class CaseEvidenceService implements OnModuleInit,OnModuleDestroy {
+  18:  private schedulerTimer?:ReturnType<typeof setInterval>;
+  19:  private readonly schedulerInstance=randomUUID();
+  20:  constructor(@InjectModel(CaseEvidence.name) private evidence:Model<CaseEvidence>,@InjectModel(CaseEvidenceEvent.name) private events:Model<CaseEvidenceEvent>,@InjectModel(FinancialInvestigationCase.name) private cases:Model<FinancialInvestigationCase>,@InjectModel(EvidenceRecoveryIncident.name) private incidents:Model<EvidenceRecoveryIncident>,@InjectModel(RecoveryEscalationEvent.name) private escalationEvents:Model<RecoveryEscalationEvent>,@InjectModel(RecoverySchedulerState.name) private schedulerState:Model<RecoverySchedulerState>){}
+  21:  onModuleInit(){
+  22:   if(process.env.RECOVERY_ESCALATION_SCHEDULER_ENABLED!=='true')return;
+  23:   const minutes=Math.max(5,Math.min(1440,Number(process.env.RECOVERY_ESCALATION_INTERVAL_MINUTES)||15));
+  24:   this.schedulerTimer=setInterval(()=>{void this.runScheduledRecoveryEvaluation().catch(()=>undefined)},minutes*60*1000);
+  25:   (this.schedulerTimer as any).unref?.();
+  26:  }
+  27:  onModuleDestroy(){if(this.schedulerTimer)clearInterval(this.schedulerTimer)}
+  28:  async getRecoverySchedulerStatus(){
+  29:   const enabled=process.env.RECOVERY_ESCALATION_SCHEDULER_ENABLED==='true';
+  30:   const minutes=Math.max(5,Math.min(1440,Number(process.env.RECOVERY_ESCALATION_INTERVAL_MINUTES)||15));
+  31:   const state=await this.schedulerState.findById('recovery-escalation-evaluator').lean();
+  32:   return {enabled,intervalMinutes:minutes,leaseDurationSeconds:120,worker:'recovery-escalation-evaluator',lastRunAt:state?.lastRunAt||null,lastStatus:state?.lastStatus||null,lastError:state?.lastError||null,runCount:state?.runCount||0,note:enabled?'Scheduled evaluation is enabled. Events are internal logs only; no external notifications are sent.':'Scheduler is disabled. Set RECOVERY_ESCALATION_SCHEDULER_ENABLED=true to enable.'};
+  33:  }
+  34:  private async runScheduledRecoveryEvaluation(){
+  35:   const now=new Date();const leaseUntil=new Date(now.getTime()+120000);
+  36:   let claimed:any;
+  37:   try{claimed=await this.schedulerState.findOneAndUpdate({_id:'recovery-escalation-evaluator',$or:[{leaseUntil:{$lte:now}},{leaseUntil:{$exists:false}}]},{$set:{ownerToken:this.schedulerInstance,leaseUntil},$setOnInsert:{runCount:0}},{upsert:true,new:true,setDefaultsOnInsert:true}).lean()}
+  38:   catch(err:any){if(err?.code===11000)return;throw err}
+  39:   if(!claimed||claimed.ownerToken!==this.schedulerInstance)return;
+  40:   try{
+  41:    await this.runRecoveryEscalationEvaluation('system:scheduled-worker',7);
+  42:    await this.processQueuedNotifications('system:scheduled-worker',25);
+  43:    await this.schedulerState.updateOne({_id:'recovery-escalation-evaluator',ownerToken:this.schedulerInstance},{$set:{lastRunAt:new Date(),lastStatus:'success',lastError:null,leaseUntil:new Date(0)},$inc:{runCount:1}});
+  44:   }catch(err:any){
+  45:    const message=String(err?.message||'Unknown scheduler error').slice(0,500);
+  46:    await this.schedulerState.updateOne({_id:'recovery-escalation-evaluator',ownerToken:this.schedulerInstance},{$set:{lastRunAt:new Date(),lastStatus:'failed',lastError:message,leaseUntil:new Date(0)},$inc:{runCount:1}});
+  47:   }
+  48:  }
+  49:  private storageDir(){return resolve(process.env.EVIDENCE_STORAGE_DIR||join(process.cwd(),'private-evidence'))}
+  50:  private identifyContent(buffer:Buffer):string{
+  51:   if(buffer.length>=5&&buffer.subarray(0,5).toString('ascii')==='%PDF-')return 'application/pdf';
+  52:   if(buffer.length>=8&&buffer.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))return 'image/png';
+  53:   if(buffer.length>=3&&buffer[0]===0xff&&buffer[1]===0xd8&&buffer[2]===0xff)return 'image/jpeg';
+  54:   throw new BadRequestException('Unsupported file content. Only PDF, PNG, and JPEG files are accepted.');
+  55:  }
+  56:  async uploadFile(caseId:string,evidenceCode:string,description:string|undefined,actor:string,file:any,rawContext:OrganizationContext){
+  57:   const context=requireOrganizationContext(rawContext);
+  58:   if(!caseId?.trim()||!evidenceCode?.trim())throw new BadRequestException('caseId and evidenceCode are required');
+  59:   if(!file?.buffer?.length)throw new BadRequestException('A file is required');
+  60:   if(file.buffer.length>10*1024*1024)throw new BadRequestException('Maximum file size is 10 MB');
+  61:   const c=await this.cases.findOne(organizationFilter(context,{_id:caseId})).lean();if(!c)throw new NotFoundException('Investigation case not found');
+  62:   const mimeType=this.identifyContent(file.buffer);
+  63:   const safeName=basename(String(file.originalname||'evidence')).replace(/[\\\\/\\x00-\\x1f\\x7f]/g,'_').slice(0,180)||'evidence';
+  64:   const storedFileName=randomUUID()+'.bin';
+  65:   const sha256=createHash('sha256').update(file.buffer).digest('hex');
+  66:   const dir=this.storageDir();await mkdir(dir,{recursive:true,mode:0o700});
+  67:   const filePath=join(dir,storedFileName);
+  68:   await writeFile(filePath,file.buffer,{flag:'wx',mode:0o600});
+  69:   let record:any;
+  70:   try{
+  71:    record=await this.evidence.create({organizationId:context.organizationId,caseId:String(c._id),caseCode:c.caseCode,evidenceCode:evidenceCode.trim(),originalFileName:safeName,storedFileName,mimeType,sizeBytes:file.buffer.length,sha256,uploadedBy:actor,status:'active',description:description?.trim()||undefined});
+  72:    await this.events.create({organizationId:context.organizationId,evidenceId:String(record._id),evidenceCode:record.evidenceCode,eventType:'uploaded',actor,reason:'Private file stored; SHA-256 calculated from uploaded bytes',sha256});
+  73:    return record.toObject();
+  74:   }catch(err){
+  75:    if(record){try{await this.evidence.deleteOne(organizationFilter(context,{_id:record._id}))}catch{}}
+
+========== 2. CASE EVIDENCE MODULE ==========
+   1: import {Module} from '@nestjs/common';
+   2: import {AuditModule} from '../audit/audit.module';
+   3: import {CommonModule} from '../common/common.module';
+   4: import {OrganizationsModule} from '../organizations/organizations.module';
+   5: import {MongooseModule} from '@nestjs/mongoose';
+   6: import {CaseEvidence,CaseEvidenceSchema} from './case-evidence.schema';
+   7: import {CaseEvidenceEvent,CaseEvidenceEventSchema} from './case-evidence-event.schema';
+   8: import {EvidenceRecoveryIncident,EvidenceRecoveryIncidentSchema} from './evidence-recovery-incident.schema';
+   9: import {RecoveryEscalationEvent,RecoveryEscalationEventSchema} from './recovery-escalation-event.schema';
+  10: import {RecoverySchedulerState,RecoverySchedulerStateSchema} from './recovery-scheduler-state.schema';
+  11: import {FinancialInvestigationCase,FinancialInvestigationCaseSchema} from '../financial-investigation-cases/financial-investigation-case.schema';
+  12: import {CaseEvidenceController} from './case-evidence.controller';
+  13: import {CaseEvidenceService} from './case-evidence.service';
+  14: @Module({imports:[CommonModule,AuditModule,OrganizationsModule,MongooseModule.forFeature([
+  15:  {name:CaseEvidence.name,schema:CaseEvidenceSchema},
+  16:  {name:CaseEvidenceEvent.name,schema:CaseEvidenceEventSchema},
+  17:  {name:EvidenceRecoveryIncident.name,schema:EvidenceRecoveryIncidentSchema},
+  18:  {name:RecoveryEscalationEvent.name,schema:RecoveryEscalationEventSchema},
+  19:  {name:RecoverySchedulerState.name,schema:RecoverySchedulerStateSchema},
+  20:  {name:FinancialInvestigationCase.name,schema:FinancialInvestigationCaseSchema}
+  21: ])],controllers:[CaseEvidenceController],providers:[CaseEvidenceService]})
+  22: export class CaseEvidenceModule{}
+
+========== 3. TEST CONFIGURATION ==========
+Package scripts:
+build: nest build
+test:phase112: node ../../scripts/phase112-model-fixture-contract-tests.js
+test:phase113:preflight: node ../../scripts/phase113-mongodb-runtime-preflight.js
+test:phase114:integrity: node ../../scripts/phase114-fixture-integrity-audit.js
+test:phase114:contract: node ../../scripts/phase114-fixture-integrity-contract-tests.js
+test:phase115:contract: node ../../scripts/phase115-auth-membership-contract-tests.js
+test:phase115:live: node ../../scripts/phase115-live-auth-membership-probe.js
+test:phase116:contract: node ../../scripts/phase116-tenant-route-audit-contract-tests.js
+test:phase117:contract: node ../../scripts/phase117-service-tenant-query-contract-tests.js
+test:phase118:contract: node ../../scripts/phase118-route-service-contract-tests.js
+test:phase119:live: node ../../scripts/phase119-plantation-tenant-read-probe.js
+test:phase119:contract: node ../../scripts/phase119-plantation-tenant-contract-tests.js
+test:phase120:contract: node ../../scripts/phase120-critical-domain-tenant-contract-tests.js
+test:phase121:contract: node ../../scripts/phase121-sales-inventory-contract-tests.js
+test:phase122:contract: node ../../scripts/phase122-sales-inventory-tenant-contract-tests.js
+test:phase123:contract: node ../../scripts/phase123-legacy-tenant-data-migration-contract-tests.js
+test:phase124:contract: node ../../scripts/phase124-approved-tenant-migration-contract-tests.js
+test:phase125:contract: node ../../scripts/phase125-schema-index-readiness-contract-tests.js
+test:phase126:contract: node ../../scripts/phase126-inventory-control-tenant-contract-tests.js
+test:phase127:contract: node ../../scripts/phase127-inventory-control-tenant-contract-tests.js
+test:phase128:contract: node ../../scripts/phase128-inventory-migration-preflight-contract-tests.js
+test:phase129:contract: node ../../scripts/phase129-inventory-migration-rehearsal-contract-tests.js
+test:phase130:contract: node ../../scripts/phase130-inventory-migration-execution-guard-contract-tests.js
+test:phase131:contract: node ../../scripts/phase131-inventory-migration-reconciliation-contract-tests.js
+test:phase132:contract: node ../../scripts/phase132-inventory-migration-release-decision-contract-tests.js
+test:phase133:contract: node ../../scripts/phase133-post-change-verification-contract-tests.js
+test:phase134:contract: node ../../scripts/phase134-incident-response-rollback-decision-contract-tests.js
+test:phase135:contract: node ../../scripts/phase135-incident-register-corrective-actions-contract-tests.js
+test:phase136:contract: node ../../scripts/phase136-corrective-action-effectiveness-contract-tests.js
+test:phase137:contract: node ../../scripts/phase137-improvement-action-plan-contract-tests.js
+test:phase138:contract: node ../../scripts/phase138-management-kpi-analytics-contract-tests.js
+test:phase139:contract: node ../../scripts/phase139-forestry-apiary-scorecards-contract-tests.js
+test:phase140:contract: node ../../scripts/phase140-farm-operations-inspections-contract-tests.js
+test:phase141:contract: node ../../scripts/phase141-capa-management-contract-tests.js
+test:phase142:contract: node ../../scripts/phase142-farm-task-execution-contract-tests.js
+test:phase143:contract: node ../../scripts/phase143-supervisor-verification-evidence-contract-tests.js
+test:phase144:contract: node ../../scripts/phase144-recurring-failure-intelligence-contract-tests.js
+test:phase145:contract: node ../../scripts/phase145-unified-farm-operations-dashboard-contract-tests.js
+test:phase146:contract: node ../../scripts/phase146-automated-data-integration-pipeline-contract-tests.js
+test:phase147:contract: node ../../scripts/phase147-data-quality-reconciliation-engine-contract-tests.js
+test:phase148:contract: node ../../scripts/phase148-decision-action-intelligence-engine-contract-tests.js
+test:phase149:contract: node ../../scripts/phase149-corrective-action-lifecycle-verification-engine-contract-tests.js
+test:phase150:contract: node ../../scripts/phase150-management-command-centre-contract-tests.js
+test:phase151:contract: node ../../scripts/phase151-live-operations-data-integration-gateway-contract-tests.js
+test:phase152:contract: node ../../scripts/phase152-master-data-registry-idempotent-import-contract-tests.js
+test:phase153:contract: node ../../scripts/phase153-transactional-persistence-adapter-contract-tests.js
+test:phase154:contract: node ../../scripts/phase154-mongodb-transactional-persistence-adapter-contract-tests.js
+test:phase155:contract: node ../../scripts/phase155-api-database-integration-contract-tests.js
+test:phase156:contract: node ../../scripts/phase156-mongodb-reliability-contract-tests.js
+test:phase156:mongodb: node ../../scripts/phase156-mongodb-integration-tests.js
+preflight:phase158:build-integration: node ../../scripts/phase158-build-integration-preflight.js
+test:phase158:contract: node ../../scripts/phase158-build-integration-preflight-contract-tests.js
+test:phase159:contract: node ../../scripts/phase159-idempotent-retry-contract-tests.js
+test:phase160:contract: node ../../scripts/phase160-runtime-verification-contract-tests.js
+test:phase161:contract: node ../../scripts/phase161-tenant-isolation-probe-contract-tests.js
+test:phase162:contract: node ../../scripts/phase162-live-api-smoke-contract-tests.js
+test:phase163:contract: node ../../scripts/phase163-registry-batch-integration-contract-tests.js
+test:phase163:live: node ../../scripts/phase163-registry-batch-integration-probe.js
+test:phase165:contract: node ../../scripts/phase165-concurrency-recovery-contract-tests.js
+test:phase165:live: node ../../scripts/phase165-concurrency-recovery-integration-tests.js
+test:phase166:contract: node ../../scripts/phase166-transaction-fault-injection-contract-tests.js
+test:phase166:live: node ../../scripts/phase166-transaction-fault-injection-integration-tests.js
+test:phase167:contract: node ../../scripts/phase167-recovery-idempotency-contract-tests.js
+test:phase167:live: node ../../scripts/phase167-recovery-idempotency-integration-tests.js
+test:phase168:contract: node ../../scripts/phase168-production-release-gate-contract-tests.js
+test:phase169:contract: node ../../scripts/phase169-security-tenant-isolation-contract-tests.js
+test:phase170:contract: node ../../scripts/phase170-runtime-authorization-contract-tests.js
+test:phase171:contract: node ../../scripts/phase171-security-remediation-contract-tests.js
+test:phase172:contract: node ../../scripts/phase172-tenant-data-access-contract-tests.js
+test:phase173:contract: node ../../scripts/phase173-registry-tenant-scope-contract-tests.js
+test:phase174:contract: node ../../scripts/phase174-live-registry-isolation-contract-tests.js
+test:phase174:live: node ../../scripts/phase174-live-registry-isolation-probe.js
+test:phase175:contract: node ../../scripts/phase175-cross-tenant-write-contract-tests.js
+test:phase175:live: node ../../scripts/phase175-cross-tenant-write-protection-probe.js
+test:phase176:contract: node ../../scripts/phase176-audit-trail-integrity-contract-tests.js
+test:phase177:contract: node ../../scripts/phase177-audit-tenant-migration-plan-contract-tests.js
+test:phase178:contract: node ../../scripts/phase178-explicit-tenant-audit-context-contract-tests.js
+test:phase179:contract: node ../../scripts/phase179-audit-writer-conversion-contract-tests.js
+test:phase180:contract: node ../../scripts/phase180-audit-writer-migration-readiness-contract-tests.js
+test:phase181:contract: node ../../scripts/phase181-audit-call-chain-trace-contract-tests.js
+test:phase182:contract: node ../../scripts/phase182-auth-guard-configuration-contract-tests.js
+test:phase183:contract: node ../../scripts/phase183-public-route-and-jwt-startup-gate-contract-tests.js
+test:phase184:contract: node ../../scripts/phase184-jwt-startup-safety-contract-tests.js
+test:phase185:contract: node ../../scripts/phase185-auth-runtime-readiness-contract-tests.js
+test:phase186:contract: node ../../scripts/phase186-jwt-verification-consistency-contract-tests.js
+test:phase187:contract: node ../../scripts/phase187-jwt-runtime-contract-tests.js
+test:phase188:contract: node ../../scripts/phase188-authentication-http-smoke-contract-tests.js
+test:phase188:http: node ../../scripts/phase188-authentication-http-smoke.js
+preflight:phase189:build: node ../../scripts/phase189-build-reproducibility-audit.js
+test:phase189:contract: node ../../scripts/phase189-build-reproducibility-contract-tests.js
+audit:phase190:build: node ../../scripts/phase190-build-lockfile-readiness.js
+test:phase190:contract: node ../../scripts/phase190-build-lockfile-contract-tests.js
+preflight:phase191:build: node ../../scripts/phase191-clean-install-build-gate.js preflight
+build:phase191:verified: node ../../scripts/phase191-clean-install-build-gate.js build
+test:phase191:contract: node ../../scripts/phase191-clean-install-build-contract-tests.js
+test:phase192:contract: node ../../scripts/phase192-dependency-recovery-contract-tests.js
+test:phase193:contract: node ../../scripts/phase193-lockfile-recovery-contract-tests.js
+build:phase194:api: node ../../scripts/phase194-api-build-recovery-orchestrator.js --build
+test:phase194:contract: node ../../scripts/phase194-api-build-recovery-contract-tests.js
+test:phase195:contract: node ../../scripts/phase195-registry-lockfile-recovery-contract-tests.js
+test:phase196:contract: node ../../scripts/phase196-local-lockfile-recovery-contract-tests.js
+test:phase197:contract: node ../../scripts/phase197-trusted-lockfile-provenance-contract-tests.js
+test:phase198:contract: node ../../scripts/phase198-trusted-lockfile-intake-contract-tests.js
+preflight:phase199:build: node ../../scripts/phase199-build-evidence-gate.js
+build:phase199:verified: node ../../scripts/phase199-build-evidence-gate.js --build
+test:phase199:contract: node ../../scripts/phase199-build-evidence-gate-contract-tests.js
+test:phase200:contract: node ../../scripts/phase200_release_evidence_bundle_contract_tests.js
+preflight:phase201:build: node ../../scripts/phase201_trusted_build_execution_gate.js
+build:phase201:verified: node ../../scripts/phase201_trusted_build_execution_gate.js --build
+test:phase201:contract: node ../../scripts/phase201_trusted_build_execution_gate_contract_tests.js
+test:phase202:contract: node ../../scripts/phase202_trusted_lockfile_acquisition_kit_contract_tests.js
+test:phase203:provenance: node ../../scripts/phase203_lockfile_provenance_attestation_contract_tests.js
+test:phase204:contract: node ../../scripts/phase204_trusted_source_inventory_contract_tests.js
+test:phase205:contract: node ../../scripts/phase205_authoritative_lockfile_handoff_contract_tests.js
+test:phase206:contract: node ../../scripts/phase206_lockfile_acceptance_gate_contract_tests.js
+preflight:phase207:build-recovery: node ../../scripts/phase207_registry_build_recovery.js
+build:phase207:api: node ../../scripts/phase207_registry_build_recovery.js --build
+test:phase207:contract: node ../../scripts/phase207_registry_build_recovery_contract_tests.js
+test:phase208:contract: node ../../scripts/phase208_ci_lockfile_recovery_contract_tests.js
+test:phase209:contract: node ../../scripts/phase209_ci_artifact_verifier_contract_tests.js
+test:phase210:contract: node ../../scripts/phase210_verified_api_build_contract_tests.js
+test:phase212:contract: node ../../scripts/phase212_ci_build_outcome_evidence_contract_tests.js
+test: jest
+test:watch: jest --watch
+test:cov: jest --coverage
+
+CONFIG FILE: tsconfig.json
+{
+    "compilerOptions":  {
+                            "module":  "commonjs",
+                            "declaration":  true,
+                            "esModuleInterop":  true,
+                            "types":  [
+                                          "node",
+                                           "jest"
+                                      ],
+                            "removeComments":  true,
+                            "emitDecoratorMetadata":  true,
+                            "experimentalDecorators":  true,
+                            "target":  "ES2022",
+                            "sourceMap":  true,
+                            "outDir":  "./dist",
+                            "rootDir":  "./src",
+                            "strict":  true,
+                            "strictPropertyInitialization":  false,
+                            "skipLibCheck":  true
+                        },
+  "include": [
+    "src/**/*.ts"
+  ],
+    "exclude":  [
+                    "phase192-auth-guard-backup-20261104",
+                    "dist"
+                ]
+}
+
+CONFIG FILE: tsconfig.json.phase192-backup
+{"compilerOptions":{"module":"commonjs","declaration":true,"esModuleInterop": true,
+"types": ["node"],"removeComments":true,"emitDecoratorMetadata":true,"experimentalDecorators":true,"target":"ES2022","sourceMap":true,"outDir":"./dist","strict": true,
+    "strictPropertyInitialization": false,"skipLibCheck":true}}
+
+========== 4. EXISTING TEST FILES ==========
+Total spec files: 26
+
+SPEC: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\recovery-worker-context.spec.ts
+   1: import {
+   2:   createRecoveryWorkerContext,
+   3:   RECOVERY_WORKER_AUDIT_EMAIL,
+   4:   RECOVERY_WORKER_ID,
+   5:   recoveryWorkerAuditContext,
+   6: } from './recovery-worker-context';
+   7: 
+   8: describe('Recovery worker context', () => {
+   9:   const organizationId = '507f1f77bcf86cd799439011';
+  10: 
+  11:   it('creates a context bound to the supplied organization', () => {
+  12:     const context = createRecoveryWorkerContext(organizationId);
+  13: 
+  14:     expect(context.organizationId).toBe(organizationId);
+  15:   });
+  16: 
+  17:   it('uses the dedicated system worker identity', () => {
+  18:     const context = createRecoveryWorkerContext(organizationId);
+  19: 
+  20:     expect(context.userId).toBe(RECOVERY_WORKER_ID);
+  21:     expect(context.roles).toEqual(['system']);
+  22:   });
+  23: 
+  24:   it('does not grant human privileged roles', () => {
+  25:     const context = createRecoveryWorkerContext(organizationId);
+  26: 
+  27:     expect(context.roles).not.toContain('owner');
+  28:     expect(context.roles).not.toContain('admin');
+  29:     expect(context.roles).not.toContain('finance');
+  30:     expect(context.roles).not.toContain('manager');
+  31:   });
+  32: 
+  33:   it('trims organization ID whitespace', () => {
+  34:     const context = createRecoveryWorkerContext(`  ${organizationId}  `);
+  35: 
+  36:     expect(context.organizationId).toBe(organizationId);
+  37:   });
+  38: 
+  39:   it('rejects an empty organization ID', () => {
+  40:     expect(() => createRecoveryWorkerContext('')).toThrow(
+  41:       'A trusted organization ID is required for recovery work.',
+  42:     );
+  43:   });
+  44: 
+  45:   it('rejects whitespace-only organization IDs', () => {
+  46:     expect(() => createRecoveryWorkerContext('   ')).toThrow(
+  47:       'A trusted organization ID is required for recovery work.',
+  48:     );
+  49:   });
+  50: 
+  51:   it('creates tenant-specific audit attribution', () => {
+  52:     const audit = recoveryWorkerAuditContext(organizationId);
+  53: 
+  54:     expect(audit.tenantId).toBe(organizationId);
+  55:     expect(audit.actorEmail).toBe(RECOVERY_WORKER_AUDIT_EMAIL);
+  56:     expect(audit.metadata).toEqual({
+  57:       actorType: 'system',
+  58:       worker: RECOVERY_WORKER_ID,
+  59:     });
+  60:   });
+  61: 
+  62:   it('does not allow audit attribution without a tenant', () => {
+  63:     expect(() => recoveryWorkerAuditContext('')).toThrow();
+  64:   });
+  65: 
+  66:   it('creates independent contexts for different organizations', () => {
+  67:     const first = createRecoveryWorkerContext(organizationId);
+  68:     const second = createRecoveryWorkerContext('507f191e810c19729de860ea');
+  69: 
+  70:     expect(first.organizationId).not.toBe(second.organizationId);
+  71:     expect(first.userId).toBe(second.userId);
+  72:     expect(first.roles).toEqual(second.roles);
+  73:   });
+  74: });
+
+SPEC: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.spec.ts
+   1: import { BadRequestException, ForbiddenException } from '@nestjs/common';
+   2: import { FinancialInvestigationCasesController } from './financial-investigation-cases.controller';
+   3: 
+   4: describe('FinancialInvestigationCasesController tenant boundary', () => {
+   5:   const requestedOrgId = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+   6:   const canonicalOrgId = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+   7:   const userId = '111111111111111111111111';
+   8: 
+   9:   const context = {
+  10:     organizationId: canonicalOrgId,
+  11:     userId,
+  12:     roles: ['owner'],
+  13:   };
+  14: 
+  15:   let controller: FinancialInvestigationCasesController;
+  16:   let service: any;
+  17:   let access: any;
+  18: 
+  19:   const request = {
+  20:     user: {
+  21:       sub: userId,
+  22:       email: ' OWNER@EXAMPLE.COM ',
+  23:     },
+  24:   };
+  25: 
+  26:   beforeEach(() => {
+  27:     service = {
+  28:       list: jest.fn().mockResolvedValue([]),
+  29:       get: jest.fn().mockResolvedValue({}),
+  30:       create: jest.fn().mockResolvedValue({}),
+  31:       update: jest.fn().mockResolvedValue({}),
+  32:       secondReview: jest.fn().mockResolvedValue({}),
+  33:       reopen: jest.fn().mockResolvedValue({}),
+  34:     };
+  35: 
+  36:     access = {
+  37:       resolveContext: jest.fn().mockResolvedValue(context),
+  38:     };
+  39: 
+  40:     controller = new FinancialInvestigationCasesController(service, access);
+  41:   });
+  42: 
+  43:   it('resolves membership and passes canonical context for all six endpoints', async () => {
+  44:     const dto: any = { title: 'Test case' };
+  45: 
+  46:     const endpoints = [
+  47:       {
+  48:         method: 'list',
+  49:         invoke: () => controller.list('open', 'high', request, requestedOrgId),
+  50:         expected: () => expect(service.list).toHaveBeenCalledWith('open', 'high', context),
+  51:       },
+  52:       {
+  53:         method: 'get',
+  54:         invoke: () => controller.get('case-id-1', request, requestedOrgId),
+  55:         expected: () => expect(service.get).toHaveBeenCalledWith('case-id-1', context),
+  56:       },
+  57:       {
+  58:         method: 'create',
+  59:         invoke: () => controller.create(dto, request, requestedOrgId),
+  60:         expected: () => expect(service.create).toHaveBeenCalledWith(dto, 'owner@example.com', context),
+  61:       },
+  62:       {
+  63:         method: 'update',
+  64:         invoke: () => controller.update('case-id-1', dto, request, requestedOrgId),
+  65:         expected: () => expect(service.update).toHaveBeenCalledWith('case-id-1', dto, 'owner@example.com', context),
+  66:       },
+  67:       {
+  68:         method: 'secondReview',
+  69:         invoke: () => controller.secondReview('case-id-1', 'Independent review', request, requestedOrgId),
+  70:         expected: () => expect(service.secondReview).toHaveBeenCalledWith('case-id-1', 'owner@example.com', 'Independent review', context),
+  71:       },
+  72:       {
+  73:         method: 'reopen',
+  74:         invoke: () => controller.reopen('case-id-1', 'New evidence received', request, requestedOrgId),
+  75:         expected: () => expect(service.reopen).toHaveBeenCalledWith('case-id-1', 'owner@example.com', 'New evidence received', context),
+  76:       },
+  77:     ];
+  78: 
+  79:     for (const endpoint of endpoints) {
+  80:       jest.clearAllMocks();
+  81: 
+  82:       await endpoint.invoke();
+  83: 
+  84:       expect(access.resolveContext).toHaveBeenCalledTimes(1);
+  85:       expect(access.resolveContext).toHaveBeenCalledWith(userId, requestedOrgId);
+  86:       endpoint.expected();
+  87:     }
+  88:   });
+  89: 
+  90:   it('rejects a missing authenticated user ID before service access', async () => {
+  91:     await expect(
+  92:       controller.list(undefined, undefined, { user: {} }, requestedOrgId),
+  93:     ).rejects.toThrow(BadRequestException);
+  94: 
+  95:     expect(access.resolveContext).not.toHaveBeenCalled();
+  96:     expect(service.list).not.toHaveBeenCalled();
+  97:   });
+  98: 
+  99:   it('rejects a missing organization header before service access', async () => {
+ 100:     await expect(
+ 101:       controller.list(undefined, undefined, request, undefined as any),
+ 102:     ).rejects.toThrow('Set X-Organization-Id');
+ 103: 
+ 104:     expect(access.resolveContext).not.toHaveBeenCalled();
+ 105:     expect(service.list).not.toHaveBeenCalled();
+ 106:   });
+ 107: 
+ 108:   it('does not call the service when membership resolution rejects access', async () => {
+ 109:     access.resolveContext.mockRejectedValue(new ForbiddenException('Inactive membership'));
+ 110: 
+ 111:     await expect(
+ 112:       controller.get('case-id-1', request, requestedOrgId),
+ 113:     ).rejects.toThrow(ForbiddenException);
+ 114: 
+ 115:     expect(service.get).not.toHaveBeenCalled();
+ 116:   });
+ 117: 
+ 118:   it('normalizes the authenticated actor email before create', async () => {
+ 119:     await controller.create(
+ 120:       {} as any,
+ 121:       { user: { sub: userId, email: '  OWNER@EXAMPLE.COM  ' } },
+ 122:       requestedOrgId,
+ 123:     );
+ 124: 
+ 125:     expect(service.create).toHaveBeenCalledWith(
+ 126:       {},
+ 127:       'owner@example.com',
+ 128:       context,
+ 129:     );
+ 130:   });
+ 131: 
+ 132:   it('rejects a missing actor email before create', async () => {
+ 133:     await expect(
+ 134:       controller.create(
+ 135:         {} as any,
+ 136:         { user: { sub: userId } },
+ 137:         requestedOrgId,
+ 138:       ),
+ 139:     ).rejects.toThrow('Authenticated user email is missing');
+ 140: 
+ 141:     expect(service.create).not.toHaveBeenCalled();
+ 142:   });
+ 143: 
+ 144:   it('rejects a missing actor email before second review', async () => {
+ 145:     await expect(
+ 146:       controller.secondReview(
+ 147:         'case-id-1',
+ 148:         'Review reason',
+ 149:         { user: { sub: userId } },
+ 150:         requestedOrgId,
+ 151:       ),
+ 152:     ).rejects.toThrow('Authenticated user email is missing');
+ 153: 
+ 154:     expect(service.secondReview).not.toHaveBeenCalled();
+ 155:   });
+ 156: });
+
+SPEC: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts
+   1: import {
+   2:   BadRequestException,
+   3:   ConflictException,
+   4:   NotFoundException,
+   5: } from '@nestjs/common';
+   6: import { FinancialInvestigationCasesService } from './financial-investigation-cases.service';
+   7: import { OrganizationContext } from '../organizations/organization-context';
+   8: 
+   9: describe('FinancialInvestigationCasesService tenant isolation', () => {
+  10:   const orgA = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+  11:   const orgB = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+  12:   const caseId = 'case-mongo-id-1';
+  13: 
+  14:   const context = {
+  15:     organizationId: orgA,
+  16:     userId: '111111111111111111111111',
+  17:     roles: ['owner'],
+  18:   } as OrganizationContext;
+  19: 
+  20:   const actor = ' OWNER@EXAMPLE.COM ';
+  21: 
+  22:   let cases: any;
+  23:   let events: any;
+  24:   let audit: any;
+  25:   let uow: any;
+  26:   let session: any;
+  27:   let service: FinancialInvestigationCasesService;
+  28: 
+  29:   const makeRecord = (overrides: any = {}) => ({
+  30:     _id: caseId,
+  31:     organizationId: orgA,
+  32:     caseCode: 'CASE-001',
+  33:     title: 'Missing supporting receipt',
+  34:     severity: 'high',
+  35:     status: 'open',
+  36:     description: 'Investigate the missing supporting receipt.',
+  37:     sourceType: 'financial_exception',
+  38:     sourceReference: 'EX-001',
+  39:     createdBy: 'creator@example.com',
+  40:     assignedTo: undefined,
+  41:     evidenceReference: undefined,
+  42:     resolutionSummary: undefined,
+  43:     closeReason: undefined,
+  44:     recordVersion: 1,
+  45:     secondReviewRequired: true,
+  46:     secondReviewedBy: undefined,
+  47:     secondReviewedAt: undefined,
+  48:     lastUpdatedBy: actor.trim().toLowerCase(),
+  49:     save: jest.fn().mockResolvedValue(undefined),
+  50:     ...overrides,
+  51:   });
+  52: 
+  53:   const makeReadQuery = (value: any) => ({
+  54:     session: jest.fn().mockReturnThis(),
+  55:     lean: jest.fn().mockResolvedValue(value),
+  56:   });
+  57: 
+  58:   const makeEventQuery = (value: any[]) => ({
+  59:     sort: jest.fn().mockReturnThis(),
+  60:     limit: jest.fn().mockReturnThis(),
+  61:     session: jest.fn().mockReturnThis(),
+  62:     lean: jest.fn().mockResolvedValue(value),
+  63:   });
+  64: 
+  65:   beforeEach(() => {
+  66:     cases = {
+  67:       find: jest.fn(),
+  68:       findOne: jest.fn(),
+  69:       create: jest.fn(),
+  70:     };
+  71: 
+  72:     events = {
+  73:       find: jest.fn(),
+  74:       create: jest.fn().mockResolvedValue([]),
+  75:     };
+  76: 
+  77:     audit = {
+  78:       recordForTenant: jest.fn().mockResolvedValue(undefined),
+  79:     };
+  80: 
+  81:     session = {};
+  82: 
+  83:     uow = {
+  84:       run: jest.fn(async (work: any) => work(session)),
+  85:     };
+  86: 
+  87:     service = new FinancialInvestigationCasesService(
+  88:       cases,
+  89:       events,
+  90:       audit,
+  91:       uow,
+  92:     );
+  93:   });
+  94: 
+  95:   it('requires a valid organization context before listing', async () => {
+  96:     await expect(
+  97:       service.list(undefined, undefined, undefined as any),
+  98:     ).rejects.toThrow();
+  99: 
+ 100:     expect(cases.find).not.toHaveBeenCalled();
+ 101:   });
+ 102: 
+ 103:   it('scopes list queries to the canonical organization and preserves filters', async () => {
+ 104:     const rows = [{ _id: caseId }];
+ 105:     const query = {
+ 106:       sort: jest.fn().mockReturnThis(),
+ 107:       limit: jest.fn().mockReturnThis(),
+ 108:       lean: jest.fn().mockResolvedValue(rows),
+ 109:     };
+ 110: 
+ 111:     cases.find.mockReturnValue(query);
+ 112: 
+ 113:     await expect(service.list('open', 'high', context)).resolves.toBe(rows);
+ 114: 
+ 115:     expect(cases.find).toHaveBeenCalledWith({
+ 116:       organizationId: orgA,
+ 117:       status: 'open',
+ 118:       severity: 'high',
+ 119:     });
+ 120:     expect(query.sort).toHaveBeenCalledWith({ updatedAt: -1 });
+ 121:     expect(query.limit).toHaveBeenCalledWith(500);
+ 122:   });
+ 123: 
+ 124:   it('rejects invalid status and severity filters before querying', async () => {
+ 125:     await expect(
+ 126:       service.list('invalid-status', undefined, context),
+ 127:     ).rejects.toThrow('Invalid status filter');
+ 128: 
+ 129:     await expect(
+ 130:       service.list(undefined, 'invalid-severity', context),
+ 131:     ).rejects.toThrow('Invalid severity filter');
+ 132: 
+ 133:     expect(cases.find).not.toHaveBeenCalled();
+ 134:   });
+ 135: 
+ 136:   it('loads a case and its events using organization-scoped queries', async () => {
+ 137:     const record = { _id: caseId, caseCode: 'CASE-001' };
+ 138:     const caseQuery = makeReadQuery(record);
+ 139:     const eventRows = [{ eventType: 'created' }];
+ 140:     const eventQuery = makeEventQuery(eventRows);
+ 141: 
+ 142:     cases.findOne.mockReturnValue(caseQuery);
+ 143:     events.find.mockReturnValue(eventQuery);
+ 144: 
+ 145:     const result = await service.get(caseId, context);
+ 146: 
+ 147:     expect(cases.findOne).toHaveBeenCalledWith({
+ 148:       _id: caseId,
+ 149:       organizationId: orgA,
+ 150:     });
+ 151:     expect(events.find).toHaveBeenCalledWith({
+ 152:       caseId,
+ 153:       organizationId: orgA,
+ 154:     });
+ 155:     expect(eventQuery.sort).toHaveBeenCalledWith({ createdAt: 1 });
+ 156:     expect(eventQuery.limit).toHaveBeenCalledWith(1000);
+ 157:     expect(result).toMatchObject({ _id: caseId, events: eventRows });
+ 158:   });
+ 159: 
+ 160:   it('does not return a case belonging to another organization', async () => {
+ 161:     cases.findOne.mockReturnValue(makeReadQuery(null));
+ 162: 
+ 163:     await expect(service.get(caseId, context)).rejects.toThrow(NotFoundException);
+ 164: 
+ 165:     expect(cases.findOne).toHaveBeenCalledWith({
+ 166:       _id: caseId,
+ 167:       organizationId: orgA,
+ 168:     });
+ 169:     expect(events.find).not.toHaveBeenCalled();
+ 170:   });
+ 171: 
+ 172:   it('creates a tenant-owned case, events and audit in one UnitOfWork session', async () => {
+ 173:     const created = makeRecord({
+ 174:       assignedTo: 'finance@example.com',
+ 175:       toObject: jest.fn(),
+ 176:     });
+ 177: 
+ 178:     cases.create.mockResolvedValue([created]);
+ 179: 
+ 180:     // The create operation reads the tenant-owned case back before returning.
+
+SPEC: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.controller.spec.ts
+   1: import { BadRequestException } from '@nestjs/common';
+   2: import { FinancialInvestigationController } from './financial-investigation.controller';
+   3: 
+   4: describe('FinancialInvestigationController tenant boundary', () => {
+   5:   const orgId = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+   6:   const userId = '111111111111111111111111';
+   7: 
+   8:   const context = {
+   9:     organizationId: orgId,
+  10:     userId,
+  11:     roles: ['owner'],
+  12:   };
+  13: 
+  14:   let controller: FinancialInvestigationController;
+  15:   let service: any;
+  16:   let organizationAccess: any;
+  17: 
+  18:   beforeEach(() => {
+  19:     service = {
+  20:       list: jest.fn().mockResolvedValue([]),
+  21:       create: jest.fn().mockResolvedValue({ investigationId: 'INV-1' }),
+  22:       update: jest.fn().mockResolvedValue({ investigationId: 'INV-1' }),
+  23:     };
+  24: 
+  25:     organizationAccess = {
+  26:       resolveContext: jest.fn().mockResolvedValue(context),
+  27:     };
+  28: 
+  29:     controller = new FinancialInvestigationController(
+  30:       service,
+  31:       organizationAccess,
+  32:     );
+  33:   });
+  34: 
+  35:   it('resolves membership and passes canonical context for list', async () => {
+  36:     const req = { user: { sub: userId, email: 'owner@example.com' } };
+  37: 
+  38:     await controller.list('2026-11', 'Open', req, orgId);
+  39: 
+  40:     expect(organizationAccess.resolveContext).toHaveBeenCalledWith(userId, orgId);
+  41:     expect(service.list).toHaveBeenCalledWith('2026-11', 'Open', context);
+  42:   });
+  43: 
+  44:   it('resolves membership and passes the authenticated actor for create', async () => {
+  45:     const req = { user: { sub: userId, email: ' OWNER@EXAMPLE.COM ' } };
+  46:     const dto = { title: 'Review missing receipt' };
+  47: 
+  48:     await controller.create(dto as any, req, orgId);
+  49: 
+  50:     expect(organizationAccess.resolveContext).toHaveBeenCalledWith(userId, orgId);
+  51:     expect(service.create).toHaveBeenCalledWith(
+  52:       dto,
+  53:       'owner@example.com',
+  54:       context,
+  55:     );
+  56:   });
+  57: 
+  58:   it('resolves membership and passes the authenticated actor for update', async () => {
+  59:     const req = { user: { sub: userId, email: ' OWNER@EXAMPLE.COM ' } };
+  60:     const dto = { status: 'Under investigation' };
+  61: 
+  62:     await controller.update('INV-1', dto as any, req, orgId);
+  63: 
+  64:     expect(organizationAccess.resolveContext).toHaveBeenCalledWith(userId, orgId);
+  65:     expect(service.update).toHaveBeenCalledWith(
+  66:       'INV-1',
+  67:       dto,
+  68:       'owner@example.com',
+  69:       context,
+  70:     );
+  71:   });
+  72: 
+  73:   it.each([
+  74:     ['userId', { userId }],
+  75:     ['id', { id: userId }],
+  76:   ])('accepts the authenticated identity fallback %s', async (_label, identity) => {
+  77:     const req = { user: { ...identity, email: 'owner@example.com' } };
+  78: 
+  79:     await controller.list(undefined, undefined, req, orgId);
+  80: 
+  81:     expect(organizationAccess.resolveContext).toHaveBeenCalledWith(userId, orgId);
+  82:   });
+  83: 
+  84:   it('rejects a missing authenticated user ID before service access', async () => {
+  85:     await expect(
+  86:       controller.list(undefined, undefined, { user: {} }, orgId),
+  87:     ).rejects.toThrow('Authenticated user ID is missing');
+  88: 
+  89:     expect(organizationAccess.resolveContext).not.toHaveBeenCalled();
+  90:     expect(service.list).not.toHaveBeenCalled();
+  91:   });
+  92: 
+  93:   it('rejects a missing organization header before service access', async () => {
+  94:     await expect(
+  95:       controller.list(undefined, undefined, { user: { sub: userId } }, undefined),
+  96:     ).rejects.toThrow('Set X-Organization-Id');
+  97: 
+  98:     expect(organizationAccess.resolveContext).not.toHaveBeenCalled();
+  99:     expect(service.list).not.toHaveBeenCalled();
+ 100:   });
+ 101: 
+ 102:   it('rejects a missing email for create', async () => {
+ 103:     await expect(
+ 104:       controller.create({} as any, { user: { sub: userId } }, orgId),
+ 105:     ).rejects.toThrow('Authenticated user email is missing');
+ 106: 
+ 107:     expect(service.create).not.toHaveBeenCalled();
+ 108:   });
+ 109: 
+ 110:   it('propagates membership rejection without calling the service', async () => {
+ 111:     organizationAccess.resolveContext.mockRejectedValue(
+ 112:       new BadRequestException('Membership is inactive'),
+ 113:     );
+ 114: 
+ 115:     await expect(
+ 116:       controller.list(undefined, undefined, { user: { sub: userId } }, orgId),
+ 117:     ).rejects.toThrow('Membership is inactive');
+ 118: 
+ 119:     expect(service.list).not.toHaveBeenCalled();
+ 120:   });
+ 121: });
+
+SPEC: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts
+   1: import { BadRequestException, NotFoundException } from '@nestjs/common';
+   2: import { FinancialInvestigationService } from './financial-investigation.service';
+   3: import { OrganizationContext } from '../organizations/organization-context';
+   4: 
+   5: describe('FinancialInvestigationService tenant isolation', () => {
+   6:   const orgA = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+   7:   const orgB = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+   8:   const investigationId = 'INV-2026-001';
+   9: 
+  10:   const context = {
+  11:     organizationId: orgA,
+  12:     userId: '111111111111111111111111',
+  13:     roles: ['owner'],
+  14:   } as OrganizationContext;
+  15: 
+  16:   const actor = ' OWNER@EXAMPLE.COM ';
+  17: 
+  18:   let model: any;
+  19:   let audit: any;
+  20:   let uow: any;
+  21:   let session: any;
+  22:   let service: FinancialInvestigationService;
+  23: 
+  24:   const validCreateDto = () => ({
+  25:     month: '2026-11',
+  26:     exceptionType: 'Missing receipt',
+  27:     sourceReference: 'TX-001',
+  28:     title: 'Review missing receipt',
+  29:     description: 'Investigate the missing supporting receipt.',
+  30:     priority: 'High',
+  31:     assignedTo: 'finance@example.com',
+  32:     dueDate: '2026-12-20T00:00:00.000Z',
+  33:     evidenceReference: 'DOC-001',
+  34:   });
+  35: 
+  36:   const makeDocument = (values: any) => {
+  37:     const document: any = {
+  38:       ...values,
+  39:       save: jest.fn().mockResolvedValue(undefined),
+  40:       toObject: jest.fn(() => {
+  41:         const { save, toObject, ...plain } = document;
+  42:         return { ...plain, history: [...(plain.history || [])] };
+  43:       }),
+  44:     };
+  45:     return document;
+  46:   };
+  47: 
+  48:   beforeEach(() => {
+  49:     model = {
+  50:       find: jest.fn(),
+  51:       findOne: jest.fn(),
+  52:       create: jest.fn(),
+  53:     };
+  54: 
+  55:     audit = {
+  56:       recordForTenant: jest.fn().mockResolvedValue(undefined),
+  57:     };
+  58: 
+  59:     session = {};
+  60: 
+  61:     uow = {
+  62:       run: jest.fn(async (work: any) => work(session)),
+  63:     };
+  64: 
+  65:     service = new FinancialInvestigationService(model, audit, uow);
+  66:   });
+  67: 
+  68:   it('requires a valid organization context before listing', async () => {
+  69:     await expect(
+  70:       service.list(undefined, undefined, undefined as any),
+  71:     ).rejects.toThrow();
+  72: 
+  73:     expect(model.find).not.toHaveBeenCalled();
+  74:   });
+  75: 
+  76:   it('scopes list filters to the resolved organization', async () => {
+  77:     const rows = [{ investigationId }];
+  78:     const query: any = {
+  79:       sort: jest.fn().mockReturnThis(),
+  80:       limit: jest.fn().mockReturnThis(),
+  81:       lean: jest.fn().mockResolvedValue(rows),
+  82:     };
+  83:     model.find.mockReturnValue(query);
+  84: 
+  85:     await expect(service.list('2026-11', 'Open', context)).resolves.toBe(rows);
+  86: 
+  87:     expect(model.find).toHaveBeenCalledWith({
+  88:       organizationId: orgA,
+  89:       month: '2026-11',
+  90:       status: 'Open',
+  91:     });
+  92:     expect(query.sort).toHaveBeenCalledWith({
+  93:       dueDate: 1,
+  94:       createdAt: -1,
+  95:     });
+  96:     expect(query.limit).toHaveBeenCalledWith(500);
+  97:   });
+  98: 
+  99:   it('rejects invalid month filters without querying the database', async () => {
+ 100:     await expect(
+ 101:       service.list('2026-13', undefined, context),
+ 102:     ).rejects.toThrow('month must use YYYY-MM format');
+ 103: 
+ 104:     expect(model.find).not.toHaveBeenCalled();
+ 105:   });
+ 106: 
+ 107:   it('creates a tenant-owned investigation and tenant audit in one session', async () => {
+ 108:     const created = makeDocument({
+ 109:       _id: 'mongo-id-1',
+ 110:       investigationId,
+ 111:       organizationId: orgA,
+ 112:       title: 'Review missing receipt',
+ 113:       month: '2026-11',
+ 114:       status: 'Open',
+ 115:       history: [],
+ 116:     });
+ 117: 
+ 118:     model.create.mockResolvedValue([created]);
+ 119: 
+ 120:     const dto: any = {
+ 121:       ...validCreateDto(),
+ 122:       organizationId: orgB,
+ 123:       tenantId: orgB,
+ 124:       investigationId: 'SPOOFED-ID',
+ 125:       status: 'Closed - reviewed',
+ 126:       history: [{ action: 'SPOOFED' }],
+ 127:       createdBy: 'attacker@example.com',
+ 128:     };
+ 129: 
+ 130:     await service.create(dto, actor, context);
+ 131: 
+ 132:     expect(uow.run).toHaveBeenCalledTimes(1);
+ 133:     expect(model.create).toHaveBeenCalledTimes(1);
+ 134: 
+ 135:     const [documents, options] = model.create.mock.calls[0];
+ 136:     expect(options).toEqual({ session });
+ 137:     expect(documents[0]).toMatchObject({
+ 138:       organizationId: orgA,
+ 139:       status: 'Open',
+ 140:       month: '2026-11',
+ 141:       exceptionType: 'Missing receipt',
+ 142:       title: 'Review missing receipt',
+ 143:     });
+ 144:     expect(documents[0].investigationId).toMatch(
+ 145:       /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+ 146:     );
+ 147:     expect(documents[0].tenantId).toBeUndefined();
+ 148:     expect(documents[0].history).toHaveLength(1);
+ 149:     expect(documents[0].history[0]).toMatchObject({
+ 150:       actor: 'owner@example.com',
+ 151:       action: 'CREATED',
+ 152:     });
+ 153: 
+ 154:     expect(audit.recordForTenant).toHaveBeenCalledWith(
+ 155:       {
+ 156:         tenantId: orgA,
+ 157:         actorEmail: 'owner@example.com',
+ 158:       },
+ 159:       'created',
+ 160:       'FinancialInvestigation',
+ 161:       investigationId,
+ 162:       expect.stringContaining('Opened investigation'),
+ 163:       expect.objectContaining({ organizationId: orgA }),
+ 164:       session,
+ 165:     );
+ 166:   });
+ 167: 
+ 168:   it('rejects invalid create month before opening a transaction', async () => {
+ 169:     const dto = { ...validCreateDto(), month: '2026-00' };
+ 170: 
+ 171:     await expect(service.create(dto as any, actor, context))
+ 172:       .rejects.toThrow('month must use YYYY-MM format');
+ 173: 
+ 174:     expect(uow.run).not.toHaveBeenCalled();
+ 175:     expect(model.create).not.toHaveBeenCalled();
+ 176:   });
+ 177: 
+ 178:   it('rejects missing actor email before writing', async () => {
+ 179:     await expect(
+ 180:       service.create(validCreateDto() as any, ' ', context),
+
+SPEC: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-registry-worker.service.spec.ts
+   1: import { BadRequestException } from '@nestjs/common';
+   2: import { Types } from 'mongoose';
+   3: import { OrganizationRegistryWorkerService } from './organization-registry-worker.service';
+   4: 
+   5: describe('OrganizationRegistryWorkerService', () => {
+   6:   let model: any;
+   7:   let service: OrganizationRegistryWorkerService;
+   8:   let query: any;
+   9: 
+  10:   const idA = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+  11:   const idB = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+  12:   const idC = 'cccccccccccccccccccccccc';
+  13: 
+  14:   function mockRows(rows: any[]) {
+  15:     query = {
+  16:       select: jest.fn().mockReturnThis(),
+  17:       sort: jest.fn().mockReturnThis(),
+  18:       limit: jest.fn().mockReturnThis(),
+  19:       lean: jest.fn().mockResolvedValue(rows),
+  20:     };
+  21: 
+  22:     model.find.mockReturnValue(query);
+  23:   }
+  24: 
+  25:   beforeEach(() => {
+  26:     model = {
+  27:       find: jest.fn(),
+  28:     };
+  29: 
+  30:     service = new OrganizationRegistryWorkerService(model);
+  31:   });
+  32: 
+  33:   it('uses a bounded default page and returns active organization IDs only', async () => {
+  34:     mockRows([
+  35:       { _id: new Types.ObjectId(idA), name: 'Private name A' },
+  36:       { _id: new Types.ObjectId(idB), name: 'Private name B' },
+  37:     ]);
+  38: 
+  39:     const result = await service.listActiveOrganizationIds();
+  40: 
+  41:     expect(model.find).toHaveBeenCalledWith({ status: 'active' });
+  42:     expect(query.select).toHaveBeenCalledWith({ _id: 1 });
+  43:     expect(query.sort).toHaveBeenCalledWith({ _id: 1 });
+  44:     expect(query.limit).toHaveBeenCalledWith(201);
+  45: 
+  46:     expect(result).toEqual({
+  47:       organizationIds: [idA, idB],
+  48:       nextCursor: null,
+  49:       hasMore: false,
+  50:     });
+  51: 
+  52:     expect(result).not.toHaveProperty('organizations');
+  53:     expect(JSON.stringify(result)).not.toContain('Private name');
+  54:   });
+  55: 
+  56:   it('uses the supplied cursor and returns a continuation cursor when another page exists', async () => {
+  57:     mockRows([
+  58:       { _id: new Types.ObjectId(idB) },
+  59:       { _id: new Types.ObjectId(idC) },
+  60:     ]);
+  61: 
+  62:     const result = await service.listActiveOrganizationIds({
+  63:       afterId: idA,
+  64:       limit: 1,
+  65:     });
+  66: 
+  67:     expect(model.find).toHaveBeenCalledWith({
+  68:       status: 'active',
+  69:       _id: { $gt: new Types.ObjectId(idA) },
+  70:     });
+  71: 
+  72:     expect(query.limit).toHaveBeenCalledWith(2);
+  73: 
+  74:     expect(result).toEqual({
+  75:       organizationIds: [idB],
+  76:       nextCursor: idB,
+  77:       hasMore: true,
+  78:     });
+  79:   });
+  80: 
+  81:   it('returns an empty terminal page when no active organizations remain', async () => {
+  82:     mockRows([]);
+  83: 
+  84:     const result = await service.listActiveOrganizationIds({
+  85:       afterId: idC,
+  86:       limit: 50,
+  87:     });
+  88: 
+  89:     expect(result).toEqual({
+  90:       organizationIds: [],
+  91:       nextCursor: null,
+  92:       hasMore: false,
+  93:     });
+  94:   });
+  95: 
+  96:   it('rejects invalid cursors before querying the model', async () => {
+  97:     await expect(
+  98:       service.listActiveOrganizationIds({ afterId: 'not-an-object-id' }),
+  99:     ).rejects.toThrow(BadRequestException);
+ 100: 
+ 101:     expect(model.find).not.toHaveBeenCalled();
+ 102:   });
+ 103: 
+ 104:   it.each([0, -1, 501, 1.5, NaN])(
+ 105:     'rejects invalid batch limits: %s',
+ 106:     async (limit) => {
+ 107:       await expect(
+ 108:         service.listActiveOrganizationIds({ limit }),
+ 109:       ).rejects.toThrow(BadRequestException);
+ 110: 
+ 111:       expect(model.find).not.toHaveBeenCalled();
+ 112:     },
+ 113:   );
+ 114: 
+ 115:   it('accepts the maximum supported batch size', async () => {
+ 116:     mockRows([]);
+ 117: 
+ 118:     await service.listActiveOrganizationIds({ limit: 500 });
+ 119: 
+ 120:     expect(query.limit).toHaveBeenCalledWith(501);
+ 121:   });
+ 122: });
+
+SPEC: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts
+   1: import { BadRequestException, ForbiddenException } from '@nestjs/common';
+   2: import { ProcurementController } from '../procurement/procurement.controller';
+   3: import { WorkforceController } from '../workforce/workforce.controller';
+   4: import { MaintenanceController } from '../maintenance/maintenance.controller';
+   5: import { RegistryPersistenceController } from '../registry-persistence/registry-persistence.controller';
+   6: 
+   7: describe('Tenant operation authorization controllers', () => {
+   8:   const requestedOrgId = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+   9:   const canonicalOrgId = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+  10:   const userId = '111111111111111111111111';
+  11: 
+  12:   const req: any = {
+  13:     user: {
+  14:       sub: userId,
+  15:       email: 'owner@example.com',
+  16:       role: 'owner',
+  17:     },
+  18:   };
+  19: 
+  20:   const context = {
+  21:     organizationId: canonicalOrgId,
+  22:     userId,
+  23:     roles: ['owner'],
+  24:   };
+  25: 
+  26:   const makeService = (names: string[]) =>
+  27:     names.reduce((result: any, name) => {
+  28:       result[name] = jest.fn().mockResolvedValue({});
+  29:       return result;
+  30:     }, {});
+  31: 
+  32:   const makeAccess = () => ({
+  33:     resolveContext: jest.fn().mockResolvedValue(context),
+  34:   });
+  35: 
+  36:   async function verifyEndpointMatrix(
+  37:     access: any,
+  38:     service: any,
+  39:     endpoints: Array<{
+  40:       name: string;
+  41:       serviceMethod: string;
+  42:       organizationArgumentIndex: number;
+  43:       invoke: () => Promise<any>;
+  44:     }>,
+  45:   ) {
+  46:     for (const endpoint of endpoints) {
+  47:       jest.clearAllMocks();
+  48: 
+  49:       await endpoint.invoke();
+  50: 
+  51:       expect(access.resolveContext).toHaveBeenCalledTimes(1);
+  52:       expect(access.resolveContext).toHaveBeenCalledWith(
+  53:         userId,
+  54:         requestedOrgId,
+  55:       );
+  56: 
+  57:       const calls = service[endpoint.serviceMethod].mock.calls;
+  58:       expect(calls).toHaveLength(1);
+  59:       expect(calls[0][endpoint.organizationArgumentIndex]).toBe(
+  60:         canonicalOrgId,
+  61:       );
+  62:     }
+  63:   }
+  64: 
+  65:   describe('ProcurementController', () => {
+  66:     let service: any;
+  67:     let access: any;
+  68:     let controller: ProcurementController;
+  69: 
+  70:     beforeEach(() => {
+  71:       service = makeService([
+  72:         'dashboard',
+  73:         'listSuppliers',
+  74:         'createSupplier',
+  75:         'updateSupplier',
+  76:         'listRequests',
+  77:         'createRequest',
+  78:         'updateRequest',
+  79:         'listOrders',
+  80:         'createOrder',
+  81:         'updateOrder',
+  82:         'listReceipts',
+  83:         'createReceipt',
+  84:       ]);
+  85:       access = makeAccess();
+  86:       controller = new ProcurementController(service, access);
+  87:     });
+  88: 
+  89:     it('resolves membership for all 12 operations and forwards the canonical organization ID', async () => {
+  90:       const body = { name: 'Test' };
+  91:       const endpoints = [
+  92:         { name: 'dashboard', serviceMethod: 'dashboard', organizationArgumentIndex: 0, invoke: () => controller.dashboard(req, requestedOrgId) },
+  93:         { name: 'suppliers', serviceMethod: 'listSuppliers', organizationArgumentIndex: 1, invoke: () => controller.suppliers(req, {}, requestedOrgId) },
+  94:         { name: 'createSupplier', serviceMethod: 'createSupplier', organizationArgumentIndex: 2, invoke: () => controller.createSupplier(body, req, requestedOrgId) },
+  95:         { name: 'updateSupplier', serviceMethod: 'updateSupplier', organizationArgumentIndex: 2, invoke: () => controller.updateSupplier('id-1', body, req, requestedOrgId) },
+  96:         { name: 'requests', serviceMethod: 'listRequests', organizationArgumentIndex: 0, invoke: () => controller.requests(req, requestedOrgId) },
+  97:         { name: 'createRequest', serviceMethod: 'createRequest', organizationArgumentIndex: 2, invoke: () => controller.createRequest(body, req, requestedOrgId) },
+  98:         { name: 'updateRequest', serviceMethod: 'updateRequest', organizationArgumentIndex: 2, invoke: () => controller.updateRequest('id-1', body, req, requestedOrgId) },
+  99:         { name: 'orders', serviceMethod: 'listOrders', organizationArgumentIndex: 0, invoke: () => controller.orders(req, requestedOrgId) },
+ 100:         { name: 'createOrder', serviceMethod: 'createOrder', organizationArgumentIndex: 2, invoke: () => controller.createOrder(body, req, requestedOrgId) },
+ 101:         { name: 'updateOrder', serviceMethod: 'updateOrder', organizationArgumentIndex: 2, invoke: () => controller.updateOrder('id-1', body, req, requestedOrgId) },
+ 102:         { name: 'receipts', serviceMethod: 'listReceipts', organizationArgumentIndex: 1, invoke: () => controller.receipts(req, 'order-1', requestedOrgId) },
+ 103:         { name: 'createReceipt', serviceMethod: 'createReceipt', organizationArgumentIndex: 2, invoke: () => controller.createReceipt(body, req, requestedOrgId) },
+ 104:       ];
+ 105: 
+ 106:       await verifyEndpointMatrix(access, service, endpoints);
+ 107:     });
+ 108: 
+ 109:     it('rejects a missing organization header before calling the service', async () => {
+ 110:       await expect(controller.dashboard(req, undefined)).rejects.toThrow(BadRequestException);
+ 111:       expect(access.resolveContext).not.toHaveBeenCalled();
+ 112:       expect(service.dashboard).not.toHaveBeenCalled();
+ 113:     });
+ 114: 
+ 115:     it('does not call the service when membership is rejected', async () => {
+ 116:       access.resolveContext.mockRejectedValue(new ForbiddenException());
+ 117: 
+ 118:       await expect(controller.createOrder({}, req, requestedOrgId)).rejects.toThrow(ForbiddenException);
+ 119: 
+ 120:       expect(service.createOrder).not.toHaveBeenCalled();
+ 121:     });
+ 122:   });
+ 123: 
+ 124:   describe('WorkforceController', () => {
+ 125:     let service: any;
+ 126:     let access: any;
+ 127:     let controller: WorkforceController;
+ 128: 
+ 129:     beforeEach(() => {
+ 130:       service = makeService([
+ 131:         'dashboard',
+ 132:         'listWorkers',
+ 133:         'createWorker',
+ 134:         'listTasks',
+ 135:         'createTask',
+ 136:         'updateTask',
+ 137:         'listEntries',
+ 138:         'createEntry',
+ 139:       ]);
+ 140:       access = makeAccess();
+ 141:       controller = new WorkforceController(service, access);
+ 142:     });
+ 143: 
+ 144:     it('resolves membership for all 8 operations and forwards the canonical organization ID', async () => {
+ 145:       const body = { name: 'Test' };
+ 146:       const endpoints = [
+ 147:         { name: 'dashboard', serviceMethod: 'dashboard', organizationArgumentIndex: 0, invoke: () => controller.dashboard(req, requestedOrgId) },
+ 148:         { name: 'workers', serviceMethod: 'listWorkers', organizationArgumentIndex: 0, invoke: () => controller.workers(req, requestedOrgId) },
+ 149:         { name: 'createWorker', serviceMethod: 'createWorker', organizationArgumentIndex: 2, invoke: () => controller.createWorker(body, req, requestedOrgId) },
+ 150:         { name: 'tasks', serviceMethod: 'listTasks', organizationArgumentIndex: 0, invoke: () => controller.tasks(req, requestedOrgId) },
+ 151:         { name: 'createTask', serviceMethod: 'createTask', organizationArgumentIndex: 2, invoke: () => controller.createTask(body, req, requestedOrgId) },
+ 152:         { name: 'updateTask', serviceMethod: 'updateTask', organizationArgumentIndex: 3, invoke: () => controller.updateTask('task-1', body, req, requestedOrgId) },
+ 153:         { name: 'entries', serviceMethod: 'listEntries', organizationArgumentIndex: 0, invoke: () => controller.entries(req, 'task-1', requestedOrgId) },
+ 154:         { name: 'createEntry', serviceMethod: 'createEntry', organizationArgumentIndex: 2, invoke: () => controller.createEntry(body, req, requestedOrgId) },
+ 155:       ];
+ 156: 
+ 157:       await verifyEndpointMatrix(access, service, endpoints);
+ 158:     });
+ 159: 
+ 160:     it('rejects a missing organization header before calling the service', async () => {
+ 161:       await expect(controller.workers(req, undefined)).rejects.toThrow(BadRequestException);
+ 162:       expect(access.resolveContext).not.toHaveBeenCalled();
+ 163:       expect(service.listWorkers).not.toHaveBeenCalled();
+ 164:     });
+ 165: 
+ 166:     it('does not call the service when membership is rejected', async () => {
+ 167:       access.resolveContext.mockRejectedValue(new ForbiddenException());
+ 168: 
+ 169:       await expect(controller.createTask({}, req, requestedOrgId)).rejects.toThrow(ForbiddenException);
+ 170: 
+ 171:       expect(service.createTask).not.toHaveBeenCalled();
+ 172:     });
+ 173:   });
+ 174: 
+ 175:   describe('MaintenanceController', () => {
+ 176:     let service: any;
+ 177:     let access: any;
+ 178:     let controller: MaintenanceController;
+ 179: 
+ 180:     beforeEach(() => {
+
+========== 5. SERVICE METHOD MAP ==========
+L20: constructor(@InjectModel(CaseEvidence.name) private evidence:Model<CaseEvidence>,@InjectModel(CaseEvidenceEvent.name) private events:Model<CaseEvidenceEvent>,@InjectModel(FinancialInvestigationCase.name) private cases:Model<FinancialInvestigationCase>,@InjectModel(EvidenceRecoveryIncident.name) private incidents:Model<EvidenceRecoveryIncident>,@InjectModel(RecoveryEscalationEvent.name) private escalationEvents:Model<RecoveryEscalationEvent>,@InjectModel(RecoverySchedulerState.name) private schedulerState:Model<RecoverySchedulerState>){}
+L21: onModuleInit(){
+L22: if(process.env.RECOVERY_ESCALATION_SCHEDULER_ENABLED!=='true')return;
+L27: onModuleDestroy(){if(this.schedulerTimer)clearInterval(this.schedulerTimer)}
+L28: async getRecoverySchedulerStatus(){
+L38: catch(err:any){if(err?.code===11000)return;throw err}
+L39: if(!claimed||claimed.ownerToken!==this.schedulerInstance)return;
+L51: if(buffer.length>=5&&buffer.subarray(0,5).toString('ascii')==='%PDF-')return 'application/pdf';
+L52: if(buffer.length>=8&&buffer.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))return 'image/png';
+L53: if(buffer.length>=3&&buffer[0]===0xff&&buffer[1]===0xd8&&buffer[2]===0xff)return 'image/jpeg';
+L56: async uploadFile(caseId:string,evidenceCode:string,description:string|undefined,actor:string,file:any,rawContext:OrganizationContext){
+L58: if(!caseId?.trim()||!evidenceCode?.trim())throw new BadRequestException('caseId and evidenceCode are required');
+L59: if(!file?.buffer?.length)throw new BadRequestException('A file is required');
+L60: if(file.buffer.length>10*1024*1024)throw new BadRequestException('Maximum file size is 10 MB');
+L75: if(record){try{await this.evidence.deleteOne(organizationFilter(context,{_id:record._id}))}catch{}}
+L80: async downloadFile(id:string,rawContext:OrganizationContext){
+L83: if(!r)throw new NotFoundException('Evidence not found');
+L84: if(r.status!=='active')throw new BadRequestException('Only active evidence can be downloaded');
+L89: if(actual!==r.sha256||bytes.length!==r.sizeBytes){
+L97: async listEscalationEvents(limit=100, filters:any={}){
+L101: if(['queued','suppressed','failed','sent','logged_only'].includes(status))query.deliveryStatus=status;
+L103: if(incidentCode)query.incidentCode={$regex:incidentCode.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'$options':'i'};
+L105: if((from&&!Number.isNaN(from.getTime()))||(to&&!Number.isNaN(to.getTime()))){query.createdAt={};if(from&&!Number.isNaN(from.getTime()))query.createdAt.$gte=from;if(to&&!Number.isNaN(to.getTime()))query.createdAt.$lte=to;}
+L108: async getNotificationAuditSummary(){
+L122: async getNotificationProviderHealth(){
+L125: if(raw){try{const u=new URL(raw);configured=['https:','http:'].includes(u.protocol);secure=u.protocol==='https:';host=u.host;if(!configured)configurationError='Only HTTPS endpoints are permitted, except localhost HTTP for development.';if(u.protocol==='http:'&&!['localhost','127.0.0.1','::1'].includes(u.hostname)){secure=false;configurationError='HTTP is only permitted for localhost development.';}}catch{configurationError='Configured webhook URL is invalid.'}}
+L135: async replayFailedNotification(id:string,actor:string,reason:string){
+L139: if(!updated)throw new ConflictException('Notification status changed during replay; refresh and review the event.');
+L142: async getNotificationDeliveryStatus(){
+L152: async processQueuedNotifications(actor:string,limit=25){
+L156: if(!endpoint)return {provider:'internal_log_only',processed:0,sent:0,failed:0,skipped:true,note:'Set RECOVERY_NOTIFICATION_WEBHOOK_URL to enable delivery.'};
+L158: if(!['https:','http:'].includes(parsed.protocol)|| (parsed.protocol==='http:'&&!['localhost','127.0.0.1','::1'].includes(parsed.hostname)))return {provider:'webhook',processed:0,sent:0,failed:0,skipped:true,error:'Webhook must use HTTPS. HTTP is allowed only for localhost testing.'};
+L163: for(const item of batch){
+L165: if(!claim)continue;
+L172: if(!response.ok)throw new Error(`Provider returned HTTP ${response.status}`);
+L181: async retryFailedNotifications(limit=25){
+L187: async runRecoveryEscalationEvaluation(actor:string,daysAhead=7){
+L193: for(const r of incidents){
+L198: if(overdue&&r.severity==='critical')alertType='critical_overdue';
+L203: if(!alertType)continue;
+L215: for(const event of proposed){
+L217: catch(err:any){if(err?.code===11000){duplicates++;continue}throw err}
+L221: async getRecoveryAlerts(daysAhead=7){
+L226: for(const r of incidents){
+L229: if(due&&!Number.isNaN(due.getTime())&&due<now)overdue.push({...item,daysOverdue:Math.floor((now.getTime()-due.getTime())/(24*60*60*1000))});
+L231: if(['critical','high'].includes(r.severity))criticalOpen.push(item);
+L232: if(r.status==='awaiting_approval')awaitingApproval.push(item);
+L233: if(!r.assignedTo?.trim())unassigned.push(item);
+L238: for(const list of [overdue,dueSoon,criticalOpen,awaitingApproval,unassigned])list.sort(priority);
+L241: async listRecoveryIncidents(status?:string){
+L243: if(status&&!allowed.includes(status))throw new BadRequestException('Invalid incident status');
+L246: async createRecoveryIncident(dto:any,actor:string){
+L247: if(!dto?.incidentCode?.trim()||!dto?.title?.trim()||!dto?.description?.trim())throw new BadRequestException('Incident code, title and description are required');
+L249: if(dto.caseId&&!await this.cases.findById(dto.caseId).lean())throw new NotFoundException('Linked investigation case not found');
+L250: if(dto.evidenceId&&!await this.evidence.findById(dto.evidenceId).lean())throw new NotFoundException('Linked evidence record not found');
+L252: return (await this.incidents.create({incidentCode:dto.incidentCode.trim(),title:dto.title.trim(),description:dto.description.trim(),severity,status:'open',caseId:dto.caseId||undefined,evidenceId:dto.evidenceId||undefined,createdBy:actor,assignedTo:dto.assignedTo?.trim()||undefined,dueDate:dto.dueDate?new Date(dto.dueDate):undefined,recordVersion:1,history})).toObject();
+L254: async updateRecoveryIncident(id:string,dto:any,actor:string){
+L256: if(dto.expectedVersion!==undefined&&Number(dto.expectedVersion)!==r.recordVersion)throw new ConflictException('Incident changed. Refresh and retry.');
+L257: if(r.status==='closed')throw new ConflictException('Closed incidents cannot be changed; create a follow-up incident if needed.');
+L259: if(dto.assignedTo!==undefined&&dto.assignedTo!==r.assignedTo){r.assignedTo=String(dto.assignedTo).trim()||undefined;changes.push('assignment updated')}
+L260: if(dto.dueDate!==undefined){r.dueDate=dto.dueDate?new Date(dto.dueDate):undefined;changes.push('deadline updated')}
+L261: if(dto.resolutionSummary!==undefined&&String(dto.resolutionSummary).trim()){r.resolutionSummary=String(dto.resolutionSummary).trim();changes.push('resolution summary updated')}
+L262: if(dto.status!==undefined){
+L264: if(!allowed.includes(dto.status))throw new BadRequestException('Invalid incident status');
+L265: if(dto.status==='closed')throw new BadRequestException('Use the close action with a documented reason and required independent approval.');
+L266: if(dto.status!==r.status){r.status=dto.status;changes.push('status changed')}
+L268: if(!changes.length)throw new BadRequestException('No changes supplied');
+L272: async approveRecoveryIncident(id:string,actor:string,reason:string){
+L273: if(!reason?.trim())throw new BadRequestException('Approval reason is required');
+L275: if(r.status!=='awaiting_approval')throw new BadRequestException('Incident must be awaiting approval');
+L276: if(r.createdBy===actor||r.assignedTo===actor)throw new BadRequestException('Creator or assigned owner cannot independently approve closure');
+L281: async closeRecoveryIncident(id:string,actor:string,reason:string,resolutionSummary:string){
+L282: if(!reason?.trim()||!resolutionSummary?.trim())throw new BadRequestException('Closure reason and resolution summary are required');
+L284: if(r.status==='closed')throw new ConflictException('Incident is already closed');
+L285: if(['critical','high'].includes(r.severity)&&(!r.approvedBy||r.approvedBy===actor||r.approvedBy===r.createdBy))throw new BadRequestException('Critical/high incidents require an independent closure approval before closure');
+L290: async storageHealth(){
+L300: async reconcileStorage(apply:boolean,actor:string){
+L311: for(const rec of bounded as any[]){
+L313: if(!key||!diskFiles.has(key)){missing.push({evidenceId:String(rec._id),evidenceCode:rec.evidenceCode,storedFileName:key,status:rec.status});continue}
+L314: if(rec.status==='active'){
+L318: if(hash!==rec.sha256||bytes.length!==rec.sizeBytes||meta.size!==rec.sizeBytes){
+L326: if(apply){
+L327: for(const item of corrupt){
+L329: if(rec&&rec.status==='active'){
+L335: for(const item of missing){
+L337: if(rec&&rec.status==='active'){
+L346: async list(caseId:string,rawContext:OrganizationContext){
+L348: if(!caseId?.trim())throw new BadRequestException('caseId is required');
+L349: if(!await this.cases.findOne(organizationFilter(context,{_id:caseId})).lean())throw new NotFoundException('Investigation case not found');
+L352: async history(id:string,rawContext:OrganizationContext){
+L355: if(!evidence)throw new NotFoundException('Evidence not found');
+L359: async review(id:string,actor:string,reason:string,description:string|undefined,rawContext:OrganizationContext){
+L361: if(!reason?.trim())throw new BadRequestException('Review reason required');
+L363: if(!r)throw new NotFoundException('Evidence not found');
+L364: if(r.status!=='active')throw new BadRequestException('Only active evidence can be reviewed');
+L365: if(description?.trim())r.description=description.trim();
+L370: async quarantine(id:string,actor:string,reason:string,rawContext:OrganizationContext){
+L372: if(!reason?.trim())throw new BadRequestException('Quarantine reason required');
+L374: if(!r)throw new NotFoundException('Evidence not found');
+L375: if(r.status==='quarantined')throw new BadRequestException('Already quarantined');
+
+========== 6. CONTROLLER SOURCE ==========
+   1: import {Body,Controller,Get,Param,Post,Patch,Query,Req,Headers,UploadedFile,UseInterceptors,Res,BadRequestException,ForbiddenException} from '@nestjs/common';
+   2: import {FileInterceptor} from '@nestjs/platform-express';
+   3: import {memoryStorage} from 'multer';
+   4: import type {Response} from 'express';
+   5: import {Roles} from '../auth/roles.decorator';
+   6: import {CaseEvidenceService} from './case-evidence.service';
+   7: import {OrganizationAccessService} from '../organizations/organization-access.service';
+   8: import {OrganizationContext} from '../organizations/organization-context';
+   9: import {QuarantineEvidenceDto,ReviewEvidenceDto} from './dto';
+  10: @Controller('case-evidence') @Roles('owner')
+  11: export class CaseEvidenceController {
+  12:  constructor(private service:CaseEvidenceService,private organizationAccess:OrganizationAccessService){}
+  13:  @Post('upload')
+  14:  @UseInterceptors(FileInterceptor('file',{storage:memoryStorage(),limits:{fileSize:10*1024*1024,files:1}}))
+  15:  async upload(@UploadedFile() file:any,@Body() body:any,@Req() req:any,@Headers('x-organization-id') organizationId?:string){
+  16:   if(!file)throw new BadRequestException('A file is required');
+  17:   const context=await this.evidenceContext(req,organizationId);
+  18:   return this.service.uploadFile(String(body.caseId||''),String(body.evidenceCode||''),body.description,this.evidenceActor(req),file,context);
+  19:  }
+  20:  @Get(':id/download')
+  21:  async download(@Param('id') id:string,@Res({passthrough:true}) res:Response,@Req() req:any,@Headers('x-organization-id') organizationId?:string){
+  22:   const context=await this.evidenceContext(req,organizationId);
+  23:   const result=await this.service.downloadFile(id,context);
+  24:   res.setHeader('Content-Type',result.mimeType);
+  25:   res.setHeader('Content-Disposition','attachment; filename="'+result.fileName.replace(/["\\\\\\r\\n]/g,'_')+'"');
+  26:   res.setHeader('X-Content-Type-Options','nosniff');
+  27:   res.setHeader('Cache-Control','no-store');
+  28:   return result.stream;
+  29:  }
+  30:  @Get('recovery-escalations/provider-health')
+  31:  recoveryProviderHealth(){return this.service.getNotificationProviderHealth()}
+  32:  @Post('recovery-escalations/events/:id/replay')
+  33:  replayRecoveryNotification(@Param('id') id:string,@Body() body:any,@Req() req:any){return this.service.replayFailedNotification(id,this.actor(req),body?.reason)}
+  34:  @Get('recovery-escalations/scheduler-status')
+  35:  recoverySchedulerStatus(){return this.service.getRecoverySchedulerStatus()}
+  36:  @Post('recovery-escalations/run')
+  37:  runRecoveryEscalations(@Body() body:any,@Req() req:any){return this.service.runRecoveryEscalationEvaluation(this.actor(req),body?.daysAhead===undefined?7:Number(body.daysAhead))}
+  38:  @Get('recovery-escalations/events')
+  39:  recoveryEscalationEvents(@Query('limit') limit?:string,@Query('status') status?:string,@Query('incidentCode') incidentCode?:string,@Query('from') from?:string,@Query('to') to?:string){return this.service.listEscalationEvents(limit===undefined?100:Number(limit),{status,incidentCode,from,to})}
+  40:  @Get('recovery-escalations/audit-summary')
+  41:  recoveryNotificationAuditSummary(){return this.service.getNotificationAuditSummary()}
+  42:  @Get('recovery-escalations/delivery-status')
+  43:  recoveryDeliveryStatus(){return this.service.getNotificationDeliveryStatus()}
+  44:  @Post('recovery-escalations/deliver')
+  45:  deliverRecoveryNotifications(@Body() body:any,@Req() req:any){return this.service.processQueuedNotifications(this.actor(req),body?.limit===undefined?25:Number(body.limit))}
+  46:  @Post('recovery-escalations/retry-failed')
+  47:  retryFailedRecoveryNotifications(@Body() body:any){return this.service.retryFailedNotifications(body?.limit===undefined?25:Number(body.limit))}
+  48:  @Get('recovery-alerts')
+  49:  recoveryAlerts(@Query('daysAhead') daysAhead?:string){return this.service.getRecoveryAlerts(daysAhead===undefined?7:Number(daysAhead))}
+  50:  @Get('recovery-incidents')
+  51:  recoveryIncidents(@Query('status') status?:string){return this.service.listRecoveryIncidents(status)}
+  52:  @Post('recovery-incidents')
+  53:  createRecoveryIncident(@Body() body:any,@Req() req:any){return this.service.createRecoveryIncident(body,this.actor(req))}
+  54:  @Patch('recovery-incidents/:id')
+  55:  updateRecoveryIncident(@Param('id') id:string,@Body() body:any,@Req() req:any){return this.service.updateRecoveryIncident(id,body,this.actor(req))}
+  56:  @Post('recovery-incidents/:id/approve')
+  57:  approveRecoveryIncident(@Param('id') id:string,@Body('reason') reason:string,@Req() req:any){return this.service.approveRecoveryIncident(id,this.actor(req),reason)}
+  58:  @Post('recovery-incidents/:id/close')
+  59:  closeRecoveryIncident(@Param('id') id:string,@Body() body:any,@Req() req:any){return this.service.closeRecoveryIncident(id,this.actor(req),body.reason,body.resolutionSummary)}
+  60:  @Get('operations/health')
+  61:  storageHealth(){return this.service.storageHealth()}
+  62:  @Post('operations/reconcile')
+  63:  reconcile(@Body() body:any,@Req() req:any){
+  64:   const apply=body?.apply===true;
+  65:   return this.service.reconcileStorage(apply,this.actor(req));
+  66:  }
+  67:  @Get() async list(@Query('caseId') caseId:string,@Req() req:any,@Headers('x-organization-id') organizationId?:string){const context=await this.evidenceContext(req,organizationId);return this.service.list(caseId,context)}
+  68:  @Get(':id/history') async history(@Param('id') id:string,@Req() req:any,@Headers('x-organization-id') organizationId?:string){const context=await this.evidenceContext(req,organizationId);return this.service.history(id,context)}
+  69:  @Post(':id/review') async review(@Param('id') id:string,@Body() dto:ReviewEvidenceDto,@Req() req:any,@Headers('x-organization-id') organizationId?:string){const context=await this.evidenceContext(req,organizationId);return this.service.review(id,this.evidenceActor(req),dto.reason,dto.description,context)}
+  70:  @Post(':id/quarantine') async quarantine(@Param('id') id:string,@Body() dto:QuarantineEvidenceDto,@Req() req:any,@Headers('x-organization-id') organizationId?:string){const context=await this.evidenceContext(req,organizationId);return this.service.quarantine(id,this.evidenceActor(req),dto.reason,context)}
+  71:  private async evidenceContext(req:any,organizationId?:string):Promise<OrganizationContext>{
+  72:   const user=req.user||{};
+  73:   const userId=user.sub||user.userId||user.id;
+  74:   if(!userId)throw new BadRequestException('Authenticated user ID is missing');
+  75:   if(!organizationId?.trim())throw new BadRequestException('Set X-Organization-Id to an organization you belong to');
+  76:   const context=await this.organizationAccess.resolveContext(String(userId),organizationId.trim());
+  77:   if(!context.roles?.includes('owner'))throw new ForbiddenException('Owner membership is required in the selected organization');
+  78:   return context;
+  79:  }
+  80:  private evidenceActor(req:any):string{
+  81:   const email=String(req.user?.email||'').trim().toLowerCase();
+  82:   if(!email)throw new BadRequestException('Authenticated user email is missing');
+  83:   return email;
+  84:  }
+  85:  private actor(req:any){const u=req.user||{};return String(u.email||u.username||u.sub||'unknown').toLowerCase()}
+  86: }
+
+========== 7. SOURCE HASHES ==========
+src\case-evidence\case-evidence.service.ts : 5326B2FC649C6F15D6281E1A5C3B5655B96A598ACA47514AD302D94C99F41089
+src\case-evidence\case-evidence.controller.ts : 61262FE59BC0F6353E8969C0184685F9E60C6769AB687EF454380C35E63BCB94
+src\case-evidence\case-evidence.module.ts : BC6BDB22F0D77D5B2A5E5D981082C77BF7BF95BD9DB9CEE09D3DD9FC1C01A896

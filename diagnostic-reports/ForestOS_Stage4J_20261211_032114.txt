@@ -1,0 +1,1416 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261211032114
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\katon\AppData\Local\Programs\Microsoft VS Code\fd90a6deb0\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 12800
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+
+========== STAGE 4J: MONGOOSE MODEL IDENTITY AUDIT ==========
+Project: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity
+Started: 2026-12-11 03:21:14
+
+--- 1. Git working-tree status (read-only) ---
+
+
+--- 2. Management FieldTask schema ---
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
+
+export type FieldTaskDocument = HydratedDocument<FieldTask>;
+
+@Schema({ timestamps: true })
+export class FieldTask {
+  @Prop({ required: true, index: true })
+  organizationId!: string;
+
+  @Prop({ required: true, trim: true })
+  taskId!: string;
+
+  @Prop({ required: true, trim: true })
+  title!: string;
+
+  @Prop({
+    required: true,
+    enum: ['Forestry', 'Beekeeping', 'Finance', 'Sales', 'Admin', 'Compliance'],
+  })
+  workstream!: string;
+
+  @Prop({ required: true, trim: true })
+  responsiblePerson!: string;
+
+  @Prop({ required: true })
+  dueDate!: Date;
+
+  @Prop({ enum: ['High', 'Medium', 'Low'], default: 'Medium' })
+  priority!: string;
+
+  @Prop({
+    enum: ['Not started', 'In progress', 'Blocked', 'Completed', 'Cancelled'],
+    default: 'Not started',
+  })
+  status!: string;
+
+  @Prop()
+  completedDate?: Date;
+
+  @Prop({ min: 0, default: 0 })
+  budgetUgx!: number;
+
+  @Prop({ min: 0, default: 0 })
+  actualCostUgx!: number;
+
+  @Prop()
+  evidenceReference?: string;
+
+  @Prop()
+  notes?: string;
+}
+
+export const FieldTaskSchema = SchemaFactory.createForClass(FieldTask);
+
+// Scope uniqueness to the org â€” two farms can both have a task called TASK-001.
+FieldTaskSchema.index(
+  { organizationId: 1, taskId: 1 },
+  { unique: true, name: 'uniq_task_id_per_org' },
+);
+
+FieldTaskSchema.index({ organizationId: 1, status: 1 });
+FieldTaskSchema.index({ organizationId: 1, dueDate: 1 });
+
+
+
+
+// import {Prop,Schema,SchemaFactory} from '@nestjs/mongoose';
+// @Schema({timestamps:true}) export class FieldTask {
+//  @Prop({required:true,unique:true,trim:true}) taskId!:string; @Prop({required:true,trim:true}) title!:string;
+//  @Prop({required:true,enum:['Forestry','Beekeeping','Finance','Sales','Admin','Compliance']}) workstream!:string;
+//  @Prop({required:true,trim:true}) responsiblePerson!:string; @Prop({required:true}) dueDate!:Date;
+//  @Prop({enum:['High','Medium','Low'],default:'Medium'}) priority!:string;
+//  @Prop({enum:['Not started','In progress','Blocked','Completed','Cancelled'],default:'Not started'}) status!:string;
+//  @Prop() completedDate?:Date; @Prop({min:0,default:0}) budgetUgx!:number; @Prop({min:0,default:0}) actualCostUgx!:number;
+//  @Prop() evidenceReference?:string; @Prop() notes?:string;
+// }
+// export const FieldTaskSchema=SchemaFactory.createForClass(FieldTask);
+
+--- 3. Field-workforce FieldTask schema ---
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+
+@Schema({ timestamps: true })
+export class FieldWorker {
+  @Prop({ required: true, index: true }) organizationId!: string;
+  @Prop({ required: true, trim: true }) workerId!: string;
+  @Prop({ required: true, trim: true, maxlength: 120 }) displayName!: string;
+  @Prop({ trim: true, lowercase: true }) email?: string;
+  @Prop({ trim: true }) phone?: string;
+  @Prop({ enum: ['Active', 'Inactive'], default: 'Active' }) status!: string;
+  @Prop({ trim: true }) skills?: string;
+  @Prop({ required: true }) createdBy!: string;
+  @Prop({ required: true }) updatedBy!: string;
+}
+export const FieldWorkerSchema = SchemaFactory.createForClass(FieldWorker);
+FieldWorkerSchema.index({ organizationId: 1, workerId: 1 }, { unique: true });
+FieldWorkerSchema.index({ organizationId: 1, status: 1, displayName: 1 });
+
+@Schema({ timestamps: true })
+export class FieldTask {
+  @Prop({ required: true, index: true }) organizationId!: string;
+  @Prop({ required: true, trim: true }) taskId!: string;
+  @Prop({ required: true, trim: true, maxlength: 180 }) title!: string;
+  @Prop({ trim: true, maxlength: 4000 }) description?: string;
+  @Prop({ enum: ['Low', 'Medium', 'High', 'Critical'], default: 'Medium' }) priority!: string;
+  @Prop({ enum: ['Assigned', 'Accepted', 'In progress', 'Blocked', 'Submitted', 'Approved', 'Rejected', 'Cancelled'], default: 'Assigned' }) status!: string;
+  @Prop({ required: true, index: true }) workerId!: string;
+  @Prop({ trim: true }) apiaryActionId?: string;
+  @Prop() dueDate?: Date;
+  @Prop() startedAt?: Date;
+  @Prop() submittedAt?: Date;
+  @Prop() reviewedAt?: Date;
+  @Prop({ trim: true, maxlength: 2000 }) completionNotes?: string;
+  @Prop({ type: [String], default: [] }) evidenceReferences!: string[];
+  @Prop({ trim: true, maxlength: 1000 }) reviewNotes?: string;
+  @Prop({ required: true }) createdBy!: string;
+  @Prop({ required: true }) updatedBy!: string;
+}
+export const FieldTaskSchema = SchemaFactory.createForClass(FieldTask);
+FieldTaskSchema.index({ organizationId: 1, taskId: 1 }, { unique: true });
+FieldTaskSchema.index({ organizationId: 1, workerId: 1, status: 1, dueDate: 1 });
+FieldTaskSchema.index({ organizationId: 1, apiaryActionId: 1 });
+
+@Schema({ timestamps: true })
+export class FieldTaskEvent {
+  @Prop({ required: true, index: true }) organizationId!: string;
+  @Prop({ required: true, index: true }) taskId!: string;
+  @Prop({ required: true }) eventType!: string;
+  @Prop({ required: true }) actorId!: string;
+  @Prop({ type: Object }) details?: Record<string, unknown>;
+  @Prop({ trim: true, maxlength: 1000 }) note?: string;
+}
+export const FieldTaskEventSchema = SchemaFactory.createForClass(FieldTaskEvent);
+FieldTaskEventSchema.index({ organizationId: 1, taskId: 1, createdAt: -1 });
+
+--- 4. Every FieldTask model registration and injection ---
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.module.ts:24
+MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.schema.ts:4
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.schema.ts:31
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.schema.ts:54
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.schema.ts:84
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\financial-reports.service.spec.ts:34
+MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\journal-sequence.schema.ts:3
+@Schema({ timestamps: false })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\periods.service.spec.ts:35
+MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.spec.ts:48
+MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\trial-balance.service.spec.ts:32
+MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\alert-center\alert-center.module.ts:12
+imports:[MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\alert-center\alert.schema.ts:4
+@Schema({timestamps:true})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary\apiary-gl.service.spec.ts:55
+MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.module.ts:12
+MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.schema.ts:3
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.schema.ts:25
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-intelligence\apiary-intelligence.module.ts:10
+imports: [MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-operations\apiary-operation.schema.ts:3
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-operations\apiary-operation.schema.ts:21
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-operations\apiary-operations.module.ts:11
+MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.module.ts:10
+MongooseModule.forFeature([{ name: AuditEvent.name, schema: AuditEventSchema }]),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.schema.ts:5
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\auth\auth.module.ts:9
+@Module({imports:[MongooseModule.forFeature([{name:User.name,schema:UserSchema}]),JwtModule.register({secret:resolveJwtSecret(process.env),signOptions:{expiresIn:'8h'}})],controllers:[AuthController],providers:[AuthGuard,{provide:APP_GUARD,useClass:AuthGuard}],exports:[JwtModule]})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\auth\user.schema.ts:4
+@Schema({timestamps:true})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\backup-continuity\backup-continuity.module.ts:6
+@Module({imports:[MongooseModule.forFeature([{name:BackupRecord.name,schema:BackupRecordSchema}])],controllers:[BackupContinuityController],providers:[BackupContinuityService]})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\backup-continuity\backup-record.schema.ts:4
+@Schema({timestamps:true})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets.module.ts:12
+MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets.schema.ts:8
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets.schema.ts:35
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.module.ts:9
+@Module({imports:[MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.schema.ts:3
+@Schema({timestamps:true})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.schema.ts:15
+@Schema({timestamps:true})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.module.ts:9
+@Module({imports:[MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.schema.ts:3
+@Schema({timestamps:true})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\spend-evidence-event.schema.ts:4
+@Schema({ timestamps: true, versionKey: false })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence-event.schema.ts:2
+@Schema({timestamps:true,versionKey:false})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.module.ts:14
+@Module({imports:[CommonModule,AuditModule,OrganizationsModule,MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.schema.ts:2
+@Schema({timestamps:true,versionKey:false})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\evidence-recovery-incident.schema.ts:2
+@Schema({timestamps:true,versionKey:false})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\recovery-escalation-event.schema.ts:2
+@Schema({timestamps:true,versionKey:false})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\recovery-scheduler-state.schema.ts:4
+@Schema({timestamps:true,collection:'recovery_scheduler_state'})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.module.ts:18
+MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.schema.ts:4
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.schema.ts:25
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.schema.ts:71
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.module.ts:15
+imports:[MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-action.schema.ts:4
+@Schema({ timestamps: true, collection: 'corrective_actions' })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.module.ts:7
+@Module({imports:[MongooseModule.forFeature([{name:CorrectiveAction.name,schema:CorrectiveActionSchema},{name:FieldInspection.name,schema:FieldInspectionSchema}])],controllers:[CorrectiveActionsController],providers:[CorrectiveActionsService]})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cost-intelligence\cost-intelligence.module.ts:9
+imports: [MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cost-intelligence\cost-intelligence.schema.ts:4
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cost-intelligence\cost-intelligence.schema.ts:24
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.module.ts:15
+MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.module.ts:19
+{ name: FieldTask.name, schema: FieldTaskSchema },
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.module.ts:42
+//   imports: [MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.module.ts:46
+//     { name: FieldTask.name, schema: FieldTaskSchema },
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:22
+@InjectModel(FieldTask.name) private tasks: Model<FieldTask>,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:124
+//     @InjectModel(FieldTask.name) private tasks: Model<FieldTask>,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.module.ts:11
+@Module({imports:[MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\evidence\evidence.module.ts:11
+MongooseModule.forFeature([{ name: Evidence.name, schema: EvidenceSchema }]),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\evidence\evidence.module.ts:22
+// @Module({imports:[MongooseModule.forFeature([{name:Evidence.name,schema:EvidenceSchema}]),AuditModule],controllers:[EvidenceController],providers:[EvidenceService]}) export class EvidenceModule{}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\evidence\evidence.schema.ts:6
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\evidence\evidence.schema.ts:42
+// @Schema({timestamps:true})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\farm-map\farm-map.module.ts:7
+imports:[MongooseModule.forFeature([{name:FarmMapFeature.name,schema:FarmMapFeatureSchema}])],
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\farm-map\farm-map.schema.ts:5
+@Schema({ timestamps: true, collection: 'farm_map_features' })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\evidence-access-event.schema.ts:6
+@Schema({ timestamps: true, collection: 'evidence_access_events' })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.module.ts:12
+imports: [MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.module.ts:14
+{ name: FieldTask.name, schema: FieldTaskSchema },
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.schema.ts:3
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.service.ts:17
+@InjectModel(FieldTask.name) private readonly tasks: Model<FieldTask>,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspection.schema.ts:6
+@Schema({ timestamps: true, collection: 'field_inspections' })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.module.ts:8
+imports: [MongooseModule.forFeature([{ name: FieldInspection.name, schema: FieldInspectionSchema }])],
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-logs\field-log.schema.ts:2
+@Schema({timestamps:true})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-logs\field-logs.module.ts:2
+@Module({imports:[MongooseModule.forFeature([{name:FieldLog.name,schema:FieldLogSchema}])],controllers:[FieldLogsController],providers:[FieldLogsService]}) export class FieldLogsModule{}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-navigation\field-navigation.module.ts:8
+imports: [MongooseModule.forFeature([{ name: FieldNavigationRecord.name, schema: FieldNavigationSchema }])],
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-navigation\field-navigation.schema.ts:6
+@Schema({ timestamps: true, collection: 'field_navigation_records' })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-verification\field-verification.module.ts:6
+@Module({imports:[MongooseModule.forFeature([{name:FieldVerification.name,schema:FieldVerificationSchema}])],controllers:[FieldVerificationController],providers:[FieldVerificationService],exports:[FieldVerificationService]})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-verification\field-verification.schema.ts:4
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.module.ts:10
+imports: [MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.module.ts:12
+{ name: FieldTask.name, schema: FieldTaskSchema },
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.schema.ts:3
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.schema.ts:19
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.schema.ts:44
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.service.ts:17
+@InjectModel(FieldTask.name) private readonly tasks: Model<FieldTask>,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.module.ts:12
+MongooseModule.forFeature([{ name: FinanceTransaction.name, schema: FinanceTransactionSchema }]),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.schema.ts:3
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-action-centre\financial-action-centre.module.ts:10
+imports: [MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-action-centre\financial-action.schema.ts:5
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-audit-trail\financial-audit-trail.module.ts:13
+imports: [MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-audit-trail\financial-audit-trail.schema.ts:5
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-control-performance\financial-control-performance.module.ts:8
+imports:[MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-control-report\financial-control-report.module.ts:12
+imports: [MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-escalations\financial-escalations.module.ts:12
+imports: [MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-escalations\financial-escalations.schema.ts:4
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-evidence\financial-evidence.module.ts:7
+@Module({ imports: [MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-evidence\financial-evidence.schema.ts:4
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.module.ts:24
+MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-governance\financial-governance.module.ts:11
+imports: [MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-case-event.schema.ts:3
+@Schema({ timestamps: true, versionKey: false })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-case.schema.ts:7
+@Schema({ timestamps: true, versionKey: false })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.module.ts:18
+MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.module.ts:14
+MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.schema.ts:3
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.module.ts:15
+MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.schema.ts:3
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reports\financial-reports.module.ts:8
+imports: [MongooseModule.forFeature([{ name: FinanceTransaction.name, schema: FinanceTransactionSchema }])],
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\growth\growth.module.ts:3
+@Module({imports:[MongooseModule.forFeature([{name:GrowthSample.name,schema:GrowthSampleSchema},{name:Plantation.name,schema:PlantationSchema}]),OrganizationsModule],controllers:[GrowthController],providers:[GrowthService]}) export class GrowthModule{}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\growth\growth.schema.ts:2
+@Schema({timestamps:true})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.module.ts:18
+MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.schema.ts:4
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.schema.ts:29
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.schema.ts:50
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest-intake\harvest-intake.module.ts:12
+MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest-intake\harvest-intake.schema.ts:4
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest-intake\harvest-intake.schema.ts:29
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest-intake\harvest-intake.schema.ts:55
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\hives\hive.schema.ts:3
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\hives\hives.module.ts:11
+MongooseModule.forFeature([{ name: Hive.name, schema: HiveSchema }]),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\hives\hives.service.spec.ts:49
+MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspection.schema.ts:6
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspection.schema.ts:74
+// @Schema({timestamps:true})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.module.ts:11
+MongooseModule.forFeature([{ name: Inspection.name, schema: InspectionSchema }]),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.module.ts:26
+// @Module({imports:[MongooseModule.forFeature([{name:Inspection.name,schema:InspectionSchema}]),AuditModule],controllers:[InspectionsController],providers:[InspectionsService]})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.module.ts:8
+@Module({imports:[MongooseModule.forFeature([{name:WorkflowEvent.name,schema:WorkflowEventSchema}]),InventoryControlModule,OrganizationsModule],controllers:[IntegrationWorkflowsController],providers:[IntegrationWorkflowsService]})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\workflow-event.schema.ts:22
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory\inventory.module.ts:2
+@Module({imports:[MongooseModule.forFeature([{name:InventoryItem.name,schema:InventoryItemSchema}]),OrganizationsModule],controllers:[InventoryController],providers:[InventoryService]}) export class InventoryModule{}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory\inventory.schema.ts:2
+@Schema({timestamps:true}) export class InventoryItem {
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory-control\inventory-control.module.ts:12
+MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory-control\inventory-control.schema.ts:7
+@Schema({timestamps:true})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory-control\inventory-control.schema.ts:26
+@Schema({timestamps:true})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\investment\investment.module.ts:9
+imports: [MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\investment\investment.schema.ts:4
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\investment\investment.schema.ts:28
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\maintenance\maintenance.module.ts:12
+MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\maintenance\maintenance.schema.ts:11
+@Schema({timestamps:true})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\maintenance\maintenance.schema.ts:35
+@Schema({timestamps:true})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\maintenance\maintenance.schema.ts:57
+@Schema({timestamps:true})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\management-intelligence\management-intelligence.module.ts:11
+@Module({imports:[MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\monthly-financial-close\monthly-close-version.schema.ts:4
+@Schema({ timestamps: true, versionKey: false })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:13
+imports: [MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\monthly-financial-close\monthly-financial-close.schema.ts:4
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.module.ts:10
+imports:[MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policy-event.schema.ts:2
+@Schema({timestamps:true,versionKey:false})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policy.schema.ts:4
+@Schema({timestamps:true,versionKey:false})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\nursery\nursery.module.ts:13
+MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\nursery\nursery.schema.ts:4
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\nursery\nursery.schema.ts:25
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-audit.schema.ts:2
+@Schema({timestamps:true,versionKey:false})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-membership.schema.ts:7
+@Schema({ timestamps: true, versionKey: false })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization.schema.ts:4
+@Schema({ timestamps: true, versionKey: false })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization.schema.ts:51
+// @Schema({ timestamps: true, versionKey: false })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.module.ts:15
+MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\performance-intelligence\performance-intelligence.module.ts:11
+imports:[MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\performance-strategy\performance-strategy.module.ts:6
+@Module({imports:[MongooseModule.forFeature([{name:PerformanceTarget.name,schema:PerformanceTargetSchema},{name:PerformanceUpdate.name,schema:PerformanceUpdateSchema}])],controllers:[PerformanceStrategyController],providers:[PerformanceStrategyService]})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\performance-strategy\performance.schema.ts:4
+@Schema({timestamps:true})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\performance-strategy\performance.schema.ts:24
+@Schema({timestamps:true})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\photo-evidence\photo-evidence.module.ts:6
+@Module({imports:[MongooseModule.forFeature([{name:PhotoEvidence.name,schema:PhotoEvidenceSchema}])],controllers:[PhotoEvidenceController],providers:[PhotoEvidenceService],exports:[PhotoEvidenceService]})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\photo-evidence\photo-evidence.schema.ts:4
+@Schema({timestamps:true})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\plantations\plantation.schema.ts:3
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\plantations\plantations.module.ts:1
+import {OrganizationsModule} from '../organizations/organizations.module';import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {Plantation,PlantationSchema} from './plantation.schema';import {PlantationsController} from './plantations.controller';import {PlantationsService} from './plantations.service';import {AuditModule} from '../audit/audit.module';import {GrowthSample,GrowthSampleSchema} from '../growth/growth.schema';@Module({imports:[MongooseModule.forFeature([{name:Plantation.name,schema:PlantationSchema},{name:GrowthSample.name,schema:GrowthSampleSchema}]),AuditModule,OrganizationsModule],controllers:[PlantationsController],providers:[PlantationsService]}) export class PlantationsModule{}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.module.ts:20
+MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.schema.ts:14
+@Schema({timestamps:true})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.schema.ts:34
+@Schema({timestamps:true})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.schema.ts:51
+@Schema({timestamps:true})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.schema.ts:70
+@Schema({timestamps:true})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.schema.ts:87
+@Schema({timestamps:true})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.schema.ts:102
+@Schema({timestamps:true})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.service.spec.ts:50
+MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\regeneration\regeneration.module.ts:13
+MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\regeneration\regeneration.schema.ts:4
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\regeneration\regeneration.schema.ts:30
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\regeneration\regeneration.schema.ts:45
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\registry-persistence\registry-commit.schema.ts:4
+@Schema({ timestamps: true, strict: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\registry-persistence\registry-persistence.module.ts:10
+imports: [OrganizationsModule, MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\registry-persistence\registry-record.schema.ts:4
+@Schema({ timestamps: true, strict: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.module.ts:8
+imports:[MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\risk-management\risk-management.module.ts:8
+imports: [MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\risk-management\risk.schema.ts:15
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\risk-management\risk.schema.ts:37
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\sales\sales.module.ts:2
+@Module({imports:[MongooseModule.forFeature([{name:SalesOrder.name,schema:SalesOrderSchema}]),OrganizationsModule],controllers:[SalesController],providers:[SalesService]}) export class SalesModule{}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\sales\sales.schema.ts:2
+@Schema({timestamps:true})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\standard-operating-procedures\sop.schema.ts:5
+@Schema({timestamps:true})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\standard-operating-procedures\sop.schema.ts:20
+@Schema({timestamps:true})
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\standard-operating-procedures\standard-operating-procedures.module.ts:10
+imports:[MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.module.ts:20
+MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.schema.ts:3
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.schema.ts:19
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.module.ts:10
+MongooseModule.forFeature([{ name: FieldTask.name, schema: FieldTaskSchema }]),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.module.ts:19
+// @Module({imports:[MongooseModule.forFeature([{name:FieldTask.name,schema:FieldTaskSchema}])],controllers:[TasksController],providers:[TasksService]}) export class TasksModule{}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:6
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:69
+// @Schema({timestamps:true}) export class FieldTask {
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.ts:18
+@InjectModel(FieldTask.name) private model: Model<FieldTask>,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.ts:60
+// @Injectable() export class TasksService {constructor(@InjectModel(FieldTask.name) private model:Model<FieldTask>){} findAll(){return this.model.find().sort({dueDate:1}).limit(500).lean();} create(dto:CreateTaskDto){return this.model.create(dto);} async update(id:string,dto:Partial<CreateTaskDto>){const x=await this.model.findByIdAndUpdate(id,dto,{new:true,runValidators:true}).lean();if(!x)throw new NotFoundException('Task not found');return x;}}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\video-evidence\video-evidence.module.ts:10
+MongooseModule.forFeature([{ name: VideoEvidence.name, schema: VideoEvidenceSchema }]),
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\video-evidence\video-evidence.schema.ts:3
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.module.ts:13
+MongooseModule.forFeature([
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.schema.ts:4
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.schema.ts:20
+@Schema({ timestamps: true })
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.schema.ts:44
+@Schema({ timestamps: true })
+
+--- 5. Tasks module ---
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { FieldTask, FieldTaskSchema } from './tasks.schema';
+import { TasksController } from './tasks.controller';
+import { TasksService } from './tasks.service';
+import { OrganizationsModule } from '../organizations/organizations.module';
+
+@Module({
+  imports: [
+    MongooseModule.forFeature([{ name: FieldTask.name, schema: FieldTaskSchema }]),
+    OrganizationsModule,
+  ],
+  controllers: [TasksController],
+  providers: [TasksService],
+})
+export class TasksModule {}
+
+// import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {FieldTask,FieldTaskSchema} from './tasks.schema';import {TasksController} from './tasks.controller';import {TasksService} from './tasks.service';
+// @Module({imports:[MongooseModule.forFeature([{name:FieldTask.name,schema:FieldTaskSchema}])],controllers:[TasksController],providers:[TasksService]}) export class TasksModule{}
+
+--- 6. Field-workforce module ---
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { OrganizationsModule } from '../organizations/organizations.module';
+import { ApiaryAction, ApiaryActionSchema } from '../apiary-actions/apiary-actions.schema';
+import { FieldWorker, FieldWorkerSchema, FieldTask, FieldTaskSchema, FieldTaskEvent, FieldTaskEventSchema } from './field-workforce.schema';
+import { FieldWorkforceController } from './field-workforce.controller';
+import { FieldWorkforceService } from './field-workforce.service';
+
+@Module({
+  imports: [MongooseModule.forFeature([
+    { name: FieldWorker.name, schema: FieldWorkerSchema },
+    { name: FieldTask.name, schema: FieldTaskSchema },
+    { name: FieldTaskEvent.name, schema: FieldTaskEventSchema },
+    { name: ApiaryAction.name, schema: ApiaryActionSchema },
+  ]), OrganizationsModule],
+  controllers: [FieldWorkforceController],
+  providers: [FieldWorkforceService],
+})
+export class FieldWorkforceModule {}
+
+--- 7. AppModule imports and Mongoose connection configuration ---
+import { RegistryPersistenceModule } from './registry-persistence/registry-persistence.module';
+import {SalesModule} from './sales/sales.module';
+import {InventoryModule} from './inventory/inventory.module';
+import { FieldCaptureModule } from './field-capture/field-capture.module';
+import { FieldWorkforceModule } from './field-workforce/field-workforce.module';
+import { ApiaryActionsModule } from './apiary-actions/apiary-actions.module';
+import { ApiaryIntelligenceModule } from './apiary-intelligence/apiary-intelligence.module';
+import { ApiaryOperationsModule } from './apiary-operations/apiary-operations.module';
+import {OrganizationsModule} from './organizations/organizations.module';
+import {NotificationPoliciesModule} from './notification-policies/notification-policies.module';
+import {CaseEvidenceModule} from './case-evidence/case-evidence.module';
+import { FinancialInvestigationCasesModule } from './financial-investigation-cases/financial-investigation-cases.module';
+import { MonthlyFinancialCloseModule } from './monthly-financial-close/monthly-financial-close.module';
+import { CapitalSpendVerificationModule } from './capital-spend-verification/capital-spend-verification.module';
+import { CapitalAllocationModule } from './capital-allocation/capital-allocation.module';
+import { ReinvestmentDecisionEngineModule } from './reinvestment-decision-engine/reinvestment-decision-engine.module';
+import { FinancialControlPerformanceModule } from './financial-control-performance/financial-control-performance.module';
+import { FinancialControlReportModule } from './financial-control-report/financial-control-report.module';
+import { FinancialEscalationsModule } from './financial-escalations/financial-escalations.module';
+import { FinancialAuditTrailModule } from './financial-audit-trail/financial-audit-trail.module';
+import { FinancialEvidenceModule } from './financial-evidence/financial-evidence.module';
+import { FinancialActionCentreModule } from './financial-action-centre/financial-action-centre.module';
+import { FinancialGovernanceModule } from './financial-governance/financial-governance.module';
+import { FinancialInvestigationModule } from './financial-investigations/financial-investigation.module';
+import { FinancialExceptionsModule } from './financial-exceptions/financial-exceptions.module';
+import { StatementMatchingModule } from './statement-matching/statement-matching.module';
+import { FinancialReconciliationModule } from './financial-reconciliation/financial-reconciliation.module';
+import { FinancialReportsModule } from './financial-reports/financial-reports.module';
+import { CorrectiveActionsModule } from './corrective-actions/corrective-actions.module';
+import { FieldInspectionsModule } from './field-inspections/field-inspections.module';
+import { FieldNavigationModule } from './field-navigation/field-navigation.module';
+import { FarmMapModule } from './farm-map/farm-map.module';
+import { PhotoEvidenceModule } from './photo-evidence/photo-evidence.module';
+import { FieldVerificationModule } from './field-verification/field-verification.module';
+import { FinanceModule } from './finance/finance.module';
+import { FieldLogsModule } from './field-logs/field-logs.module';
+import { TasksModule } from './tasks/tasks.module';
+import { VideoEvidenceModule } from './video-evidence/video-evidence.module';
+import {HarvestIntakeModule} from './harvest-intake/harvest-intake.module';
+import { BiologicalAssetsModule } from './biological-assets/biological-assets.module';
+import { CommonModule } from './common/common.module';
+import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {HealthController} from './health.controller';import {PlantationsModule} from './plantations/plantations.module';import {HivesModule} from './hives/hives.module';import {AuthModule} from './auth/auth.module';import {InspectionsModule} from './inspections/inspections.module';import {EvidenceModule} from './evidence/evidence.module';import {AuditModule} from './audit/audit.module';import {DashboardModule} from './dashboard/dashboard.module';import {GrowthModule} from './growth/growth.module';import {HarvestModule} from './harvest/harvest.module';import {RegenerationModule} from './regeneration/regeneration.module';import {NurseryModule} from './nursery/nursery.module';import {WorkforceModule} from './workforce/workforce.module';import {CostIntelligenceModule} from './cost-intelligence/cost-intelligence.module';import {CashflowModule} from './cashflow/cashflow.module';import {InvestmentModule} from './investment/investment.module';import {RiskManagementModule} from './risk-management/risk-management.module';import {MaintenanceModule} from './maintenance/maintenance.module';import {ProcurementModule} from './procurement/procurement.module';import {InventoryControlModule} from './inventory-control/inventory-control.module';import {IntegrationWorkflowsModule} from './integration-workflows/integration-workflows.module';import {ManagementIntelligenceModule} from './management-intelligence/management-intelligence.module';import {DataIntegrityModule} from './data-integrity/data-integrity.module';import {BackupContinuityModule} from './backup-continuity/backup-continuity.module';import {PerformanceStrategyModule} from './performance-strategy/performance-strategy.module';import {PerformanceIntelligenceModule} from './performance-intelligence/performance-intelligence.module';import {AlertCenterModule} from './alert-center/alert-center.module';import {CommandCentreModule} from './command-centre/command-centre.module';import {StandardOperatingProceduresModule} from './standard-operating-procedures/standard-operating-procedures.module';@Module({imports:[CommonModule,SalesModule,InventoryModule,FieldCaptureModule,FieldWorkforceModule,ApiaryActionsModule,ApiaryIntelligenceModule,ApiaryOperationsModule,OrganizationsModule,NotificationPoliciesModule,CaseEvidenceModule, FinancialInvestigationCasesModule, MonthlyFinancialCloseModule, CapitalSpendVerificationModule, CapitalAllocationModule, ReinvestmentDecisionEngineModule, FinancialControlPerformanceModule, FinancialControlReportModule, FinancialEscalationsModule, FinancialAuditTrailModule, FinancialEvidenceModule, FinancialActionCentreModule, FinancialGovernanceModule, FinancialInvestigationModule, FinancialExceptionsModule, StatementMatchingModule, FinancialReconciliationModule,
+    CorrectiveActionsModule,
+    FieldInspectionsModule,
+    FieldLogsModule,
+    TasksModule,
+    VideoEvidenceModule,
+    FieldNavigationModule,
+    FarmMapModule,MongooseModule.forRoot(process.env.MONGODB_URI||'mongodb://127.0.0.1:27017/forestos'),AuthModule,PlantationsModule,HivesModule,InspectionsModule,EvidenceModule,AuditModule,DashboardModule,GrowthModule,HarvestModule, HarvestIntakeModule, RegenerationModule,NurseryModule,WorkforceModule,CostIntelligenceModule,CashflowModule,InvestmentModule,RiskManagementModule,MaintenanceModule,ProcurementModule,BiologicalAssetsModule,InventoryControlModule,IntegrationWorkflowsModule,ManagementIntelligenceModule,DataIntegrityModule,BackupContinuityModule,PerformanceStrategyModule,PerformanceIntelligenceModule,AlertCenterModule,CommandCentreModule,StandardOperatingProceduresModule, RegistryPersistenceModule, FinancialReportsModule, FieldVerificationModule, PhotoEvidenceModule, FinanceModule],controllers:[HealthController]}) export class AppModule{}
+
+--- 8. All FieldTask imports across API source ---
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.module.ts:6 import { FieldTask, FieldTaskSchema } from '../tasks/tasks.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.module.ts:36 // import { FieldTask, FieldTaskSchema } from '../tasks/tasks.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:7 import { FieldTask } from '../tasks/tasks.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:114 // import { FieldTask } from '../tasks/tasks.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.module.ts:4 import { FieldTask, FieldTaskSchema } from '../field-workforce/field-workforce.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.service.ts:6 import { FieldTask } from '../field-workforce/field-workforce.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.module.ts:5 import { FieldWorker, FieldWorkerSchema, FieldTask, FieldTaskSchema, FieldTaskEvent, FieldTaskEventSchema } from './field-workforce.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.service.ts:7 import { FieldWorker, FieldTask, FieldTaskEvent } from './field-workforce.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.module.ts:3 import { FieldTask, FieldTaskSchema } from './tasks.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.module.ts:18 // import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {FieldTask,FieldTaskSchema} from './tasks.schema';import {TasksController} from './tasks.controller';import {TasksService} from './tasks.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.ts:4 import { FieldTask } from './tasks.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.ts:59 // import {Injectable,NotFoundException} from '@nestjs/common';import {InjectModel} from '@nestjs/mongoose';import {Model} from 'mongoose';import {FieldTask} from './tasks.schema';import {CreateTaskDto} from './dto';
+
+--- 9. Mongoose model token references ---
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.module.ts:24 MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\backfill.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\backfill.service.ts:25 @InjectModel(FinanceTransaction.name) private transactions: Model<FinanceTransaction>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\backfill.service.ts:26 @InjectModel(JournalEntry.name) private entries: Model<JournalEntry>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\finance-gl-adapter.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\finance-gl-adapter.service.ts:22 @InjectModel(ChartOfAccount.name) private accounts: Model<ChartOfAccount>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\finance-gl-adapter.service.ts:23 @InjectModel(JournalEntry.name) private journalEntries: Model<JournalEntry>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\financial-reports.service.spec.ts:2 import { MongooseModule, getConnectionToken, getModelToken } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\financial-reports.service.spec.ts:34 MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\financial-reports.service.spec.ts:47 accounts = mod.get(getModelToken(ChartOfAccount.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\financial-reports.service.spec.ts:48 entries = mod.get(getModelToken(JournalEntry.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\financial-reports.service.spec.ts:49 lines = mod.get(getModelToken(JournalLine.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\financial-reports.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\financial-reports.service.ts:64 @InjectModel(JournalEntry.name) private entries: Model<JournalEntry>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\financial-reports.service.ts:65 @InjectModel(JournalLine.name) private lines: Model<JournalLine>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\financial-reports.service.ts:66 @InjectModel(ChartOfAccount.name) private accounts: Model<ChartOfAccount>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\journal-entries.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\journal-entries.service.ts:53 @InjectModel(JournalEntry.name) private entries: Model<JournalEntry>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\journal-entries.service.ts:54 @InjectModel(JournalLine.name) private lines: Model<JournalLine>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\journal-entries.service.ts:55 @InjectModel(ChartOfAccount.name) private accounts: Model<ChartOfAccount>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\periods.service.spec.ts:3 import { MongooseModule, getConnectionToken, getModelToken } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\periods.service.spec.ts:35 MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\periods.service.spec.ts:47 periods = mod.get(getModelToken(AccountingPeriod.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\periods.service.spec.ts:48 accounts = mod.get(getModelToken(ChartOfAccount.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\periods.service.spec.ts:49 entries = mod.get(getModelToken(JournalEntry.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\periods.service.spec.ts:50 lines = mod.get(getModelToken(JournalLine.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\periods.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\periods.service.ts:28 @InjectModel(AccountingPeriod.name) private periods: Model<AccountingPeriod>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\periods.service.ts:29 @InjectModel(JournalEntry.name) private entries: Model<JournalEntry>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.spec.ts:2 import { MongooseModule, getConnectionToken, getModelToken } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.spec.ts:48 MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.spec.ts:61 accounts = mod.get(getModelToken(ChartOfAccount.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.spec.ts:62 periods = mod.get(getModelToken(AccountingPeriod.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.spec.ts:63 entries = mod.get(getModelToken(JournalEntry.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.spec.ts:64 lines = mod.get(getModelToken(JournalLine.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.spec.ts:65 sequences = mod.get(getModelToken(JournalSequence.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.ts:2 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.ts:45 @InjectModel(JournalEntry.name) private entries: Model<JournalEntry>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.ts:46 @InjectModel(JournalLine.name) private lines: Model<JournalLine>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.ts:47 @InjectModel(ChartOfAccount.name) private accounts: Model<ChartOfAccount>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.ts:48 @InjectModel(AccountingPeriod.name) private periods: Model<AccountingPeriod>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.ts:49 @InjectModel(JournalSequence.name) private sequences: Model<JournalSequence>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\reports.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\reports.service.ts:37 @InjectModel(ChartOfAccount.name) private accounts: Model<ChartOfAccount>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\reports.service.ts:38 @InjectModel(JournalLine.name) private lines: Model<JournalLine>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\reports.service.ts:39 @InjectModel(JournalEntry.name) private entries: Model<JournalEntry>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\trial-balance.service.spec.ts:2 import { MongooseModule, getConnectionToken, getModelToken } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\trial-balance.service.spec.ts:32 MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\trial-balance.service.spec.ts:44 accounts = mod.get(getModelToken(ChartOfAccount.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\trial-balance.service.spec.ts:45 entries = mod.get(getModelToken(JournalEntry.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\trial-balance.service.spec.ts:46 lines = mod.get(getModelToken(JournalLine.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\trial-balance.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\trial-balance.service.ts:51 @InjectModel(JournalEntry.name) private entries: Model<JournalEntry>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\trial-balance.service.ts:52 @InjectModel(JournalLine.name) private lines: Model<JournalLine>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\trial-balance.service.ts:53 @InjectModel(ChartOfAccount.name) private accounts: Model<ChartOfAccount>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\scripts\backfill-hive-biological-assets.ts:5 import { getModelToken } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\scripts\backfill-hive-biological-assets.ts:58 const hives = app.get<Model<any>>(getModelToken(Hive.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\scripts\backfill-hive-biological-assets.ts:59 const entries = app.get<Model<any>>(getModelToken(JournalEntry.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\scripts\backfill-hive-biological-assets.ts:60 const lines = app.get<Model<any>>(getModelToken(JournalLine.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\scripts\seed-inventory-accounts.ts:4 import { getModelToken } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\scripts\seed-inventory-accounts.ts:13 const model = app.get<Model<any>>(getModelToken(ChartOfAccount.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\scripts\seed-new-accounts.ts:3 import { getModelToken } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\scripts\seed-new-accounts.ts:9 const model = app.get<Model<any>>(getModelToken(ChartOfAccount.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\alert-center\alert-center.module.ts:12 imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\alert-center\alert-center.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\alert-center\alert-center.service.ts:15 @InjectModel(AlertState.name) private states:Model<AlertStateDocument>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\alert-center\alert-center.service.ts:16 @InjectModel(StockItem.name) private stock:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\alert-center\alert-center.service.ts:17 @InjectModel(LabourTask.name) private tasks:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\alert-center\alert-center.service.ts:18 @InjectModel(WorkflowEvent.name) private workflows:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\alert-center\alert-center.service.ts:19 @InjectModel(PerformanceTarget.name) private targets:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\alert-center\alert-center.service.ts:20 @InjectModel(PerformanceUpdate.name) private updates:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\alert-center\alert-center.service.ts:21 @InjectModel(FarmRisk.name) private risks:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary\apiary-gl.service.spec.ts:2 import { MongooseModule, getConnectionToken, getModelToken } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary\apiary-gl.service.spec.ts:55 MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary\apiary-gl.service.spec.ts:68 entries = mod.get(getModelToken(JournalEntry.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary\apiary-gl.service.spec.ts:69 lines = mod.get(getModelToken(JournalLine.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary\apiary-gl.service.spec.ts:70 accounts = mod.get(getModelToken(ChartOfAccount.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary\apiary-gl.service.spec.ts:71 periods = mod.get(getModelToken(AccountingPeriod.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary\apiary-gl.service.spec.ts:72 sequences = mod.get(getModelToken(JournalSequence.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.module.ts:12 MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.service.ts:17 @InjectModel(ApiaryAction.name) private readonly actions: Model<ApiaryAction>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.service.ts:18 @InjectModel(ApiaryActionEvent.name) private readonly events: Model<ApiaryActionEvent>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.service.ts:19 @InjectModel(Hive.name) private readonly hives: Model<Hive>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.service.ts:20 @InjectModel(ApiaryInspection.name) private readonly inspections: Model<ApiaryInspection>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-intelligence\apiary-intelligence.module.ts:10 imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-intelligence\apiary-intelligence.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-intelligence\apiary-intelligence.service.ts:12 @InjectModel(ApiaryInspection.name) private inspections: Model<ApiaryInspection>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-intelligence\apiary-intelligence.service.ts:13 @InjectModel(HoneyHarvest.name) private harvests: Model<HoneyHarvest>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-intelligence\apiary-intelligence.service.ts:14 @InjectModel(Hive.name) private hives: Model<Hive>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-operations\apiary-operations.module.ts:11 MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-operations\apiary-operations.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-operations\apiary-operations.service.ts:12 @InjectModel(ApiaryInspection.name) private inspections: Model<ApiaryInspection>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-operations\apiary-operations.service.ts:13 @InjectModel(HoneyHarvest.name) private harvests: Model<HoneyHarvest>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-operations\apiary-operations.service.ts:14 @InjectModel(Hive.name) private hives: Model<Hive>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.module.ts:10 MongooseModule.forFeature([{ name: AuditEvent.name, schema: AuditEventSchema }]),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.service.ts:14 constructor(@InjectModel(AuditEvent.name) private readonly model: Model<AuditEvent>) {}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\auth\auth.controller.ts:2 import {InjectModel} from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\auth\auth.controller.ts:10 constructor(@InjectModel(User.name) private users:Model<User>,private jwt:JwtService){}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\auth\auth.module.ts:9 @Module({imports:[MongooseModule.forFeature([{name:User.name,schema:UserSchema}]),JwtModule.register({secret:resolveJwtSecret(process.env),signOptions:{expiresIn:'8h'}})],controllers:[AuthController],providers:[AuthGuard,{provide:APP_GUARD,useClass:AuthGuard}],exports:[JwtModule]})
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\auth\roles.guard.ts:9 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\auth\roles.guard.ts:21 @InjectModel(User.name)
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\backup-continuity\backup-continuity.module.ts:6 @Module({imports:[MongooseModule.forFeature([{name:BackupRecord.name,schema:BackupRecordSchema}])],controllers:[BackupContinuityController],providers:[BackupContinuityService]})
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\backup-continuity\backup-continuity.service.ts:2 import {InjectModel} from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\backup-continuity\backup-continuity.service.ts:7 constructor(@InjectModel(BackupRecord.name)private records:Model<BackupRecordDocument>){}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets-gl.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets-gl.service.ts:14 @InjectModel(BiologicalAsset.name) private assets: Model<BiologicalAsset>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets-gl.service.ts:15 @InjectModel(BiologicalValuation.name) private valuations: Model<BiologicalValuation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets.module.ts:12 MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets.service.ts:32 @InjectModel(BiologicalAsset.name) private assets: Model<BiologicalAsset>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets.service.ts:33 @InjectModel(BiologicalValuation.name) private valuations: Model<BiologicalValuation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.module.ts:9 @Module({imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.service.ts:11 @InjectModel(CapitalAllocationPolicy.name) private policies:Model<CapitalAllocationPolicy>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.service.ts:12 @InjectModel(CapitalAllocationProposal.name) private proposals:Model<CapitalAllocationProposal>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.service.ts:13 @InjectModel(CashPosition.name) private positions:Model<CashPosition>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.service.ts:14 @InjectModel(CashflowPlan.name) private plans:Model<CashflowPlan>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.service.ts:15 @InjectModel(CapitalDecision.name) private decisions:Model<CapitalDecision>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.service.ts:16 @InjectModel(FinancialEscalation.name) private escalations:Model<FinancialEscalation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.module.ts:9 @Module({imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:11 @InjectModel(CapitalSpendRecord.name) private spends:Model<CapitalSpendRecord>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:12 @InjectModel(CapitalAllocationProposal.name) private proposals:Model<CapitalAllocationProposal>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:13 @InjectModel(SpendEvidenceEvent.name) private evidenceEvents:Model<SpendEvidenceEvent>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.module.ts:14 @Module({imports:[CommonModule,AuditModule,OrganizationsModule,MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:5 import {InjectModel} from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:27 constructor(@InjectModel(CaseEvidence.name) private evidence:Model<CaseEvidence>,@InjectModel(CaseEvidenceEvent.name) private events:Model<CaseEvidenceEvent>,@InjectModel(FinancialInvestigationCase.name) private cases:Model<FinancialInvestigationCase>,@InjectModel(EvidenceRecoveryIncident.name) private incidents:Model<EvidenceRecoveryIncident>,@InjectModel(RecoveryEscalationEvent.name) private escalationEvents:Model<RecoveryEscalationEvent>,@InjectModel(RecoverySchedulerState.name) private schedulerState:Model<RecoverySchedulerState>,private audit:AuditService,private uow:UnitOfWork,private registryWorker:OrganizationRegistryWorkerService){}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.module.ts:18 MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:16 @InjectModel(CashPosition.name) private readonly positions: Model<CashPosition>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:17 @InjectModel(CashflowPlan.name) private readonly plans: Model<CashflowPlan>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:18 @InjectModel(CapitalDecision.name) private readonly decisions: Model<CapitalDecision>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.module.ts:15 imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.service.ts:17 @InjectModel(AlertState.name) private alerts:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.service.ts:18 @InjectModel(FinanceTransaction.name) private finance:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.service.ts:19 @InjectModel(CashPosition.name) private cashPositions:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.service.ts:20 @InjectModel(CashflowPlan.name) private cashPlans:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.service.ts:21 @InjectModel(StockItem.name) private stock:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.service.ts:22 @InjectModel(LabourTask.name) private tasks:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.service.ts:23 @InjectModel(WorkflowEvent.name) private workflows:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.service.ts:24 @InjectModel(PerformanceTarget.name) private targets:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.service.ts:25 @InjectModel(PerformanceUpdate.name) private updates:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.service.ts:26 @InjectModel(FarmRisk.name) private risks:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.service.ts:27 @InjectModel(RiskAction.name) private riskActions:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.service.ts:28 @InjectModel(MaintenanceRecord.name) private maintenance:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.module.ts:7 @Module({imports:[MongooseModule.forFeature([{name:CorrectiveAction.name,schema:CorrectiveActionSchema},{name:FieldInspection.name,schema:FieldInspectionSchema}])],controllers:[CorrectiveActionsController],providers:[CorrectiveActionsService]})
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.service.ts:9 constructor(@InjectModel(CorrectiveAction.name) private readonly model:Model<CorrectiveActionDocument>, @InjectModel(FieldInspection.name) private readonly inspections:Model<FieldInspectionDocument>){}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cost-intelligence\cost-intelligence.module.ts:9 imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cost-intelligence\cost-intelligence.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cost-intelligence\cost-intelligence.service.ts:10 @InjectModel(CostBudgetPlan.name) private plans: Model<CostBudgetPlan>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cost-intelligence\cost-intelligence.service.ts:11 @InjectModel(CostAllocation.name) private allocations: Model<CostAllocation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.module.ts:15 MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.module.ts:42 //   imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:19 @InjectModel(FinanceTransaction.name) private finance: Model<FinanceTransaction>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:20 @InjectModel(SalesOrder.name) private sales: Model<SalesOrder>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:21 @InjectModel(InventoryItem.name) private inventory: Model<InventoryItem>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:22 @InjectModel(FieldTask.name) private tasks: Model<FieldTask>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:23 @InjectModel(Inspection.name) private inspections: Model<Inspection>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:24 @InjectModel(Evidence.name) private evidence: Model<Evidence>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:109 // import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:121 //     @InjectModel(FinanceTransaction.name) private finance: Model<FinanceTransaction>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:122 //     @InjectModel(SalesOrder.name) private sales: Model<SalesOrder>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:123 //     @InjectModel(InventoryItem.name) private inventory: Model<InventoryItem>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:124 //     @InjectModel(FieldTask.name) private tasks: Model<FieldTask>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:125 //     @InjectModel(Inspection.name) private inspections: Model<Inspection>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:126 //     @InjectModel(Evidence.name) private evidence: Model<Evidence>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.module.ts:11 @Module({imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.service.ts:2 import {InjectModel} from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.service.ts:14 @InjectModel(FinanceTransaction.name) private finance:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.service.ts:15 @InjectModel(StockItem.name) private stock:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.service.ts:16 @InjectModel(StockMovement.name) private movements:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.service.ts:17 @InjectModel(WorkflowEvent.name) private workflows:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.service.ts:18 @InjectModel(Inspection.name) private inspections:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.service.ts:19 @InjectModel(FarmRisk.name) private risks:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.service.ts:20 @InjectModel(LabourTask.name) private tasks:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\evidence\evidence.module.ts:11 MongooseModule.forFeature([{ name: Evidence.name, schema: EvidenceSchema }]),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\evidence\evidence.module.ts:22 // @Module({imports:[MongooseModule.forFeature([{name:Evidence.name,schema:EvidenceSchema}]),AuditModule],controllers:[EvidenceController],providers:[EvidenceService]}) export class EvidenceModule{}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\evidence\evidence.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\evidence\evidence.service.ts:16 constructor(@InjectModel(Evidence.name) private model: Model<Evidence>) {}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\evidence\evidence.service.ts:91 // import {InjectModel} from '@nestjs/mongoose';import {Model} from 'mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\evidence\evidence.service.ts:95 //  constructor(@InjectModel(Evidence.name) private model:Model<Evidence>){}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\farm-map\farm-map.module.ts:7 imports:[MongooseModule.forFeature([{name:FarmMapFeature.name,schema:FarmMapFeatureSchema}])],
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\farm-map\farm-map.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\farm-map\farm-map.service.ts:8 constructor(@InjectModel(FarmMapFeature.name) private readonly model: Model<FarmMapFeatureDocument>) {}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\evidence-storage.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\evidence-storage.service.ts:25 constructor(@InjectModel(FieldCapture.name) private readonly captures: Model<FieldCapture>, @InjectModel(EvidenceAccessEvent.name) private readonly events: Model<EvidenceAccessEvent>) {}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.module.ts:12 imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.service.ts:16 @InjectModel(FieldCapture.name) private readonly captures: Model<FieldCapture>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.service.ts:17 @InjectModel(FieldTask.name) private readonly tasks: Model<FieldTask>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.module.ts:8 imports: [MongooseModule.forFeature([{ name: FieldInspection.name, schema: FieldInspectionSchema }])],
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.service.ts:9 constructor(@InjectModel(FieldInspection.name) private readonly model: Model<FieldInspectionDocument>) {}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-logs\field-logs.module.ts:2 @Module({imports:[MongooseModule.forFeature([{name:FieldLog.name,schema:FieldLogSchema}])],controllers:[FieldLogsController],providers:[FieldLogsService]}) export class FieldLogsModule{}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-logs\field-logs.service.ts:1 import {Injectable,NotFoundException} from '@nestjs/common';import {InjectModel} from '@nestjs/mongoose';import {Model} from 'mongoose';import {FieldLog} from './field-log.schema';import {CreateFieldLogDto} from './dto';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-logs\field-logs.service.ts:3 constructor(@InjectModel(FieldLog.name) private model:Model<FieldLog>){}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-navigation\field-navigation.module.ts:8 imports: [MongooseModule.forFeature([{ name: FieldNavigationRecord.name, schema: FieldNavigationSchema }])],
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-navigation\field-navigation.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-navigation\field-navigation.service.ts:10 @InjectModel(FieldNavigationRecord.name)
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-verification\field-verification.module.ts:6 @Module({imports:[MongooseModule.forFeature([{name:FieldVerification.name,schema:FieldVerificationSchema}])],controllers:[FieldVerificationController],providers:[FieldVerificationService],exports:[FieldVerificationService]})
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-verification\field-verification.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-verification\field-verification.service.ts:8 constructor(@InjectModel(FieldVerification.name) private readonly records:Model<FieldVerificationDocument>){}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.module.ts:10 imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.service.ts:16 @InjectModel(FieldWorker.name) private readonly workers: Model<FieldWorker>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.service.ts:17 @InjectModel(FieldTask.name) private readonly tasks: Model<FieldTask>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.service.ts:18 @InjectModel(FieldTaskEvent.name) private readonly events: Model<FieldTaskEvent>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.service.ts:19 @InjectModel(ApiaryAction.name) private readonly actions: Model<ApiaryAction>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.module.ts:12 MongooseModule.forFeature([{ name: FinanceTransaction.name, schema: FinanceTransactionSchema }]),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.service.ts:26 @InjectModel(FinanceTransaction.name) private model: Model<FinanceTransaction>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-action-centre\financial-action-centre.module.ts:10 imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-action-centre\financial-action-centre.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-action-centre\financial-action-centre.service.ts:13 @InjectModel(FinancialAction.name) private readonly actions: Model<FinancialAction>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-action-centre\financial-action-centre.service.ts:14 @InjectModel(FinancialInvestigation.name) private readonly investigations: Model<FinancialInvestigation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-action-centre\financial-action-centre.service.ts:15 @InjectModel(FinancialReconciliation.name) private readonly reconciliations: Model<FinancialReconciliation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-audit-trail\financial-audit-trail.module.ts:13 imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:15 @InjectModel(FinancialAuditEntry.name) private readonly entries: Model<FinancialAuditEntry>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:16 @InjectModel(FinancialEvidence.name) private readonly evidence: Model<FinancialEvidence>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:17 @InjectModel(FinancialAction.name) private readonly actions: Model<FinancialAction>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:18 @InjectModel(FinancialInvestigation.name) private readonly investigations: Model<FinancialInvestigation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:19 @InjectModel(FinancialReconciliation.name) private readonly reconciliations: Model<FinancialReconciliation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-audit-trail\financial-audit-trail.service.ts:20 @InjectModel(FinanceTransaction.name) private readonly transactions: Model<FinanceTransaction>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-control-performance\financial-control-performance.module.ts:8 imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-control-performance\financial-control-performance.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-control-performance\financial-control-performance.service.ts:10 @InjectModel(FinancialEscalation.name) private readonly escalations: Model<FinancialEscalation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-control-performance\financial-control-performance.service.ts:11 @InjectModel(FinancialAction.name) private readonly actions: Model<FinancialAction>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-control-report\financial-control-report.module.ts:12 imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-control-report\financial-control-report.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-control-report\financial-control-report.service.ts:13 @InjectModel(FinancialEscalation.name) private readonly escalations: Model<FinancialEscalation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-control-report\financial-control-report.service.ts:14 @InjectModel(FinancialAction.name) private readonly actions: Model<FinancialAction>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-control-report\financial-control-report.service.ts:15 @InjectModel(FinancialInvestigation.name) private readonly investigations: Model<FinancialInvestigation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-control-report\financial-control-report.service.ts:16 @InjectModel(FinancialEvidence.name) private readonly evidence: Model<FinancialEvidence>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-control-report\financial-control-report.service.ts:17 @InjectModel(FinancialReconciliation.name) private readonly reconciliations: Model<FinancialReconciliation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-escalations\financial-escalations.module.ts:12 imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-escalations\financial-escalations.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-escalations\financial-escalations.service.ts:15 @InjectModel(FinancialEscalation.name) private readonly escalations: Model<FinancialEscalation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-escalations\financial-escalations.service.ts:16 @InjectModel(FinancialInvestigation.name) private readonly investigations: Model<FinancialInvestigation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-escalations\financial-escalations.service.ts:17 @InjectModel(FinancialAction.name) private readonly actions: Model<FinancialAction>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-escalations\financial-escalations.service.ts:18 @InjectModel(FinancialEvidence.name) private readonly evidence: Model<FinancialEvidence>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-escalations\financial-escalations.service.ts:19 @InjectModel(FinancialReconciliation.name) private readonly reconciliations: Model<FinancialReconciliation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-evidence\financial-evidence.module.ts:7 @Module({ imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-evidence\financial-evidence.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-evidence\financial-evidence.service.ts:12 @InjectModel(FinancialEvidence.name) private readonly evidence: Model<FinancialEvidence>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-evidence\financial-evidence.service.ts:13 @InjectModel(FinancialAction.name) private readonly actions: Model<FinancialAction>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.module.ts:24 MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.service.ts:16 @InjectModel(FinanceTransaction.name) private tx: Model<FinanceTransaction>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.service.ts:17 @InjectModel(FinancialReconciliation.name) private rec: Model<FinancialReconciliation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.service.ts:18 @InjectModel(StatementImport.name) private imports: Model<StatementImport>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-exceptions\financial-exceptions.service.ts:19 @InjectModel(StatementRow.name) private rows: Model<StatementRow>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-governance\financial-governance.module.ts:11 imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-governance\financial-governance.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-governance\financial-governance.service.ts:12 @InjectModel(FinancialInvestigation.name) private readonly investigations: Model<FinancialInvestigation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-governance\financial-governance.service.ts:13 @InjectModel(FinancialReconciliation.name) private readonly reconciliations: Model<FinancialReconciliation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-governance\financial-governance.service.ts:14 @InjectModel(FinanceTransaction.name) private readonly transactions: Model<FinanceTransaction>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-governance\financial-governance.service.ts:15 @InjectModel(StatementImport.name) private readonly imports: Model<StatementImport>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-governance\financial-governance.service.ts:16 @InjectModel(StatementRow.name) private readonly rows: Model<StatementRow>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.module.ts:18 MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:7 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:23 @InjectModel(FinancialInvestigationCase.name)
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:25 @InjectModel(FinancialInvestigationCaseEvent.name)
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.module.ts:14 MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.ts:6 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.ts:25 @InjectModel(FinancialInvestigation.name)
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.module.ts:15 MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:7 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:25 @InjectModel(FinancialReconciliation.name)
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:27 @InjectModel(FinanceTransaction.name)
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reports\financial-reports.module.ts:8 imports: [MongooseModule.forFeature([{ name: FinanceTransaction.name, schema: FinanceTransactionSchema }])],
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reports\financial-reports.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reports\financial-reports.service.ts:8 constructor(@InjectModel(FinanceTransaction.name) private readonly model: Model<FinanceTransaction>) {}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\growth\growth.module.ts:3 @Module({imports:[MongooseModule.forFeature([{name:GrowthSample.name,schema:GrowthSampleSchema},{name:Plantation.name,schema:PlantationSchema}]),OrganizationsModule],controllers:[GrowthController],providers:[GrowthService]}) export class GrowthModule{}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\growth\growth.service.ts:2 import {InjectModel} from '@nestjs/mongoose';import {Model} from 'mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\growth\growth.service.ts:7 constructor(@InjectModel(GrowthSample.name) private samples:Model<GrowthSample>,@InjectModel(Plantation.name) private blocks:Model<Plantation>){}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.module.ts:18 MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.ts:15 @InjectModel(HarvestPlan.name) private plans: Model<HarvestPlan>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.ts:16 @InjectModel(TimberQuote.name) private quotes: Model<TimberQuote>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.ts:17 @InjectModel(HarvestCost.name) private costs: Model<HarvestCost>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest-intake\harvest-intake-gl.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest-intake\harvest-intake-gl.service.ts:15 @InjectModel(HarvestLot.name) private lots: Model<HarvestLot>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest-intake\harvest-intake-gl.service.ts:16 @InjectModel(LotSale.name) private sales: Model<LotSale>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest-intake\harvest-intake-gl.service.ts:17 @InjectModel(GrowerContract.name) private contracts: Model<GrowerContract>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest-intake\harvest-intake.module.ts:12 MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest-intake\harvest-intake.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest-intake\harvest-intake.service.ts:36 @InjectModel(GrowerContract.name) private contracts: Model<GrowerContract>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest-intake\harvest-intake.service.ts:37 @InjectModel(HarvestLot.name) private lots: Model<HarvestLot>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest-intake\harvest-intake.service.ts:38 @InjectModel(LotSale.name) private sales: Model<LotSale>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\hives\hives.module.ts:11 MongooseModule.forFeature([{ name: Hive.name, schema: HiveSchema }]),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\hives\hives.service.spec.ts:2 import { MongooseModule, getConnectionToken, getModelToken } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\hives\hives.service.spec.ts:49 MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\hives\hives.service.spec.ts:63 hives = mod.get(getModelToken(Hive.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\hives\hives.service.spec.ts:64 entries = mod.get(getModelToken(JournalEntry.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\hives\hives.service.spec.ts:65 accounts = mod.get(getModelToken(ChartOfAccount.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\hives\hives.service.spec.ts:66 periods = mod.get(getModelToken(AccountingPeriod.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\hives\hives.service.spec.ts:67 sequences = mod.get(getModelToken(JournalSequence.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\hives\hives.service.ts:8 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\hives\hives.service.ts:24 @InjectModel(Hive.name) private model: Model<Hive>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.module.ts:11 MongooseModule.forFeature([{ name: Inspection.name, schema: InspectionSchema }]),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.module.ts:26 // @Module({imports:[MongooseModule.forFeature([{name:Inspection.name,schema:InspectionSchema}]),AuditModule],controllers:[InspectionsController],providers:[InspectionsService]})
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.service.ts:18 @InjectModel(Inspection.name) private model: Model<Inspection>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.service.ts:107 // import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.service.ts:116 //     @InjectModel(Inspection.name) private model: Model<Inspection>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.module.ts:8 @Module({imports:[MongooseModule.forFeature([{name:WorkflowEvent.name,schema:WorkflowEventSchema}]),InventoryControlModule,OrganizationsModule],controllers:[IntegrationWorkflowsController],providers:[IntegrationWorkflowsService]})
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.service.ts:7 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.service.ts:75 @InjectModel(WorkflowEvent.name)
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory\inventory.module.ts:2 @Module({imports:[MongooseModule.forFeature([{name:InventoryItem.name,schema:InventoryItemSchema}]),OrganizationsModule],controllers:[InventoryController],providers:[InventoryService]}) export class InventoryModule{}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory\inventory.service.ts:1 import {Injectable,NotFoundException} from '@nestjs/common';import {InjectModel} from '@nestjs/mongoose';import {Model} from 'mongoose';import {InventoryItem} from './inventory.schema';import {CreateInventoryDto} from './dto';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory\inventory.service.ts:5 constructor(@InjectModel(InventoryItem.name) private model:Model<InventoryItem>){}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory-control\inventory-control.module.ts:12 MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory-control\inventory-control.service.ts:2 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory-control\inventory-control.service.ts:35 @InjectModel(StockItem.name) private items: Model<StockItemDocument>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory-control\inventory-control.service.ts:36 @InjectModel(StockMovement.name) private moves: Model<StockMovementDocument>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\investment\investment.module.ts:9 imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\investment\investment.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\investment\investment.service.ts:10 @InjectModel(InvestmentScenario.name) private scenarios: Model<InvestmentScenario>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\investment\investment.service.ts:11 @InjectModel(InvestmentDecision.name) private decisions: Model<InvestmentDecision>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\maintenance\maintenance.module.ts:12 MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\maintenance\maintenance.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\maintenance\maintenance.service.ts:33 @InjectModel(FarmAsset.name) private assets: Model<FarmAssetDocument>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\maintenance\maintenance.service.ts:34 @InjectModel(MaintenanceRecord.name) private records: Model<MaintenanceRecordDocument>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\maintenance\maintenance.service.ts:35 @InjectModel(SparePart.name) private parts: Model<SparePartDocument>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\maintenance\scripts\add-org-scope.ts:4 import { getModelToken } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\maintenance\scripts\add-org-scope.ts:14 const model = app.get<Model<any>>(getModelToken(name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\management-intelligence\management-intelligence.module.ts:11 @Module({imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\management-intelligence\management-intelligence.service.ts:23 // import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\management-intelligence\management-intelligence.service.ts:92 //     @InjectModel(Supplier.name) private suppliers: Model<SupplierDocument>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\management-intelligence\management-intelligence.service.ts:93 //     @InjectModel(PurchaseRequest.name) private requests: Model<PurchaseRequestDocument>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\management-intelligence\management-intelligence.service.ts:94 //     @InjectModel(PurchaseOrder.name) private orders: Model<PurchaseOrderDocument>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\management-intelligence\management-intelligence.service.ts:95 //     @InjectModel(PurchaseOrderLine.name) private lines: Model<PurchaseOrderLineDocument>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\management-intelligence\management-intelligence.service.ts:96 //     @InjectModel(GoodsReceipt.name) private receipts: Model<GoodsReceiptDocument>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\management-intelligence\management-intelligence.service.ts:97 //     @InjectModel(GoodsReceiptLine.name) private receiptLines: Model<GoodsReceiptLineDocument>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:13 imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:3 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:22 @InjectModel(MonthlyFinancialClose.name) private closes: Model<MonthlyFinancialClose>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:23 @InjectModel(MonthlyCloseVersion.name) private versions: Model<MonthlyCloseVersion>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:24 @InjectModel(FinancialReconciliation.name) private reconciliations: Model<FinancialReconciliation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:25 @InjectModel(FinancialEscalation.name) private escalations: Model<FinancialEscalation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:26 @InjectModel(CapitalSpendRecord.name) private spends: Model<CapitalSpendRecord>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.module.ts:10 imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.service.ts:2 import {InjectModel} from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.service.ts:15 @InjectModel(NotificationPolicy.name) private policies:Model<NotificationPolicy>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.service.ts:16 @InjectModel(NotificationPolicyEvent.name) private events:Model<NotificationPolicyEvent>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.service.ts:17 @InjectModel(EvidenceRecoveryIncident.name) private incidents:Model<EvidenceRecoveryIncident>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\nursery\nursery.module.ts:13 MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\nursery\nursery.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\nursery\nursery.service.ts:14 @InjectModel(NurseryBatch.name) private batches: Model<NurseryBatch>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\nursery\nursery.service.ts:15 @InjectModel(NurseryMovement.name) private movements: Model<NurseryMovement>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\nursery\scripts\add-org-scope.ts:4 import { getModelToken } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\nursery\scripts\add-org-scope.ts:14 const model = app.get<Model<any>>(getModelToken(name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:6 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:18 @InjectModel(Organization.name)
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-access.service.ts:20 @InjectModel(OrganizationMembership.name)
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-registry-worker.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-registry-worker.service.ts:23 @InjectModel(Organization.name)
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.module.ts:15 MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:12 @InjectModel(Organization.name) private orgs: Model<Organization>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:13 @InjectModel(OrganizationMembership.name) private memberships: Model<OrganizationMembership>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:14 @InjectModel(OrganizationAudit.name) private audit: Model<OrganizationAudit>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.service.ts:15 @InjectModel(User.name) private users: Model<User>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\performance-intelligence\performance-intelligence.module.ts:11 imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\performance-intelligence\performance-intelligence.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\performance-intelligence\performance-intelligence.service.ts:14 @InjectModel(FinanceTransaction.name) private finance:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\performance-intelligence\performance-intelligence.service.ts:15 @InjectModel(StockItem.name) private stock:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\performance-intelligence\performance-intelligence.service.ts:16 @InjectModel(LabourTask.name) private tasks:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\performance-intelligence\performance-intelligence.service.ts:17 @InjectModel(WorkflowEvent.name) private workflows:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\performance-intelligence\performance-intelligence.service.ts:18 @InjectModel(PerformanceTarget.name) private targets:Model<PerformanceTargetDocument>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\performance-intelligence\performance-intelligence.service.ts:19 @InjectModel(PerformanceUpdate.name) private updates:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\performance-strategy\performance-strategy.module.ts:6 @Module({imports:[MongooseModule.forFeature([{name:PerformanceTarget.name,schema:PerformanceTargetSchema},{name:PerformanceUpdate.name,schema:PerformanceUpdateSchema}])],controllers:[PerformanceStrategyController],providers:[PerformanceStrategyService]})
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\performance-strategy\performance-strategy.service.ts:2 import {InjectModel} from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\performance-strategy\performance-strategy.service.ts:12 constructor(@InjectModel(PerformanceTarget.name)private targets:Model<PerformanceTargetDocument>,@InjectModel(PerformanceUpdate.name)private updates:Model<PerformanceUpdateDocument>){}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\photo-evidence\photo-evidence.module.ts:6 @Module({imports:[MongooseModule.forFeature([{name:PhotoEvidence.name,schema:PhotoEvidenceSchema}])],controllers:[PhotoEvidenceController],providers:[PhotoEvidenceService],exports:[PhotoEvidenceService]})
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\photo-evidence\photo-evidence.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\photo-evidence\photo-evidence.service.ts:13 constructor(@InjectModel(PhotoEvidence.name) private readonly records:Model<PhotoEvidenceDocument>){
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\plantations\plantations.module.ts:1 import {OrganizationsModule} from '../organizations/organizations.module';import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {Plantation,PlantationSchema} from './plantation.schema';import {PlantationsController} from './plantations.controller';import {PlantationsService} from './plantations.service';import {AuditModule} from '../audit/audit.module';import {GrowthSample,GrowthSampleSchema} from '../growth/growth.schema';@Module({imports:[MongooseModule.forFeature([{name:Plantation.name,schema:PlantationSchema},{name:GrowthSample.name,schema:GrowthSampleSchema}]),AuditModule,OrganizationsModule],controllers:[PlantationsController],providers:[PlantationsService]}) export class PlantationsModule{}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\plantations\plantations.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\plantations\plantations.service.ts:14 @InjectModel(Plantation.name) private model: Model<Plantation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\plantations\plantations.service.ts:16 @InjectModel(GrowthSample.name) private growth: Model<GrowthSample>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.module.ts:20 MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.service.spec.ts:2 import { MongooseModule, getConnectionToken, getModelToken } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.service.spec.ts:50 MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.service.spec.ts:73 hives = mod.get(getModelToken(Hive.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.service.spec.ts:74 lines = mod.get(getModelToken(PurchaseOrderLine.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.service.spec.ts:75 orders = mod.get(getModelToken(PurchaseOrder.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.service.spec.ts:76 entries = mod.get(getModelToken(JournalEntry.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.service.spec.ts:77 accounts = mod.get(getModelToken(ChartOfAccount.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.service.spec.ts:78 periods = mod.get(getModelToken(AccountingPeriod.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.service.ts:55 @InjectModel(Supplier.name) private suppliers: Model<SupplierDocument>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.service.ts:56 @InjectModel(PurchaseRequest.name) private requests: Model<PurchaseRequestDocument>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.service.ts:57 @InjectModel(PurchaseOrder.name) private orders: Model<PurchaseOrderDocument>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.service.ts:58 @InjectModel(PurchaseOrderLine.name) private lines: Model<PurchaseOrderLineDocument>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.service.ts:59 @InjectModel(GoodsReceipt.name) private receipts: Model<GoodsReceiptDocument>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.service.ts:60 @InjectModel(GoodsReceiptLine.name) private receiptLines: Model<GoodsReceiptLineDocument>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\scripts\add-org-scope.ts:4 import { getModelToken } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\scripts\add-org-scope.ts:27 const model = app.get<Model<any>>(getModelToken(c.token));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\scripts\migrate-po-item-type.ts:5 import { getModelToken } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\scripts\migrate-po-item-type.ts:12 const model = app.get<Model<any>>(getModelToken(PurchaseOrderLine.name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\regeneration\regeneration.module.ts:13 MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\regeneration\regeneration.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\regeneration\regeneration.service.ts:14 @InjectModel(RegenerationPlan.name) private plans: Model<RegenerationPlan>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\regeneration\regeneration.service.ts:15 @InjectModel(RegenerationCost.name) private costs: Model<RegenerationCost>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\regeneration\regeneration.service.ts:16 @InjectModel(SurvivalCheck.name) private checks: Model<SurvivalCheck>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\regeneration\scripts\add-org-scope.ts:4 import { getModelToken } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\regeneration\scripts\add-org-scope.ts:14 const model = app.get<Model<any>>(getModelToken(name));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\registry-persistence\registry-persistence.module.ts:10 imports: [OrganizationsModule, MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\registry-persistence\registry-persistence.service.ts:2 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\registry-persistence\registry-persistence.service.ts:22 @InjectModel(RegistryRecord.name) private readonly records: Model<RegistryRecord>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\registry-persistence\registry-persistence.service.ts:23 @InjectModel(RegistryCommit.name) private readonly commits: Model<RegistryCommit>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.module.ts:8 imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.service.ts:10 @InjectModel(CashPosition.name) private positions:Model<CashPosition>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.service.ts:11 @InjectModel(CashflowPlan.name) private plans:Model<CashflowPlan>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.service.ts:12 @InjectModel(CapitalDecision.name) private decisions:Model<CapitalDecision>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.service.ts:13 @InjectModel(FinancialEscalation.name) private escalations:Model<FinancialEscalation>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\risk-management\risk-management.module.ts:8 imports: [MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\risk-management\risk-management.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\risk-management\risk-management.service.ts:32 @InjectModel(FarmRisk.name) private risks: Model<FarmRiskDocument>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\risk-management\risk-management.service.ts:33 @InjectModel(RiskAction.name) private actions: Model<RiskActionDocument>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\sales\sales.module.ts:2 @Module({imports:[MongooseModule.forFeature([{name:SalesOrder.name,schema:SalesOrderSchema}]),OrganizationsModule],controllers:[SalesController],providers:[SalesService]}) export class SalesModule{}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\sales\sales.service.ts:1 import {Injectable,NotFoundException} from '@nestjs/common';import {InjectModel} from '@nestjs/mongoose';import {Model} from 'mongoose';import {SalesOrder} from './sales.schema';import {CreateSalesDto} from './dto';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\sales\sales.service.ts:5 constructor(@InjectModel(SalesOrder.name) private model:Model<SalesOrder>){}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\standard-operating-procedures\standard-operating-procedures.module.ts:10 imports:[MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\standard-operating-procedures\standard-operating-procedures.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\standard-operating-procedures\standard-operating-procedures.service.ts:21 @InjectModel(SopTemplate.name) private templates:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\standard-operating-procedures\standard-operating-procedures.service.ts:22 @InjectModel(SopRun.name) private runs:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\standard-operating-procedures\standard-operating-procedures.service.ts:23 @InjectModel(Plantation.name) private plantations:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\standard-operating-procedures\standard-operating-procedures.service.ts:24 @InjectModel(Hive.name) private hives:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\standard-operating-procedures\standard-operating-procedures.service.ts:25 @InjectModel(Inspection.name) private inspections:Model<any>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.module.ts:20 MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.service.ts:16 @InjectModel(StatementImport.name) private imports: Model<StatementImport>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.service.ts:17 @InjectModel(StatementRow.name) private rows: Model<StatementRow>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.service.ts:18 @InjectModel(FinanceTransaction.name) private transactions: Model<FinanceTransaction>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.module.ts:10 MongooseModule.forFeature([{ name: FieldTask.name, schema: FieldTaskSchema }]),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.module.ts:19 // @Module({imports:[MongooseModule.forFeature([{name:FieldTask.name,schema:FieldTaskSchema}])],controllers:[TasksController],providers:[TasksService]}) export class TasksModule{}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.ts:18 @InjectModel(FieldTask.name) private model: Model<FieldTask>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.ts:59 // import {Injectable,NotFoundException} from '@nestjs/common';import {InjectModel} from '@nestjs/mongoose';import {Model} from 'mongoose';import {FieldTask} from './tasks.schema';import {CreateTaskDto} from './dto';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.ts:60 // @Injectable() export class TasksService {constructor(@InjectModel(FieldTask.name) private model:Model<FieldTask>){} findAll(){return this.model.find().sort({dueDate:1}).limit(500).lean();} create(dto:CreateTaskDto){return this.model.create(dto);} async update(id:string,dto:Partial<CreateTaskDto>){const x=await this.model.findByIdAndUpdate(id,dto,{new:true,runValidators:true}).lean();if(!x)throw new NotFoundException('Task not found');return x;}}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\video-evidence\video-evidence.module.ts:10 MongooseModule.forFeature([{ name: VideoEvidence.name, schema: VideoEvidenceSchema }]),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\video-evidence\video-evidence.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\video-evidence\video-evidence.service.ts:16 @InjectModel(VideoEvidence.name) private readonly model: Model<VideoEvidence>
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.module.ts:13 MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:2 import { InjectModel } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:14 @InjectModel(FarmWorker.name) private workers: Model<FarmWorkerDocument>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:15 @InjectModel(LabourTask.name) private tasks: Model<LabourTaskDocument>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:16 @InjectModel(LabourEntry.name) private entries: Model<LabourEntryDocument>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\scripts\add-org-scope.ts:4 import { getModelToken } from '@nestjs/mongoose';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\scripts\add-org-scope.ts:14 const model = app.get<Model<any>>(getModelToken(name));
+
+--- 10. Relevant task service/controller model injections ---
+
+### C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.ts
+
+  apps\api\src\tasks\tasks.service.ts:1:import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+> apps\api\src\tasks\tasks.service.ts:2:import { InjectModel } from '@nestjs/mongoose';
+  apps\api\src\tasks\tasks.service.ts:3:import { Model, Types } from 'mongoose';
+> apps\api\src\tasks\tasks.service.ts:4:import { FieldTask } from './tasks.schema';
+  apps\api\src\tasks\tasks.service.ts:5:import { CreateTaskDto } from './dto';
+  apps\api\src\tasks\tasks.service.ts:6:import {
+  apps\api\src\tasks\tasks.service.ts:7:  OrganizationContext,
+  apps\api\src\tasks\tasks.service.ts:8:  requireOrganizationContext,
+  apps\api\src\tasks\tasks.service.ts:9:} from '../organizations/organization-context';
+  apps\api\src\tasks\tasks.service.ts:14:
+  apps\api\src\tasks\tasks.service.ts:15:@Injectable()
+  apps\api\src\tasks\tasks.service.ts:16:export class TasksService {
+> apps\api\src\tasks\tasks.service.ts:17:  constructor(
+> apps\api\src\tasks\tasks.service.ts:18:    @InjectModel(FieldTask.name) private model: Model<FieldTask>,
+  apps\api\src\tasks\tasks.service.ts:19:  ) {}
+  apps\api\src\tasks\tasks.service.ts:20:
+  apps\api\src\tasks\tasks.service.ts:21:  findAll(rawContext: OrganizationContext) {
+  apps\api\src\tasks\tasks.service.ts:22:    const context = requireOrganizationContext(rawContext);
+  apps\api\src\tasks\tasks.service.ts:23:    return this.model
+  apps\api\src\tasks\tasks.service.ts:56:  }
+  apps\api\src\tasks\tasks.service.ts:57:}
+  apps\api\src\tasks\tasks.service.ts:58:
+> apps\api\src\tasks\tasks.service.ts:59:// import {Injectable,NotFoundException} from '@nestjs/common';import {InjectModel} from '@nestjs/mongoose';import {Model} from 'mongoose';import {FieldTask}
+from './tasks.schema';import {CreateTaskDto} from './dto';
+> apps\api\src\tasks\tasks.service.ts:60:// @Injectable() export class TasksService {constructor(@InjectModel(FieldTask.name) private model:Model<FieldTask>){} findAll(){return
+this.model.find().sort({dueDate:1}).limit(500).lean();} create(dto:CreateTaskDto){return this.model.create(dto);} async update(id:string,dto:Partial<CreateTaskDto>){const x=await
+this.model.findByIdAndUpdate(id,dto,{new:true,runValidators:true}).lean();if(!x)throw new NotFoundException('Task not found');return x;}}
+
+### C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.controller.ts
+  apps\api\src\tasks\tasks.controller.ts:15:
+  apps\api\src\tasks\tasks.controller.ts:16:@Controller('tasks')
+  apps\api\src\tasks\tasks.controller.ts:17:export class TasksController {
+> apps\api\src\tasks\tasks.controller.ts:18:  constructor(
+  apps\api\src\tasks\tasks.controller.ts:19:    private readonly service: TasksService,
+  apps\api\src\tasks\tasks.controller.ts:20:    private readonly organizationAccess: OrganizationAccessService,
+  apps\api\src\tasks\tasks.controller.ts:21:  ) {}
+  apps\api\src\tasks\tasks.controller.ts:22:
+  apps\api\src\tasks\tasks.controller.ts:23:  private async context(req: any, organizationId?: string) {
+  apps\api\src\tasks\tasks.controller.ts:55:}
+  apps\api\src\tasks\tasks.controller.ts:56:
+  apps\api\src\tasks\tasks.controller.ts:57:// import {Body,Controller,Get,Patch,Param,Post} from '@nestjs/common';import {TasksService} from './tasks.service';import {CreateTaskDto} from './dto';
+> apps\api\src\tasks\tasks.controller.ts:58:// @Controller('tasks') export class TasksController {constructor(private service:TasksService){} @Get() all(){return this.service.findAll();}@Post()
+create(@Body() dto:CreateTaskDto){return this.service.create(dto);}@Patch(':id') update(@Param('id') id:string,@Body() dto:Partial<CreateTaskDto>){return this.service.update(id,dto);}}
+
+### C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.service.ts
+  apps\api\src\field-workforce\field-workforce.service.ts:1:import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+> apps\api\src\field-workforce\field-workforce.service.ts:2:import { InjectModel } from '@nestjs/mongoose';
+  apps\api\src\field-workforce\field-workforce.service.ts:3:import { Model, Types } from 'mongoose';
+  apps\api\src\field-workforce\field-workforce.service.ts:4:import { OrganizationContext, hasOrganizationRole, requireOrganizationContext } from '../organizations/organization-context';
+  apps\api\src\field-workforce\field-workforce.service.ts:5:import { organizationFilter } from '../organizations/organization-scope';
+  apps\api\src\field-workforce\field-workforce.service.ts:6:import { ApiaryAction } from '../apiary-actions/apiary-actions.schema';
+> apps\api\src\field-workforce\field-workforce.service.ts:7:import { FieldWorker, FieldTask, FieldTaskEvent } from './field-workforce.schema';
+  apps\api\src\field-workforce\field-workforce.service.ts:8:
+  apps\api\src\field-workforce\field-workforce.service.ts:9:const PRIORITIES = ['Low', 'Medium', 'High', 'Critical'];
+  apps\api\src\field-workforce\field-workforce.service.ts:10:const STATUSES = ['Assigned', 'Accepted', 'In progress', 'Blocked', 'Submitted', 'Approved', 'Rejected', 'Cancelled'];
+  apps\api\src\field-workforce\field-workforce.service.ts:11:const MANAGER_ROLES = ['owner', 'admin', 'manager', 'supervisor', 'Owner', 'Admin', 'Manager', 'Supervisor'];
+  apps\api\src\field-workforce\field-workforce.service.ts:12:
+  apps\api\src\field-workforce\field-workforce.service.ts:13:@Injectable()
+  apps\api\src\field-workforce\field-workforce.service.ts:14:export class FieldWorkforceService {
+> apps\api\src\field-workforce\field-workforce.service.ts:15:  constructor(
+> apps\api\src\field-workforce\field-workforce.service.ts:16:    @InjectModel(FieldWorker.name) private readonly workers: Model<FieldWorker>,
+> apps\api\src\field-workforce\field-workforce.service.ts:17:    @InjectModel(FieldTask.name) private readonly tasks: Model<FieldTask>,
+> apps\api\src\field-workforce\field-workforce.service.ts:18:    @InjectModel(FieldTaskEvent.name) private readonly events: Model<FieldTaskEvent>,
+> apps\api\src\field-workforce\field-workforce.service.ts:19:    @InjectModel(ApiaryAction.name) private readonly actions: Model<ApiaryAction>,
+  apps\api\src\field-workforce\field-workforce.service.ts:20:  ) {}
+  apps\api\src\field-workforce\field-workforce.service.ts:21:
+  apps\api\src\field-workforce\field-workforce.service.ts:22:  private manager(context: OrganizationContext) {
+  apps\api\src\field-workforce\field-workforce.service.ts:23:    if (!hasOrganizationRole(context, MANAGER_ROLES)) throw new ForbiddenException('Manager or supervisor role required');
+  apps\api\src\field-workforce\field-workforce.service.ts:24:  }
+
+### C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.controller.ts
+  apps\api\src\field-workforce\field-workforce.controller.ts:4:
+  apps\api\src\field-workforce\field-workforce.controller.ts:5:@Controller('field-workforce')
+  apps\api\src\field-workforce\field-workforce.controller.ts:6:export class FieldWorkforceController {
+> apps\api\src\field-workforce\field-workforce.controller.ts:7:  constructor(private readonly workforce: FieldWorkforceService, private readonly access: OrganizationAccessService) {}
+  apps\api\src\field-workforce\field-workforce.controller.ts:8:  private async context(req: any, orgId?: string) {
+  apps\api\src\field-workforce\field-workforce.controller.ts:9:    const userId = req.user?.sub || req.user?.userId || req.user?.id;
+  apps\api\src\field-workforce\field-workforce.controller.ts:10:    if (!userId) throw new BadRequestException('Authenticated user ID is missing');
+  apps\api\src\field-workforce\field-workforce.controller.ts:11:    if (!orgId) throw new BadRequestException('Set X-Organization-Id to an organization you belong to');
+  apps\api\src\field-workforce\field-workforce.controller.ts:12:    return this.access.resolveContext(userId, orgId);
+
+========== STAGE 4J COMPLETE ==========
+**********************
+Windows PowerShell transcript end
+End time: 20261211032116
+**********************

@@ -1,0 +1,39 @@
+﻿DATABASE: forestos
+MODE: READ ONLY; STRUCTURE AND BSON TYPES ONLY
+AUDIT DOCUMENT COUNT: 7
+
+TOP-LEVEL FIELD NAMES:
+  _id
+  action
+  actor
+  createdAt
+  details
+  organizationId
+  reason
+  updatedAt
+
+TOP-LEVEL VALUE TYPE COUNTS:
+  _id | {"object":7}
+  action | {"string":7}
+  actor | {"string":7}
+  createdAt | {"date":7}
+  details | {"object":7}
+  organizationId | {"string":7}
+  reason | {"string":7}
+  updatedAt | {"date":7}
+
+NESTED FIELD NAMES (VALUES OMITTED):
+  _id: i0, i1, i2, i3
+  details: currency, membershipId, name, role, slug, timezone, userId
+
+SAFE EVENT CORRELATION:
+action=organization_created | createdAt=2026-11-05T07:02:08.316Z | detailsKeys=currency,name,slug,timezone | actorKeys=(none) | reasonType=string
+action=membership_added | createdAt=2026-11-05T07:02:36.031Z | detailsKeys=membershipId,role,userId | actorKeys=(none) | reasonType=string
+action=membership_added | createdAt=2026-11-05T07:03:15.810Z | detailsKeys=membershipId,role,userId | actorKeys=(none) | reasonType=string
+action=membership_added | createdAt=2026-11-05T08:59:14.393Z | detailsKeys=membershipId,role,userId | actorKeys=(none) | reasonType=string
+action=membership_added | createdAt=2026-11-05T09:03:37.182Z | detailsKeys=membershipId,role,userId | actorKeys=(none) | reasonType=string
+action=organization_created | createdAt=2026-11-29T04:08:36.067Z | detailsKeys=currency,name,slug,timezone | actorKeys=(none) | reasonType=string
+action=membership_added | createdAt=2026-12-10T10:45:08.175Z | detailsKeys=membershipId,role,userId | actorKeys=(none) | reasonType=string
+
+AUDIT COMPLETE. No field values, IDs, names, emails, free text, or credentials were output.
+No database writes were performed.

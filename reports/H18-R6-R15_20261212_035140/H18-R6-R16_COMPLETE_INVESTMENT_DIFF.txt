@@ -1,0 +1,386 @@
+﻿FORESTOS H18-R6-R16 COMPLETE INVESTMENT DIFF
+
+
+========== apps_api_src_investment_investment.schema.ts.diff.txt ==========
+diff --git a/apps/api/src/investment/investment.schema.ts b/apps/api/src/investment/investment.schema.ts
+index b7e7c915..4b8e458d 100644
+--- a/apps/api/src/investment/investment.schema.ts
++++ b/apps/api/src/investment/investment.schema.ts
+@@ -5,6 +5,7 @@ import { HydratedDocument } from 'mongoose';
+ export class InvestmentScenario {
+   @Prop({ required: true, trim: true }) scenarioCode!: string;
+   @Prop({ required: true, trim: true }) name!: string;
++  @Prop({ required: true, index: true }) organizationId!: string;
+   @Prop({ required: true, enum: ['eucalyptus','beekeeping','infrastructure','working_capital','other'] }) businessLine!: string;
+   @Prop({ required: true }) startDate!: string;
+   @Prop({ required: true, min: 1, max: 40 }) horizonYears!: number;
+@@ -20,14 +21,19 @@ export class InvestmentScenario {
+   @Prop({ enum: ['draft','reviewed','approved','rejected'], default: 'draft' }) status!: string;
+   @Prop({ required: true }) createdBy!: string;
+ }
++
+ export type InvestmentScenarioDocument = HydratedDocument<InvestmentScenario>;
+ export const InvestmentScenarioSchema = SchemaFactory.createForClass(InvestmentScenario);
+-InvestmentScenarioSchema.index({ scenarioCode: 1 }, { unique: true });
+-InvestmentScenarioSchema.index({ businessLine: 1, status: 1 });
++
++// Non-unique query indexes only. Existing deployed global unique indexes are
++// intentionally not migrated or dropped in this source-only implementation.
++InvestmentScenarioSchema.index({ organizationId: 1, businessLine: 1, status: 1 });
++InvestmentScenarioSchema.index({ organizationId: 1, createdAt: -1 });
+ 
+ @Schema({ timestamps: true })
+ export class InvestmentDecision {
+   @Prop({ required: true, trim: true }) decisionCode!: string;
++  @Prop({ required: true, index: true }) organizationId!: string;
+   @Prop({ required: true }) scenarioId!: string;
+   @Prop({ required: true }) decisionDate!: string;
+   @Prop({ required: true, enum: ['approved','rejected','deferred','needs_more_evidence'] }) decision!: string;
+@@ -35,6 +41,9 @@ export class InvestmentDecision {
+   @Prop() conditions?: string;
+   @Prop({ required: true }) recordedBy!: string;
+ }
++
+ export type InvestmentDecisionDocument = HydratedDocument<InvestmentDecision>;
+ export const InvestmentDecisionSchema = SchemaFactory.createForClass(InvestmentDecision);
+-InvestmentDecisionSchema.index({ decisionCode: 1 }, { unique: true });
++
++InvestmentDecisionSchema.index({ organizationId: 1, decisionDate: -1 });
++InvestmentDecisionSchema.index({ organizationId: 1, scenarioId: 1 });
+\ No newline at end of file
+
+
+========== apps_api_src_investment_investment.service.ts.diff.txt ==========
+diff --git a/apps/api/src/investment/investment.service.ts b/apps/api/src/investment/investment.service.ts
+index db8bac82..a342f924 100644
+--- a/apps/api/src/investment/investment.service.ts
++++ b/apps/api/src/investment/investment.service.ts
+@@ -2,6 +2,8 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
+ import { InjectModel } from '@nestjs/mongoose';
+ import { Model } from 'mongoose';
+ import { AuditService } from '../audit/audit.service';
++import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
++import { organizationFilter } from '../organizations/organization-scope';
+ import { InvestmentScenario, InvestmentDecision } from './investment.schema';
+ 
+ @Injectable()
+@@ -12,6 +14,23 @@ export class InvestmentService {
+     private audit: AuditService,
+   ) {}
+ 
++  private context(rawContext: OrganizationContext): OrganizationContext {
++    return requireOrganizationContext(rawContext);
++  }
++
++  private actorEmail(user: any): string {
++    const email = typeof user?.email === 'string' ? user.email.trim().toLowerCase() : '';
++    if (!email) throw new BadRequestException('Authenticated user email is required.');
++    return email;
++  }
++
++  private auditContext(context: OrganizationContext, user: any) {
++    return {
++      tenantId: context.organizationId,
++      actorEmail: this.actorEmail(user),
++    };
++  }
++
+   private calculate(s: any) {
+     const years = Math.max(1, Math.min(40, Math.floor(Number(s.horizonYears))));
+     const initial = Number(s.initialInvestmentUgx || 0);
+@@ -48,9 +67,10 @@ export class InvestmentService {
+     };
+   }
+ 
+-  async dashboard() {
+-    const rows: any[] = await this.scenarios.find().sort({ createdAt: -1 }).lean();
+-    const decisions: any[] = await this.decisions.find().sort({ decisionDate: -1 }).lean();
++  async dashboard(rawContext: OrganizationContext) {
++    const context = this.context(rawContext);
++    const rows: any[] = await this.scenarios.find(organizationFilter(context)).sort({ createdAt: -1 }).lean();
++    const decisions: any[] = await this.decisions.find(organizationFilter(context)).sort({ decisionDate: -1 }).lean();
+     const scenarios = rows.map(s=>({...s, analysis:this.calculate(s)}));
+     return { scenarios, decisions, summary: {
+       scenarioCount: scenarios.length,
+@@ -59,12 +79,21 @@ export class InvestmentService {
+       negativeNpvCount: scenarios.filter(s=>s.analysis.npvUgx<0).length,
+     }, note:'All metrics are model outputs based on user-entered assumptions, not predictions or guaranteed returns.' };
+   }
+-  async listScenarios() {
+-    const rows: any[] = await this.scenarios.find().sort({ createdAt: -1 }).lean();
++
++  async listScenarios(rawContext: OrganizationContext) {
++    const context = this.context(rawContext);
++    const rows: any[] = await this.scenarios.find(organizationFilter(context)).sort({ createdAt: -1 }).lean();
+     return rows.map(s=>({...s,analysis:this.calculate(s)}));
+   }
+-  async createScenario(dto: any, user: any) {
+-    if (!dto.scenarioCode?.trim() || !dto.name?.trim() || !dto.businessLine || !dto.startDate) throw new BadRequestException('Scenario code, name, business line and start date are required.');
++
++  async createScenario(dto: any, user: any, rawContext: OrganizationContext) {
++    const context = this.context(rawContext);
++    const actorEmail = this.actorEmail(user);
++
++    if (!dto.scenarioCode?.trim() || !dto.name?.trim() || !dto.businessLine || !dto.startDate) {
++      throw new BadRequestException('Scenario code, name, business line and start date are required.');
++    }
++
+     const numberFields=['horizonYears','initialInvestmentUgx','annualOperatingCostUgx','annualRevenueUgx','annualRevenueGrowthPct','annualCostGrowthPct','discountRatePct','contingencyPct'];
+     const numeric: any={};
+     for (const f of numberFields) {
+@@ -72,27 +101,114 @@ export class InvestmentService {
+       if (!Number.isFinite(n) || n<0) throw new BadRequestException(`${f} must be a valid non-negative number.`);
+       numeric[f]=n;
+     }
+-    if (!Number.isInteger(numeric.horizonYears) || numeric.horizonYears<1 || numeric.horizonYears>40) throw new BadRequestException('Horizon must be a whole number between 1 and 40 years.');
+-    for (const f of ['annualRevenueGrowthPct','annualCostGrowthPct','discountRatePct','contingencyPct']) if (numeric[f]>100) throw new BadRequestException(`${f} cannot exceed 100%.`);
+-    if (dto.residualValueUgx!==undefined && dto.residualValueUgx!=='' && (!Number.isFinite(Number(dto.residualValueUgx)) || Number(dto.residualValueUgx)<0)) throw new BadRequestException('Residual value must be non-negative.');
+-    if (await this.scenarios.findOne({scenarioCode:dto.scenarioCode.trim()}).lean()) throw new BadRequestException('Scenario code already exists.');
+-    const row: any=await this.scenarios.create({...dto,...numeric,scenarioCode:dto.scenarioCode.trim(),residualValueUgx:dto.residualValueUgx===''||dto.residualValueUgx==null?undefined:Number(dto.residualValueUgx),createdBy:user.email});
+-    await this.audit.record(user.email,'created','investment_scenario',String(row._id),`Created investment scenario ${row.scenarioCode}`,{businessLine:row.businessLine});
++    if (!Number.isInteger(numeric.horizonYears) || numeric.horizonYears<1 || numeric.horizonYears>40) {
++      throw new BadRequestException('Horizon must be a whole number between 1 and 40 years.');
++    }
++    for (const f of ['annualRevenueGrowthPct','annualCostGrowthPct','discountRatePct','contingencyPct']) {
++      if (numeric[f]>100) throw new BadRequestException(`${f} cannot exceed 100%.`);
++    }
++    if (dto.residualValueUgx!==undefined && dto.residualValueUgx!=='' &&
++      (!Number.isFinite(Number(dto.residualValueUgx)) || Number(dto.residualValueUgx)<0)) {
++      throw new BadRequestException('Residual value must be non-negative.');
++    }
++
++    const scenarioCode = dto.scenarioCode.trim();
++    if (await this.scenarios.findOne(organizationFilter(context, { scenarioCode })).lean()) {
++      throw new BadRequestException('Scenario code already exists in this organization.');
++    }
++
++    const row: any = await this.scenarios.create({
++      scenarioCode,
++      name: dto.name.trim(),
++      businessLine: dto.businessLine,
++      startDate: dto.startDate,
++      ...numeric,
++      residualValueUgx: dto.residualValueUgx==='' || dto.residualValueUgx==null ? undefined : Number(dto.residualValueUgx),
++      assumptions: typeof dto.assumptions === 'string' ? dto.assumptions : undefined,
++      status: 'draft',
++      organizationId: context.organizationId,
++      createdBy: actorEmail,
++    });
++
++    await this.audit.recordForTenant(
++      this.auditContext(context, user),
++      'created',
++      'investment_scenario',
++      String(row._id),
++      `Created investment scenario ${row.scenarioCode}`,
++      { businessLine: row.businessLine },
++    );
++
+     return {...row.toObject(),analysis:this.calculate(row)};
+   }
+-  async updateStatus(id: string, dto: any, user: any) {
+-    if (!['draft','reviewed','approved','rejected'].includes(dto.status)) throw new BadRequestException('Status must be draft, reviewed, approved or rejected.');
+-    const row: any=await this.scenarios.findByIdAndUpdate(id,{status:dto.status},{new:true,runValidators:true}).lean();
++
++  async updateStatus(id: string, dto: any, user: any, rawContext: OrganizationContext) {
++    const context = this.context(rawContext);
++    this.actorEmail(user);
++
++    if (!['draft','reviewed','approved','rejected'].includes(dto.status)) {
++      throw new BadRequestException('Status must be draft, reviewed, approved or rejected.');
++    }
++
++    const row: any = await this.scenarios.findOne(
++      organizationFilter(context, { _id: id }),
++    );
++
+     if (!row) throw new NotFoundException('Investment scenario not found.');
+-    await this.audit.record(user.email,'updated','investment_scenario',String(row._id),`Changed scenario ${row.scenarioCode} status to ${row.status}`);
+-    return {...row,analysis:this.calculate(row)};
++
++    row.status = dto.status;
++    await row.save();
++
++    await this.audit.recordForTenant(
++      this.auditContext(context, user),
++      'updated',
++      'investment_scenario',
++      String(row._id),
++      `Changed scenario ${row.scenarioCode} status to ${row.status}`,
++    );
++
++    return {...row.toObject(),analysis:this.calculate(row)};
+   }
+-  async createDecision(dto: any, user: any) {
+-    if (!dto.decisionCode?.trim() || !dto.scenarioId || !dto.decisionDate || !dto.decision || !dto.rationale?.trim()) throw new BadRequestException('Decision code, scenario, date, decision and rationale are required.');
+-    if (!await this.scenarios.findById(dto.scenarioId).lean()) throw new BadRequestException('Scenario not found.');
+-    if (await this.decisions.findOne({decisionCode:dto.decisionCode.trim()}).lean()) throw new BadRequestException('Decision code already exists.');
+-    const row: any=await this.decisions.create({...dto,decisionCode:dto.decisionCode.trim(),recordedBy:user.email});
+-    await this.audit.record(user.email,'created','investment_decision',String(row._id),`Recorded investment decision ${row.decisionCode}`,{scenarioId:row.scenarioId,decision:row.decision});
++
++  async createDecision(dto: any, user: any, rawContext: OrganizationContext) {
++    const context = this.context(rawContext);
++    const actorEmail = this.actorEmail(user);
++
++    if (!dto.decisionCode?.trim() || !dto.scenarioId || !dto.decisionDate || !dto.decision || !dto.rationale?.trim()) {
++      throw new BadRequestException('Decision code, scenario, date, decision and rationale are required.');
++    }
++
++    const scenario = await this.scenarios.findOne(
++      organizationFilter(context, { _id: dto.scenarioId }),
++    ).lean();
++
++    if (!scenario) throw new BadRequestException('Scenario not found in this organization.');
++
++    const decisionCode = dto.decisionCode.trim();
++    if (await this.decisions.findOne(organizationFilter(context, { decisionCode })).lean()) {
++      throw new BadRequestException('Decision code already exists in this organization.');
++    }
++
++    const row: any = await this.decisions.create({
++      decisionCode,
++      organizationId: context.organizationId,
++      scenarioId: String(dto.scenarioId),
++      decisionDate: dto.decisionDate,
++      decision: dto.decision,
++      rationale: dto.rationale.trim(),
++      conditions: typeof dto.conditions === 'string' ? dto.conditions : undefined,
++      recordedBy: actorEmail,
++    });
++
++    await this.audit.recordForTenant(
++      this.auditContext(context, user),
++      'created',
++      'investment_decision',
++      String(row._id),
++      `Recorded investment decision ${row.decisionCode}`,
++      { scenarioId: row.scenarioId, decision: row.decision },
++    );
++
+     return row;
+   }
+-}
++}
+\ No newline at end of file
+
+
+========== apps_api_src_investment_investment.controller.ts.diff.txt ==========
+diff --git a/apps/api/src/investment/investment.controller.ts b/apps/api/src/investment/investment.controller.ts
+index e955118f..d358ec6b 100644
+--- a/apps/api/src/investment/investment.controller.ts
++++ b/apps/api/src/investment/investment.controller.ts
+@@ -1,14 +1,68 @@
+-import { Body, Controller, Get, Param, Patch, Post, Req } from '@nestjs/common';
+-import { Roles } from '../auth/roles.decorator';
++import { BadRequestException, Body, Controller, Get, Headers, Param, Patch, Post, Req } from '@nestjs/common';
++import { OrganizationAccessService } from '../organizations/organization-access.service';
++import { requireFinanceOrganizationAccess } from '../organizations/organization-authorization';
++import { OrganizationContext } from '../organizations/organization-context';
+ import { InvestmentService } from './investment.service';
+ 
+-@Roles('owner')
+ @Controller('investment')
+ export class InvestmentController {
+-  constructor(private service: InvestmentService) {}
+-  @Get('dashboard') dashboard() { return this.service.dashboard(); }
+-  @Get('scenarios') scenarios() { return this.service.listScenarios(); }
+-  @Post('scenarios') createScenario(@Body() body: any, @Req() req: any) { return this.service.createScenario(body, req.user); }
+-  @Patch('scenarios/:id/status') updateStatus(@Param('id') id: string, @Body() body: any, @Req() req: any) { return this.service.updateStatus(id, body, req.user); }
+-  @Post('decisions') createDecision(@Body() body: any, @Req() req: any) { return this.service.createDecision(body, req.user); }
+-}
++  constructor(
++    private readonly service: InvestmentService,
++    private readonly organizationAccess: OrganizationAccessService,
++  ) {}
++
++  private async financeContext(req: any, organizationId?: string): Promise<OrganizationContext> {
++    const userId = req.user?.sub || req.user?.userId || req.user?.id;
++    if (!userId) throw new BadRequestException('Authenticated user ID is missing');
++    if (!organizationId) {
++      throw new BadRequestException('Set X-Organization-Id to an organization you belong to');
++    }
++
++    const context = await this.organizationAccess.resolveContext(String(userId), organizationId);
++    return requireFinanceOrganizationAccess(context);
++  }
++
++  @Get('dashboard')
++  async dashboard(
++    @Req() req: any,
++    @Headers('x-organization-id') organizationId?: string,
++  ) {
++    return this.service.dashboard(await this.financeContext(req, organizationId));
++  }
++
++  @Get('scenarios')
++  async scenarios(
++    @Req() req: any,
++    @Headers('x-organization-id') organizationId?: string,
++  ) {
++    return this.service.listScenarios(await this.financeContext(req, organizationId));
++  }
++
++  @Post('scenarios')
++  async createScenario(
++    @Body() body: any,
++    @Req() req: any,
++    @Headers('x-organization-id') organizationId?: string,
++  ) {
++    return this.service.createScenario(body, req.user, await this.financeContext(req, organizationId));
++  }
++
++  @Patch('scenarios/:id/status')
++  async updateStatus(
++    @Param('id') id: string,
++    @Body() body: any,
++    @Req() req: any,
++    @Headers('x-organization-id') organizationId?: string,
++  ) {
++    return this.service.updateStatus(id, body, req.user, await this.financeContext(req, organizationId));
++  }
++
++  @Post('decisions')
++  async createDecision(
++    @Body() body: any,
++    @Req() req: any,
++    @Headers('x-organization-id') organizationId?: string,
++  ) {
++    return this.service.createDecision(body, req.user, await this.financeContext(req, organizationId));
++  }
++}
+\ No newline at end of file
+
+
+========== apps_api_src_investment_investment.module.ts.diff.txt ==========
+diff --git a/apps/api/src/investment/investment.module.ts b/apps/api/src/investment/investment.module.ts
+index ee4e08b6..a0e4d539 100644
+--- a/apps/api/src/investment/investment.module.ts
++++ b/apps/api/src/investment/investment.module.ts
+@@ -1,16 +1,21 @@
+ import { Module } from '@nestjs/common';
+ import { MongooseModule } from '@nestjs/mongoose';
+ import { AuditModule } from '../audit/audit.module';
++import { OrganizationsModule } from '../organizations/organizations.module';
+ import { InvestmentController } from './investment.controller';
+ import { InvestmentService } from './investment.service';
+ import { InvestmentScenario, InvestmentScenarioSchema, InvestmentDecision, InvestmentDecisionSchema } from './investment.schema';
+ 
+ @Module({
+-  imports: [MongooseModule.forFeature([
+-    { name: InvestmentScenario.name, schema: InvestmentScenarioSchema },
+-    { name: InvestmentDecision.name, schema: InvestmentDecisionSchema },
+-  ]), AuditModule],
++  imports: [
++    MongooseModule.forFeature([
++      { name: InvestmentScenario.name, schema: InvestmentScenarioSchema },
++      { name: InvestmentDecision.name, schema: InvestmentDecisionSchema },
++    ]),
++    AuditModule,
++    OrganizationsModule,
++  ],
+   controllers: [InvestmentController],
+   providers: [InvestmentService],
+ })
+-export class InvestmentModule {}
++export class InvestmentModule {}
+\ No newline at end of file

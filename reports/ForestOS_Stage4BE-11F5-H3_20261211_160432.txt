@@ -1,0 +1,1222 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261211160432
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Stage4BE-11F5-H3-Migration-Framework-Reuse-Audit.ps1
+Process ID: 26232
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+
+========== Stage4BE-11F5-H3 : MIGRATION FRAMEWORK REUSE AUDIT ==========
+Repository: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity
+[READ ONLY] No database access, source writes, migration execution, staging, or commits.
+[PRIVACY] No environment file contents or credentials are read.
+
+========== SOURCE: scripts\phase123-legacy-tenant-data-migration-audit.js ==========
+Total lines: 25; displaying: 25
+    1: #!/usr/bin/env node
+    2: 'use strict';
+    3: // Phase 123: read-only audit of exported legacy records. Does not connect to MongoDB or mutate data.
+    4: const fs=require('fs');
+    5: function audit(data){
+    6:  const domains=[['salesOrders','orderId','sales'],['inventoryItems','itemId','inventory']];
+    7:  const report={phase:123,mode:'READ_ONLY_EXPORT_AUDIT',databaseConnection:false,mutationsPerformed:false,summary:{records:0,missingOrganizationId:0,invalidOrganizationId:0,missingIdentifier:0,duplicateTenantIdentifiers:0,manualReview:0},domains:{},warnings:['An organizationId value alone does not prove ownership; verify provenance before backfill.','Do not drop old indexes or run a write migration from this report.']};
+    8:  for(const [key,idField,label] of domains){
+    9:   const rows=data[key]; if(!Array.isArray(rows)) throw new Error(`Expected ${key} to be an array`);
+   10:   const seen=new Map(), findings=[];
+   11:   for(const row of rows){ report.summary.records++;
+   12:    const rid=String(row._id??'(missing _id)'); const org=typeof row.organizationId==='string'?row.organizationId.trim():''; const ident=typeof row[idField]==='string'?row[idField].trim():'';
+   13:    const reasons=[];
+   14:    if(!org){report.summary.missingOrganizationId++;reasons.push('MISSING_ORGANIZATION_ID');}
+   15:    else if(!/^[a-fA-F0-9]{24}$/.test(org)){report.summary.invalidOrganizationId++;reasons.push('INVALID_ORGANIZATION_ID_FORMAT');}
+   16:    if(!ident){report.summary.missingIdentifier++;reasons.push('MISSING_'+idField.toUpperCase());}
+   17:    if(org && ident){const k=org.toLowerCase()+'::'+ident.toLowerCase();if(seen.has(k)){const prior=seen.get(k);prior.reasons.push('DUPLICATE_TENANT_IDENTIFIER');reasons.push('DUPLICATE_TENANT_IDENTIFIER');report.summary.duplicateTenantIdentifiers++;}else seen.set(k,{recordId:rid,reasons});}
+   18:    if(reasons.length){report.summary.manualReview++;findings.push({recordId:rid,identifier:ident||null,organizationId:org||null,reasons:[...new Set(reasons)]});}
+   19:   }
+   20:   report.domains[label]={sourceKey:key,records:rows.length,manualReviewCount:findings.length,findings};
+   21:  }
+   22:  return report;
+   23: }
+   24: if(require.main===module){try{const p=process.argv[2];if(!p){console.error('Usage: node phase123-legacy-tenant-data-migration-audit.js <read-only-export.json>');process.exit(2);}const data=JSON.parse(fs.readFileSync(p,'utf8'));console.log(JSON.stringify(audit(data),null,2));}catch(e){console.error('Phase 123 audit failed: '+e.message);process.exit(1);}}
+   25: module.exports={audit};
+
+========== SOURCE: scripts\phase123-legacy-tenant-data-migration-contract-tests.js ==========
+Total lines: 20; displaying: 20
+    1: #!/usr/bin/env node
+    2: 'use strict';
+    3: const {audit}=require('./phase123-legacy-tenant-data-migration-audit.js');let passed=0;
+    4: function ok(name,cond){if(!cond){console.error('FAIL '+name);process.exitCode=1;}else{passed++;console.log('PASS '+name)}}
+    5: const a='aaaaaaaaaaaaaaaaaaaaaaaa', b='bbbbbbbbbbbbbbbbbbbbbbbb';
+    6: const report=audit({salesOrders:[{_id:'s1',orderId:'SO-1',organizationId:a},{_id:'s2',orderId:'SO-2'},{_id:'s3',orderId:'SO-3',organizationId:'bad'},{_id:'s4',orderId:'SO-1',organizationId:a}],inventoryItems:[{_id:'i1',itemId:'ITEM-1',organizationId:b},{_id:'i2',itemId:'',organizationId:b}]});
+    7: ok('report labels audit read-only',report.mode==='READ_ONLY_EXPORT_AUDIT');
+    8: ok('never connects to database',report.databaseConnection===false);
+    9: ok('never performs mutations',report.mutationsPerformed===false);
+   10: ok('counts total records',report.summary.records===6);
+   11: ok('detects missing organization',report.summary.missingOrganizationId===1);
+   12: ok('detects malformed organization id',report.summary.invalidOrganizationId===1);
+   13: ok('detects missing business identifier',report.summary.missingIdentifier===1);
+   14: ok('detects duplicate tenant identifier',report.summary.duplicateTenantIdentifiers===1);
+   15: ok('duplicate findings flagged on both records',report.domains.sales.manualReviewCount>=3);
+   16: ok('inventory findings separated from sales',report.domains.inventory.records===2);
+   17: ok('includes ownership provenance warning',report.warnings.some(x=>/provenance/i.test(x)));
+   18: ok('does not claim to backfill records',!('backfilledRecords' in report.summary));
+   19: let threw=false;try{audit({salesOrders:[],inventoryItems:null})}catch(e){threw=true}ok('rejects malformed export shape',threw);
+   20: console.log(`Phase 123 contract tests: ${passed}/12 passed`);
+
+========== SOURCE: scripts\phase124-approved-tenant-migration-dry-run.js ==========
+Total lines: 27; displaying: 27
+    1: #!/usr/bin/env node
+    2: 'use strict';
+    3: // Phase 124: validate an explicit, human-approved ownership manifest against an export.
+    4: // Dry-run only. No MongoDB connection and no writes.
+    5: function buildPlan(data, approvals){
+    6:  if(!data || !Array.isArray(data.salesOrders) || !Array.isArray(data.inventoryItems)) throw new Error('Export must contain salesOrders and inventoryItems arrays');
+    7:  if(!approvals || !Array.isArray(approvals.approvals)) throw new Error('Approval file must contain approvals array');
+    8:  const rows=[]; for(const [domain,key] of [['sales','salesOrders'],['inventory','inventoryItems']]) for(const row of data[key]) rows.push({domain,row});
+    9:  const byKey=new Map(rows.map(x=>[x.domain+'::'+String(x.row._id??''),x]));
+   10:  const seen=new Set(), actions=[], blockers=[];
+   11:  for(const a of approvals.approvals){
+   12:   const key=String(a.domain||'')+'::'+String(a.recordId||'');
+   13:   if(seen.has(key)){blockers.push({key,reason:'DUPLICATE_APPROVAL'});continue;} seen.add(key);
+   14:   const found=byKey.get(key); if(!found){blockers.push({key,reason:'RECORD_NOT_FOUND_IN_EXPORT'});continue;}
+   15:   const org=String(a.organizationId||'').trim();
+   16:   if(!/^[a-fA-F0-9]{24}$/.test(org)){blockers.push({key,reason:'INVALID_APPROVED_ORGANIZATION_ID'});continue;}
+   17:   if(typeof a.approvedBy!=='string'||!a.approvedBy.trim()||typeof a.evidenceRef!=='string'||!a.evidenceRef.trim()) {blockers.push({key,reason:'MISSING_APPROVER_OR_EVIDENCE_REFERENCE'});continue;}
+   18:   const existing=String(found.row.organizationId||'').trim();
+   19:   if(existing && existing.toLowerCase()!==org.toLowerCase()){blockers.push({key,reason:'EXISTING_ORGANIZATION_CONFLICT'});continue;}
+   20:   if(existing){actions.push({domain:found.domain,recordId:String(found.row._id),action:'NO_OP_ALREADY_MATCHES_APPROVAL',organizationId:org.toLowerCase(),approvedBy:a.approvedBy.trim(),evidenceRef:a.evidenceRef.trim()});}
+   21:   else actions.push({domain:found.domain,recordId:String(found.row._id),action:'PROPOSE_BACKFILL_ONLY',organizationId:org.toLowerCase(),approvedBy:a.approvedBy.trim(),evidenceRef:a.evidenceRef.trim()});
+   22:  }
+   23:  const uncovered=rows.filter(x=>!seen.has(x.domain+'::'+String(x.row._id??''))).map(x=>({domain:x.domain,recordId:String(x.row._id??''),reason:'NO_EXPLICIT_APPROVAL'}));
+   24:  return {phase:124,mode:'DRY_RUN_ONLY',databaseConnection:false,mutationsPerformed:false,productionReady:false,summary:{exportRecords:rows.length,approvalEntries:approvals.approvals.length,proposedBackfills:actions.filter(x=>x.action==='PROPOSE_BACKFILL_ONLY').length,noOps:actions.filter(x=>x.action==='NO_OP_ALREADY_MATCHES_APPROVAL').length,blocked: blockers.length,uncovered:uncovered.length},actions,blockers,uncovered,warnings:['This is a plan only; it never writes to MongoDB.','Approval identity and evidenceRef must be independently verified by an authorized reviewer.','Do not apply a backfill until backups, schema/index inspection, duplicate resolution, and non-production rehearsal are complete.']};
+   25: }
+   26: if(require.main===module){try{const [exportPath,approvalPath]=process.argv.slice(2);if(!exportPath||!approvalPath){console.error('Usage: node phase124-approved-tenant-migration-dry-run.js <export.json> <approved-mapping.json>');process.exit(2);}const fs=require('fs');const result=buildPlan(JSON.parse(fs.readFileSync(exportPath,'utf8')),JSON.parse(fs.readFileSync(approvalPath,'utf8')));console.log(JSON.stringify(result,null,2));if(result.blockers.length||result.uncovered.length)process.exitCode=3;}catch(e){console.error('Phase 124 dry-run failed: '+e.message);process.exit(1);}}
+   27: module.exports={buildPlan};
+
+========== SOURCE: scripts\phase124-approved-tenant-migration-contract-tests.js ==========
+Total lines: 22; displaying: 22
+    1: #!/usr/bin/env node
+    2: 'use strict'; const {buildPlan}=require('./phase124-approved-tenant-migration-dry-run'); let passed=0,failed=0;
+    3: function test(n,f){try{if(!f())throw Error('false');passed++;console.log('PASS '+n)}catch(e){failed++;console.error('FAIL '+n+': '+e.message)}}
+    4: const org='aaaaaaaaaaaaaaaaaaaaaaaa', other='bbbbbbbbbbbbbbbbbbbbbbbb';
+    5: const data={salesOrders:[{_id:'s1',orderId:'SO-1'},{_id:'s2',orderId:'SO-2',organizationId:org}],inventoryItems:[{_id:'i1',itemId:'I-1'}]};
+    6: const approval=(domain,recordId,organizationId=org)=>({domain,recordId,organizationId,approvedBy:'reviewer@example.test',evidenceRef:'ledger:page-12'});
+    7: let r=buildPlan(data,{approvals:[approval('sales','s1'),approval('sales','s2'),approval('inventory','i1')]});
+    8: test('dry run never connects or mutates',()=>r.databaseConnection===false&&r.mutationsPerformed===false&&r.mode==='DRY_RUN_ONLY');
+    9: test('proposes backfill only for approved unowned record',()=>r.summary.proposedBackfills===2);
+   10: test('already-matching owner is a no-op',()=>r.summary.noOps===1);
+   11: test('valid approval creates action with evidence',()=>r.actions.every(x=>x.evidenceRef&&x.approvedBy));
+   12: r=buildPlan(data,{approvals:[approval('sales','s1',other)]});
+   13: test('uncovered records are not auto-assigned',()=>r.uncovered.length===2);
+   14: test('existing ownership conflict blocks proposal',()=>buildPlan(data,{approvals:[approval('sales','s2',other)]}).blockers[0].reason==='EXISTING_ORGANIZATION_CONFLICT');
+   15: test('invalid organization id blocked',()=>buildPlan(data,{approvals:[approval('sales','s1','bad')]}).blockers[0].reason==='INVALID_APPROVED_ORGANIZATION_ID');
+   16: test('missing evidence blocked',()=>buildPlan(data,{approvals:[{domain:'sales',recordId:'s1',organizationId:org,approvedBy:'reviewer'}]}).blockers[0].reason==='MISSING_APPROVER_OR_EVIDENCE_REFERENCE');
+   17: test('duplicate approval blocked',()=>buildPlan(data,{approvals:[approval('sales','s1'),approval('sales','s1')]}).blockers.some(x=>x.reason==='DUPLICATE_APPROVAL'));
+   18: test('unknown record blocked',()=>buildPlan(data,{approvals:[approval('sales','missing')]}).blockers[0].reason==='RECORD_NOT_FOUND_IN_EXPORT');
+   19: test('rejects malformed export',()=>{try{buildPlan({}, {approvals:[]});return false}catch(e){return true}});
+   20: test('rejects malformed approval shape',()=>{try{buildPlan(data, {});return false}catch(e){return true}});
+   21: test('reports no production readiness',()=>r.productionReady===false);
+   22: console.log(`Phase 124 contract tests: ${passed}/12 passed`); if(failed)process.exitCode=1;
+
+========== SOURCE: scripts\phase128-inventory-migration-preflight.js ==========
+Total lines: 177; displaying: 177
+    1: #!/usr/bin/env node
+    2: 'use strict';
+    3: // Phase 128 preflight. Default mode is offline/read-only. Optional --live-indexes
+    4: // performs read-only listIndexes() calls only when explicitly requested.
+    5: const fs = require('fs');
+    6: const path = require('path');
+    7:
+    8: function validObjectId(v) { return /^[a-fA-F0-9]{24}$/.test(String(v || '').trim()); }
+    9: function key(row) { return String(row && row._id != null ? row._id : '').trim(); }
+   10:
+   11: function buildReport(data, approvals) {
+   12:   if (!data || !Array.isArray(data.stockItems) || !Array.isArray(data.stockMovements)) {
+   13:     throw new Error('Export must contain stockItems and stockMovements arrays');
+   14:   }
+   15:   if (!approvals || !Array.isArray(approvals.approvals)) {
+   16:     throw new Error('Ownership manifest must contain approvals array');
+   17:   }
+   18:   const items = data.stockItems;
+   19:   const movements = data.stockMovements;
+   20:   const itemById = new Map();
+   21:   const duplicateIds = [];
+   22:   for (const item of items) {
+   23:     const id = key(item);
+   24:     if (!id) { duplicateIds.push({recordType:'stockItem', reason:'MISSING_RECORD_ID'}); continue; }
+   25:     if (itemById.has(id)) duplicateIds.push({recordType:'stockItem', recordId:id, reason:'DUPLICATE_RECORD_ID'});
+   26:     else itemById.set(id, item);
+   27:   }
+   28:   const approvalMap = new Map();
+   29:   const blockers = [];
+   30:   for (const a of approvals.approvals) {
+   31:     const id = String(a.recordId || '').trim();
+   32:     if (!['stockItem','stockMovement'].includes(a.recordType) || !id) {
+   33:       blockers.push({recordType:a.recordType || '', recordId:id, reason:'INVALID_RECORD_TYPE_OR_ID'}); continue;
+   34:     }
+   35:     const k = `${a.recordType}::${id}`;
+   36:     if (approvalMap.has(k)) { blockers.push({key:k, reason:'DUPLICATE_APPROVAL'}); continue; }
+   37:     approvalMap.set(k, a);
+   38:   }
+   39:   const actions = [];
+   40:   const seenCodes = new Map();
+   41:   for (const item of items) {
+   42:     const id = key(item);
+   43:     const a = approvalMap.get(`stockItem::${id}`);
+   44:     const existing = String(item.organizationId || '').trim();
+   45:     if (!a) blockers.push({recordType:'stockItem',recordId:id,reason:'NO_EXPLICIT_OWNERSHIP_APPROVAL'});
+   46:     else if (!validObjectId(a.organizationId) || !String(a.approvedBy||'').trim() || !String(a.evidenceRef||'').trim()) {
+   47:       blockers.push({recordType:'stockItem',recordId:id,reason:'INVALID_OR_INCOMPLETE_APPROVAL'});
+   48:     } else if (existing && existing.toLowerCase() !== String(a.organizationId).toLowerCase()) {
+   49:       blockers.push({recordType:'stockItem',recordId:id,reason:'EXISTING_ORGANIZATION_CONFLICT'});
+   50:     } else {
+   51:       actions.push({recordType:'stockItem',recordId:id,action:existing?'NO_OP_ALREADY_MATCHES_APPROVAL':'PROPOSE_BACKFILL_ONLY',organizationId:String(a.organizationId).toLowerCase(),approvedBy:String(a.approvedBy).trim(),evidenceRef:String(a.evidenceRef).trim()});
+   52:     }
+   53:     const code = String(item.itemCode||'').trim().toLowerCase();
+   54:     const org = existing || (a && validObjectId(a.organizationId) ? String(a.organizationId).toLowerCase() : '');
+   55:     if (code && org) {
+   56:       const ck = `${org}::${code}`;
+   57:       if (seenCodes.has(ck)) duplicateIds.push({recordType:'stockItem',organizationId:org,itemCode:code,reason:'DUPLICATE_TENANT_ITEM_CODE',otherRecordId:seenCodes.get(ck),recordId:id});
+   58:       else seenCodes.set(ck,id);
+   59:     }
+   60:   }
+   61:   const movementCodes = new Map();
+   62:   const itemIdsSeen = new Set(items.map(key).filter(Boolean));
+   63:   for (const movement of movements) {
+   64:     const id = key(movement);
+   65:     const parentId = String(movement.itemId || '').trim();
+   66:     const parent = itemById.get(parentId);
+   67:     if (!parent) blockers.push({recordType:'stockMovement',recordId:id,reason:'ORPHAN_OR_UNKNOWN_PARENT_ITEM'});
+   68:     const a = approvalMap.get(`stockMovement::${id}`);
+   69:     const itemOrg = String(parent && parent.organizationId || '').trim().toLowerCase();
+   70:     const approvedItem = approvalMap.get(`stockItem::${parentId}`);
+   71:     const approvedOrg = approvedItem && validObjectId(approvedItem.organizationId) ? String(approvedItem.organizationId).toLowerCase() : '';
+   72:     const resolvedOrg = itemOrg || approvedOrg;
+   73:     const existing = String(movement.organizationId || '').trim().toLowerCase();
+   74:     if (existing && resolvedOrg && existing !== resolvedOrg) {
+   75:       blockers.push({recordType:'stockMovement',recordId:id,reason:'MOVEMENT_PARENT_ORGANIZATION_CONFLICT'});
+   76:     } else if (a && validObjectId(a.organizationId) && resolvedOrg && String(a.organizationId).toLowerCase() !== resolvedOrg) {
+   77:       blockers.push({recordType:'stockMovement',recordId:id,reason:'MOVEMENT_APPROVAL_DIFFERS_FROM_PARENT'});
+   78:     } else if (!resolvedOrg) {
+   79:       blockers.push({recordType:'stockMovement',recordId:id,reason:'PARENT_ORGANIZATION_NOT_VERIFIED'});
+   80:     } else if (a && (!validObjectId(a.organizationId) || !String(a.approvedBy||'').trim() || !String(a.evidenceRef||'').trim())) {
+   81:       blockers.push({recordType:'stockMovement',recordId:id,reason:'INVALID_OR_INCOMPLETE_APPROVAL'});
+   82:     } else if (a && String(a.organizationId).toLowerCase() !== resolvedOrg) {
+   83:       blockers.push({recordType:'stockMovement',recordId:id,reason:'MOVEMENT_APPROVAL_DIFFERS_FROM_PARENT'});
+   84:     } else {
+   85:       actions.push({recordType:'stockMovement',recordId:id,action:existing?'NO_OP_ALREADY_MATCHES_PARENT':'PROPOSE_BACKFILL_FROM_VERIFIED_PARENT',organizationId:resolvedOrg,approvedBy:a?String(a.approvedBy).trim():'PARENT_OWNERSHIP_INHERITANCE',evidenceRef:a?String(a.evidenceRef).trim():`parent-stock-item:${parentId}`});
+   86:     }
+   87:     const code = String(movement.movementCode||'').trim().toLowerCase();
+   88:     if (code && resolvedOrg) {
+   89:       const ck = `${resolvedOrg}::${code}`;
+   90:       if (movementCodes.has(ck)) duplicateIds.push({recordType:'stockMovement',organizationId:resolvedOrg,movementCode:code,reason:'DUPLICATE_TENANT_MOVEMENT_CODE',otherRecordId:movementCodes.get(ck),recordId:id});
+   91:       else movementCodes.set(ck,id);
+   92:     }
+   93:   }
+   94:   const exportedKeys = new Set([
+   95:     ...items.map(x=>`stockItem::${key(x)}`),
+   96:     ...movements.map(x=>`stockMovement::${key(x)}`)
+   97:   ]);
+   98:   for (const k of approvalMap.keys()) if (!exportedKeys.has(k)) blockers.push({key:k,reason:'APPROVAL_RECORD_NOT_IN_EXPORT'});
+   99:   const uniqueBlockers = blockers;
+  100:   return {
+  101:     phase:128,
+  102:     title:'Inventory Control Migration Preflight',
+  103:     mode:'offline-export-only-dry-run',
+  104:     databaseConnectionAttempted:false,
+  105:     mutationsPerformed:false,
+  106:     migrationApproved:false,
+  107:     summary:{
+  108:       stockItems:items.length,
+  109:       stockMovements:movements.length,
+  110:       proposedOrNoopActions:actions.length,
+  111:       proposedItemBackfills:actions.filter(a=>a.action==='PROPOSE_BACKFILL_ONLY').length,
+  112:       proposedMovementBackfills:actions.filter(a=>a.action==='PROPOSE_BACKFILL_FROM_VERIFIED_PARENT').length,
+  113:       blockers:uniqueBlockers.length,
+  114:       duplicateOrIntegrityFindings:duplicateIds.length
+  115:     },
+  116:     actions,
+  117:     blockers:uniqueBlockers,
+  118:     integrityFindings:duplicateIds,
+  119:     indexPreflight:{
+  120:       requiredUniqueIndexes:[
+  121:         {name:'uniq_stock_item_org_code',keys:{organizationId:1,itemCode:1}},
+  122:         {name:'uniq_stock_movement_org_code',keys:{organizationId:1,movementCode:1}}
+  123:       ],
+  124:       note:'This offline report does not inspect actual MongoDB indexes. Inspect live indexes and duplicates before creating or dropping any index.'
+  125:     },
+  126:     releaseGate:{
+  127:       mayApplyMigration:false,
+  128:       conditions:[
+  129:         'Resolve all blockers and integrity findings.',
+  130:         'Verify each ownership approval and evidence reference independently.',
+  131:         'Inspect live MongoDB indexes; plan legacy global itemCode index removal only after duplicate checks.',
+  132:         'Back up and verify restore; rehearse on a non-production copy.',
+  133:         'Review counts and approve a separate migration execution plan.'
+  134:       ]
+  135:     }
+  136:   };
+  137: }
+  138:
+  139: async function liveIndexInventory(uri, dbName) {
+  140:   if (!uri) throw new Error('--live-indexes requires FORESTOS_MONGO_URI');
+  141:   let mongoose;
+  142:   try { mongoose = require('mongoose'); }
+  143:   catch { throw new Error('mongoose package not available from this script runtime'); }
+  144:   await mongoose.connect(uri, { dbName: dbName || undefined, serverSelectionTimeoutMS: 5000 });
+  145:   try {
+  146:     const db = mongoose.connection.db;
+  147:     const results = {};
+  148:     for (const name of ['stockitems','stockmovements']) {
+  149:       try { results[name] = await db.collection(name).listIndexes().toArray(); }
+  150:       catch (e) { results[name] = {error:String(e.message||e)}; }
+  151:     }
+  152:     return {mode:'live-index-inventory-read-only',databaseConnectionAttempted:true,mutationsPerformed:false,collections:results,
+  153:       warning:'Read-only index inspection only. Collection names may differ in deployment; confirm exact collection names before relying on this output.'};
+  154:   } finally { await mongoose.disconnect(); }
+  155: }
+  156:
+  157: async function main() {
+  158:   const args = process.argv.slice(2);
+  159:   if (args.includes('--live-indexes')) {
+  160:     const report = await liveIndexInventory(process.env.FORESTOS_MONGO_URI, process.env.FORESTOS_MONGO_DB);
+  161:     console.log(JSON.stringify(report,null,2));
+  162:     return;
+  163:   }
+  164:   const [exportPath, manifestPath] = args;
+  165:   if (!exportPath || !manifestPath) {
+  166:     console.error('Usage: node phase128-inventory-migration-preflight.js <export.json> <ownership-manifest.json>');
+  167:     console.error('Optional read-only index inspection: FORESTOS_MONGO_URI=<non-production URI> node phase128-inventory-migration-preflight.js --live-indexes');
+  168:     process.exit(2); return;
+  169:   }
+  170:   const data = JSON.parse(fs.readFileSync(exportPath,'utf8'));
+  171:   const manifest = JSON.parse(fs.readFileSync(manifestPath,'utf8'));
+  172:   const report = buildReport(data,manifest);
+  173:   console.log(JSON.stringify(report,null,2));
+  174:   if (report.summary.blockers || report.summary.duplicateOrIntegrityFindings) process.exitCode = 3;
+  175: }
+  176: if (require.main === module) main().catch(e=>{console.error('Phase 128 preflight failed: '+e.message);process.exit(1);});
+  177: module.exports = {buildReport, validObjectId};
+
+========== SOURCE: scripts\phase129-inventory-migration-rehearsal.js ==========
+Total lines: 258; displaying: 220
+    1: #!/usr/bin/env node
+    2: 'use strict';
+    3:
+    4: /**
+    5:  * ForestOS Phase 129 â€” offline inventory migration rehearsal.
+    6:  * Reads JSON exports and an approval manifest, simulates ownership assignments
+    7:  * in memory, and emits a report + rollback manifest. It never connects to or
+    8:  * writes to MongoDB.
+    9:  *
+   10:  * Usage:
+   11:  * node scripts/phase129-inventory-migration-rehearsal.js <export.json> <ownership-manifest.json> [baseline.json] [output-dir]
+   12:  */
+   13: const fs = require('fs');
+   14: const path = require('path');
+   15: const crypto = require('crypto');
+   16:
+   17: function readJson(file) {
+   18:   return JSON.parse(fs.readFileSync(file, 'utf8'));
+   19: }
+   20: function isObjectId(v) {
+   21:   return typeof v === 'string' && /^[a-fA-F0-9]{24}$/.test(v);
+   22: }
+   23: function stableJson(value) {
+   24:   return JSON.stringify(value, null, 2) + '\n';
+   25: }
+   26: function sha256(value) {
+   27:   return crypto.createHash('sha256').update(value).digest('hex');
+   28: }
+   29: function getId(row) {
+   30:   return row && row._id != null ? String(row._id) : '';
+   31: }
+   32: function countByOrg(rows, orgField = 'organizationId') {
+   33:   const result = {};
+   34:   for (const row of rows) {
+   35:     const org = row[orgField] ? String(row[orgField]).toLowerCase() : '__UNASSIGNED__';
+   36:     result[org] = (result[org] || 0) + 1;
+   37:   }
+   38:   return Object.fromEntries(Object.entries(result).sort(([a], [b]) => a.localeCompare(b)));
+   39: }
+   40: function validateUniqueIds(rows, type, findings) {
+   41:   const seen = new Set();
+   42:   for (let i = 0; i < rows.length; i++) {
+   43:     const id = getId(rows[i]);
+   44:     if (!id) findings.push({ severity: 'BLOCKER', code: 'MISSING_RECORD_ID', recordType: type, row: i });
+   45:     else if (seen.has(id)) findings.push({ severity: 'BLOCKER', code: 'DUPLICATE_RECORD_ID', recordType: type, recordId: id });
+   46:     seen.add(id);
+   47:   }
+   48: }
+   49: function runRehearsal(exportData, manifest, baseline = null) {
+   50:   const findings = [];
+   51:   const stockItems = Array.isArray(exportData.stockItems) ? exportData.stockItems : [];
+   52:   const stockMovements = Array.isArray(exportData.stockMovements) ? exportData.stockMovements : [];
+   53:   const approvals = Array.isArray(manifest.approvals) ? manifest.approvals : [];
+   54:
+   55:   if (!Array.isArray(exportData.stockItems)) findings.push({ severity: 'BLOCKER', code: 'STOCK_ITEMS_ARRAY_REQUIRED' });
+   56:   if (!Array.isArray(exportData.stockMovements)) findings.push({ severity: 'BLOCKER', code: 'STOCK_MOVEMENTS_ARRAY_REQUIRED' });
+   57:   if (!Array.isArray(manifest.approvals)) findings.push({ severity: 'BLOCKER', code: 'APPROVALS_ARRAY_REQUIRED' });
+   58:
+   59:   validateUniqueIds(stockItems, 'stockItem', findings);
+   60:   validateUniqueIds(stockMovements, 'stockMovement', findings);
+   61:
+   62:   const itemIds = new Set(stockItems.map(getId).filter(Boolean));
+   63:   const itemApprovalMap = new Map();
+   64:   const approvalKeys = new Set();
+   65:
+   66:   for (const approval of approvals) {
+   67:     const type = approval && approval.recordType;
+   68:     const recordId = approval && approval.recordId != null ? String(approval.recordId) : '';
+   69:     const key = `${type}:${recordId}`;
+   70:     if (approvalKeys.has(key)) {
+   71:       findings.push({ severity: 'BLOCKER', code: 'DUPLICATE_APPROVAL', recordType: type || '', recordId });
+   72:       continue;
+   73:     }
+   74:     approvalKeys.add(key);
+   75:     if (type !== 'stockItem') {
+   76:       findings.push({ severity: 'BLOCKER', code: 'UNSUPPORTED_APPROVAL_TYPE', recordType: type || '', recordId });
+   77:       continue;
+   78:     }
+   79:     if (!itemIds.has(recordId)) {
+   80:       findings.push({ severity: 'BLOCKER', code: 'APPROVAL_RECORD_NOT_IN_EXPORT', recordType: type, recordId });
+   81:       continue;
+   82:     }
+   83:     if (!isObjectId(approval.organizationId)) {
+   84:       findings.push({ severity: 'BLOCKER', code: 'INVALID_APPROVED_ORGANIZATION_ID', recordType: type, recordId });
+   85:       continue;
+   86:     }
+   87:     if (!String(approval.approvedBy || '').trim() || !String(approval.evidenceRef || '').trim()) {
+   88:       findings.push({ severity: 'BLOCKER', code: 'APPROVAL_EVIDENCE_REQUIRED', recordType: type, recordId });
+   89:       continue;
+   90:     }
+   91:     itemApprovalMap.set(recordId, String(approval.organizationId).toLowerCase());
+   92:   }
+   93:
+   94:   const simulatedItems = stockItems.map(row => ({ ...row }));
+   95:   const simulatedMovements = stockMovements.map(row => ({ ...row }));
+   96:   const itemOrgById = new Map();
+   97:   const rollback = [];
+   98:   const proposedChanges = [];
+   99:
+  100:   for (let i = 0; i < simulatedItems.length; i++) {
+  101:     const row = simulatedItems[i];
+  102:     const id = getId(row);
+  103:     const approvedOrg = itemApprovalMap.get(id);
+  104:     const currentOrg = row.organizationId ? String(row.organizationId).toLowerCase() : '';
+  105:     if (approvedOrg) {
+  106:       itemOrgById.set(id, approvedOrg);
+  107:       if (currentOrg && currentOrg !== approvedOrg) {
+  108:         findings.push({ severity: 'BLOCKER', code: 'EXISTING_ORG_CONFLICTS_WITH_APPROVAL', recordType: 'stockItem', recordId: id, currentOrganizationId: currentOrg, approvedOrganizationId: approvedOrg });
+  109:       } else if (!currentOrg) {
+  110:         rollback.push({ recordType: 'stockItem', recordId: id, field: 'organizationId', before: row.organizationId ?? null, restoreValue: row.organizationId ?? null, appliedValue: approvedOrg });
+  111:         proposedChanges.push({ recordType: 'stockItem', recordId: id, field: 'organizationId', from: row.organizationId ?? null, to: approvedOrg });
+  112:         row.organizationId = approvedOrg;
+  113:       }
+  114:     } else if (!currentOrg) {
+  115:       findings.push({ severity: 'BLOCKER', code: 'MISSING_OWNERSHIP_APPROVAL', recordType: 'stockItem', recordId: id });
+  116:     } else {
+  117:       itemOrgById.set(id, currentOrg);
+  118:     }
+  119:   }
+  120:
+  121:   const movementCodes = new Set();
+  122:   for (const row of simulatedMovements) {
+  123:     const id = getId(row);
+  124:     const itemId = row.itemId != null ? String(row.itemId) : '';
+  125:     const parent = simulatedItems.find(item => getId(item) === itemId);
+  126:     if (!parent) {
+  127:       findings.push({ severity: 'BLOCKER', code: 'ORPHAN_MOVEMENT', recordType: 'stockMovement', recordId: id, itemId });
+  128:       continue;
+  129:     }
+  130:     const parentOrg = parent.organizationId ? String(parent.organizationId).toLowerCase() : '';
+  131:     const currentOrg = row.organizationId ? String(row.organizationId).toLowerCase() : '';
+  132:     if (!parentOrg) {
+  133:       findings.push({ severity: 'BLOCKER', code: 'PARENT_OWNERSHIP_UNRESOLVED', recordType: 'stockMovement', recordId: id, itemId });
+  134:       continue;
+  135:     }
+  136:     if (currentOrg && currentOrg !== parentOrg) {
+  137:       findings.push({ severity: 'BLOCKER', code: 'MOVEMENT_PARENT_ORG_CONFLICT', recordType: 'stockMovement', recordId: id, currentOrganizationId: currentOrg, parentOrganizationId: parentOrg });
+  138:       continue;
+  139:     }
+  140:     if (!currentOrg) {
+  141:       rollback.push({ recordType: 'stockMovement', recordId: id, field: 'organizationId', before: row.organizationId ?? null, restoreValue: row.organizationId ?? null, appliedValue: parentOrg });
+  142:       proposedChanges.push({ recordType: 'stockMovement', recordId: id, field: 'organizationId', from: row.organizationId ?? null, to: parentOrg, basis: 'verified_parent_stock_item' });
+  143:       row.organizationId = parentOrg;
+  144:     }
+  145:     const code = String(row.movementCode || '').trim();
+  146:     if (code) {
+  147:       const key = `${String(row.organizationId).toLowerCase()}:${code}`;
+  148:       if (movementCodes.has(key)) findings.push({ severity: 'BLOCKER', code: 'DUPLICATE_MOVEMENT_CODE_WITHIN_ORG', recordType: 'stockMovement', recordId: id, movementCode: code, organizationId: row.organizationId });
+  149:       movementCodes.add(key);
+  150:     }
+  151:   }
+  152:
+  153:   const itemCodes = new Set();
+  154:   for (const row of simulatedItems) {
+  155:     const code = String(row.itemCode || '').trim();
+  156:     if (!code || !row.organizationId) continue;
+  157:     const key = `${String(row.organizationId).toLowerCase()}:${code}`;
+  158:     if (itemCodes.has(key)) findings.push({ severity: 'BLOCKER', code: 'DUPLICATE_ITEM_CODE_WITHIN_ORG', recordType: 'stockItem', recordId: getId(row), itemCode: code, organizationId: row.organizationId });
+  159:     itemCodes.add(key);
+  160:   }
+  161:
+  162:   const actualCounts = {
+  163:     stockItems: stockItems.length,
+  164:     stockMovements: stockMovements.length,
+  165:     approvals: approvals.length
+  166:   };
+  167:   if (baseline) {
+  168:     for (const key of ['stockItems', 'stockMovements']) {
+  169:       if (baseline[key] !== undefined && baseline[key] !== actualCounts[key]) {
+  170:         findings.push({ severity: 'BLOCKER', code: 'BASELINE_COUNT_MISMATCH', collection: key, expected: baseline[key], actual: actualCounts[key] });
+  171:       }
+  172:     }
+  173:   }
+  174:
+  175:   const blockers = findings.filter(f => f.severity === 'BLOCKER');
+  176:   const report = {
+  177:     phase: 129,
+  178:     title: 'Inventory Migration Rehearsal & Rollback Verification',
+  179:     generatedAt: new Date().toISOString(),
+  180:     mode: 'OFFLINE_IN_MEMORY_SIMULATION',
+  181:     sourceCounts: actualCounts,
+  182:     projectedCounts: {
+  183:       stockItems: simulatedItems.length,
+  184:       stockMovements: simulatedMovements.length,
+  185:       stockItemsByOrganization: countByOrg(simulatedItems),
+  186:       stockMovementsByOrganization: countByOrg(simulatedMovements)
+  187:     },
+  188:     mapping: {
+  189:       stockItemsWithApprovedOwnership: simulatedItems.filter(r => itemApprovalMap.has(getId(r))).length,
+  190:       stockItemsWithExistingOwnership: stockItems.filter(r => r.organizationId).length,
+  191:       movementsInheritingVerifiedParentOwnership: proposedChanges.filter(c => c.recordType === 'stockMovement').length,
+  192:       proposedOrganizationAssignments: proposedChanges.length
+  193:     },
+  194:     proposedChanges,
+  195:     findings,
+  196:     blockerCount: blockers.length,
+  197:     rollbackManifest: {
+  198:       formatVersion: 1,
+  199:       description: 'Reverse the proposed organizationId assignments if and only if a separately approved migration is later applied. This rehearsal did not apply changes.',
+  200:       entries: rollback
+  201:     },
+  202:     integrity: {
+  203:       sourceExportSha256: sha256(stableJson(exportData)),
+  204:       ownershipManifestSha256: sha256(stableJson(manifest)),
+  205:       baselineSha256: baseline ? sha256(stableJson(baseline)) : null
+  206:     },
+  207:     releaseGate: {
+  208:       rehearsalPassed: blockers.length === 0,
+  209:       mayApplyMigration: false,
+  210:       requiresHumanApproval: true,
+  211:       reason: blockers.length ? 'Blockers exist; resolve and rerun the rehearsal.' : 'Offline rehearsal passed only; separate reviewed migration plan and explicit approval are still required.'
+  212:     }
+  213:   };
+  214:   return { report, rollback: report.rollbackManifest };
+  215: }
+  216:
+  217: function main(argv) {
+  218:   if (argv.length < 2 || argv.length > 4 || argv.includes('--help')) {
+  219:     console.error('Usage: node scripts/phase129-inventory-migration-rehearsal.js <export.json> <ownership-manifest.json> [baseline.json] [output-dir]');
+  220:     process.exitCode = 2;
+[TRUNCATED AFTER 220 LINES]
+
+========== SOURCE: scripts\phase130-inventory-migration-execution-guard.js ==========
+Total lines: 102; displaying: 102
+    1: #!/usr/bin/env node
+    2: 'use strict';
+    3:
+    4: /**
+    5:  * Phase 130: execution authorization guard.
+    6:  * This is a pre-execution gate and plan validator only. It never connects to
+    7:  * MongoDB and never applies migration operations.
+    8:  *
+    9:  * Usage:
+   10:  * node scripts/phase130-inventory-migration-execution-guard.js <rehearsal-report.json> <authorization.json> <backup-evidence.json> <plan.json>
+   11:  */
+   12: const fs = require('fs');
+   13: const crypto = require('crypto');
+   14:
+   15: function readJson(file) {
+   16:   return JSON.parse(fs.readFileSync(file, 'utf8'));
+   17: }
+   18: function nonEmpty(v) { return typeof v === 'string' && v.trim().length > 0; }
+   19: function sha256(value) { return crypto.createHash('sha256').update(JSON.stringify(value, null, 2) + '\n').digest('hex'); }
+   20: function runGuard(rehearsal, authorization, backup, plan) {
+   21:   const findings = [];
+   22:   const add = (code, details = {}) => findings.push({ severity: 'BLOCKER', code, ...details });
+   23:
+   24:   if (!rehearsal || rehearsal.phase !== 129) add('REHEARSAL_REPORT_PHASE_INVALID');
+   25:   if (!rehearsal || !rehearsal.releaseGate || rehearsal.releaseGate.rehearsalPassed !== true) add('REHEARSAL_NOT_PASSED');
+   26:   if (!rehearsal || !Array.isArray(rehearsal.findings) || rehearsal.findings.some(f => f.severity === 'BLOCKER')) add('REHEARSAL_HAS_BLOCKERS_OR_INVALID_FINDINGS');
+   27:   // Phase 129 intentionally leaves this false. The guard does not change that.
+   28:   if (!authorization || authorization.approvalStatus !== 'approved') add('EXPLICIT_APPROVAL_REQUIRED');
+   29:   if (!authorization || !nonEmpty(authorization.approvedBy)) add('APPROVER_ID_REQUIRED');
+   30:   if (!authorization || !nonEmpty(authorization.changeTicket)) add('CHANGE_TICKET_REQUIRED');
+   31:   if (!authorization || !nonEmpty(authorization.approvedAt) || Number.isNaN(Date.parse(authorization.approvedAt))) add('VALID_APPROVAL_TIMESTAMP_REQUIRED');
+   32:   if (!authorization || !nonEmpty(authorization.environment)) add('TARGET_ENVIRONMENT_REQUIRED');
+   33:   if (authorization && authorization.environment && /prod|production/i.test(authorization.environment)) add('PRODUCTION_EXECUTION_NOT_SUPPORTED_BY_THIS_GUARD');
+   34:
+   35:   if (!backup || backup.backupStatus !== 'verified') add('VERIFIED_BACKUP_REQUIRED');
+   36:   if (!backup || !nonEmpty(backup.backupReference)) add('BACKUP_REFERENCE_REQUIRED');
+   37:   if (!backup || !nonEmpty(backup.verifiedBy)) add('BACKUP_VERIFIER_REQUIRED');
+   38:   if (!backup || !nonEmpty(backup.verifiedAt) || Number.isNaN(Date.parse(backup.verifiedAt))) add('VALID_BACKUP_VERIFICATION_TIMESTAMP_REQUIRED');
+   39:   if (!backup || backup.restoreTestStatus !== 'passed') add('RESTORE_TEST_MUST_PASS');
+   40:   if (!backup || !nonEmpty(backup.restoreEvidenceRef)) add('RESTORE_TEST_EVIDENCE_REQUIRED');
+   41:
+   42:   if (!plan || plan.schemaVersion !== 1) add('PLAN_SCHEMA_VERSION_INVALID');
+   43:   if (!plan || plan.mode !== 'PLAN_ONLY') add('PLAN_ONLY_MODE_REQUIRED');
+   44:   if (!plan || plan.mutationEnabled !== false) add('MUTATION_MUST_BE_DISABLED');
+   45:   if (!plan || !Array.isArray(plan.operations)) add('PLAN_OPERATIONS_ARRAY_REQUIRED');
+   46:   const ops = plan && Array.isArray(plan.operations) ? plan.operations : [];
+   47:   const seen = new Set();
+   48:   for (const [index, op] of ops.entries()) {
+   49:     if (!op || !nonEmpty(op.recordType) || !nonEmpty(op.recordId) || op.field !== 'organizationId' || !nonEmpty(op.from) && op.from !== null || !nonEmpty(op.to)) {
+   50:       add('PLAN_OPERATION_INVALID', { index });
+   51:       continue;
+   52:     }
+   53:     const key = `${op.recordType}:${op.recordId}:${op.field}`;
+   54:     if (seen.has(key)) add('DUPLICATE_PLAN_OPERATION', { index, key });
+   55:     seen.add(key);
+   56:     if (!/^[a-fA-F0-9]{24}$/.test(op.to)) add('TARGET_ORGANIZATION_ID_INVALID', { index });
+   57:     if (op.recordType !== 'stockItem' && op.recordType !== 'stockMovement') add('UNSUPPORTED_RECORD_TYPE', { index });
+   58:   }
+   59:
+   60:   const report = {
+   61:     phase: 130,
+   62:     title: 'Inventory Migration Execution Safeguards',
+   63:     mode: 'PRE_EXECUTION_GUARD_ONLY',
+   64:     generatedAt: new Date().toISOString(),
+   65:     inputHashes: {
+   66:       rehearsal: rehearsal ? sha256(rehearsal) : null,
+   67:       authorization: authorization ? sha256(authorization) : null,
+   68:       backup: backup ? sha256(backup) : null,
+   69:       plan: plan ? sha256(plan) : null
+   70:     },
+   71:     operationCount: ops.length,
+   72:     blockerCount: findings.length,
+   73:     findings,
+   74:     releaseGate: {
+   75:       guardPassed: findings.length === 0,
+   76:       mayExecuteMigration: false,
+   77:       mayTargetProduction: false,
+   78:       requiresIndependentReview: true,
+   79:       reason: 'This phase validates evidence and plan shape only. It has no database adapter and cannot execute writes.'
+   80:     }
+   81:   };
+   82:   return report;
+   83: }
+   84: function main(argv) {
+   85:   if (argv.length !== 4 || argv.includes('--help')) {
+   86:     console.error('Usage: node scripts/phase130-inventory-migration-execution-guard.js <rehearsal-report.json> <authorization.json> <backup-evidence.json> <plan.json>');
+   87:     process.exitCode = 2;
+   88:     return;
+   89:   }
+   90:   try {
+   91:     const report = runGuard(readJson(argv[0]), readJson(argv[1]), readJson(argv[2]), readJson(argv[3]));
+   92:     const outPath = 'phase130-execution-guard-report.json';
+   93:     fs.writeFileSync(outPath, JSON.stringify(report, null, 2) + '\n');
+   94:     console.log(JSON.stringify({ phase: 130, guardPassed: report.releaseGate.guardPassed, blockerCount: report.blockerCount, mayExecuteMigration: false, reportPath: outPath }, null, 2));
+   95:     if (!report.releaseGate.guardPassed) process.exitCode = 3;
+   96:   } catch (err) {
+   97:     console.error(`Phase 130 guard error: ${err.message}`);
+   98:     process.exitCode = 2;
+   99:   }
+  100: }
+  101: if (require.main === module) main(process.argv.slice(2));
+  102: module.exports = { runGuard };
+
+========== SOURCE: scripts\phase131-inventory-migration-reconciliation.js ==========
+Total lines: 169; displaying: 169
+    1: #!/usr/bin/env node
+    2: 'use strict';
+    3:
+    4: /**
+    5:  * Phase 131 â€” offline inventory migration reconciliation.
+    6:  * Compares baseline and post-change exports without connecting to MongoDB.
+    7:  * It does not execute or reverse migrations.
+    8:  *
+    9:  * Usage:
+   10:  * node scripts/phase131-inventory-migration-reconciliation.js <before.json> <after.json> [output-dir]
+   11:  */
+   12: const fs = require('fs');
+   13: const path = require('path');
+   14: const crypto = require('crypto');
+   15:
+   16: function readJson(file) { return JSON.parse(fs.readFileSync(file, 'utf8')); }
+   17: function sha(value) { return crypto.createHash('sha256').update(JSON.stringify(value, null, 2) + '\n').digest('hex'); }
+   18: function rows(data, key) { return Array.isArray(data && data[key]) ? data[key] : null; }
+   19: function idOf(row) { return row && row._id != null ? String(row._id) : ''; }
+   20: function orgOf(row) { return row && row.organizationId ? String(row.organizationId).toLowerCase() : ''; }
+   21: function normNum(v) {
+   22:   if (v === null || v === undefined || v === '') return null;
+   23:   const n = Number(v);
+   24:   return Number.isFinite(n) ? n : NaN;
+   25: }
+   26: function addFinding(findings, code, details = {}) { findings.push({ severity: 'BLOCKER', code, ...details }); }
+   27: function duplicateIds(dataRows, recordType, findings) {
+   28:   const seen = new Set();
+   29:   for (const [index, row] of dataRows.entries()) {
+   30:     const id = idOf(row);
+   31:     if (!id) addFinding(findings, 'MISSING_RECORD_ID', { recordType, index });
+   32:     else if (seen.has(id)) addFinding(findings, 'DUPLICATE_RECORD_ID', { recordType, recordId: id });
+   33:     seen.add(id);
+   34:   }
+   35: }
+   36: function indexById(dataRows) {
+   37:   const map = new Map();
+   38:   for (const row of dataRows) {
+   39:     const id = idOf(row);
+   40:     if (id && !map.has(id)) map.set(id, row);
+   41:   }
+   42:   return map;
+   43: }
+   44: function countByOrg(dataRows) {
+   45:   const result = {};
+   46:   for (const row of dataRows) {
+   47:     const org = orgOf(row) || '__UNASSIGNED__';
+   48:     result[org] = (result[org] || 0) + 1;
+   49:   }
+   50:   return Object.fromEntries(Object.entries(result).sort(([a], [b]) => a.localeCompare(b)));
+   51: }
+   52: function compareRecordSets(beforeRows, afterRows, recordType, findings) {
+   53:   const beforeMap = indexById(beforeRows);
+   54:   const afterMap = indexById(afterRows);
+   55:   const missingAfter = [...beforeMap.keys()].filter(id => !afterMap.has(id));
+   56:   const unexpectedAfter = [...afterMap.keys()].filter(id => !beforeMap.has(id));
+   57:   for (const id of missingAfter) addFinding(findings, 'SOURCE_RECORD_MISSING_AFTER', { recordType, recordId: id });
+   58:   for (const id of unexpectedAfter) addFinding(findings, 'UNEXPECTED_RECORD_AFTER', { recordType, recordId: id });
+   59:   const ownershipChanges = [];
+   60:   for (const [id, before] of beforeMap) {
+   61:     const after = afterMap.get(id);
+   62:     if (!after) continue;
+   63:     if (orgOf(before) !== orgOf(after)) {
+   64:       ownershipChanges.push({ recordType, recordId: id, beforeOrganizationId: before.organizationId ?? null, afterOrganizationId: after.organizationId ?? null });
+   65:     }
+   66:   }
+   67:   return { beforeCount: beforeRows.length, afterCount: afterRows.length, missingAfter, unexpectedAfter, ownershipChanges };
+   68: }
+   69: function compareNumericFields(beforeRows, afterRows, recordType, fields, findings) {
+   70:   const beforeMap = indexById(beforeRows), afterMap = indexById(afterRows);
+   71:   const differences = [];
+   72:   for (const [id, before] of beforeMap) {
+   73:     const after = afterMap.get(id);
+   74:     if (!after) continue;
+   75:     for (const field of fields) {
+   76:       const a = normNum(before[field]), b = normNum(after[field]);
+   77:       if (Number.isNaN(a) || Number.isNaN(b)) {
+   78:         addFinding(findings, 'INVALID_NUMERIC_FIELD', { recordType, recordId: id, field, before: before[field] ?? null, after: after[field] ?? null });
+   79:       } else if (a !== null && b !== null && a !== b) {
+   80:         differences.push({ recordType, recordId: id, field, before: a, after: b, delta: b - a });
+   81:       }
+   82:     }
+   83:   }
+   84:   return differences;
+   85: }
+   86: function runReconciliation(before, after) {
+   87:   const findings = [];
+   88:   const beforeItems = rows(before, 'stockItems'), afterItems = rows(after, 'stockItems');
+   89:   const beforeMovements = rows(before, 'stockMovements'), afterMovements = rows(after, 'stockMovements');
+   90:   if (!beforeItems) addFinding(findings, 'BEFORE_STOCK_ITEMS_ARRAY_REQUIRED');
+   91:   if (!afterItems) addFinding(findings, 'AFTER_STOCK_ITEMS_ARRAY_REQUIRED');
+   92:   if (!beforeMovements) addFinding(findings, 'BEFORE_STOCK_MOVEMENTS_ARRAY_REQUIRED');
+   93:   if (!afterMovements) addFinding(findings, 'AFTER_STOCK_MOVEMENTS_ARRAY_REQUIRED');
+   94:   const bi = beforeItems || [], ai = afterItems || [], bm = beforeMovements || [], am = afterMovements || [];
+   95:   duplicateIds(bi, 'stockItem', findings);
+   96:   duplicateIds(ai, 'stockItem', findings);
+   97:   duplicateIds(bm, 'stockMovement', findings);
+   98:   duplicateIds(am, 'stockMovement', findings);
+   99:
+  100:   const itemComparison = compareRecordSets(bi, ai, 'stockItem', findings);
+  101:   const movementComparison = compareRecordSets(bm, am, 'stockMovement', findings);
+  102:   const itemQuantityDiffs = compareNumericFields(bi, ai, 'stockItem', ['quantityOnHand', 'quantity', 'unitCost', 'averageCost', 'totalValue'], findings);
+  103:   const movementQuantityDiffs = compareNumericFields(bm, am, 'stockMovement', ['quantity', 'unitCost', 'totalCost'], findings);
+  104:
+  105:   const afterItemOrg = new Map(ai.map(r => [idOf(r), orgOf(r)]));
+  106:   const movementParentConflicts = [];
+  107:   for (const movement of am) {
+  108:     const parentId = movement && movement.itemId != null ? String(movement.itemId) : '';
+  109:     const parentOrg = afterItemOrg.get(parentId);
+  110:     const movementOrg = orgOf(movement);
+  111:     if (!parentOrg) {
+  112:       addFinding(findings, 'MOVEMENT_PARENT_MISSING_OR_UNASSIGNED', { recordId: idOf(movement), itemId: parentId });
+  113:     } else if (movementOrg && movementOrg !== parentOrg) {
+  114:       const conflict = { recordId: idOf(movement), itemId: parentId, movementOrganizationId: movement.organizationId, parentOrganizationId: parentOrg };
+  115:       movementParentConflicts.push(conflict);
+  116:       addFinding(findings, 'MOVEMENT_PARENT_ORG_CONFLICT', conflict);
+  117:     }
+  118:   }
+  119:
+  120:   const blockers = findings.filter(f => f.severity === 'BLOCKER');
+  121:   return {
+  122:     phase: 131,
+  123:     title: 'Inventory Migration Reconciliation & Observability',
+  124:     generatedAt: new Date().toISOString(),
+  125:     mode: 'OFFLINE_EXPORT_COMPARISON',
+  126:     sourceHashes: { before: sha(before), after: sha(after) },
+  127:     counts: {
+  128:       before: { stockItems: bi.length, stockMovements: bm.length },
+  129:       after: { stockItems: ai.length, stockMovements: am.length },
+  130:       beforeStockItemsByOrganization: countByOrg(bi),
+  131:       afterStockItemsByOrganization: countByOrg(ai),
+  132:       beforeStockMovementsByOrganization: countByOrg(bm),
+  133:       afterStockMovementsByOrganization: countByOrg(am)
+  134:     },
+  135:     stockItems: itemComparison,
+  136:     stockMovements: movementComparison,
+  137:     numericDifferences: { stockItems: itemQuantityDiffs, stockMovements: movementQuantityDiffs },
+  138:     movementParentConflicts,
+  139:     findings,
+  140:     blockerCount: blockers.length,
+  141:     releaseGate: {
+  142:       reconciliationPassed: blockers.length === 0,
+  143:       migrationAuthorized: false,
+  144:       rollbackAutomaticallyAuthorized: false,
+  145:       reason: blockers.length ? 'Investigate all blockers and repeat reconciliation with trusted exports.' : 'Offline comparison passed only. No migration or rollback is authorized by this report.'
+  146:     }
+  147:   };
+  148: }
+  149: function main(argv) {
+  150:   if (argv.length < 2 || argv.length > 3 || argv.includes('--help')) {
+  151:     console.error('Usage: node scripts/phase131-inventory-migration-reconciliation.js <before.json> <after.json> [output-dir]');
+  152:     process.exitCode = 2; return;
+  153:   }
+  154:   try {
+  155:     const before = readJson(argv[0]), after = readJson(argv[1]);
+  156:     const outputDir = argv[2] || process.cwd();
+  157:     const report = runReconciliation(before, after);
+  158:     fs.mkdirSync(outputDir, { recursive: true });
+  159:     const reportPath = path.join(outputDir, 'phase131-reconciliation-report.json');
+  160:     fs.writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n');
+  161:     console.log(JSON.stringify({ phase: 131, reconciliationPassed: report.releaseGate.reconciliationPassed, blockerCount: report.blockerCount, migrationAuthorized: false, reportPath }, null, 2));
+  162:     if (report.blockerCount) process.exitCode = 3;
+  163:   } catch (err) {
+  164:     console.error(`Phase 131 reconciliation error: ${err.message}`);
+  165:     process.exitCode = 2;
+  166:   }
+  167: }
+  168: if (require.main === module) main(process.argv.slice(2));
+  169: module.exports = { runReconciliation, countByOrg };
+
+========== SOURCE: scripts\phase132-inventory-migration-release-decision.js ==========
+Total lines: 145; displaying: 145
+    1: #!/usr/bin/env node
+    2: 'use strict';
+    3:
+    4: /**
+    5:  * ForestOS Phase 132 â€” Inventory Migration Release Decision & Evidence Pack
+    6:  *
+    7:  * Offline evidence evaluator only. It does not connect to MongoDB, perform
+    8:  * migration writes, or authorize production execution.
+    9:  */
+   10: const fs = require('fs');
+   11: const path = require('path');
+   12: const crypto = require('crypto');
+   13:
+   14: function readJson(file) {
+   15:   return JSON.parse(fs.readFileSync(file, 'utf8'));
+   16: }
+   17: function sha256(file) {
+   18:   return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+   19: }
+   20: function isObject(v) {
+   21:   return !!v && typeof v === 'object' && !Array.isArray(v);
+   22: }
+   23: function addFinding(findings, severity, code, message, evidence = null) {
+   24:   findings.push({ severity, code, message, evidence });
+   25: }
+   26: function validateEvidence(evidence, findings) {
+   27:   if (!isObject(evidence)) {
+   28:     addFinding(findings, 'BLOCKER', 'EVIDENCE_NOT_OBJECT', 'Evidence pack must be a JSON object.');
+   29:     return;
+   30:   }
+   31:   const requiredBooleans = [
+   32:     ['preflightPassed', 'PREFLIGHT_NOT_PASSED'],
+   33:     ['rehearsalPassed', 'REHEARSAL_NOT_PASSED'],
+   34:     ['backupVerified', 'BACKUP_NOT_VERIFIED'],
+   35:     ['restoreTestPassed', 'RESTORE_TEST_NOT_PASSED'],
+   36:     ['indexReviewPassed', 'INDEX_REVIEW_NOT_PASSED'],
+   37:     ['duplicateKeyReviewPassed', 'DUPLICATE_KEY_REVIEW_NOT_PASSED'],
+   38:     ['independentReviewerApproved', 'INDEPENDENT_REVIEW_MISSING']
+   39:   ];
+   40:   for (const [field, code] of requiredBooleans) {
+   41:     if (evidence[field] !== true) {
+   42:       addFinding(findings, 'BLOCKER', code, `Required evidence flag "${field}" must be true.`);
+   43:     }
+   44:   }
+   45:   for (const field of ['changeTicket', 'backupEvidenceRef', 'restoreEvidenceRef', 'reviewer', 'reviewedAt']) {
+   46:     if (typeof evidence[field] !== 'string' || !evidence[field].trim()) {
+   47:       addFinding(findings, 'BLOCKER', 'EVIDENCE_REFERENCE_MISSING', `Required evidence reference "${field}" is missing or blank.`, { field });
+   48:     }
+   49:   }
+   50:   if (typeof evidence.reviewedAt === 'string' && evidence.reviewedAt.trim()) {
+   51:     const t = Date.parse(evidence.reviewedAt);
+   52:     if (!Number.isFinite(t)) {
+   53:       addFinding(findings, 'BLOCKER', 'REVIEW_TIMESTAMP_INVALID', 'reviewedAt must be a parseable date/time.');
+   54:     }
+   55:   }
+   56:   if (evidence.environment === 'production') {
+   57:     addFinding(findings, 'BLOCKER', 'PRODUCTION_EVIDENCE_ONLY', 'This offline evaluator cannot approve production migration execution.');
+   58:   }
+   59:   if (evidence.mutationEnabled === true) {
+   60:     addFinding(findings, 'BLOCKER', 'MUTATION_FLAG_FORBIDDEN', 'Evidence pack must not enable mutation.');
+   61:   }
+   62: }
+   63: function evaluate({ evidence, reconciliation, inputHashes = {} }) {
+   64:   const findings = [];
+   65:   validateEvidence(evidence, findings);
+   66:   if (!isObject(reconciliation)) {
+   67:     addFinding(findings, 'BLOCKER', 'RECONCILIATION_MISSING', 'A Phase 131 reconciliation report is required.');
+   68:   } else {
+   69:     const gate = reconciliation.releaseGate || {};
+   70:     if (gate.reconciliationPassed !== true) {
+   71:       addFinding(findings, 'BLOCKER', 'RECONCILIATION_NOT_PASSED', 'Phase 131 reconciliation gate is not passed.');
+   72:     }
+   73:     if (gate.migrationAuthorized !== false) {
+   74:       addFinding(findings, 'BLOCKER', 'UNEXPECTED_MIGRATION_AUTHORIZATION', 'Phase 131 report must preserve migrationAuthorized:false.');
+   75:     }
+   76:     if (gate.rollbackAutomaticallyAuthorized !== false) {
+   77:       addFinding(findings, 'BLOCKER', 'UNEXPECTED_AUTO_ROLLBACK_AUTHORIZATION', 'Automatic rollback must remain unauthorized.');
+   78:     }
+   79:   }
+   80:   const blockers = findings.filter(f => f.severity === 'BLOCKER').length;
+   81:   const warnings = findings.filter(f => f.severity === 'WARNING').length;
+   82:   return {
+   83:     schemaVersion: 1,
+   84:     phase: 132,
+   85:     generatedAt: new Date().toISOString(),
+   86:     decision: blockers === 0 ? 'CONDITIONAL_GO_FOR_SEPARATE_CHANGE_AUTHORITY_REVIEW' : 'NO_GO',
+   87:     summary: { blockers, warnings, findingCount: findings.length },
+   88:     findings,
+   89:     evidenceReferences: {
+   90:       changeTicket: evidence && evidence.changeTicket || null,
+   91:       backupEvidenceRef: evidence && evidence.backupEvidenceRef || null,
+   92:       restoreEvidenceRef: evidence && evidence.restoreEvidenceRef || null,
+   93:       reviewer: evidence && evidence.reviewer || null,
+   94:       reviewedAt: evidence && evidence.reviewedAt || null
+   95:     },
+   96:     inputHashes,
+   97:     explicitLimitations: [
+   98:       'This tool evaluates supplied JSON evidence; it does not verify that evidence references are authentic or accessible.',
+   99:       'A non-NO-GO result is not migration authorization and is not a production approval.',
+  100:       'No database connection, migration write, index change, or rollback is performed.',
+  101:       'A qualified operator must independently validate backup restoration, application compatibility, tenant ownership, unique indexes, duplicate keys, monitoring, and rollback steps.'
+  102:     ],
+  103:     releaseGate: {
+  104:       mayExecuteMigration: false,
+  105:       mayTargetProduction: false,
+  106:       requiresSeparateChangeAuthority: true,
+  107:       automaticRollbackAuthorized: false
+  108:     }
+  109:   };
+  110: }
+  111: function main() {
+  112:   const args = process.argv.slice(2);
+  113:   const get = (flag) => {
+  114:     const i = args.indexOf(flag);
+  115:     return i >= 0 ? args[i + 1] : null;
+  116:   };
+  117:   const evidencePath = get('--evidence');
+  118:   const reconciliationPath = get('--reconciliation');
+  119:   const outPath = get('--out') || 'phase132-release-decision.json';
+  120:   if (!evidencePath || !reconciliationPath) {
+  121:     console.error('Usage: node phase132-inventory-migration-release-decision.js --evidence evidence.json --reconciliation phase131-reconciliation-report.json [--out report.json]');
+  122:     process.exitCode = 2;
+  123:     return;
+  124:   }
+  125:   try {
+  126:     const evidence = readJson(evidencePath);
+  127:     const reconciliation = readJson(reconciliationPath);
+  128:     const report = evaluate({
+  129:       evidence,
+  130:       reconciliation,
+  131:       inputHashes: {
+  132:         evidenceSha256: sha256(evidencePath),
+  133:         reconciliationSha256: sha256(reconciliationPath)
+  134:       }
+  135:     });
+  136:     fs.writeFileSync(outPath, JSON.stringify(report, null, 2) + '\n');
+  137:     console.log(JSON.stringify({ decision: report.decision, summary: report.summary, output: path.resolve(outPath) }, null, 2));
+  138:     if (report.decision === 'NO_GO') process.exitCode = 1;
+  139:   } catch (error) {
+  140:     console.error(`Phase 132 failed: ${error.message}`);
+  141:     process.exitCode = 2;
+  142:   }
+  143: }
+  144: if (require.main === module) main();
+  145: module.exports = { evaluate };
+
+========== SOURCE: scripts\phase177-audit-tenant-migration-plan.js ==========
+Total lines: 38; displaying: 38
+    1: #!/usr/bin/env node
+    2: 'use strict';
+    3: // Phase 177: read-only migration planner. Does not connect to MongoDB or modify application source.
+    4: const fs = require('node:fs');
+    5: const path = require('node:path');
+    6: const root = path.resolve(__dirname, '..');
+    7: const read = p => fs.existsSync(path.join(root,p)) ? fs.readFileSync(path.join(root,p),'utf8') : '';
+    8: const auditSchema = read('apps/api/src/audit/audit.schema.ts');
+    9: const auditService = read('apps/api/src/audit/audit.service.ts');
+   10: const financialSchema = read('apps/api/src/financial-audit-trail/financial-audit-trail.schema.ts');
+   11: const financialService = read('apps/api/src/financial-audit-trail/financial-audit-trail.service.ts');
+   12: const auditCallSites = [];
+   13: const apiSrc = path.join(root,'apps/api/src');
+   14: function walk(dir){ for(const e of fs.readdirSync(dir,{withFileTypes:true})){const p=path.join(dir,e.name); if(e.isDirectory()) walk(p); else if(/\.ts$/.test(e.name)){const s=fs.readFileSync(p,'utf8'); const re=/\.record\s*\(/g; let m; while((m=re.exec(s))) auditCallSites.push(path.relative(root,p));}}}
+   15: if(fs.existsSync(apiSrc)) walk(apiSrc);
+   16: const uniqueCallSites = [...new Set(auditCallSites)].sort();
+   17: const phases = [
+   18:  {id:'MIG177-01',name:'Inventory and baseline',status:'PLANNED',actions:['Back up audit collections and record counts/indexes','Inventory every AuditService.record call site and financial snapshot source','Agree tenant ownership source for each source model'],exitCriteria:['Reviewed call-site inventory','Approved source-of-truth mapping']},
+   19:  {id:'MIG177-02',name:'Schema compatibility',status:'PLANNED',actions:['Add optional tenantId to operational and financial audit schemas in a separate reviewed code change','Add compound indexes only after checking query patterns and duplicate/index build impact','Keep legacy entries readable while ownership remains unresolved'],exitCriteria:['Schema review approved','Index plan tested against representative data']},
+   20:  {id:'MIG177-03',name:'Explicit tenant context',status:'PLANNED',actions:['Introduce a typed audit context carrying authenticated tenantId and actor ID','Update each writer to pass validated tenant context; do not infer tenant from email','Trace financial snapshot tenantId from verified source records'],exitCriteria:['All writer call sites classified','Missing-context behavior explicitly defined and tested']},
+   21:  {id:'MIG177-04',name:'Backfill and reconciliation',status:'PLANNED',actions:['Backfill only records whose tenant can be deterministically established from authoritative source data','Mark ambiguous legacy records as unresolved in a controlled migration ledger; never guess','Run dry-run counts, duplicate checks, and tenant distribution reconciliation'],exitCriteria:['Dry-run reviewed','Unresolved records accounted for','Rollback/restore procedure rehearsed']},
+   22:  {id:'MIG177-05',name:'Tenant-scoped reads and authorization',status:'PLANNED',actions:['Require authenticated tenant scope for list/read endpoints','Enforce role policy and tenant scope server-side, not from client-supplied tenant IDs','Add cross-tenant read/write and role-negative runtime tests'],exitCriteria:['Runtime tests pass in disposable environment','No unscoped audit list path remains']},
+   23:  {id:'MIG177-06',name:'Controlled enforcement and release',status:'PLANNED',actions:['Deploy compatible schema first, then writers, then verified backfill, then scoped reads','Monitor missing-tenant events and reconciliation metrics','Only make tenant attribution required after all writers and legacy rows are reconciled'],exitCriteria:['Production build passes','Migration verification passes','Security review signs off']}
+   24: ];
+   25: const checks = [
+   26:  {id:'SRC-01',name:'Operational audit schema has visible tenant field',status:/tenantId|organizationId/.test(auditSchema)?'SIGNAL_PRESENT':'REVIEW_REQUIRED'},
+   27:  {id:'SRC-02',name:'Operational audit writer accepts explicit tenant context',status:/tenantId|organizationId/.test(auditService)&&/record\([^)]*tenantId|record\([^)]*context/i.test(auditService)?'SIGNAL_PRESENT':'REVIEW_REQUIRED'},
+   28:  {id:'SRC-03',name:'Operational audit listing applies tenant filter',status:/find\(\s*\{[^}]*tenantId|find\(\s*\{[^}]*organizationId/.test(auditService)?'SIGNAL_PRESENT':'REVIEW_REQUIRED'},
+   29:  {id:'SRC-04',name:'Financial audit schema has visible tenant field',status:/tenantId|organizationId/.test(financialSchema)?'SIGNAL_PRESENT':'REVIEW_REQUIRED'},
+   30:  {id:'SRC-05',name:'Financial audit service shows tenant-context signal',status:/tenantId|organizationId/.test(financialService)?'SIGNAL_PRESENT':'REVIEW_REQUIRED'},
+   31:  {id:'SRC-06',name:'Call-site inventory was collected',status:uniqueCallSites.length?'SIGNAL_PRESENT':'REVIEW_REQUIRED'}
+   32: ];
+   33: const reviewRequired = checks.filter(c=>c.status==='REVIEW_REQUIRED').length;
+   34: const report = {phase:177,title:'Tenant-Aware Audit Architecture & Migration Planning',generatedAt:new Date().toISOString(),mode:'read-only source inspection and migration planning',decision:'NOT CLEARED FOR PRODUCTION',summary:{checks:checks.length,signalsPresent:checks.length-reviewRequired,reviewRequired,uniqueAuditWriterCallSiteFiles:uniqueCallSites.length},sourceChecks:checks,writerCallSiteFiles:uniqueCallSites,migrationStages:phases,legacyDataPolicy:{rule:'Never infer tenant ownership from actor email or incomplete metadata.',knownTenant:'Backfill only from an authoritative, deterministic source with reconciliation evidence.',unknownTenant:'Leave unresolved, quarantine from tenant-scoped views, and route to an approved manual reconciliation workflow.',destructiveChanges:'No schema field is made required and no data is changed by this planner.'},limitations:['Read-only static inspection; no database connection, API execution, migration, or production build was performed.','A source signal is not proof of runtime enforcement.','Call-site file inventory does not count or prove the correctness of every call path.','Migration stages are a plan requiring engineering, security, data-owner, and operational approval.']};
+   35: const out=path.join(root,'PHASE177_AUDIT_TENANT_MIGRATION_PLAN.json'); fs.writeFileSync(out,JSON.stringify(report,null,2)+'\n');
+   36: console.log(`Phase 177 source checks: ${checks.length-reviewRequired}/${checks.length} signals present; ${reviewRequired} require review.`);
+   37: console.log(`Unique audit writer call-site files inventoried: ${uniqueCallSites.length}`);
+   38: console.log(`Decision: ${report.decision}`); console.log(`Report written: ${path.relative(root,out)}`);
+
+========== SOURCE: scripts\phase180-audit-writer-migration-readiness.js ==========
+Total lines: 25; displaying: 25
+    1: #!/usr/bin/env node
+    2: 'use strict';
+    3: const fs = require('node:fs');
+    4: const path = require('node:path');
+    5: const root = path.resolve(__dirname, '..');
+    6: const srcRoot = path.join(root, 'apps/api/src');
+    7: const files = [];
+    8: function walk(dir) { for (const ent of fs.readdirSync(dir, {withFileTypes:true})) { const full=path.join(dir,ent.name); if(ent.isDirectory()) walk(full); else if(ent.isFile() && ent.name.endsWith('.ts') && !ent.name.endsWith('.spec.ts')) files.push(full); } }
+    9: walk(srcRoot);
+   10: const rows=[];
+   11: for(const file of files){
+   12:  const text=fs.readFileSync(file,'utf8');
+   13:  const re=/\.audit\.record\s*\(/g; let m;
+   14:  while((m=re.exec(text))){
+   15:   const line=text.slice(0,m.index).split('\n').length;
+   16:   const rel=path.relative(root,file).split(path.sep).join('/');
+   17:   const hasContext=/OrganizationContext|requireOrganizationContext|organizationId|tenantId/.test(text);
+   18:   rows.push({file:rel,line,writer:'legacy record()',contextSignal:hasContext?'PRESENT_REQUIRES_CALL_CHAIN_REVIEW':'NOT_FOUND_IN_SERVICE_FILE',requiredAction:'Trace controller authentication and organization membership; pass validated tenant context explicitly before conversion.'});
+   19:  }
+   20: }
+   21: const grouped={}; for(const r of rows){(grouped[r.file]??=[]).push(r);}
+   22: const report={phase:180,title:'Audit Writer Migration Readiness & Trusted Context Gate',status:'PARTIAL_REMEDIATION_REQUIRED_NOT_CLEARED_FOR_PRODUCTION',method:'Static source scan. Context signals are not proof of trusted context at each call site.',summary:{legacyCallSites:rows.length,filesWithLegacyCallSites:Object.keys(grouped).length,filesWithContextSignals:[...new Set(rows.filter(r=>r.contextSignal==='PRESENT_REQUIRES_CALL_CHAIN_REVIEW').map(r=>r.file))].length,convertedCallSitesSincePhase179:0},policy:{convertOnlyWhen:'A validated organization/tenant context is derived from authenticated membership and explicitly passed to recordForTenant().',neverInferTenantFrom:['actor email','DTO/request body','free-form metadata','resource ID without scoped lookup'],systemEvents:'System events need an explicit trusted tenant scope or a deliberately designed global-event policy; do not use a fake actor/tenant.'},callSites:rows,limitations:['Static text scan may miss aliased or indirect audit writers.','Presence of tenant-related terms does not prove call-site trust or resource ownership.','No automatic code conversion was performed because current legacy signatures do not consistently carry validated tenant context.','Live database, HTTP authorization, and production build tests were not run.'],productionClearance:'NOT CLEARED FOR PRODUCTION'};
+   23: fs.writeFileSync(path.join(root,'PHASE180_AUDIT_WRITER_MIGRATION_READINESS.json'),JSON.stringify(report,null,2)+'\n');
+   24: console.log(JSON.stringify(report.summary,null,2));
+   25: console.log('Report written: PHASE180_AUDIT_WRITER_MIGRATION_READINESS.json');
+
+========== COMMON TRANSACTION IMPLEMENTATION DISCOVERY ==========
+
+========== SOURCE: apps\api\src\common\unit-of-work.ts ==========
+Total lines: 32; displaying: 32
+    1: import { Injectable } from '@nestjs/common';
+    2: import { InjectConnection } from '@nestjs/mongoose';
+    3: import { ClientSession, Connection } from 'mongoose';
+    4:
+    5: /**
+    6:  * Runs a business operation inside a single MongoDB transaction.
+    7:  *
+    8:  * NetSuite-style contract:
+    9:  *   - Either every write inside `work()` commits, or none do.
+   10:  *   - Nested writes (e.g. hive create + GL acquisition + GL harvest) share
+   11:  *     the same session, so a downstream failure rolls back the upstream write.
+   12:  *
+   13:  * Callers must NEVER start their own session when already inside `run()`.
+   14:  * If you need a session, pass it down â€” never open a new one.
+   15:  */
+   16: @Injectable()
+   17: export class UnitOfWork {
+   18:   constructor(@InjectConnection() private readonly conn: Connection) {}
+   19:
+   20:   async run<T>(work: (session: ClientSession) => Promise<T>): Promise<T> {
+   21:     const session = await this.conn.startSession();
+   22:     try {
+   23:       let result!: T;
+   24:       await session.withTransaction(async () => {
+   25:         result = await work(session);
+   26:       });
+   27:       return result;
+   28:     } finally {
+   29:       await session.endSession();
+   30:     }
+   31:   }
+   32: }
+
+========== TARGET COLLECTION REFERENCES ==========
+
+--- dto.ts ---
+10: @IsString() @MaxLength(120) assignedTo!: string;
+
+--- field-inspection.schema.ts ---
+5: @Schema({ timestamps: true, collection: 'field_inspections' })
+8: organizationId?: string;
+17: @Prop({ required: true, trim: true, maxlength: 120, index: true }) assignedTo!: string;
+30: @Prop({ required: true }) createdBy!: string;
+33: FieldInspectionSchema.index({ organizationId: 1, createdAt: -1 });
+34: FieldInspectionSchema.index({ organizationId: 1, assignedTo: 1, createdAt: -1 });
+
+--- field-inspections.controller.spec.ts ---
+8: const context = { organizationId: '64b000000000000000000001', userId: '64b000000000000000000010', roles: ['manager'] };
+18: await controller.list(req, context.organizationId);
+19: expect(access.resolveContext).toHaveBeenCalledWith(context.userId, context.organizationId);
+24: await expect(controller.review('64b000000000000000000099', { status: 'verified', reviewNote: 'checked' } as any, req, context.organizationId))
+30: await expect(controller.create({} as any, req, context.organizationId)).rejects.toBeInstanceOf(ForbiddenException);
+
+--- field-inspections.controller.ts ---
+13: private async context(req: any, organizationId?: string): Promise<OrganizationContext> {
+16: if (!organizationId) throw new BadRequestException('Set X-Organization-Id to an organization you belong to');
+17: return this.organizationAccess.resolveContext(userId, organizationId);
+
+--- field-inspections.module.ts ---
+
+--- field-inspections.service.spec.ts ---
+8: const model: any = { find: jest.fn(), findOne: jest.fn() };
+9: const context: any = { organizationId: '64b000000000000000000001', userId: '64b000000000000000000010', roles: ['owner'] };
+18: expect(model.find).toHaveBeenCalledWith(expect.objectContaining({ organizationId: context.organizationId }));
+24: expect(model.find).toHaveBeenCalledWith(expect.objectContaining({ organizationId: context.organizationId, assignedTo: 'worker@example.test' }));
+26: it('uses organisation-scoped findOne rather than findById for submit', async () => {
+28: model.findOne.mockReturnValue(chain);
+30: expect(model.findOne).toHaveBeenCalledWith(expect.objectContaining({ organizationId: context.organizationId, _id: '64b000000000000000000099' }));
+43: const context: any = { organizationId: '64b000000000000000000001', userId: '64b000000000000000000010', roles: ['manager'] };
+57: assignedTo: 'worker@example.test', locationLabel: 'North block',
+58: latitude: 0.4, longitude: 32.5, organizationId: '64b000000000000000000099',
+59: createdBy: 'attacker-controlled',
+66: organizationId: context.organizationId,
+67: createdBy: context.userId,
+69: assignedTo: 'worker@example.test',
+72: expect(documents[0].organizationId).not.toBe(dto.organizationId);
+73: expect(documents[0].createdBy).not.toBe(dto.createdBy);
+76: expect.objectContaining({ tenantId: context.organizationId, actorEmail: user.email }),
+78: expect.any(String), expect.objectContaining({ organizationId: context.organizationId }), session,
+
+--- field-inspections.service.ts ---
+32: const assignedTo = dto.assignedTo.trim(); if (!assignedTo) throw new BadRequestException('Assigned worker is required.');
+35: ...dto, title: dto.title.trim(), assignedTo, locationLabel: dto.locationLabel.trim(),
+37: createdBy: actorEmail, status: 'open',
+40: await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'created', 'field_inspection', String(row._id), `Created field inspection ${row.title}`, { organizationId: context.organizationId }, session);
+46: const query = this.canManage(context) ? {} : { assignedTo: this.actor(user) };
+47: return this.model.find(organizationFilter(context, query)).sort({ createdAt: -1 }).limit(1000).lean();
+53: const record = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+55: if (!this.canManage(context) && record.assignedTo.toLowerCase() !== actorEmail.toLowerCase()) throw new ForbiddenException('You can submit only inspections assigned to your account.');
+61: await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'submitted', 'field_inspection', String(record._id), `Submitted field inspection ${record.title}`, { organizationId: context.organizationId }, session);
+70: const record = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+76: await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'reviewed', 'field_inspection', String(record._id), `Reviewed field inspection ${record.title}`, { organizationId: context.organizationId, status: dto.status }, session);
+
+--- corrective-action.schema.ts ---
+4: @Schema({ timestamps: true, collection: 'corrective_actions' })
+6: @Prop({ type: MongooseSchema.Types.ObjectId, index: true }) organizationId?: string;
+11: @Prop({ required:true,trim:true,maxlength:120,index:true }) assignedTo!:string;
+14: @Prop({ trim:true,maxlength:80,index:true }) sourceInspectionId?:string;
+21: @Prop({ required:true }) createdBy!:string;
+24: CorrectiveActionSchema.index({ organizationId: 1, dueAt: 1 });
+25: CorrectiveActionSchema.index({ organizationId: 1, assignedTo: 1, dueAt: 1 });
+26: CorrectiveActionSchema.index({ organizationId: 1, sourceInspectionId: 1, status: 1 });
+
+--- corrective-actions.controller.spec.ts ---
+7: const context = { organizationId: '64b000000000000000000001', userId: '64b000000000000000000010', roles: ['manager'] };
+18: await controller.analytics(req, context.organizationId);
+19: expect(access.resolveContext).toHaveBeenCalledWith(context.userId, context.organizationId);
+24: await expect(controller.review('64b000000000000000000099', {} as any, req, context.organizationId)).rejects.toBeInstanceOf(ForbiddenException);
+
+--- corrective-actions.controller.ts ---
+10: private async context(req: any, organizationId?: string): Promise<OrganizationContext> {
+13: if (!organizationId) throw new BadRequestException('Set X-Organization-Id to an organization you belong to');
+14: return this.organizationAccess.resolveContext(userId, organizationId);
+
+--- corrective-actions.module.ts ---
+
+--- corrective-actions.service.spec.ts ---
+8: const model: any = { find: jest.fn(), findOne: jest.fn() };
+9: const inspections: any = { findOne: jest.fn() };
+11: const context: any = { organizationId: '64b000000000000000000001', userId: '64b000000000000000000010', roles: ['manager'] };
+19: expect(model.find).toHaveBeenCalledWith(expect.objectContaining({ organizationId: context.organizationId }));
+25: expect(model.find).toHaveBeenCalledWith(expect.objectContaining({ organizationId: context.organizationId }));
+30: inspections.findOne.mockReturnValue(chain);
+31: await expect(service.createFromInspection('64b000000000000000000099', { priority: 'high', assignedTo: 'worker@example.test', dueAt: '2026-12-20T00:00:00.000Z' }, manager, context))
+33: expect(inspections.findOne).toHaveBeenCalledWith(expect.objectContaining({ organizationId: context.organizationId, _id: '64b000000000000000000099' }));
+42: const saved = { _id: '64b000000000000000000099', title: 'Fence repair', sourceInspectionId: '64b000000000000000000088' };
+45: const model: any = { create: jest.fn().mockResolvedValue([saved]), findOne: jest.fn() };
+46: const inspections: any = { findOne: jest.fn() };
+47: const context: any = { organizationId: '64b000000000000000000001', userId: '64b000000000000000000010', roles: ['manager'] };
+61: assignedTo: 'worker@example.test', dueAt: '2026-12-20T00:00:00.000Z',
+62: organizationId: '64b000000000000000000099', createdBy: 'attacker-controlled',
+67: organizationId: context.organizationId, createdBy: context.userId,
+69: assignedTo: 'worker@example.test', status: 'open',
+71: expect(documents[0].organizationId).not.toBe(dto.organizationId);
+72: expect(documents[0].createdBy).not.toBe(dto.createdBy);
+75: expect.objectContaining({ tenantId: context.organizationId, actorEmail: user.email }),
+77: expect.any(String), expect.objectContaining({ organizationId: context.organizationId }), session,
+84: assignedTo: user.email, findings: 'Loose fence', correctiveAction: 'Repair fence',
+89: inspections.findOne.mockReturnValue(sourceQuery);
+90: model.findOne.mockReturnValue(duplicateQuery);
+95: { priority: 'high', assignedTo: 'worker@example.test', dueAt: '2026-12-20T00:00:00.000Z' } as any,
+99: expect(inspections.findOne).toHaveBeenCalledWith(expect.objectContaining({
+100: _id: inspection._id, organizationId: context.organizationId,
+103: expect(model.findOne).toHaveBeenCalledWith(expect.objectContaining({
+104: sourceInspectionId: inspection._id, organizationId: context.organizationId,
+110: organizationId: context.organizationId, createdBy: context.userId,
+111: sourceInspectionId: inspection._id, status: 'open',
+115: expect.objectContaining({ tenantId: context.organizationId, actorEmail: user.email }),
+117: expect.any(String), expect.objectContaining({ organizationId: context.organizationId, sourceInspectionId: inspection._id }), session,
+123: model.findOne.mockReturnValue(scopedQuery);
+127: expect(model.findOne).toHaveBeenCalledWith(expect.objectContaining({
+128: _id: '64b000000000000000000099', organizationId: context.organizationId,
+
+--- corrective-actions.service.ts ---
+27: const payload = organizationDocument(context, { ...data, createdBy: actorEmail } as Record<string, unknown>);
+29: await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'created', 'corrective_action', String(row._id), `Created corrective action ${row.title}`, { organizationId: context.organizationId, sourceInspectionId: row.sourceInspectionId || null }, session);
+34: const assignedTo = dto.assignedTo.trim(); if (!assignedTo) throw new BadRequestException('Assigned worker is required.');
+37: if (dto.sourceInspectionId) {
+38: if (!Types.ObjectId.isValid(dto.sourceInspectionId)) throw new BadRequestException('Invalid source inspection id.');
+39: const source = await this.inspections.findOne(organizationFilter(context, { _id: dto.sourceInspectionId })).session(session).lean();
+43: title: dto.title.trim(), description: dto.description.trim(), priority: dto.priority, assignedTo, dueAt,
+45: sourceInspectionId: dto.sourceInspectionId?.trim() || undefined, status: 'open',
+52: const assignedTo = String(dto.assignedTo || '').trim(); if (!assignedTo) throw new BadRequestException('Assigned worker is required.');
+55: const inspection: any = await this.inspections.findOne(organizationFilter(context, { _id: inspectionId })).session(session).lean();
+57: if (!this.canManage(context) && String(inspection.assignedTo || '').toLowerCase() !== actorEmail.toLowerCase()) throw new ForbiddenException('You can create actions only from inspections assigned to your account.');
+59: const existing = await this.model.findOne(organizationFilter(context, { sourceInspectionId: String(inspection._id), status: { $ne: 'closed' } })).session(session).lean();
+64: return this.createRecord({ title, description, priority: dto.priority, assignedTo, dueAt, farmBlock: inspection.blockCode?.trim() || undefined, locationLabel: inspection.locationLabel?.trim() || undefined, sourceInspectionId: String(inspection._id), status: 'open' }, context, actorEmail, session);
+69: const q = this.canManage(context) ? {} : { assignedTo: this.actor(user) };
+70: const rows = await this.model.find(organizationFilter(context, q)).sort({ dueAt: 1 }).limit(2000).lean();
+77: const row = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+79: if (!this.canManage(context) && row.assignedTo.toLowerCase() !== actorEmail.toLowerCase()) throw new ForbiddenException('You can update only actions assigned to your account.');
+85: await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'updated', 'corrective_action', String(row._id), `Updated corrective action ${row.title}`, { organizationId: context.organizationId, status: dto.status }, session);
+94: const row = await this.model.findOne(organizationFilter(context, { _id: id })).session(session);
+102: await this.audit.recordForTenant({ tenantId: context.organizationId, actorEmail }, 'reviewed', 'corrective_action', String(row._id), `Reviewed corrective action ${row.title}`, { organizationId: context.organizationId, status: dto.status }, session);
+108: const q = this.canManage(context) ? {} : { assignedTo: this.actor(user) };
+109: const rows = await this.model.find(organizationFilter(context, q)).limit(5000).lean() as any[];
+
+--- dto.ts ---
+6: @IsString() @MaxLength(120) assignedTo!:string;
+10: @IsOptional() @IsString() @MaxLength(80) sourceInspectionId?:string;
+25: @IsString() @MaxLength(120) assignedTo!: string;
+
+========== GIT SAFETY ==========
+
+[PASS] No source files written, staged, or committed.
+Report path: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\reports\ForestOS_Stage4BE-11F5-H3_20261211_160432.txt
+**********************
+Windows PowerShell transcript end
+End time: 20261211160434
+**********************

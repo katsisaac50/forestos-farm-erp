@@ -1,0 +1,1320 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261211045011
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\katon\AppData\Local\Programs\Microsoft VS Code\fd90a6deb0\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 12800
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+
+========== Stage4YB1L : ARCHIVE IMPLEMENTATION PREFLIGHT ==========
+READ ONLY - NO SOURCE OR DATABASE CHANGES
+
+========== FILE: apps\api\src\tasks\tasks.module.ts ==========
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { ManagementTask, ManagementTaskSchema } from './tasks.schema';
+import { TaskSequence, TaskSequenceSchema } from './task-sequence.schema';
+import { FarmWorker, FarmWorkerSchema } from '../workforce/workforce.schema';
+import { TasksController } from './tasks.controller';
+import { TasksService } from './tasks.service';
+import { OrganizationsModule } from '../organizations/organizations.module';
+
+@Module({
+  imports: [
+    MongooseModule.forFeature([
+      { name: ManagementTask.name, schema: ManagementTaskSchema },
+      { name: TaskSequence.name, schema: TaskSequenceSchema },
+      { name: FarmWorker.name, schema: FarmWorkerSchema },
+    ]),
+    OrganizationsModule,
+  ],
+  controllers: [TasksController],
+  providers: [TasksService],
+})
+export class TasksModule {}
+
+// import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {ManagementTask,ManagementTaskSchema} from './tasks.schema';import {TasksController} from './tasks.controller';import {TasksService} from './tasks.service';
+// @Module({imports:[MongooseModule.forFeature([{name:ManagementTask.name,schema:ManagementTaskSchema}])],controllers:[TasksController],providers:[TasksService]}) export class TasksModule{}
+
+========== FILE: apps\api\src\tasks\tasks.service.ts ==========
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import { ManagementTask } from './tasks.schema';
+import { TaskSequence } from './task-sequence.schema';
+import { FarmWorker } from '../workforce/workforce.schema';
+import { CreateTaskDto, UpdateTaskDto } from './dto';
+import {
+  OrganizationContext,
+  requireOrganizationContext,
+} from '../organizations/organization-context';
+import {
+  organizationDocument,
+  organizationFilter,
+} from '../organizations/organization-scope';
+
+@Injectable()
+export class TasksService {
+  constructor(
+    @InjectModel(ManagementTask.name)
+    private readonly model: Model<ManagementTask>,
+    @InjectModel(TaskSequence.name)
+    private readonly sequences: Model<TaskSequence>,
+    @InjectModel(FarmWorker.name)
+    private readonly workers: Model<FarmWorker>,
+  ) {}
+
+  findAll(rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext);
+    return this.model
+      .find(organizationFilter(context))
+      .sort({ dueDate: 1 })
+      .limit(500)
+      .lean();
+  }
+
+  async listAssignableWorkers(rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext);
+
+    return this.workers
+      .find({
+        organizationId: context.organizationId,
+        status: 'active',
+      })
+      .select({ _id: 1, workerCode: 1, displayName: 1 })
+      .sort({ displayName: 1, workerCode: 1 })
+      .lean();
+  }
+
+  private async resolveWorker(
+    workerId: string,
+    context: OrganizationContext,
+  ) {
+    if (!workerId || !Types.ObjectId.isValid(workerId)) {
+      throw new BadRequestException('Select a valid registered worker.');
+    }
+
+    const worker = await this.workers
+      .findOne({
+        _id: workerId,
+        organizationId: context.organizationId,
+        status: 'active',
+      })
+      .lean();
+
+    if (!worker) {
+      throw new BadRequestException(
+        'The selected worker must be active and registered in this organization.',
+      );
+    }
+
+    return worker;
+  }
+
+  private async nextTaskId(context: OrganizationContext): Promise<string> {
+    const filter = organizationFilter(context, { key: 'management-task' });
+
+    // Reconcile the counter with existing management-task IDs.
+    // $max never moves a previously allocated counter backwards.
+    const existing = await this.model
+      .find(organizationFilter(context, { taskId: /^TK-[0-9]+$/ }))
+      .select({ taskId: 1 })
+      .lean();
+
+    const maxExisting = existing.reduce((max, task) => {
+      const match = /^TK-([0-9]+)$/.exec(task.taskId);
+      return match ? Math.max(max, Number(match[1])) : max;
+    }, 0);
+
+    if (!Number.isSafeInteger(maxExisting)) {
+      throw new BadRequestException('Existing task sequence exceeds safe integer range.');
+    }
+
+    // Reconcile the counter without ever moving an existing value backwards.
+    // Concurrent first-time upserts may race on the unique organisation/key
+    // index. If another request wins that insert, reconcile the existing row.
+    try {
+      await this.sequences.updateOne(
+        filter,
+        {
+          $max: { value: maxExisting },
+          $setOnInsert: {
+            organizationId: context.organizationId,
+            key: 'management-task',
+          },
+        },
+        { upsert: true },
+      );
+    } catch (error: any) {
+      if (error?.code !== 11000) {
+        throw error;
+      }
+
+      // Duplicate key means a concurrent request created the sequence.
+      // This update must not upsert another row.
+      const reconciliation = await this.sequences.updateOne(
+        filter,
+        { $max: { value: maxExisting } },
+        { upsert: false },
+      );
+
+      if (reconciliation.matchedCount !== 1) {
+        throw new BadRequestException(
+          'Task sequence initialisation conflicted. Please retry the request.',
+        );
+      }
+    }
+
+    const sequence = await this.sequences
+      .findOneAndUpdate(
+        filter,
+        { $inc: { value: 1 } },
+        { new: true, upsert: false },
+      )
+      .lean();
+
+    if (!sequence || !Number.isSafeInteger(sequence.value)) {
+      throw new BadRequestException('Unable to allocate a valid task number.');
+    }
+
+    return `TK-${String(sequence.value).padStart(6, '0')}`;
+  }
+
+  async create(dto: CreateTaskDto, rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext);
+    const worker = await this.resolveWorker(dto.responsibleWorkerId, context);
+    const taskId = await this.nextTaskId(context);
+
+    const payload = organizationDocument(context, {
+      title: dto.title,
+      workstream: dto.workstream,
+      dueDate: dto.dueDate,
+      priority: dto.priority,
+      status: dto.status,
+      completedDate: dto.completedDate,
+      budgetUgx: dto.budgetUgx,
+      actualCostUgx: dto.actualCostUgx,
+      evidenceReference: dto.evidenceReference,
+      notes: dto.notes,
+      taskId,
+      responsibleWorkerId: String(worker._id),
+      responsiblePerson: worker.displayName,
+      updatedBy: context.userId,
+    });
+
+    return this.model.create(payload);
+  }
+
+  async update(
+    id: string,
+    dto: UpdateTaskDto,
+    rawContext: OrganizationContext,
+  ) {
+    const context = requireOrganizationContext(rawContext);
+
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException('Invalid task id');
+    }
+
+    const safeUpdate: Record<string, unknown> = {};
+
+    const editableFields: (keyof UpdateTaskDto)[] = [
+      'title',
+      'workstream',
+      'dueDate',
+      'priority',
+      'status',
+      'completedDate',
+      'budgetUgx',
+      'actualCostUgx',
+      'evidenceReference',
+      'notes',
+    ];
+
+    for (const field of editableFields) {
+      if (dto[field] !== undefined) {
+        safeUpdate[field] = dto[field];
+      }
+    }
+
+    if (dto.responsibleWorkerId !== undefined) {
+      const worker = await this.resolveWorker(dto.responsibleWorkerId, context);
+      safeUpdate.responsibleWorkerId = String(worker._id);
+      safeUpdate.responsiblePerson = worker.displayName;
+    }
+
+    const hasEditableChanges =
+      Object.keys(safeUpdate).length > 0 ||
+      dto.responsibleWorkerId !== undefined;
+
+    if (!hasEditableChanges) {
+      throw new BadRequestException('Provide at least one task field to update.');
+    }
+
+    safeUpdate.updatedBy = context.userId;
+
+    const updated = await this.model
+      .findOneAndUpdate(
+        organizationFilter(context, { _id: id }),
+        { $set: safeUpdate },
+        { new: true, runValidators: true },
+      )
+      .lean();
+
+    if (!updated) {
+      throw new NotFoundException('Task not found');
+    }
+
+    return updated;
+  }
+}
+
+========== FILE: apps\api\src\tasks\tasks.controller.ts ==========
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Headers,
+  Param,
+  Patch,
+  Post,
+  Req,
+} from '@nestjs/common';
+import { TasksService } from './tasks.service';
+import { CreateTaskDto, UpdateTaskDto } from './dto';
+import { OrganizationAccessService } from '../organizations/organization-access.service';
+
+@Controller('tasks')
+export class TasksController {
+  constructor(
+    private readonly service: TasksService,
+    private readonly organizationAccess: OrganizationAccessService,
+  ) {}
+
+  private async context(req: any, organizationId?: string) {
+    const userId = req.user?.sub || req.user?.userId || req.user?.id;
+    if (!userId) throw new BadRequestException('Authenticated user ID is missing');
+    if (!organizationId) {
+      throw new BadRequestException('Set X-Organization-Id to an organization you belong to');
+    }
+    return this.organizationAccess.resolveContext(String(userId), organizationId);
+  }
+
+  @Get('assignable-workers')
+  async assignableWorkers(
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    return this.service.listAssignableWorkers(
+      await this.context(req, organizationId),
+    );
+  }
+
+  @Get()
+  async all(@Req() req: any, @Headers('x-organization-id') organizationId?: string) {
+    return this.service.findAll(await this.context(req, organizationId));
+  }
+
+  @Post()
+  async create(
+    @Body() dto: CreateTaskDto,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    return this.service.create(dto, await this.context(req, organizationId));
+  }
+
+  @Patch(':id')
+  async update(
+    @Param('id') id: string,
+    @Body() dto: UpdateTaskDto,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    return this.service.update(id, dto, await this.context(req, organizationId));
+  }
+}
+
+// import {Body,Controller,Get,Patch,Param,Post} from '@nestjs/common';import {TasksService} from './tasks.service';import {CreateTaskDto} from './dto';
+// @Controller('tasks') export class TasksController {constructor(private service:TasksService){} @Get() all(){return this.service.findAll();}@Post() create(@Body() dto:CreateTaskDto){return this.service.create(dto);}@Patch(':id') update(@Param('id') id:string,@Body() dto:Partial<CreateTaskDto>){return this.service.update(id,dto);}}
+
+========== FILE: apps\api\src\tasks\tasks.schema.ts ==========
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
+
+export type ManagementTaskDocument = HydratedDocument<ManagementTask>;
+
+@Schema({ timestamps: true, collection: 'managementtasks' })
+export class ManagementTask {
+  @Prop({ required: true, index: true })
+  organizationId!: string;
+
+  @Prop({ required: true, trim: true })
+  taskId!: string;
+
+  @Prop({ required: true, trim: true })
+  title!: string;
+
+  @Prop({
+    required: true,
+    enum: ['Forestry', 'Beekeeping', 'Finance', 'Sales', 'Admin', 'Compliance'],
+  })
+  workstream!: string;
+
+  @Prop({ required: true, trim: true })
+  responsiblePerson!: string;
+
+  @Prop({ type: String, index: true })
+  responsibleWorkerId?: string;
+
+  @Prop({ required: true })
+  dueDate!: Date;
+
+  @Prop({ enum: ['High', 'Medium', 'Low'], default: 'Medium' })
+  priority!: string;
+
+  @Prop({
+    enum: ['Not started', 'In progress', 'Blocked', 'Completed', 'Cancelled'],
+    default: 'Not started',
+  })
+  status!: string;
+
+  @Prop()
+  completedDate?: Date;
+
+  @Prop({ min: 0, default: 0 })
+  budgetUgx!: number;
+
+  @Prop({ min: 0, default: 0 })
+  actualCostUgx!: number;
+
+  @Prop()
+  evidenceReference?: string;
+
+  @Prop()
+  notes?: string;
+
+  @Prop({ type: String })
+  createdBy?: string;
+
+  @Prop({ type: String })
+  updatedBy?: string;
+}
+
+export const ManagementTaskSchema = SchemaFactory.createForClass(ManagementTask);
+
+// Scope uniqueness to the org â€” two farms can both have a task called TASK-001.
+ManagementTaskSchema.index(
+  { organizationId: 1, taskId: 1 },
+  { unique: true, name: 'uniq_task_id_per_org' },
+);
+
+ManagementTaskSchema.index({ organizationId: 1, status: 1 });
+ManagementTaskSchema.index({ organizationId: 1, dueDate: 1 });
+
+
+
+
+// import {Prop,Schema,SchemaFactory} from '@nestjs/mongoose';
+// @Schema({timestamps:true}) export class ManagementTask {
+//  @Prop({required:true,unique:true,trim:true}) taskId!:string; @Prop({required:true,trim:true}) title!:string;
+//  @Prop({required:true,enum:['Forestry','Beekeeping','Finance','Sales','Admin','Compliance']}) workstream!:string;
+//  @Prop({required:true,trim:true}) responsiblePerson!:string; @Prop({required:true}) dueDate!:Date;
+//  @Prop({enum:['High','Medium','Low'],default:'Medium'}) priority!:string;
+//  @Prop({enum:['Not started','In progress','Blocked','Completed','Cancelled'],default:'Not started'}) status!:string;
+//  @Prop() completedDate?:Date; @Prop({min:0,default:0}) budgetUgx!:number; @Prop({min:0,default:0}) actualCostUgx!:number;
+//  @Prop() evidenceReference?:string; @Prop() notes?:string;
+// }
+// export const ManagementTaskSchema=SchemaFactory.createForClass(ManagementTask);
+
+========== FILE: apps\api\src\tasks\tasks.service.spec.ts ==========
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import { Connection, Model, Types, createConnection } from 'mongoose';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+
+import { TasksService } from './tasks.service';
+import { ManagementTask, ManagementTaskSchema } from './tasks.schema';
+import { TaskSequence, TaskSequenceSchema } from './task-sequence.schema';
+import { UpdateTaskDto } from './dto';
+import { OrganizationContext } from '../organizations/organization-context';
+
+describe('TasksService', () => {
+  let mongo: MongoMemoryReplSet;
+  let connection: Connection;
+  let tasks: Model<ManagementTask>;
+  let sequences: Model<TaskSequence>;
+  let service: TasksService;
+  let workers: any;
+
+  const orgA = new Types.ObjectId().toHexString();
+  const orgB = new Types.ObjectId().toHexString();
+  const workerId = new Types.ObjectId();
+
+  const ctxA = {
+    organizationId: orgA,
+    userId: 'task-test-user-a',
+    roles: ['owner'],
+  } as OrganizationContext;
+
+  const ctxB = {
+    organizationId: orgB,
+    userId: 'task-test-user-b',
+    roles: ['owner'],
+  } as OrganizationContext;
+
+  const worker = {
+    _id: workerId,
+    organizationId: orgA,
+    displayName: 'Test Field Worker',
+    status: 'active',
+  };
+
+  const createInput = (overrides: Record<string, unknown> = {}) => ({
+    title: 'Inspect eucalyptus block',
+    workstream: 'Forestry',
+    responsibleWorkerId: workerId.toHexString(),
+    dueDate: '2027-01-15',
+    ...overrides,
+  });
+
+  beforeAll(async () => {
+    mongo = await MongoMemoryReplSet.create({
+      replSet: { count: 1 },
+    });
+
+    connection = await createConnection(mongo.getUri()).asPromise();
+
+    tasks = connection.model<ManagementTask>(
+      ManagementTask.name,
+      ManagementTaskSchema,
+    );
+
+    sequences = connection.model<TaskSequence>(
+      TaskSequence.name,
+      TaskSequenceSchema,
+    );
+
+    await Promise.all([tasks.init(), sequences.init()]);
+  }, 180000);
+
+  afterAll(async () => {
+    if (connection) await connection.close();
+    if (mongo) await mongo.stop();
+  }, 30000);
+
+  beforeEach(async () => {
+    await Promise.all([
+      tasks.deleteMany({}),
+      sequences.deleteMany({}),
+    ]);
+
+    workers = {
+      findOne: jest.fn().mockReturnValue({
+        lean: jest.fn().mockResolvedValue(worker),
+      }),
+    };
+
+    service = new TasksService(tasks, sequences, workers);
+  });
+
+  it('allocates unique task IDs during concurrent first-time creation', async () => {
+    const requests = Array.from({ length: 8 }, (_, index) =>
+      service.create(
+        createInput({ title: `Concurrent task ${index + 1}` }) as any,
+        ctxA,
+      ),
+    );
+
+    const created = await Promise.all(requests);
+    const taskIds = created.map((task: any) => task.taskId);
+
+    expect(new Set(taskIds).size).toBe(8);
+    expect(taskIds.sort()).toEqual([
+      'TK-000001',
+      'TK-000002',
+      'TK-000003',
+      'TK-000004',
+      'TK-000005',
+      'TK-000006',
+      'TK-000007',
+      'TK-000008',
+    ]);
+
+    expect(await tasks.countDocuments({ organizationId: orgA })).toBe(8);
+    expect(await sequences.countDocuments({
+      organizationId: orgA,
+      key: 'management-task',
+    })).toBe(1);
+  });
+
+  it('starts numbering after the highest existing task ID', async () => {
+    await tasks.create({
+      organizationId: orgA,
+      taskId: 'TK-000014',
+      title: 'Existing task',
+      workstream: 'Forestry',
+      responsiblePerson: 'Legacy Worker',
+      dueDate: new Date('2027-01-10'),
+    });
+
+    const created = await service.create(createInput() as any, ctxA);
+
+    expect(created.taskId).toBe('TK-000015');
+  });
+
+  it('stores the selected registered worker and authenticated creator', async () => {
+    const created = await service.create(createInput() as any, ctxA);
+
+    expect(workers.findOne).toHaveBeenCalledWith({
+      _id: workerId.toHexString(),
+      organizationId: orgA,
+      status: 'active',
+    });
+
+    expect(created.responsibleWorkerId).toBe(workerId.toHexString());
+    expect(created.responsiblePerson).toBe('Test Field Worker');
+    expect(created.organizationId).toBe(orgA);
+    expect(created.createdBy).toBe(ctxA.userId);
+  });
+
+  it('rejects a worker who is not registered and active in the organisation', async () => {
+    workers.findOne.mockReturnValueOnce({
+      lean: jest.fn().mockResolvedValue(null),
+    });
+
+    await expect(
+      service.create(createInput() as any, ctxA),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(await tasks.countDocuments({})).toBe(0);
+    expect(await sequences.countDocuments({})).toBe(0);
+  });
+
+  it('rejects an invalid worker identifier', async () => {
+    await expect(
+      service.create(
+        createInput({ responsibleWorkerId: 'not-an-object-id' }) as any,
+        ctxA,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(workers.findOne).not.toHaveBeenCalled();
+  });
+
+  it('updates a single field without requiring the other task fields', async () => {
+    const created = await service.create(createInput() as any, ctxA);
+
+    const updated = await service.update(
+      String(created._id),
+      { status: 'In progress' } as UpdateTaskDto,
+      ctxA,
+    );
+
+    expect(updated.status).toBe('In progress');
+    expect(updated.title).toBe('Inspect eucalyptus block');
+    expect(updated.updatedBy).toBe(ctxA.userId);
+  });
+
+  it('rejects an empty PATCH request', async () => {
+    const created = await service.create(createInput() as any, ctxA);
+
+    await expect(
+      service.update(
+        String(created._id),
+        {} as UpdateTaskDto,
+        ctxA,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('does not allow another organisation to update the task', async () => {
+    const created = await service.create(createInput() as any, ctxA);
+
+    await expect(
+      service.update(
+        String(created._id),
+        { status: 'Completed' } as UpdateTaskDto,
+        ctxB,
+      ),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    const unchanged = await tasks.findById(created._id).lean();
+    expect(unchanged?.status).toBe('Not started');
+  });
+
+  it('lists only tasks belonging to the active organisation', async () => {
+    await service.create(createInput() as any, ctxA);
+
+    await service.create(
+      createInput({ title: 'Other organisation task' }) as any,
+      ctxB,
+    );
+
+    const rows = await service.findAll(ctxA);
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0].organizationId).toBe(orgA);
+  });
+
+  it('validates partial DTO fields at runtime', async () => {
+    const valid = plainToInstance(UpdateTaskDto, {
+      status: 'In progress',
+    });
+
+    await expect(validate(valid)).resolves.toHaveLength(0);
+
+    const invalid = plainToInstance(UpdateTaskDto, {
+      status: 'Started yesterday',
+    });
+
+    const errors = await validate(invalid);
+    expect(errors.some((error) => error.property === 'status')).toBe(true);
+  });
+
+  it('rejects negative actual cost in the update DTO', async () => {
+    const invalid = plainToInstance(UpdateTaskDto, {
+      actualCostUgx: -100,
+    });
+
+    const errors = await validate(invalid);
+    expect(errors.some((error) => error.property === 'actualCostUgx')).toBe(true);
+  });
+});
+
+========== FILE: apps\api\src\audit\audit.service.ts ==========
+import { ForbiddenException, Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { ClientSession, Model } from 'mongoose';
+import { AuditEvent } from './audit.schema';
+
+/** Trusted identity must come from the authenticated server-side request context. */
+export interface AuditTenantContext {
+  tenantId: string;
+  actorEmail: string;
+}
+
+@Injectable()
+export class AuditService {
+  constructor(@InjectModel(AuditEvent.name) private readonly model: Model<AuditEvent>) {}
+
+  /**
+   * Compatibility writer for legacy call sites. Events written here have no tenantId
+   * and are intentionally excluded from tenant-scoped listings until reconciled.
+   * New tenant-aware call sites should use recordForTenant().
+   */
+  record(actorEmail:string,action:string,entityType:string,entityId:string,summary:string,metadata?:Record<string,unknown>) {
+    return this.model.create({ actorEmail: actorEmail.toLowerCase(), action, entityType, entityId, summary, metadata });
+  }
+
+  /** Explicitly attributes an event to a validated tenant and actor. */
+  recordForTenant(
+    context: AuditTenantContext,
+    action: string,
+    entityType: string,
+    entityId: string,
+    summary: string,
+    metadata?: Record<string, unknown>,
+    session?: ClientSession,
+  ) {
+    const tenantId = typeof context?.tenantId === 'string' ? context.tenantId.trim() : '';
+    const actorEmail = typeof context?.actorEmail === 'string' ? context.actorEmail.trim().toLowerCase() : '';
+    if (!tenantId || !actorEmail) throw new ForbiddenException('Trusted tenant and actor context are required for tenant-aware audit events');
+
+    const document = { tenantId, actorEmail, action, entityType, entityId, summary, metadata };
+
+    if (session) {
+      return this.model.create([document], { session }).then(([event]) => event);
+    }
+
+    return this.model.create(document);
+  }
+
+  /** Tenant-scoped listing. Missing tenant context fails closed. */
+  list(tenantId: string, limit = 100) {
+    const trustedTenantId = typeof tenantId === 'string' ? tenantId.trim() : '';
+    if (!trustedTenantId) throw new ForbiddenException('Tenant context is required to list audit events');
+    const safeLimit = Math.min(Math.max(Number.isFinite(limit) ? Math.trunc(limit) : 100, 1), 200);
+    return this.model.find({ tenantId: trustedTenantId }).sort({ createdAt: -1 }).limit(safeLimit).lean();
+  }
+}
+
+========== FILE: apps\api\src\audit\audit.module.ts ==========
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { AuditEvent, AuditEventSchema } from './audit.schema';
+import { AuditService } from './audit.service';
+import { AuditController } from './audit.controller';
+import { OrganizationsModule } from '../organizations/organizations.module';
+
+@Module({
+  imports: [
+    MongooseModule.forFeature([{ name: AuditEvent.name, schema: AuditEventSchema }]),
+    OrganizationsModule,
+  ],
+  controllers: [AuditController],
+  providers: [AuditService],
+  exports: [AuditService],
+})
+export class AuditModule {}
+
+========== FILE: apps\api\src\auth\roles.decorator.ts ==========
+import {SetMetadata} from '@nestjs/common';
+export const IS_PUBLIC_KEY='isPublic';
+export const Public=()=>SetMetadata(IS_PUBLIC_KEY,true);
+export const ROLES_KEY='roles';
+export const Roles=(...roles:string[])=>SetMetadata(ROLES_KEY,roles);
+
+========== FILE: apps\api\src\auth\roles.guard.ts ==========
+
+import {
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Reflector } from '@nestjs/core';
+import { JwtService } from '@nestjs/jwt';
+import { Model } from 'mongoose';
+import { IS_PUBLIC_KEY, ROLES_KEY } from './roles.decorator';
+import { User } from './user.schema';
+
+@Injectable()
+export class AuthGuard implements CanActivate {
+  constructor(
+    private readonly jwt: JwtService,
+    private readonly reflector: Reflector,
+    @InjectModel(User.name)
+    private readonly users: Model<User>,
+  ) {}
+
+  async canActivate(ctx: ExecutionContext): Promise<boolean> {
+    const isPublic = this.reflector.getAllAndOverride<boolean>(
+      IS_PUBLIC_KEY,
+      [ctx.getHandler(), ctx.getClass()],
+    );
+
+    if (isPublic) {
+      return true;
+    }
+
+    const req = ctx.switchToHttp().getRequest();
+    const authorization = req.headers?.authorization;
+
+    if (typeof authorization !== 'string') {
+      throw new UnauthorizedException('Sign in required');
+    }
+
+    const bearerMatch = /^Bearer\s+(\S+)$/i.exec(authorization.trim());
+
+    if (!bearerMatch) {
+      throw new UnauthorizedException('Sign in required');
+    }
+
+    const token = bearerMatch[1];
+
+    let claims: Record<string, unknown>;
+
+    try {
+      claims = await this.jwt.verifyAsync<Record<string, unknown>>(token);
+    } catch {
+      throw new UnauthorizedException('Invalid or expired session');
+    }
+
+    const subject = claims.sub;
+
+    if (
+      typeof subject !== 'string' ||
+      !/^[a-fA-F0-9]{24}$/.test(subject)
+    ) {
+      throw new UnauthorizedException('Invalid or expired session');
+    }
+
+    // The database is authoritative for current account status and role.
+    // Database failures intentionally propagate rather than being
+    // incorrectly reported as invalid JWTs.
+    const account = await this.users
+      .findById(subject)
+      .select('_id email role active')
+      .exec();
+
+    if (!account || account.active !== true) {
+      throw new UnauthorizedException('Account is unavailable');
+    }
+
+    req.user = {
+      ...claims,
+      sub: String(account._id),
+      email: account.email,
+      role: account.role,
+    };
+
+    const roles = this.reflector.getAllAndOverride<string[]>(
+      ROLES_KEY,
+      [ctx.getHandler(), ctx.getClass()],
+    );
+
+    if (roles?.length && !roles.includes(account.role)) {
+      throw new ForbiddenException(
+        'Your account cannot access this action',
+      );
+    }
+
+    return true;
+  }
+}
+
+export { AuthGuard as RolesGuard };
+
+========== FILE: apps\api\src\organizations\organization-context.ts ==========
+/**
+ * Phase 86 â€” request-scoped organization context primitives.
+ *
+ * Security note:
+ * These primitives do not themselves establish tenant isolation. They provide
+ * a typed, fail-closed boundary for modules to adopt. Never trust an
+ * organization ID supplied by a query string/body/header without resolving
+ * the authenticated user's active membership server-side.
+ */
+export interface OrganizationContext {
+  organizationId: string;
+  userId: string;
+  roles: string[];
+}
+
+export const ORGANIZATION_CONTEXT_KEY = 'forestOS.organizationContext';
+
+export class OrganizationContextError extends Error {
+  constructor(message = 'An active organization context is required') {
+    super(message);
+    this.name = 'OrganizationContextError';
+  }
+}
+
+export function requireOrganizationContext(
+  context: OrganizationContext | undefined | null,
+): OrganizationContext {
+  if (!context || !context.organizationId || !context.userId || !Array.isArray(context.roles)) {
+    throw new OrganizationContextError();
+  }
+  return context;
+}
+
+export function hasOrganizationRole(
+  context: OrganizationContext,
+  allowedRoles: string[],
+): boolean {
+  return context.roles.some((role) => allowedRoles.includes(role));
+}
+
+========== FILE: apps\api\src\organizations\organization-scope.ts ==========
+/**
+ * Helpers for consistently applying organization scoping to Mongo queries.
+ *
+ * Adoption guidance:
+ * - Use organizationFilter(context, filters) for reads and updates.
+ * - Use organizationDocument(context, payload) for creates.
+ * - Do not spread user-provided objects after organizationId; that could
+ *   override the trusted tenant ID.
+ * - These helpers are not a substitute for membership resolution or tests.
+ */
+import {
+  OrganizationContext,
+  requireOrganizationContext,
+} from './organization-context';
+
+export type OrganizationFilter = Record<string, unknown> & { organizationId: string };
+
+export function organizationFilter(
+  rawContext: OrganizationContext | undefined | null,
+  filters: Record<string, unknown> = {},
+): OrganizationFilter {
+  const context = requireOrganizationContext(rawContext);
+  const { organizationId: _untrustedOrganizationId, ...safeFilters } = filters;
+  return { ...safeFilters, organizationId: context.organizationId };
+}
+
+export function organizationDocument<T extends Record<string, unknown>>(
+  rawContext: OrganizationContext | undefined | null,
+  payload: T,
+): T & { organizationId: string; createdBy: string } {
+  const context = requireOrganizationContext(rawContext);
+  const { organizationId: _untrustedOrganizationId, createdBy: _untrustedCreatedBy, ...safePayload } = payload;
+  return {
+    ...safePayload,
+    organizationId: context.organizationId,
+    createdBy: context.userId,
+  } as T & { organizationId: string; createdBy: string };
+}
+
+--- ROLE DECORATOR AND GUARD USAGE ---
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\alert-center\alert-center.controller.ts:5
+@Roles('owner')
+export class AlertCenterController {  constructor(private readonly service:AlertCenterService){}  @Get('dashboard') dashboard(){return this.service.dashboard();}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.controller.ts:20
+  @Roles('owner')
+  @Get()   async list(     @Req() req: any,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\auth\auth.controller.ts:24
+ @Post('users') @Roles('owner') async createWorker(@Body() body:{email?:string;password?:string;role?:string}){
+  const email=String(body.email||'').trim().toLowerCase(),password=String(body.password||'');   if(!email.includes('@')||password.length<12)throw new UnauthorizedException('Use a valid email and a password of at least 12 characters');   const role=body.role==='owner'?'owner':'field_worker';
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\backup-continuity\backup-continuity.controller.ts:5
+@Roles('owner')
+export class BackupContinuityController{  constructor(private service:BackupContinuityService){}  @Get('dashboard') dashboard(){return this.service.dashboard();}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets.controller.ts:7
+@Roles('owner')
+export class BiologicalAssetsController {   constructor(     private readonly service: BiologicalAssetsService,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.controller.ts:5
+@Roles('owner')
+export class CapitalAllocationController {  constructor(private service:CapitalAllocationService){}  @Get() dashboard(){return this.service.dashboard();}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.controller.ts:5
+@Roles('owner')
+export class CapitalSpendVerificationController {  constructor(private service:CapitalSpendVerificationService){}  @Get('reconciliation') reconciliationReport(){return this.service.reconciliationReport();}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.controller.ts:10
+@Controller('case-evidence') @Roles('owner')
+export class CaseEvidenceController {  constructor(private service:CaseEvidenceService,private organizationAccess:OrganizationAccessService){}  @Post('upload')
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\command-centre\command-centre.controller.ts:5
+@Roles('owner')
+export class CommandCentreController {  constructor(private readonly service:CommandCentreService){}  @Get('dashboard') dashboard(){return this.service.dashboard();}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cost-intelligence\cost-intelligence.controller.ts:5
+@Roles('owner')
+@Controller('cost-intelligence') export class CostIntelligenceController {   constructor(private service: CostIntelligenceService) {}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.controller.ts:13
+  @Roles('owner')
+  @Get('summary')   async summary(     @Req() req: any,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.controller.ts:37
+// export class DashboardController {constructor(private readonly service:DashboardService){} @Roles('owner') @Get('summary') summary(){return this.service.summary();}}
+
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\data-integrity\data-integrity.controller.ts:5
+@Roles('owner')
+export class DataIntegrityController {  constructor(private service:DataIntegrityService){}  @Get('report') report(){return this.service.report();}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\evidence\evidence.controller.ts:48
+  @Roles('owner', 'field_worker')
+  @Post()   async create(     @Body() dto: CreateEvidenceDto,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\evidence\evidence.controller.ts:83
+//  @Roles('owner','field_worker') @Post() create(@Body() dto:CreateEvidenceDto,@Req() req:any){return this.service.create(dto,req.user);}
+//  @Get(':id/image') async image(@Param('id') id:string,@Req() req:any,@Res() res:Response){const d:any=await this.service.image(id,req.user);res.setHeader('Content-Type',d.mimeType);res.setHeader('Cache-Control','no-store');return res.send(Buffer.from(d.dataBase64,'base64'));} // }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\farm-map\farm-map.controller.ts:12
+  @Post(':id/archive') @Roles('owner') archive(@Param('id') id:string) { return this.service.archive(id); }
+}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-navigation\field-navigation.controller.ts:24
+  @Roles('owner')
+  archive(@Param('id') id: string) {     return this.service.archive(id);   }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-verification\field-verification.controller.ts:18
+ @Patch(':id/approve') @Roles('owner') async approve(@Param('id') id:string,@Body() dto:ReviewFieldVerificationDto,@Req() req:any){
+  return this.service.review(id,dto,String(req.user?.email||req.user?.username||req.user?.sub||'owner'),true);  }  @Patch(':id/reject') @Roles('owner') async reject(@Param('id') id:string,@Body() dto:ReviewFieldVerificationDto,@Req() req:any){
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-verification\field-verification.controller.ts:21
+ @Patch(':id/reject') @Roles('owner') async reject(@Param('id') id:string,@Body() dto:ReviewFieldVerificationDto,@Req() req:any){
+  return this.service.review(id,dto,String(req.user?.email||req.user?.username||req.user?.sub||'owner'),false);  } }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-action-centre\financial-action-centre.controller.ts:7
+@Roles('owner')
+export class FinancialActionCentreController {   constructor(private readonly service: FinancialActionCentreService) {}   @Get()
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-audit-trail\financial-audit-trail.controller.ts:6
+@Roles('owner')
+export class FinancialAuditTrailController {  constructor(private readonly service: FinancialAuditTrailService) {}  @Get()
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-control-performance\financial-control-performance.controller.ts:5
+@Roles('owner')
+export class FinancialControlPerformanceController {  constructor(private readonly service: FinancialControlPerformanceService) {}  @Get() report(@Query('month') month?: string,@Query('compareTo') compareTo?: string){return this.service.report(month,compareTo);}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-control-report\financial-control-report.controller.ts:5
+@Roles('owner')
+export class FinancialControlReportController {  constructor(private readonly service: FinancialControlReportService) {}  @Get() report(@Query('month') month?: string, @Query('compareTo') compareTo?: string) {
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-escalations\financial-escalations.controller.ts:6
+@Roles('owner')
+export class FinancialEscalationsController {  constructor(private readonly service: FinancialEscalationsService) {}  @Get() list(@Query('month') month?: string, @Query('status') status?: string) { return this.service.list(month, status); }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-evidence\financial-evidence.controller.ts:7
+@Roles('owner')
+export class FinancialEvidenceController {  constructor(private readonly service: FinancialEvidenceService) {}  @Get() list(@Query('month') month?: string, @Query('status') status?: string) { return this.service.list(month, status); }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-governance\financial-governance.controller.ts:6
+@Roles('owner')
+export class FinancialGovernanceController {   constructor(private readonly service: FinancialGovernanceService) {}   @Get()
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reports\financial-reports.controller.ts:6
+@Roles('owner')
+export class FinancialReportsController {   constructor(private readonly service: FinancialReportsService) {}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\growth\growth.controller.ts:17
+ @Roles('owner','admin','manager') @Post() async create(@Body() dto:CreateGrowthSampleDto,@Req() req:any,@Headers('x-organization-id') organizationId?:string){
+  const context=await this.context(req,organizationId);   if(!context.roles.some(r=>['owner','admin','manager','field_worker'].includes(r)))throw new ForbiddenException('Organization membership does not allow growth entry');   return this.service.create(dto,context,req.user?.email);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest-intake\harvest-intake.controller.ts:7
+@Roles('owner')
+export class HarvestIntakeController {   constructor(     private readonly service: HarvestService,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.controller.ts:41
+  @Roles('owner')
+  @Post()   async create(     @Body() dto: CreateInspectionDto,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.controller.ts:71
+//  @Roles('owner') @Post() create(@Body() dto:CreateInspectionDto,@Req() req:any){return this.service.create(dto,req.user);}
+//  @Patch(':id') update(@Param('id') id:string,@Body() dto:UpdateInspectionDto,@Req() req:any){return this.service.update(id,dto,req.user);} // }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.controller.ts:19
+@Roles('owner')
+export class IntegrationWorkflowsController {   constructor(     private readonly service: IntegrationWorkflowsService,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.controller.ts:115
+// @Roles('owner')
+// export class IntegrationWorkflowsController{ //  constructor( //   private service: IntegrationWorkflowsService,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory-control\inventory-control.controller.ts:7
+@Roles('owner')
+export class InventoryControlController {   constructor(     private readonly service: InventoryControlService,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\investment\investment.controller.ts:5
+@Roles('owner')
+@Controller('investment') export class InvestmentController {   constructor(private service: InvestmentService) {}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\maintenance\maintenance.controller.ts:7
+@Roles('owner')
+export class MaintenanceController {   constructor(     private readonly service: MaintenanceService,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\management-intelligence\management-intelligence.controller.ts:6
+@Roles('owner')
+export class ManagementIntelligenceController {   constructor(     private readonly service: ManagementIntelligenceService,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\management-intelligence\management-intelligence.controller.ts:27
+// @Roles('owner')
+// export class ManagementIntelligenceController { //  constructor(private service:ManagementIntelligenceService){} //  @Get('dashboard') dashboard(){return this.service.dashboard();}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts:9
+@Roles('owner')
+export class MonthlyFinancialCloseController {   constructor(private readonly service: MonthlyFinancialCloseService) {}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.controller.ts:6
+@Roles('owner')
+export class NotificationPoliciesController{  constructor(private service:NotificationPoliciesService,private organizationAccess:OrganizationAccessService){}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\nursery\nursery.controller.ts:6
+@Roles('owner')
+@Controller('nursery') export class NurseryController {   constructor(
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.controller.ts:2
+@Controller('organizations') @Roles('owner')
+export class OrganizationsController{  constructor(private service:OrganizationsService){}  @Get() list(){return this.service.list()}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\performance-intelligence\performance-intelligence.controller.ts:5
+@Roles('owner')
+export class PerformanceIntelligenceController {   constructor(private readonly service:PerformanceIntelligenceService) {}   @Get('catalog') catalog() { return this.service.catalog(); }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\performance-strategy\performance-strategy.controller.ts:5
+@Roles('owner')
+export class PerformanceStrategyController{  constructor(private service:PerformanceStrategyService){}  @Get('dashboard') dashboard(){return this.service.dashboard();}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\photo-evidence\photo-evidence.controller.ts:28
+ @Patch(':id/approve') @Roles('owner') async approve(@Param('id') id:string,@Body() dto:PhotoEvidenceReviewDto,@Req() req:any){return this.service.review(id,dto,this.actor(req),true);}
+ @Patch(':id/reject') @Roles('owner') async reject(@Param('id') id:string,@Body() dto:PhotoEvidenceReviewDto,@Req() req:any){return this.service.review(id,dto,this.actor(req),false);} }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\photo-evidence\photo-evidence.controller.ts:29
+ @Patch(':id/reject') @Roles('owner') async reject(@Param('id') id:string,@Body() dto:PhotoEvidenceReviewDto,@Req() req:any){return this.service.review(id,dto,this.actor(req),false);}
+}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\plantations\plantations.controller.ts:27
+  @Roles('owner', 'admin', 'manager')
+  @Get('intelligence')   async intelligence(@Req() req: any, @Headers('x-organization-id') organizationId?: string) {     const context = await this.context(req, organizationId);
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\plantations\plantations.controller.ts:34
+  @Roles('owner', 'admin', 'manager')
+  @Post()   async create(     @Body() dto: CreatePlantationDto,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\plantations\plantations.controller.ts:45
+  @Roles('owner', 'admin', 'manager')
+  @Patch(':id')   async update(     @Param('id') id: string,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.controller.ts:7
+@Roles('owner')
+export class ProcurementController {   constructor(     private readonly service: ProcurementService,
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\regeneration\regeneration.controller.ts:6
+@Roles('owner')
+@Controller('regeneration') export class RegenerationController {   constructor(
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\reinvestment-decision-engine\reinvestment-decision-engine.controller.ts:5
+@Roles('owner')
+export class ReinvestmentDecisionEngineController {  constructor(private service:ReinvestmentDecisionEngineService){}  @Get() report(){return this.service.report();}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\risk-management\risk-management.controller.ts:6
+@Roles('owner')
+export class RiskManagementController {   constructor(private readonly service: RiskManagementService) {}   @Get('dashboard') dashboard() { return this.service.dashboard(); }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\standard-operating-procedures\standard-operating-procedures.controller.ts:7
+ @Get('overview') @Roles('owner') overview(){return this.service.overview();}
+ @Get('templates') @Roles('owner') templates(){return this.service.listTemplates();}  @Post('seed-defaults') @Roles('owner') seed(@Req() req:any){return this.service.seedDefaults(req.user?.sub||req.user?.email||'owner');}  @Post('templates') @Roles('owner') createTemplate(@Body() b:any,@Req() req:any){return this.service.createTemplate(b,req.user?.sub||req.user?.email||'owner');}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\standard-operating-procedures\standard-operating-procedures.controller.ts:8
+ @Get('templates') @Roles('owner') templates(){return this.service.listTemplates();}
+ @Post('seed-defaults') @Roles('owner') seed(@Req() req:any){return this.service.seedDefaults(req.user?.sub||req.user?.email||'owner');}  @Post('templates') @Roles('owner') createTemplate(@Body() b:any,@Req() req:any){return this.service.createTemplate(b,req.user?.sub||req.user?.email||'owner');}  @Patch('templates/:id/status') @Roles('owner') templateStatus(@Param('id') id:string,@Body() b:any){return this.service.activateTemplate(id,b);}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\standard-operating-procedures\standard-operating-procedures.controller.ts:9
+ @Post('seed-defaults') @Roles('owner') seed(@Req() req:any){return this.service.seedDefaults(req.user?.sub||req.user?.email||'owner');}
+ @Post('templates') @Roles('owner') createTemplate(@Body() b:any,@Req() req:any){return this.service.createTemplate(b,req.user?.sub||req.user?.email||'owner');}  @Patch('templates/:id/status') @Roles('owner') templateStatus(@Param('id') id:string,@Body() b:any){return this.service.activateTemplate(id,b);}
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\standard-operating-procedures\standard-operating-procedures.controller.ts:10
+ @Post('templates') @Roles('owner') createTemplate(@Body() b:any,@Req() req:any){return this.service.createTemplate(b,req.user?.sub||req.user?.email||'owner');}
+ @Patch('templates/:id/status') @Roles('owner') templateStatus(@Param('id') id:string,@Body() b:any){return this.service.activateTemplate(id,b);}   @Get('my-runs')
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\standard-operating-procedures\standard-operating-procedures.controller.ts:11
+ @Patch('templates/:id/status') @Roles('owner') templateStatus(@Param('id') id:string,@Body() b:any){return this.service.activateTemplate(id,b);}
+  @Get('my-runs')  myRuns(@Req() req:any){
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\standard-operating-procedures\standard-operating-procedures.controller.ts:18
+ @Get('runs') @Roles('owner') runs(@Query() q:any){return this.service.listRuns(q);}
+ @Post('runs') @Roles('owner') createRun(@Body() b:any,@Req() req:any){return this.service.createRun(b,req.user?.sub||req.user?.email||'owner');}  @Patch('runs/:id') updateRun(@Param('id') id:string,@Body() b:any,@Req() req:any){return this.service.updateRun(id,b,req.user?.sub||req.user?.email||'owner',req.user?.role||'');} }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\standard-operating-procedures\standard-operating-procedures.controller.ts:19
+ @Post('runs') @Roles('owner') createRun(@Body() b:any,@Req() req:any){return this.service.createRun(b,req.user?.sub||req.user?.email||'owner');}
+ @Patch('runs/:id') updateRun(@Param('id') id:string,@Body() b:any,@Req() req:any){return this.service.updateRun(id,b,req.user?.sub||req.user?.email||'owner',req.user?.role||'');} }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\video-evidence\video-evidence.controller.ts:74
+  @Roles('owner')
+  async approve(@Param('id') id: string, @Body() dto: VideoEvidenceReviewDto, @Req() req: any) {     return this.service.review(id, dto, this.actor(req), true);   }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\video-evidence\video-evidence.controller.ts:80
+  @Roles('owner')
+  async reject(@Param('id') id: string, @Body() dto: VideoEvidenceReviewDto, @Req() req: any) {     return this.service.review(id, dto, this.actor(req), false);   }
+
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.controller.ts:7
+@Roles('owner')
+export class WorkforceController {   constructor(     private readonly service: WorkforceService,
+
+--- TASK AND AUDIT MODULE DEPENDENCY REFERENCES ---
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\app.module.ts:37: import { TasksModule } from './tasks/tasks.module';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\app.module.ts:42: import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {HealthController} from './health.controller';import {PlantationsModule} from './plantations/plantations.module';import {HivesModule} from './hives/hives.module';import {AuthModule} from './auth/auth.module';import {InspectionsModule} from './inspections/inspections.module';import {EvidenceModule} from './evidence/evidence.module';import {AuditModule} from './audit/audit.module';import {DashboardModule} from './dashboard/dashboard.module';import {GrowthModule} from './growth/growth.module';import {HarvestModule} from './harvest/harvest.module';import {RegenerationModule} from './regeneration/regeneration.module';import {NurseryModule} from './nursery/nursery.module';import {WorkforceModule} from './workforce/workforce.module';import {CostIntelligenceModule} from './cost-intelligence/cost-intelligence.module';import {CashflowModule} from './cashflow/cashflow.module';import {InvestmentModule} from './investment/investment.module';import {RiskManagementModule} from './risk-management/risk-management.module';import {MaintenanceModule} from './maintenance/maintenance.module';import {ProcurementModule} from './procurement/procurement.module';import {InventoryControlModule} from './inventory-control/inventory-control.module';import {IntegrationWorkflowsModule} from './integration-workflows/integration-workflows.module';import {ManagementIntelligenceModule} from './management-intelligence/management-intelligence.module';import {DataIntegrityModule} from './data-integrity/data-integrity.module';import {BackupContinuityModule} from './backup-continuity/backup-continuity.module';import {PerformanceStrategyModule} from './performance-strategy/performance-strategy.module';import {PerformanceIntelligenceModule} from './performance-intelligence/performance-intelligence.module';import {AlertCenterModule} from './alert-center/alert-center.module';import {CommandCentreModule} from './command-centre/command-centre.module';import {StandardOperatingProceduresModule} from './standard-operating-procedures/standard-operating-procedures.module';@Module({imports:[CommonModule,SalesModule,InventoryModule,FieldCaptureModule,FieldWorkforceModule,ApiaryActionsModule,ApiaryIntelligenceModule,ApiaryOperationsModule,OrganizationsModule,NotificationPoliciesModule,CaseEvidenceModule, FinancialInvestigationCasesModule, MonthlyFinancialCloseModule, CapitalSpendVerificationModule, CapitalAllocationModule, ReinvestmentDecisionEngineModule, FinancialControlPerformanceModule, FinancialControlReportModule, FinancialEscalationsModule, FinancialAuditTrailModule, FinancialEvidenceModule, FinancialActionCentreModule, FinancialGovernanceModule, FinancialInvestigationModule, FinancialExceptionsModule, StatementMatchingModule, FinancialReconciliationModule,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\app.module.ts:46: TasksModule,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\app.module.ts:49: FarmMapModule,MongooseModule.forRoot(process.env.MONGODB_URI||'mongodb://127.0.0.1:27017/forestos'),AuthModule,PlantationsModule,HivesModule,InspectionsModule,EvidenceModule,AuditModule,DashboardModule,GrowthModule,HarvestModule, HarvestIntakeModule, RegenerationModule,NurseryModule,WorkforceModule,CostIntelligenceModule,CashflowModule,InvestmentModule,RiskManagementModule,MaintenanceModule,ProcurementModule,BiologicalAssetsModule,InventoryControlModule,IntegrationWorkflowsModule,ManagementIntelligenceModule,DataIntegrityModule,BackupContinuityModule,PerformanceStrategyModule,PerformanceIntelligenceModule,AlertCenterModule,CommandCentreModule,StandardOperatingProceduresModule, RegistryPersistenceModule, FinancialReportsModule, FieldVerificationModule, PhotoEvidenceModule, FinanceModule],controllers:[HealthController]}) export class AppModule{}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.controller.ts:11: import { AuditService } from './audit.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.controller.ts:16: private readonly service: AuditService,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.module.ts:4: import { AuditService } from './audit.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.module.ts:14: providers: [AuditService],
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.module.ts:15: exports: [AuditService],
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.module.ts:17: export class AuditModule {}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.service.ts:13: export class AuditService {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.module.ts:3: import { AuditModule } from '../audit/audit.module';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.module.ts:16: ]),AuditModule],controllers:[CapitalAllocationController],providers:[CapitalAllocationService]})
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.service.ts:4: import { AuditService } from '../audit/audit.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.service.ts:17: private audit:AuditService,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.module.ts:3: import { AuditModule } from '../audit/audit.module';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.module.ts:13: ]),AuditModule],controllers:[CapitalSpendVerificationController],providers:[CapitalSpendVerificationService]})
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:4: import { AuditService } from '../audit/audit.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:14: private audit:AuditService,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.module.ts:2: import {AuditModule} from '../audit/audit.module';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.module.ts:14: @Module({imports:[CommonModule,AuditModule,OrganizationsModule,MongooseModule.forFeature([
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:16: import {AuditService} from '../audit/audit.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:27: constructor(@InjectModel(CaseEvidence.name) private evidence:Model<CaseEvidence>,@InjectModel(CaseEvidenceEvent.name) private events:Model<CaseEvidenceEvent>,@InjectModel(FinancialInvestigationCase.name) private cases:Model<FinancialInvestigationCase>,@InjectModel(EvidenceRecoveryIncident.name) private incidents:Model<EvidenceRecoveryIncident>,@InjectModel(RecoveryEscalationEvent.name) private escalationEvents:Model<RecoveryEscalationEvent>,@InjectModel(RecoverySchedulerState.name) private schedulerState:Model<RecoverySchedulerState>,private audit:AuditService,private uow:UnitOfWork,private registryWorker:OrganizationRegistryWorkerService){}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.module.ts:3: import { AuditModule } from '../audit/audit.module';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.module.ts:23: AuditModule,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:4: import { AuditService } from '../audit/audit.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:19: private readonly audit: AuditService,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cost-intelligence\cost-intelligence.module.ts:3: import { AuditModule } from '../audit/audit.module';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cost-intelligence\cost-intelligence.module.ts:12: ]), AuditModule],
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cost-intelligence\cost-intelligence.service.ts:4: import { AuditService } from '../audit/audit.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cost-intelligence\cost-intelligence.service.ts:12: private audit: AuditService,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\evidence\evidence.module.ts:6: import { AuditModule } from '../audit/audit.module';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\evidence\evidence.module.ts:12: AuditModule,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\evidence\evidence.module.ts:21: // import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {Evidence,EvidenceSchema} from './evidence.schema';import {EvidenceController} from './evidence.controller';import {EvidenceService} from './evidence.service';import {AuditModule} from '../audit/audit.module';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\evidence\evidence.module.ts:22: // @Module({imports:[MongooseModule.forFeature([{name:Evidence.name,schema:EvidenceSchema}]),AuditModule],controllers:[EvidenceController],providers:[EvidenceService]}) export class EvidenceModule{}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.module.ts:6: import { AuditModule } from '../audit/audit.module';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.module.ts:13: AuditModule,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.service.ts:6: import { AuditService } from '../audit/audit.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.service.ts:27: private readonly audit: AuditService,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.module.ts:3: import { AuditModule } from '../audit/audit.module';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.module.ts:22: AuditModule,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:9: import { AuditService } from '../audit/audit.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:27: private readonly audit: AuditService,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.module.ts:3: import { AuditModule } from '../audit/audit.module';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.module.ts:20: AuditModule,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.ts:9: import { AuditService } from '../audit/audit.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.ts:27: private readonly audit: AuditService,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.module.ts:3: import { AuditModule } from '../audit/audit.module';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.module.ts:19: AuditModule,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:9: import { AuditService } from '../audit/audit.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:29: private readonly audit: AuditService,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.module.ts:13: import { AuditModule } from '../audit/audit.module';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.module.ts:23: AuditModule,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.ts:4: import { AuditService } from '../audit/audit.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.ts:18: private audit: AuditService,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.module.ts:6: import { AuditModule } from '../audit/audit.module';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.module.ts:12: AuditModule,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.module.ts:25: // import {InspectionsService} from './inspections.service';import {AuditModule} from '../audit/audit.module';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.module.ts:26: // @Module({imports:[MongooseModule.forFeature([{name:Inspection.name,schema:InspectionSchema}]),AuditModule],controllers:[InspectionsController],providers:[InspectionsService]})
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.service.ts:6: import { AuditService } from '../audit/audit.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.service.ts:19: private audit: AuditService,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.service.ts:111: // import { AuditService } from '../audit/audit.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.service.ts:117: //     private audit: AuditService,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\investment\investment.module.ts:3: import { AuditModule } from '../audit/audit.module';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\investment\investment.module.ts:12: ]), AuditModule],
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\investment\investment.service.ts:4: import { AuditService } from '../audit/audit.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\investment\investment.service.ts:12: private audit: AuditService,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:3: import { AuditModule } from '../audit/audit.module';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:19: ]), AuditModule],
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:5: import { AuditService } from '../audit/audit.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:27: private audit: AuditService,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\nursery\nursery.module.ts:4: import { AuditModule } from '../audit/audit.module';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\nursery\nursery.module.ts:18: AuditModule,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\nursery\nursery.service.ts:4: import { AuditService } from '../audit/audit.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\nursery\nursery.service.ts:16: private audit: AuditService,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\plantations\plantations.module.ts:1: import {OrganizationsModule} from '../organizations/organizations.module';import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {Plantation,PlantationSchema} from './plantation.schema';import {PlantationsController} from './plantations.controller';import {PlantationsService} from './plantations.service';import {AuditModule} from '../audit/audit.module';import {GrowthSample,GrowthSampleSchema} from '../growth/growth.schema';@Module({imports:[MongooseModule.forFeature([{name:Plantation.name,schema:PlantationSchema},{name:GrowthSample.name,schema:GrowthSampleSchema}]),AuditModule,OrganizationsModule],controllers:[PlantationsController],providers:[PlantationsService]}) export class PlantationsModule{}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\plantations\plantations.service.ts:6: import { AuditService } from '../audit/audit.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\plantations\plantations.service.ts:15: private audit: AuditService,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\regeneration\regeneration.module.ts:4: import { AuditModule } from '../audit/audit.module';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\regeneration\regeneration.module.ts:19: AuditModule,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\regeneration\regeneration.service.ts:4: import { AuditService } from '../audit/audit.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\regeneration\regeneration.service.ts:17: private audit: AuditService,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.module.ts:15: import { AuditModule } from '../audit/audit.module';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.module.ts:25: AuditModule,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.service.ts:8: import { AuditService } from '../audit/audit.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.service.ts:19: private readonly audit: AuditService,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.module.ts:22: export class TasksModule {}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.module.ts:25: // @Module({imports:[MongooseModule.forFeature([{name:ManagementTask.name,schema:ManagementTaskSchema}])],controllers:[TasksController],providers:[TasksService]}) export class TasksModule{}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.module.ts:4: import { AuditModule } from '../audit/audit.module';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.module.ts:19: AuditModule,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:6: import { AuditService } from '../audit/audit.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\workforce\workforce.service.ts:18: private readonly audit: AuditService,
+
+--- GIT STATUS ---
+
+
+Stage4YB1L PREFLIGHT COMPLETED - READ ONLY
+**********************
+Windows PowerShell transcript end
+End time: 20261211045012
+**********************

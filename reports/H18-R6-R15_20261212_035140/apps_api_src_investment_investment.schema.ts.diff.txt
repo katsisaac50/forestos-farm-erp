@@ -1,0 +1,46 @@
+﻿diff --git a/apps/api/src/investment/investment.schema.ts b/apps/api/src/investment/investment.schema.ts
+index b7e7c915..4b8e458d 100644
+--- a/apps/api/src/investment/investment.schema.ts
++++ b/apps/api/src/investment/investment.schema.ts
+@@ -5,6 +5,7 @@ import { HydratedDocument } from 'mongoose';
+ export class InvestmentScenario {
+   @Prop({ required: true, trim: true }) scenarioCode!: string;
+   @Prop({ required: true, trim: true }) name!: string;
++  @Prop({ required: true, index: true }) organizationId!: string;
+   @Prop({ required: true, enum: ['eucalyptus','beekeeping','infrastructure','working_capital','other'] }) businessLine!: string;
+   @Prop({ required: true }) startDate!: string;
+   @Prop({ required: true, min: 1, max: 40 }) horizonYears!: number;
+@@ -20,14 +21,19 @@ export class InvestmentScenario {
+   @Prop({ enum: ['draft','reviewed','approved','rejected'], default: 'draft' }) status!: string;
+   @Prop({ required: true }) createdBy!: string;
+ }
++
+ export type InvestmentScenarioDocument = HydratedDocument<InvestmentScenario>;
+ export const InvestmentScenarioSchema = SchemaFactory.createForClass(InvestmentScenario);
+-InvestmentScenarioSchema.index({ scenarioCode: 1 }, { unique: true });
+-InvestmentScenarioSchema.index({ businessLine: 1, status: 1 });
++
++// Non-unique query indexes only. Existing deployed global unique indexes are
++// intentionally not migrated or dropped in this source-only implementation.
++InvestmentScenarioSchema.index({ organizationId: 1, businessLine: 1, status: 1 });
++InvestmentScenarioSchema.index({ organizationId: 1, createdAt: -1 });
+ 
+ @Schema({ timestamps: true })
+ export class InvestmentDecision {
+   @Prop({ required: true, trim: true }) decisionCode!: string;
++  @Prop({ required: true, index: true }) organizationId!: string;
+   @Prop({ required: true }) scenarioId!: string;
+   @Prop({ required: true }) decisionDate!: string;
+   @Prop({ required: true, enum: ['approved','rejected','deferred','needs_more_evidence'] }) decision!: string;
+@@ -35,6 +41,9 @@ export class InvestmentDecision {
+   @Prop() conditions?: string;
+   @Prop({ required: true }) recordedBy!: string;
+ }
++
+ export type InvestmentDecisionDocument = HydratedDocument<InvestmentDecision>;
+ export const InvestmentDecisionSchema = SchemaFactory.createForClass(InvestmentDecision);
+-InvestmentDecisionSchema.index({ decisionCode: 1 }, { unique: true });
++
++InvestmentDecisionSchema.index({ organizationId: 1, decisionDate: -1 });
++InvestmentDecisionSchema.index({ organizationId: 1, scenarioId: 1 });
+\ No newline at end of file

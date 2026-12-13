@@ -1,0 +1,3269 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261212022247
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\katon\AppData\Local\Programs\Microsoft VS Code\fd90a6deb0\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 15164
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+Transcript started, output file is C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\reports\ForestOS_Stage4BE-11F5-H13_FINANCIAL_DEPENDENCY_AUDIT_20261212_022247.txt
+
+========== STAGE 4BE-11F5-H13 ==========
+FINANCIAL DEPENDENCY AND TENANT-CONTEXT AUDIT
+
+Branch: main
+HEAD: 4357f2e84a7d23c64a1adc8520c17846e05dd3b7
+
+========== LATEST COMMIT VERIFICATION ==========
+
+
+========== WORKING TREE STATUS ==========
+
+
+============================================================
+MODULE: apps/api/src/financial-reconciliation
+============================================================
+TypeScript files: 7
+
+------------------------------------------------------------
+FILE: apps\api\src\financial-reconciliation\dto.ts
+SHA256: BB5F12E8ACE53D4183ABE16CC52895E82203C9A0C6A0F13976265B5E76037ED5
+------------------------------------------------------------
+    1: import { IsIn, IsNumber, IsOptional, IsString, Matches, Min } from 'class-validator';
+    2:
+    3: export class CreateReconciliationDto {
+    4:   @IsString()
+    5:   accountName!: string;
+    6:
+    7:   @IsIn(['Cash', 'Bank', 'Mobile money', 'Other'])
+    8:   accountType!: string;
+    9:
+   10:   @Matches(/^\d{4}-(0[1-9]|1[0-2])$/)
+   11:   month!: string;
+   12:
+   13:   @IsNumber()
+   14:   @Min(0)
+   15:   openingBalanceUgx!: number;
+   16:
+   17:   @IsNumber()
+   18:   @Min(0)
+   19:   statementClosingBalanceUgx!: number;
+   20:
+   21:   @IsNumber()
+   22:   @Min(0)
+   23:   statementIncomeUgx!: number;
+   24:
+   25:   @IsNumber()
+   26:   @Min(0)
+   27:   statementExpenseUgx!: number;
+   28:
+   29:   @IsOptional()
+   30:   @IsString()
+   31:   notes?: string;
+   32: }
+
+------------------------------------------------------------
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts
+SHA256: 0FBFF70EE817D8AB431B6E6BE9941E2E48198EA2CE51EEEC1244A5E61A96B2EE
+------------------------------------------------------------
+    1: import { BadRequestException, ForbiddenException } from '@nestjs/common';
+    2: import { FinancialReconciliationController } from './financial-reconciliation.controller';
+    3:
+    4: describe('FinancialReconciliationController', () => {
+    5:   let controller: FinancialReconciliationController;
+    6:   let service: any;
+    7:   let organizationAccess: any;
+    8:
+    9:   const context = {
+   10:     organizationId: '6aec29f09b731c98872ca3d6',
+   11:     userId: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+   12:     roles: ['owner'],
+   13:   };
+   14:
+   15:   const req = {
+   16:     user: {
+   17:       sub: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+   18:       email: 'owner@example.invalid',
+   19:     },
+   20:   };
+   21:
+   22:   beforeEach(() => {
+   23:     service = {
+   24:       list: jest.fn(),
+   25:       create: jest.fn(),
+   26:       review: jest.fn(),
+   27:     };
+   28:
+   29:     organizationAccess = {
+   30:       resolveContext: jest.fn().mockResolvedValue(context),
+   31:     };
+   32:
+   33:     controller = new FinancialReconciliationController(
+   34:       service,
+   35:       organizationAccess,
+   36:     );
+   37:   });
+   38:
+   39:   it('rejects a request without an authenticated user ID', async () => {
+   40:     await expect(
+   41:       controller.list(undefined, { user: {} }, context.organizationId),
+   42:     ).rejects.toBeInstanceOf(BadRequestException);
+   43:
+   44:     expect(organizationAccess.resolveContext).not.toHaveBeenCalled();
+   45:     expect(service.list).not.toHaveBeenCalled();
+   46:   });
+   47:
+   48:   it('rejects a request without an organization header', async () => {
+   49:     await expect(
+   50:       controller.list(undefined, req, undefined),
+   51:     ).rejects.toBeInstanceOf(BadRequestException);
+   52:
+   53:     expect(organizationAccess.resolveContext).not.toHaveBeenCalled();
+   54:     expect(service.list).not.toHaveBeenCalled();
+   55:   });
+   56:
+   57:   it('resolves membership and passes canonical context to list', async () => {
+   58:     service.list.mockResolvedValue([]);
+   59:
+   60:     await controller.list('2026-11', req, context.organizationId);
+   61:
+   62:     expect(organizationAccess.resolveContext).toHaveBeenCalledWith(
+   63:       req.user.sub,
+   64:       context.organizationId,
+   65:     );
+   66:
+   67:     expect(service.list).toHaveBeenCalledWith('2026-11', context);
+   68:   });
+   69:
+   70:   it('supports userId and id authentication claim fallbacks', async () => {
+   71:     organizationAccess.resolveContext.mockResolvedValue(context);
+   72:
+   73:     await controller.list(
+   74:       undefined,
+   75:       { user: { userId: 'fallback-user' } },
+   76:       context.organizationId,
+   77:     );
+   78:
+   79:     expect(organizationAccess.resolveContext).toHaveBeenCalledWith(
+   80:       'fallback-user',
+   81:       context.organizationId,
+   82:     );
+   83:
+   84:     organizationAccess.resolveContext.mockClear();
+   85:
+   86:     await controller.list(
+   87:       undefined,
+   88:       { user: { id: 'fallback-id' } },
+   89:       context.organizationId,
+   90:     );
+   91:
+   92:     expect(organizationAccess.resolveContext).toHaveBeenCalledWith(
+   93:       'fallback-id',
+   94:       context.organizationId,
+   95:     );
+   96:   });
+   97:
+   98:   it('passes the authenticated user and canonical context to create', async () => {
+   99:     const dto = { accountName: 'Main bank' };
+  100:
+  101:     await controller.create(dto as any, req, context.organizationId);
+  102:
+  103:     expect(service.create).toHaveBeenCalledWith(dto, req.user, context);
+  104:   });
+  105:
+  106:   it('passes review arguments and canonical context to review', async () => {
+  107:     await controller.review(
+  108:       'aaaaaaaaaaaaaaaaaaaaaaaa',
+  109:       'Reviewed',
+  110:       req,
+  111:       context.organizationId,
+  112:     );
+  113:
+  114:     expect(service.review).toHaveBeenCalledWith(
+  115:       'aaaaaaaaaaaaaaaaaaaaaaaa',
+  116:       req.user,
+  117:       'Reviewed',
+  118:       context,
+  119:     );
+  120:   });
+  121:
+  122:   it('does not call the service when membership resolution rejects', async () => {
+  123:     organizationAccess.resolveContext.mockRejectedValue(
+  124:       new Error('Membership denied'),
+  125:     );
+  126:
+  127:     await expect(
+  128:       controller.list(undefined, req, context.organizationId),
+  129:     ).rejects.toThrow('Membership denied');
+  130:
+  131:     expect(service.list).not.toHaveBeenCalled();
+  132:   });
+  133:
+  134:   // STAGE4AD_ROLE_DENIAL_TEST
+  135:   it.each(['manager', 'field_worker', 'viewer', 'unknown_role'])(
+  136:     'denies the %s organization role before reconciliation service access',
+  137:     async (role) => {
+  138:       organizationAccess.resolveContext.mockResolvedValue({
+  139:         ...context,
+  140:         roles: [role],
+  141:       });
+  142:
+  143:       await expect(
+  144:         controller.list(undefined, req, context.organizationId),
+  145:       ).rejects.toThrow(ForbiddenException);
+  146:
+  147:       expect(service.list).not.toHaveBeenCalled();
+  148:     },
+  149:   );
+  150: });
+
+------------------------------------------------------------
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts
+SHA256: F9AAEE66FE7B1841D5BE5712D71056384B5E82ED099D3719D051FD2ED1EDC4C8
+------------------------------------------------------------
+    1: import {
+    2:   BadRequestException,
+    3:   Body,
+    4:   Controller,
+    5:   Get,
+    6:   Headers,
+    7:   Param,
+    8:   Patch,
+    9:   Post,
+   10:   Query,
+   11:   Req,
+   12: } from '@nestjs/common';
+   13: import { OrganizationAccessService } from '../organizations/organization-access.service';
+   14:
+   15: import { requireFinanceOrganizationAccess } from '../organizations/organization-authorization';
+   16: import { FinancialReconciliationService } from './financial-reconciliation.service';
+   17: import { CreateReconciliationDto } from './dto';
+   18:
+   19: @Controller('financial-reconciliation')
+   20: export class FinancialReconciliationController {
+   21:   constructor(
+   22:     private readonly service: FinancialReconciliationService,
+   23:     private readonly organizationAccess: OrganizationAccessService,
+   24:   ) {}
+   25:
+   26:   private async context(req: any, organizationId?: string) {
+   27:     const userId = req.user?.sub || req.user?.userId || req.user?.id;
+   28:
+   29:     if (!userId) {
+   30:       throw new BadRequestException('Authenticated user ID is missing');
+   31:     }
+   32:     if (!organizationId) {
+   33:       throw new BadRequestException('Set X-Organization-Id to an organization you belong to');
+   34:     }
+   35:
+   36:     return requireFinanceOrganizationAccess(await this.organizationAccess.resolveContext(String(userId), organizationId));
+   37:   }
+   38:
+   39:   @Get()
+   40:   async list(
+   41:     @Query('month') month: string | undefined,
+   42:     @Req() req: any,
+   43:     @Headers('x-organization-id') organizationId?: string,
+   44:   ) {
+   45:     return this.service.list(month, await this.context(req, organizationId));
+   46:   }
+   47:
+   48:   @Post()
+   49:   async create(
+   50:     @Body() dto: CreateReconciliationDto,
+   51:     @Req() req: any,
+   52:     @Headers('x-organization-id') organizationId?: string,
+   53:   ) {
+   54:     return this.service.create(dto, req.user, await this.context(req, organizationId));
+   55:   }
+   56:
+   57:   @Patch(':id/review')
+   58:   async review(
+   59:     @Param('id') id: string,
+   60:     @Body('notes') notes: string,
+   61:     @Req() req: any,
+   62:     @Headers('x-organization-id') organizationId?: string,
+   63:   ) {
+   64:     return this.service.review(id, req.user, notes, await this.context(req, organizationId));
+   65:   }
+   66: }
+
+------------------------------------------------------------
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.module.ts
+SHA256: A5A04D921AFB001070A1ED605228635D57C6EAECB2BD9821DC8D1792B88783BE
+------------------------------------------------------------
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { AuditModule } from '../audit/audit.module';
+    4: import { OrganizationsModule } from '../organizations/organizations.module';
+    5: import {
+    6:   FinancialReconciliation,
+    7:   FinancialReconciliationSchema,
+    8: } from './financial-reconciliation.schema';
+    9: import { FinancialReconciliationController } from './financial-reconciliation.controller';
+   10: import { FinancialReconciliationService } from './financial-reconciliation.service';
+   11: import { FinanceTransaction, FinanceTransactionSchema } from '../finance/finance.schema';
+   12:
+   13: @Module({
+   14:   imports: [
+   15:     MongooseModule.forFeature([
+   16:       { name: FinancialReconciliation.name, schema: FinancialReconciliationSchema },
+   17:       { name: FinanceTransaction.name, schema: FinanceTransactionSchema },
+   18:     ]),
+   19:     AuditModule,
+   20:     OrganizationsModule,
+   21:   ],
+   22:   controllers: [FinancialReconciliationController],
+   23:   providers: [FinancialReconciliationService],
+   24: })
+   25: export class FinancialReconciliationModule {}
+
+------------------------------------------------------------
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.schema.ts
+SHA256: 257723EB902C24F92F92CF994CFDBBFD0149FED4CB3F1C61B62EDC88E2BA8282
+------------------------------------------------------------
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    2:
+    3: @Schema({ timestamps: true })
+    4: export class FinancialReconciliation {
+    5:   @Prop({ required: true, index: true, trim: true }) organizationId!: string;
+    6:   @Prop({ required: true, trim: true }) accountName!: string;
+    7:   @Prop({ required: true, enum: ['Cash', 'Bank', 'Mobile money', 'Other'] }) accountType!: string;
+    8:   @Prop({ required: true, match: /^\d{4}-(0[1-9]|1[0-2])$/ }) month!: string;
+    9:   @Prop({ required: true, min: 0 }) openingBalanceUgx!: number;
+   10:   @Prop({ required: true, min: 0 }) statementClosingBalanceUgx!: number;
+   11:   @Prop({ required: true, min: 0 }) statementIncomeUgx!: number;
+   12:   @Prop({ required: true, min: 0 }) statementExpenseUgx!: number;
+   13:   @Prop({ required: true, min: 0 }) ledgerIncomeUgx!: number;
+   14:   @Prop({ required: true, min: 0 }) ledgerExpenseUgx!: number;
+   15:   @Prop({ required: true }) expectedClosingBalanceUgx!: number;
+   16:   @Prop({ required: true }) closingDifferenceUgx!: number;
+   17:   @Prop({ required: true, enum: ['Matched', 'Difference found', 'Needs review'] }) status!: string;
+   18:   @Prop({ required: true }) preparedBy!: string;
+   19:   @Prop() notes?: string;
+   20:   @Prop({ default: false }) reviewed!: boolean;
+   21:   @Prop() reviewedBy?: string;
+   22:   @Prop() reviewedAt?: Date;
+   23: }
+   24:
+   25: export const FinancialReconciliationSchema =
+   26:   SchemaFactory.createForClass(FinancialReconciliation);
+   27:
+   28: // Retained pending a separate cross-tenant collision and migration review.
+   29: FinancialReconciliationSchema.index(
+   30:   { accountName: 1, month: 1 },
+   31:   { unique: true },
+   32: );
+   33:
+   34: // Tenant-aware listing index. No database index is created by this source patch.
+   35: FinancialReconciliationSchema.index({
+   36:   organizationId: 1,
+   37:   month: -1,
+   38:   accountName: 1,
+   39: });
+   40: FinancialReconciliationSchema.index({ month: -1, createdAt: -1 });
+
+------------------------------------------------------------
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts
+SHA256: 0130AADCED7F86293472C431A4D79EADFCB381BB46465019301A7A5BF5F2C72F
+------------------------------------------------------------
+    1: import {
+    2:   BadRequestException,
+    3:   ConflictException,
+    4:   NotFoundException,
+    5: } from '@nestjs/common';
+    6: import { FinancialReconciliationService } from './financial-reconciliation.service';
+    7:
+    8: describe('FinancialReconciliationService', () => {
+    9:   let service: FinancialReconciliationService;
+   10:   let reconciliations: any;
+   11:   let transactions: any;
+   12:   let audit: any;
+   13:   let uow: any;
+   14:
+   15:   const session = { id: 'test-session' };
+   16:
+   17:   const context = {
+   18:     organizationId: '6aec29f09b731c98872ca3d6',
+   19:     userId: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+   20:     roles: ['owner'],
+   21:   };
+   22:
+   23:   const user = { email: '  OWNER@EXAMPLE.INVALID  ' };
+   24:
+   25:   function makeQuery(value: any) {
+   26:     const query: any = {
+   27:       sort: jest.fn(() => query),
+   28:       limit: jest.fn(() => query),
+   29:       lean: jest.fn(() => Promise.resolve(value)),
+   30:       session: jest.fn(() => query),
+   31:       then: (resolve: any, reject: any) =>
+   32:         Promise.resolve(value).then(resolve, reject),
+   33:     };
+   34:
+   35:     return query;
+   36:   }
+   37:
+   38:   const validDto = () => ({
+   39:     accountName: ' Main bank ',
+   40:     accountType: 'Bank',
+   41:     month: '2026-11',
+   42:     openingBalanceUgx: 100000,
+   43:     statementClosingBalanceUgx: 125000,
+   44:     statementIncomeUgx: 40000,
+   45:     statementExpenseUgx: 15000,
+   46:     notes: 'November statement',
+   47:   });
+   48:
+   49:   beforeEach(() => {
+   50:     reconciliations = {
+   51:       find: jest.fn(),
+   52:       findOne: jest.fn(),
+   53:       create: jest.fn(),
+   54:     };
+   55:
+   56:     transactions = {
+   57:       find: jest.fn(),
+   58:     };
+   59:
+   60:     audit = {
+   61:       recordForTenant: jest.fn().mockResolvedValue(undefined),
+   62:     };
+   63:
+   64:     uow = {
+   65:       run: jest.fn(async (work: any) => work(session)),
+   66:     };
+   67:
+   68:     service = new FinancialReconciliationService(
+   69:       reconciliations,
+   70:       transactions,
+   71:       audit,
+   72:       uow,
+   73:     );
+   74:   });
+   75:
+   76:   it('lists only records belonging to the supplied organization', async () => {
+   77:     const rows = [{ accountName: 'Main bank' }];
+   78:     const query = makeQuery(rows);
+   79:     reconciliations.find.mockReturnValue(query);
+   80:
+   81:     await expect(service.list(undefined, context)).resolves.toEqual(rows);
+   82:
+   83:     expect(reconciliations.find).toHaveBeenCalledWith({
+   84:       organizationId: context.organizationId,
+   85:     });
+   86:
+   87:     expect(query.sort).toHaveBeenCalledWith({
+   88:       month: -1,
+   89:       accountName: 1,
+   90:     });
+   91:
+   92:     expect(query.limit).toHaveBeenCalledWith(300);
+   93:     expect(query.lean).toHaveBeenCalled();
+   94:   });
+   95:
+   96:   it('applies the month filter within the organization', async () => {
+   97:     const query = makeQuery([]);
+   98:     reconciliations.find.mockReturnValue(query);
+   99:
+  100:     await service.list('2026-11', context);
+  101:
+  102:     expect(reconciliations.find).toHaveBeenCalledWith({
+  103:       organizationId: context.organizationId,
+  104:       month: '2026-11',
+  105:     });
+  106:   });
+  107:
+  108:   it('rejects an invalid month filter', async () => {
+  109:     await expect(
+  110:       service.list('2026-13', context),
+  111:     ).rejects.toBeInstanceOf(BadRequestException);
+  112:
+  113:     expect(reconciliations.find).not.toHaveBeenCalled();
+  114:   });
+  115:
+  116:   it('rejects a missing authenticated email', async () => {
+  117:     await expect(
+  118:       service.create(validDto() as any, {}, context),
+  119:     ).rejects.toBeInstanceOf(BadRequestException);
+  120:
+  121:     expect(uow.run).not.toHaveBeenCalled();
+  122:   });
+  123:
+  124:   it('rejects an invalid month during creation', async () => {
+  125:     await expect(
+  126:       service.create(
+  127:         { ...validDto(), month: '2026-00' } as any,
+  128:         user,
+  129:         context,
+  130:       ),
+  131:     ).rejects.toBeInstanceOf(BadRequestException);
+  132:
+  133:     expect(uow.run).not.toHaveBeenCalled();
+  134:   });
+  135:
+  136:   it('rejects negative or non-finite amounts', async () => {
+  137:     await expect(
+  138:       service.create(
+  139:         { ...validDto(), openingBalanceUgx: -1 } as any,
+  140:         user,
+  141:         context,
+  142:       ),
+  143:     ).rejects.toBeInstanceOf(BadRequestException);
+  144:
+  145:     await expect(
+  146:       service.create(
+  147:         { ...validDto(), statementIncomeUgx: Number.NaN } as any,
+  148:         user,
+  149:         context,
+  150:       ),
+  151:     ).rejects.toBeInstanceOf(BadRequestException);
+  152:
+  153:     expect(uow.run).not.toHaveBeenCalled();
+  154:   });
+  155:
+  156:   it('creates a tenant-scoped reconciliation and audits in the same transaction', async () => {
+  157:     reconciliations.findOne.mockReturnValue(makeQuery(null));
+  158:
+  159:     transactions.find.mockReturnValue(
+  160:       makeQuery([
+  161:         { direction: 'Income', amountUgx: 30000 },
+  162:         { direction: 'Expense', amountUgx: 12000 },
+  163:         { direction: 'Transfer', amountUgx: 5000 },
+  164:       ]),
+  165:     );
+  166:
+  167:     const createdRecord = {
+  168:       _id: 'bbbbbbbbbbbbbbbbbbbbbbbb',
+  169:       accountName: 'Main bank',
+  170:       month: '2026-11',
+  171:     };
+  172:
+  173:     reconciliations.create.mockResolvedValue([createdRecord]);
+  174:
+  175:     const dto = {
+  176:       ...validDto(),
+  177:       organizationId: 'untrusted-organization',
+  178:       tenantId: 'untrusted-tenant',
+  179:       preparedBy: 'untrusted@example.invalid',
+  180:       ledgerIncomeUgx: 999999,
+  181:       reviewed: true,
+  182:     };
+  183:
+  184:     const result = await service.create(dto as any, user, context);
+  185:
+  186:     expect(result).toBe(createdRecord);
+  187:
+  188:     expect(reconciliations.findOne).toHaveBeenCalledWith({
+  189:       organizationId: context.organizationId,
+  190:       accountName: 'Main bank',
+  191:       month: '2026-11',
+  192:     });
+  193:
+  194:     const transactionFilter = transactions.find.mock.calls[0][0];
+  195:
+  196:     expect(transactionFilter.organizationId).toBe(context.organizationId);
+  197:     expect(transactionFilter.date.$gte).toEqual(new Date('2026-11-01T00:00:00.000Z'));
+  198:     expect(transactionFilter.date.$lt).toEqual(new Date('2026-12-01T00:00:00.000Z'));
+  199:
+  200:     expect(reconciliations.findOne.mock.results[0].value.session)
+  201:       .toHaveBeenCalledWith(session);
+  202:
+  203:     expect(transactions.find.mock.results[0].value.session)
+  204:       .toHaveBeenCalledWith(session);
+  205:
+  206:     const [documents, options] = reconciliations.create.mock.calls[0];
+  207:
+  208:     expect(options.session).toBe(session);
+  209:     expect(documents[0].organizationId).toBe(context.organizationId);
+  210:     expect(documents[0].accountName).toBe('Main bank');
+  211:     expect(documents[0].preparedBy).toBe('owner@example.invalid');
+  212:     expect(documents[0].ledgerIncomeUgx).toBe(30000);
+  213:     expect(documents[0].ledgerExpenseUgx).toBe(12000);
+  214:     expect(documents[0].expectedClosingBalanceUgx).toBe(125000);
+  215:     expect(documents[0].closingDifferenceUgx).toBe(0);
+  216:     expect(documents[0].status).toBe('Matched');
+  217:     expect(documents[0].reviewed).toBe(false);
+  218:
+  219:     expect(documents[0].tenantId).toBeUndefined();
+  220:     expect(documents[0].preparedBy).not.toBe('untrusted@example.invalid');
+  221:
+  222:     expect(audit.recordForTenant).toHaveBeenCalledWith(
+  223:       {
+  224:         tenantId: context.organizationId,
+  225:         actorEmail: 'owner@example.invalid',
+  226:       },
+  227:       'created',
+  228:       'financial_reconciliation',
+  229:       createdRecord._id,
+  230:       expect.any(String),
+  231:       expect.objectContaining({
+  232:         organizationId: context.organizationId,
+  233:         month: '2026-11',
+  234:         accountName: 'Main bank',
+  235:         status: 'Matched',
+  236:       }),
+  237:       session,
+  238:     );
+  239:   });
+  240:
+  241:   it('rejects a duplicate reconciliation within the same tenant', async () => {
+  242:     reconciliations.findOne.mockReturnValue(
+  243:       makeQuery({ _id: 'existing-record' }),
+  244:     );
+  245:
+  246:     await expect(
+  247:       service.create(validDto() as any, user, context),
+  248:     ).rejects.toBeInstanceOf(ConflictException);
+  249:
+  250:     expect(transactions.find).not.toHaveBeenCalled();
+  251:     expect(reconciliations.create).not.toHaveBeenCalled();
+  252:     expect(audit.recordForTenant).not.toHaveBeenCalled();
+  253:   });
+  254:
+  255:   it('propagates an audit failure during creation', async () => {
+  256:     reconciliations.findOne.mockReturnValue(makeQuery(null));
+  257:     transactions.find.mockReturnValue(makeQuery([]));
+  258:     reconciliations.create.mockResolvedValue([
+  259:       { _id: 'bbbbbbbbbbbbbbbbbbbbbbbb' },
+  260:     ]);
+  261:
+  262:     audit.recordForTenant.mockRejectedValue(
+  263:       new Error('Audit storage unavailable'),
+  264:     );
+  265:
+  266:     await expect(
+  267:       service.create(validDto() as any, user, context),
+  268:     ).rejects.toThrow('Audit storage unavailable');
+  269:
+  270:     expect(uow.run).toHaveBeenCalled();
+  271:     expect(audit.recordForTenant).toHaveBeenCalled();
+  272:   });
+  273:
+  274:   it('reviews a tenant-owned record and audits in the same transaction', async () => {
+  275:     const record: any = {
+  276:       _id: 'bbbbbbbbbbbbbbbbbbbbbbbb',
+  277:       accountName: 'Main bank',
+  278:       month: '2026-11',
+  279:       status: 'Difference found',
+  280:       reviewed: false,
+  281:       notes: 'Original note',
+  282:       save: jest.fn().mockResolvedValue(undefined),
+  283:       toObject: jest.fn().mockReturnValue({ reviewed: true }),
+  284:     };
+  285:
+  286:     const query = makeQuery(record);
+  287:     reconciliations.findOne.mockReturnValue(query);
+  288:
+  289:     await expect(
+  290:       service.review(
+  291:         'bbbbbbbbbbbbbbbbbbbbbbbb',
+  292:         user,
+  293:         'Checked against statement',
+  294:         context,
+  295:       ),
+  296:     ).resolves.toEqual({ reviewed: true });
+  297:
+  298:     expect(reconciliations.findOne).toHaveBeenCalledWith({
+  299:       organizationId: context.organizationId,
+  300:       _id: 'bbbbbbbbbbbbbbbbbbbbbbbb',
+  301:     });
+  302:
+  303:     expect(query.session).toHaveBeenCalledWith(session);
+  304:     expect(record.reviewed).toBe(true);
+  305:     expect(record.reviewedBy).toBe('owner@example.invalid');
+  306:     expect(record.reviewedAt).toBeInstanceOf(Date);
+  307:     expect(record.notes).toBe(
+  308:       'Original note | Review: Checked against statement',
+  309:     );
+  310:     expect(record.status).toBe('Needs review');
+  311:
+  312:     expect(record.save).toHaveBeenCalledWith({ session });
+  313:
+  314:     expect(audit.recordForTenant).toHaveBeenCalledWith(
+  315:       {
+  316:         tenantId: context.organizationId,
+  317:         actorEmail: 'owner@example.invalid',
+  318:       },
+  319:       'reviewed',
+  320:       'financial_reconciliation',
+  321:       record._id,
+  322:       expect.any(String),
+  323:       expect.objectContaining({
+  324:         organizationId: context.organizationId,
+  325:         month: '2026-11',
+  326:         status: 'Needs review',
+  327:       }),
+  328:       session,
+  329:     );
+  330:   });
+  331:
+  332:   it('returns NotFound for a record outside the tenant scope', async () => {
+  333:     reconciliations.findOne.mockReturnValue(makeQuery(null));
+  334:
+  335:     await expect(
+  336:       service.review(
+  337:         'bbbbbbbbbbbbbbbbbbbbbbbb',
+  338:         user,
+  339:         undefined,
+  340:         context,
+  341:       ),
+  342:     ).rejects.toBeInstanceOf(NotFoundException);
+  343:
+  344:     expect(audit.recordForTenant).not.toHaveBeenCalled();
+  345:   });
+  346:
+  347:   it('rejects a malformed reconciliation ID', async () => {
+  348:     await expect(
+  349:       service.review('not-an-object-id', user, undefined, context),
+  350:     ).rejects.toBeInstanceOf(BadRequestException);
+  351:
+  352:     expect(reconciliations.findOne).not.toHaveBeenCalled();
+  353:   });
+  354:
+  355:   it('propagates an audit failure during review', async () => {
+  356:     const record: any = {
+  357:       _id: 'bbbbbbbbbbbbbbbbbbbbbbbb',
+  358:       accountName: 'Main bank',
+  359:       month: '2026-11',
+  360:       status: 'Matched',
+  361:       save: jest.fn().mockResolvedValue(undefined),
+  362:       toObject: jest.fn().mockReturnValue({}),
+  363:     };
+  364:
+  365:     reconciliations.findOne.mockReturnValue(makeQuery(record));
+  366:
+  367:     audit.recordForTenant.mockRejectedValue(
+  368:       new Error('Audit storage unavailable'),
+  369:     );
+  370:
+  371:     await expect(
+  372:       service.review(
+  373:         'bbbbbbbbbbbbbbbbbbbbbbbb',
+  374:         user,
+  375:         undefined,
+  376:         context,
+  377:       ),
+  378:     ).rejects.toThrow('Audit storage unavailable');
+  379:
+  380:     expect(record.save).toHaveBeenCalledWith({ session });
+  381:   });
+  382: });
+
+------------------------------------------------------------
+FILE: apps\api\src\financial-reconciliation\financial-reconciliation.service.ts
+SHA256: DAAC3D9FD6442428FCDA7DBEE0BEB9B372AF91C21BDEF7B8FBB742F3FD49373E
+------------------------------------------------------------
+    1: import {
+    2:   BadRequestException,
+    3:   ConflictException,
+    4:   Injectable,
+    5:   NotFoundException,
+    6: } from '@nestjs/common';
+    7: import { InjectModel } from '@nestjs/mongoose';
+    8: import { ClientSession, Model, Types } from 'mongoose';
+    9: import { AuditService } from '../audit/audit.service';
+   10: import { UnitOfWork } from '../common/unit-of-work';
+   11: import {
+   12:   OrganizationContext,
+   13:   requireOrganizationContext,
+   14: } from '../organizations/organization-context';
+   15: import { organizationFilter } from '../organizations/organization-scope';
+   16: import { FinancialReconciliation } from './financial-reconciliation.schema';
+   17: import { CreateReconciliationDto } from './dto';
+   18: import { FinanceTransaction } from '../finance/finance.schema';
+   19:
+   20: const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+   21:
+   22: @Injectable()
+   23: export class FinancialReconciliationService {
+   24:   constructor(
+   25:     @InjectModel(FinancialReconciliation.name)
+   26:     private readonly reconciliations: Model<FinancialReconciliation>,
+   27:     @InjectModel(FinanceTransaction.name)
+   28:     private readonly transactions: Model<FinanceTransaction>,
+   29:     private readonly audit: AuditService,
+   30:     private readonly uow: UnitOfWork,
+   31:   ) {}
+   32:
+   33:   private actorEmail(user: any): string {
+   34:     const email = typeof user?.email === 'string'
+   35:       ? user.email.trim().toLowerCase()
+   36:       : '';
+   37:
+   38:     if (!email) {
+   39:       throw new BadRequestException('Authenticated user email is missing');
+   40:     }
+   41:
+   42:     return email;
+   43:   }
+   44:
+   45:   private safeDto(dto: any): Record<string, any> {
+   46:     if (!dto || typeof dto !== 'object' || Array.isArray(dto)) {
+   47:       throw new BadRequestException('A valid request body is required');
+   48:     }
+   49:
+   50:     const allowedFields = [
+   51:       'accountName',
+   52:       'accountType',
+   53:       'month',
+   54:       'openingBalanceUgx',
+   55:       'statementClosingBalanceUgx',
+   56:       'statementIncomeUgx',
+   57:       'statementExpenseUgx',
+   58:       'notes',
+   59:     ] as const;
+   60:
+   61:     const safe: Record<string, any> = {};
+   62:     for (const field of allowedFields) {
+   63:       if (Object.prototype.hasOwnProperty.call(dto, field)) {
+   64:         safe[field] = dto[field];
+   65:       }
+   66:     }
+   67:
+   68:     return safe;
+   69:   }
+   70:
+   71:   private validateMonth(month: string): void {
+   72:     if (typeof month !== 'string' || !MONTH_PATTERN.test(month)) {
+   73:       throw new BadRequestException('month must use YYYY-MM format');
+   74:     }
+   75:   }
+   76:
+   77:   async list(month: string | undefined, rawContext: OrganizationContext) {
+   78:     const context = requireOrganizationContext(rawContext);
+   79:
+   80:     if (month !== undefined) {
+   81:       this.validateMonth(month);
+   82:     }
+   83:
+   84:     return this.reconciliations
+   85:       .find(organizationFilter(context, month ? { month } : {}))
+   86:       .sort({ month: -1, accountName: 1 })
+   87:       .limit(300)
+   88:       .lean();
+   89:   }
+   90:
+   91:   async create(
+   92:     dto: CreateReconciliationDto,
+   93:     user: any,
+   94:     rawContext: OrganizationContext,
+   95:   ) {
+   96:     const context = requireOrganizationContext(rawContext);
+   97:     const actorEmail = this.actorEmail(user);
+   98:     const safe = this.safeDto(dto);
+   99:
+  100:     this.validateMonth(safe.month);
+  101:
+  102:     if (typeof safe.accountName !== 'string' || !safe.accountName.trim()) {
+  103:       throw new BadRequestException('accountName is required');
+  104:     }
+  105:
+  106:     const amountFields = [
+  107:       'openingBalanceUgx',
+  108:       'statementClosingBalanceUgx',
+  109:       'statementIncomeUgx',
+  110:       'statementExpenseUgx',
+  111:     ];
+  112:
+  113:     for (const field of amountFields) {
+  114:       const value = safe[field];
+  115:       if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+  116:         throw new BadRequestException(`${field} must be a non-negative finite number`);
+  117:       }
+  118:     }
+  119:
+  120:     const [year, monthNumber] = safe.month.split('-').map(Number);
+  121:     const start = new Date(Date.UTC(year, monthNumber - 1, 1));
+  122:     const end = new Date(Date.UTC(year, monthNumber, 1));
+  123:
+  124:     const expectedClosingBalanceUgx =
+  125:       safe.openingBalanceUgx +
+  126:       safe.statementIncomeUgx -
+  127:       safe.statementExpenseUgx;
+  128:
+  129:     const closingDifferenceUgx =
+  130:       safe.statementClosingBalanceUgx - expectedClosingBalanceUgx;
+  131:
+  132:     const difference = Math.abs(closingDifferenceUgx) > 1;
+  133:
+  134:     return this.uow.run(async (session: ClientSession) => {
+  135:       const duplicate = await this.reconciliations
+  136:         .findOne(organizationFilter(context, {
+  137:           accountName: safe.accountName.trim(),
+  138:           month: safe.month,
+  139:         }))
+  140:         .session(session)
+  141:         .lean();
+  142:
+  143:       if (duplicate) {
+  144:         throw new ConflictException(
+  145:           'A reconciliation already exists for this account and month',
+  146:         );
+  147:       }
+  148:
+  149:       const rows = await this.transactions
+  150:         .find(organizationFilter(context, {
+  151:           date: { $gte: start, $lt: end },
+  152:         }))
+  153:         .session(session)
+  154:         .lean();
+  155:
+  156:       const ledgerIncomeUgx = rows
+  157:         .filter((row: any) => row.direction === 'Income')
+  158:         .reduce(
+  159:           (sum: number, row: any) => sum + (Number(row.amountUgx) || 0),
+  160:           0,
+  161:         );
+  162:
+  163:       const ledgerExpenseUgx = rows
+  164:         .filter((row: any) => row.direction === 'Expense')
+  165:         .reduce(
+  166:           (sum: number, row: any) => sum + (Number(row.amountUgx) || 0),
+  167:           0,
+  168:         );
+  169:
+  170:       const [record] = await this.reconciliations.create(
+  171:         [{
+  172:           ...safe,
+  173:           accountName: safe.accountName.trim(),
+  174:           organizationId: context.organizationId,
+  175:           ledgerIncomeUgx,
+  176:           ledgerExpenseUgx,
+  177:           expectedClosingBalanceUgx,
+  178:           closingDifferenceUgx,
+  179:           status: difference ? 'Difference found' : 'Matched',
+  180:           preparedBy: actorEmail,
+  181:           reviewed: false,
+  182:         }],
+  183:         { session },
+  184:       );
+  185:
+  186:       await this.audit.recordForTenant(
+  187:         {
+  188:           tenantId: context.organizationId,
+  189:           actorEmail,
+  190:         },
+  191:         'created',
+  192:         'financial_reconciliation',
+  193:         String(record._id),
+  194:         `Created financial reconciliation for ${safe.accountName.trim()} (${safe.month})`,
+  195:         {
+  196:           organizationId: context.organizationId,
+  197:           month: safe.month,
+  198:           accountName: safe.accountName.trim(),
+  199:           status: difference ? 'Difference found' : 'Matched',
+  200:         },
+  201:         session,
+  202:       );
+  203:
+  204:       return record;
+  205:     });
+  206:   }
+  207:
+  208:   async review(
+  209:     id: string,
+  210:     user: any,
+  211:     notes: string | undefined,
+  212:     rawContext: OrganizationContext,
+  213:   ) {
+  214:     const context = requireOrganizationContext(rawContext);
+  215:     const actorEmail = this.actorEmail(user);
+  216:
+  217:     if (!Types.ObjectId.isValid(id)) {
+  218:       throw new BadRequestException('Invalid reconciliation record ID');
+  219:     }
+  220:
+  221:     return this.uow.run(async (session: ClientSession) => {
+  222:       const record = await this.reconciliations
+  223:         .findOne(organizationFilter(context, { _id: id }))
+  224:         .session(session);
+  225:
+  226:       if (!record) {
+  227:         throw new NotFoundException('Reconciliation record not found');
+  228:       }
+  229:
+  230:       record.reviewed = true;
+  231:       record.reviewedBy = actorEmail;
+  232:       record.reviewedAt = new Date();
+  233:
+  234:       if (typeof notes === 'string' && notes.trim()) {
+  235:         record.notes = [
+  236:           record.notes,
+  237:           `Review: ${notes.trim()}`,
+  238:         ].filter(Boolean).join(' | ');
+  239:       }
+  240:
+  241:       if (record.status === 'Difference found') {
+  242:         record.status = 'Needs review';
+  243:       }
+  244:
+  245:       await record.save({ session });
+  246:
+  247:       await this.audit.recordForTenant(
+  248:         {
+  249:           tenantId: context.organizationId,
+  250:           actorEmail,
+  251:         },
+  252:         'reviewed',
+  253:         'financial_reconciliation',
+  254:         String(record._id),
+  255:         `Reviewed financial reconciliation ${record.accountName} (${record.month})`,
+  256:         {
+  257:           organizationId: context.organizationId,
+  258:           month: record.month,
+  259:           accountName: record.accountName,
+  260:           status: record.status,
+  261:         },
+  262:         session,
+  263:       );
+  264:
+  265:       return record.toObject();
+  266:     });
+  267:   }
+  268: }
+
+============================================================
+MODULE: apps/api/src/financial-escalations
+============================================================
+TypeScript files: 5
+
+------------------------------------------------------------
+FILE: apps\api\src\financial-escalations\financial-escalations.controller.ts
+SHA256: AFA45CFF1205964A9CDA4E0F1428F148CDDF47FE22534408438C34B2C6D413E6
+------------------------------------------------------------
+    1: import { Body, Controller, Get, Param, Patch, Query } from '@nestjs/common';
+    2: import { Roles } from '../auth/roles.decorator';
+    3: import { FinancialEscalationsService } from './financial-escalations.service';
+    4: import { UpdateEscalationDto } from './update-escalation.dto';
+    5: @Controller('financial-escalations')
+    6: @Roles('owner')
+    7: export class FinancialEscalationsController {
+    8:  constructor(private readonly service: FinancialEscalationsService) {}
+    9:  @Get() list(@Query('month') month?: string, @Query('status') status?: string) { return this.service.list(month, status); }
+   10:  @Patch(':escalationId') update(@Param('escalationId') id: string, @Body() dto: UpdateEscalationDto) { return this.service.update(id, dto); }
+   11: }
+
+------------------------------------------------------------
+FILE: apps\api\src\financial-escalations\financial-escalations.module.ts
+SHA256: 1E967C2149BD72F05BFFEEA73E7E4BBAB530FC02477127871AEB38796C4E9EFB
+------------------------------------------------------------
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { FinancialEscalationsController } from './financial-escalations.controller';
+    4: import { FinancialEscalationsService } from './financial-escalations.service';
+    5: import { FinancialEscalation, FinancialEscalationSchema } from './financial-escalations.schema';
+    6: import { FinancialInvestigation, FinancialInvestigationSchema } from '../financial-investigations/financial-investigation.schema';
+    7: import { FinancialAction, FinancialActionSchema } from '../financial-action-centre/financial-action.schema';
+    8: import { FinancialEvidence, FinancialEvidenceSchema } from '../financial-evidence/financial-evidence.schema';
+    9: import { FinancialReconciliation, FinancialReconciliationSchema } from '../financial-reconciliation/financial-reconciliation.schema';
+   10:
+   11: @Module({
+   12:  imports: [MongooseModule.forFeature([
+   13:   { name: FinancialEscalation.name, schema: FinancialEscalationSchema },
+   14:   { name: FinancialEscalation.name, schema: FinancialEscalationSchema },
+   15:   { name: FinancialInvestigation.name, schema: FinancialInvestigationSchema },
+   16:   { name: FinancialAction.name, schema: FinancialActionSchema },
+   17:   { name: FinancialEvidence.name, schema: FinancialEvidenceSchema },
+   18:   { name: FinancialReconciliation.name, schema: FinancialReconciliationSchema },
+   19:  ])],
+   20:  controllers: [FinancialEscalationsController],
+   21:  providers: [FinancialEscalationsService],
+   22: })
+   23: export class FinancialEscalationsModule {}
+
+------------------------------------------------------------
+FILE: apps\api\src\financial-escalations\financial-escalations.schema.ts
+SHA256: 74C3E7CD1BF3EF4A9541BF44B4B042B1AF8F5D9B8C86B7CB8C6B9C02C7C18F2C
+------------------------------------------------------------
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    2: import { HydratedDocument } from 'mongoose';
+    3: export type FinancialEscalationDocument = HydratedDocument<FinancialEscalation>;
+    4: @Schema({ timestamps: true })
+    5: export class FinancialEscalation {
+    6:  @Prop({ required: true, unique: true, index: true }) escalationId: string;
+    7:  @Prop({ required: true, index: true }) month: string;
+    8:  @Prop({ required: true, index: true }) sourceType: string;
+    9:  @Prop({ required: true, index: true }) sourceReference: string;
+   10:  @Prop({ required: true }) title: string;
+   11:  @Prop({ required: true }) reason: string;
+   12:  @Prop({ required: true, enum: ['Critical','High','Medium'], default: 'Medium', index: true }) priority: string;
+   13:  @Prop({ required: true, enum: ['Open','Acknowledged','Action required','Resolved'], default: 'Open', index: true }) status: string;
+   14:  @Prop() assignedTo?: string;
+   15:  @Prop() dueDate?: Date;
+   16:  @Prop() resolutionNote?: string;
+   17:  @Prop() resolvedAt?: Date;
+   18:  @Prop({ type: [Object], default: [] }) history: Array<Record<string, unknown>>;
+   19: }
+   20: export const FinancialEscalationSchema = SchemaFactory.createForClass(FinancialEscalation);
+   21: FinancialEscalationSchema.index({ sourceType: 1, sourceReference: 1 }, { unique: true });
+
+------------------------------------------------------------
+FILE: apps\api\src\financial-escalations\financial-escalations.service.ts
+SHA256: 07DA2FD085FCF2CED86DAC643860446ED3A2529E2CDF5280733C5AED5083AC8E
+------------------------------------------------------------
+    1: import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+    2: import { InjectModel } from '@nestjs/mongoose';
+    3: import { randomUUID } from 'crypto';
+    4: import { Model } from 'mongoose';
+    5: import { FinancialEscalation } from './financial-escalations.schema';
+    6: import { FinancialInvestigation } from '../financial-investigations/financial-investigation.schema';
+    7: import { FinancialAction } from '../financial-action-centre/financial-action.schema';
+    8: import { FinancialEvidence } from '../financial-evidence/financial-evidence.schema';
+    9: import { FinancialReconciliation } from '../financial-reconciliation/financial-reconciliation.schema';
+   10: import { UpdateEscalationDto } from './update-escalation.dto';
+   11:
+   12: @Injectable()
+   13: export class FinancialEscalationsService {
+   14:  constructor(
+   15:   @InjectModel(FinancialEscalation.name) private readonly escalations: Model<FinancialEscalation>,
+   16:   @InjectModel(FinancialInvestigation.name) private readonly investigations: Model<FinancialInvestigation>,
+   17:   @InjectModel(FinancialAction.name) private readonly actions: Model<FinancialAction>,
+   18:   @InjectModel(FinancialEvidence.name) private readonly evidence: Model<FinancialEvidence>,
+   19:   @InjectModel(FinancialReconciliation.name) private readonly reconciliations: Model<FinancialReconciliation>,
+   20:  ) {}
+   21:
+   22:  async list(requestedMonth?: string, status?: string) {
+   23:   const month = requestedMonth || new Date().toISOString().slice(0,7);
+   24:   this.validateMonth(month);
+   25:   if (status && !['Open','Acknowledged','Action required','Resolved'].includes(status)) throw new BadRequestException('Invalid escalation status');
+   26:   await this.refreshEscalations(month);
+   27:   const query: Record<string, any> = { month };
+   28:   if (status) query.status = status;
+   29:   return this.escalations.find(query).sort({ priority: -1, dueDate: 1, createdAt: -1 }).limit(1000).lean();
+   30:  }
+   31:
+   32:  private async upsert(sourceType: string, sourceReference: string, month: string, title: string, reason: string, priority: string, dueDate?: Date) {
+   33:   const existing = await this.escalations.findOne({ sourceType, sourceReference });
+   34:   if (existing) {
+   35:    // Do not overwrite human workflow status or notes during a refresh.
+   36:    if (existing.status !== 'Resolved') {
+   37:     existing.title = title; existing.reason = reason; existing.priority = priority;
+   38:     if (dueDate) existing.dueDate = dueDate;
+   39:     await existing.save();
+   40:    }
+   41:    return;
+   42:   }
+   43:   const escalationId = `ESC-${randomUUID()}`;
+   44:   await this.escalations.create({
+   45:    escalationId, month, sourceType, sourceReference, title, reason, priority, status: 'Open', dueDate,
+   46:    history: [{ at: new Date(), event: 'Escalation created from source control condition' }],
+   47:   });
+   48:  }
+   49:
+   50:  private async refreshEscalations(month: string) {
+   51:   const now = new Date();
+   52:   const [investigations, actions, evidence, reconciliations] = await Promise.all([
+   53:    this.investigations.find({ month, status: { $nin: ['Resolved','Closed - reviewed'] } }).limit(1000).lean(),
+   54:    this.actions.find({ month, status: { $ne: 'Completed' } }).limit(1000).lean(),
+   55:    this.evidence.find({ month, reviewStatus: { $in: ['Rejected','Needs more information'] } }).limit(1000).lean(),
+   56:    this.reconciliations.find({ month, $or: [{ status: { $ne: 'Matched' } }, { reviewed: { $ne: true } }] }).limit(500).lean(),
+   57:   ]);
+   58:   for (const x of investigations as any[]) {
+   59:    const overdue = x.dueDate && new Date(x.dueDate) < now;
+   60:    const critical = x.priority === 'Critical';
+   61:    if (overdue || critical) await this.upsert('Investigation', String(x.investigationId), month,
+   62:     `Investigation requires escalation: ${x.title}`, overdue ? 'Investigation is past its due date.' : 'Investigation has Critical priority.',
+   63:     critical ? 'Critical' : 'High', x.dueDate ? new Date(x.dueDate) : undefined);
+   64:   }
+   65:   for (const x of actions as any[]) {
+   66:    const overdue = x.dueDate && new Date(x.dueDate) < now;
+   67:    if (overdue || x.status === 'Awaiting verification') await this.upsert('Corrective action', String(x.actionId), month,
+   68:     `Corrective action needs attention: ${x.title}`, overdue ? 'Corrective action is past its due date.' : 'Action is awaiting verification.',
+   69:     overdue ? 'High' : 'Medium', x.dueDate ? new Date(x.dueDate) : undefined);
+   70:   }
+   71:   for (const x of evidence as any[]) await this.upsert('Evidence', String(x.evidenceId), month,
+   72:    `Evidence review issue: ${x.title}`, `Evidence review status is ${x.reviewStatus}.`, 'High');
+   73:   for (const x of reconciliations as any[]) {
+   74:    const difference = Math.abs(Number(x.closingDifferenceUgx) || 0);
+   75:    await this.upsert('Reconciliation', `${x.accountName}-${month}`, month,
+   76:     `Reconciliation requires review: ${x.accountName}`,
+   77:     `Status: ${x.status}; reviewed: ${Boolean(x.reviewed)}; absolute closing difference: ${difference} UGX.`,
+   78:     difference > 1 ? 'High' : 'Medium');
+   79:   }
+   80:  }
+   81:
+   82:  async update(id: string, dto: UpdateEscalationDto) {
+   83:   const doc = await this.escalations.findOne({ escalationId: id });
+   84:   if (!doc) throw new NotFoundException('Escalation not found. Refresh the escalation centre to evaluate current source records.');
+   85:   const previous = doc.status;
+   86:   if (dto.status === 'Resolved' && !String(dto.resolutionNote || doc.resolutionNote || '').trim()) {
+   87:    throw new BadRequestException('A resolution note is required before resolving an escalation.');
+   88:   }
+   89:   if (dto.status && dto.status !== previous) {
+   90:    doc.history.push({ at: new Date(), event: 'Status changed', from: previous, to: dto.status });
+   91:    doc.status = dto.status;
+   92:    if (dto.status === 'Resolved') doc.resolvedAt = new Date();
+   93:    else doc.resolvedAt = undefined;
+   94:   }
+   95:   if (dto.assignedTo !== undefined) doc.assignedTo = dto.assignedTo.trim();
+   96:   if (dto.resolutionNote !== undefined) doc.resolutionNote = dto.resolutionNote.trim();
+   97:   doc.history.push({ at: new Date(), event: 'Escalation updated' });
+   98:   await doc.save();
+   99:   return doc;
+  100:  }
+  101:
+  102:  private validateMonth(month: string) {
+  103:   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new BadRequestException('month must use YYYY-MM format');
+  104:  }
+  105: }
+
+------------------------------------------------------------
+FILE: apps\api\src\financial-escalations\update-escalation.dto.ts
+SHA256: AA82D33CDE455770D7738363C0F6A8CBC5A4242B4D8962AADAB6CD9CC27BCA7A
+------------------------------------------------------------
+    1: import { IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+    2: export class UpdateEscalationDto {
+    3:  @IsOptional() @IsIn(['Open','Acknowledged','Action required','Resolved']) status?: string;
+    4:  @IsOptional() @IsString() @MaxLength(120) assignedTo?: string;
+    5:  @IsOptional() @IsString() @MaxLength(2000) resolutionNote?: string;
+    6: }
+
+============================================================
+MODULE: apps/api/src/capital-spend-verification
+============================================================
+TypeScript files: 5
+
+------------------------------------------------------------
+FILE: apps\api\src\capital-spend-verification\capital-spend-verification.controller.ts
+SHA256: 3E7D178728E75BDAFA4E1ADB3CAEFA53D0302BACEA36D6545B87B65C996B4EE5
+------------------------------------------------------------
+    1: import { Body, Controller, Get, Param, Patch, Post, Req } from '@nestjs/common';
+    2: import { Roles } from '../auth/roles.decorator';
+    3: import { CapitalSpendVerificationService } from './capital-spend-verification.service';
+    4: @Controller('capital-spend-verification')
+    5: @Roles('owner')
+    6: export class CapitalSpendVerificationController {
+    7:  constructor(private service:CapitalSpendVerificationService){}
+    8:  @Get('reconciliation') reconciliationReport(){return this.service.reconciliationReport();}
+    9:  @Get() dashboard(){return this.service.dashboard();}
+   10:  @Post() create(@Body() body:any,@Req() req:any){return this.service.create(body,req.user);}
+   11:  @Patch(':id/review') review(@Param('id') id:string,@Body() body:any,@Req() req:any){return this.service.review(id,body,req.user);}
+   12:  @Patch(':id/evidence-reference') addEvidenceReference(@Param('id') id:string,@Body() body:any,@Req() req:any){return this.service.addEvidenceReference(id,body,req.user);}
+   13:  @Post(':id/correction-request') requestCorrection(@Param('id') id:string,@Body() body:any,@Req() req:any){return this.service.requestCorrection(id,body,req.user);}
+   14:  @Post(':id/reversal') createReversal(@Param('id') id:string,@Body() body:any,@Req() req:any){return this.service.createReversal(id,body,req.user);}
+   15: }
+
+------------------------------------------------------------
+FILE: apps\api\src\capital-spend-verification\capital-spend-verification.module.ts
+SHA256: 813DD58CDDE8EC1B1B37B5D5E2CEC010A1C944188975CA8CFA8063B443613A0A
+------------------------------------------------------------
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { AuditModule } from '../audit/audit.module';
+    4: import { CapitalAllocationProposal,CapitalAllocationProposalSchema } from '../capital-allocation/capital-allocation.schema';
+    5: import { CapitalSpendRecord,CapitalSpendRecordSchema } from './capital-spend-verification.schema';
+    6: import { CapitalSpendVerificationController } from './capital-spend-verification.controller';
+    7: import { CapitalSpendVerificationService } from './capital-spend-verification.service';
+    8: import { SpendEvidenceEvent, SpendEvidenceEventSchema } from './spend-evidence-event.schema';
+    9: @Module({imports:[MongooseModule.forFeature([
+   10:  {name:CapitalAllocationProposal.name,schema:CapitalAllocationProposalSchema},
+   11:  {name:CapitalSpendRecord.name,schema:CapitalSpendRecordSchema},
+   12:  {name:SpendEvidenceEvent.name,schema:SpendEvidenceEventSchema},
+   13: ]),AuditModule],controllers:[CapitalSpendVerificationController],providers:[CapitalSpendVerificationService]})
+   14: export class CapitalSpendVerificationModule {}
+
+------------------------------------------------------------
+FILE: apps\api\src\capital-spend-verification\capital-spend-verification.schema.ts
+SHA256: EA7A4D0CA8854C52181D81CC567BB528EB01547F2C248D239F527DB8F277E3B7
+------------------------------------------------------------
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    2: import { HydratedDocument } from 'mongoose';
+    3: @Schema({timestamps:true})
+    4: export class CapitalSpendRecord {
+    5:  @Prop({required:true,unique:true,trim:true}) spendCode!:string;
+    6:  @Prop({required:true}) proposalId!:string;
+    7:  @Prop({required:true}) proposalCode!:string;
+    8:  @Prop({required:true,enum:['eucalyptus','beekeeping','infrastructure','other']}) businessLine!:string;
+    9:  @Prop({required:true,min:0}) amountUgx!:number;
+   10:  @Prop({required:true}) spendDate!:string;
+   11:  @Prop({required:true,trim:true}) supplierOrRecipient!:string;
+   12:  @Prop({required:true,trim:true}) evidenceReference!:string;
+   13:  @Prop({required:true,enum:['submitted','verified','rejected'],default:'submitted'}) status!:string;
+   14:  @Prop({required:true}) recordedBy!:string;
+   15:  @Prop() reviewedBy?:string;
+   16:  @Prop() reviewNote?:string;
+   17:  @Prop() reviewedAt?:Date;
+   18:  @Prop({enum:['none','correction_requested','reversed'],default:'none'}) correctionState?:string;
+   19:  @Prop() correctionOfSpendId?:string;
+   20:  @Prop() correctionReason?:string;
+   21:  @Prop() reversedBySpendId?:string;
+   22: }
+   23: export type CapitalSpendRecordDocument=HydratedDocument<CapitalSpendRecord>;
+   24: export const CapitalSpendRecordSchema=SchemaFactory.createForClass(CapitalSpendRecord);
+   25: CapitalSpendRecordSchema.index({proposalId:1,status:1});
+   26: CapitalSpendRecordSchema.index({businessLine:1,spendDate:1});
+
+------------------------------------------------------------
+FILE: apps\api\src\capital-spend-verification\capital-spend-verification.service.ts
+SHA256: 159BB7B980DE7978E991B41A40C0E78129998298BC5BEEBFFF49AE1380654896
+------------------------------------------------------------
+    1: import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+    2: import { InjectModel } from '@nestjs/mongoose';
+    3: import { Model } from 'mongoose';
+    4: import { AuditService } from '../audit/audit.service';
+    5: import { CapitalAllocationProposal } from '../capital-allocation/capital-allocation.schema';
+    6: import { CapitalSpendRecord } from './capital-spend-verification.schema';
+    7: import { SpendEvidenceEvent } from './spend-evidence-event.schema';
+    8: @Injectable()
+    9: export class CapitalSpendVerificationService {
+   10:  constructor(
+   11:   @InjectModel(CapitalSpendRecord.name) private spends:Model<CapitalSpendRecord>,
+   12:   @InjectModel(CapitalAllocationProposal.name) private proposals:Model<CapitalAllocationProposal>,
+   13:   @InjectModel(SpendEvidenceEvent.name) private evidenceEvents:Model<SpendEvidenceEvent>,
+   14:   private audit:AuditService,
+   15:  ){}
+   16:
+   17:  async reconciliationReport() {
+   18:   // Read-only, bounded scan. A truncated scan is explicitly marked partial.
+   19:   const [spendRows, proposalRows] = await Promise.all([
+   20:    this.spends.find().sort({createdAt: 1, _id: 1}).limit(1001).lean(),
+   21:    this.proposals.find().sort({createdAt: 1, _id: 1}).limit(501).lean(),
+   22:   ]);
+   23:   const spends = spendRows as any[];
+   24:   const proposals = proposalRows as any[];
+   25:   const spendsTruncated = spends.length > 1000;
+   26:   const proposalsTruncated = proposals.length > 500;
+   27:   const boundedSpends = spends.slice(0, 1000);
+   28:   const boundedProposals = proposals.slice(0, 500);
+   29:   const findings: any[] = [];
+   30:   const byId = new Map<string, any>(boundedSpends.map((s) => [String(s._id), s]));
+   31:   const runId = `recon-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+   32:   const asOf = new Date().toISOString();
+   33:
+   34:   for (const proposal of boundedProposals) {
+   35:    const proposalId = String(proposal._id);
+   36:    const linked = boundedSpends.filter((s) => String(s.proposalId) === proposalId);
+   37:    const originals = linked.filter((s) => s.status === 'verified' && !s.correctionOfSpendId);
+   38:    const reversalRows = linked.filter((s) => Boolean(s.correctionOfSpendId));
+   39:    const grossOriginalsUgx = originals.reduce((sum, s) => sum + Math.max(0, Number(s.amountUgx) || 0), 0);
+   40:    let validReversalTotalUgx = 0;
+   41:    const proposalFindings: any[] = [];
+   42:
+   43:    for (const reversal of reversalRows) {
+   44:     const original = byId.get(String(reversal.correctionOfSpendId));
+   45:     const linkIsConsistent = Boolean(
+   46:      original &&
+   47:      String(original.proposalId) === proposalId &&
+   48:      original.status === 'verified' &&
+   49:      original.correctionState === 'reversed' &&
+   50:      String(original.reversedBySpendId || '') === String(reversal._id) &&
+   51:      Number(original.amountUgx) === Number(reversal.amountUgx)
+   52:     );
+   53:     if (linkIsConsistent) {
+   54:      validReversalTotalUgx += Math.max(0, Number(reversal.amountUgx) || 0);
+   55:     } else {
+   56:      proposalFindings.push({
+   57:       code: 'REVERSAL_LINK_INCONSISTENT',
+   58:       severity: 'critical',
+   59:       spendRecordId: String(reversal._id),
+   60:       relatedSpendRecordId: reversal.correctionOfSpendId || null,
+   61:       message: 'Reversal linkage does not agree with the original record.',
+   62:      });
+   63:     }
+   64:    }
+   65:
+   66:    const duplicateTargets = new Map<string, number>();
+   67:    for (const reversal of reversalRows) {
+   68:     const target = String(reversal.correctionOfSpendId || '');
+   69:     if (target) duplicateTargets.set(target, (duplicateTargets.get(target) || 0) + 1);
+   70:    }
+   71:    for (const [target, count] of duplicateTargets.entries()) {
+   72:     if (count > 1) proposalFindings.push({
+   73:      code: 'MULTIPLE_REVERSALS_FOR_ORIGINAL',
+   74:      severity: 'critical',
+   75:      spendRecordId: target,
+   76:      message: `Found ${count} reversal rows linked to one original spend.`,
+   77:     });
+   78:    }
+   79:
+   80:    const netSpendUgx = grossOriginalsUgx - validReversalTotalUgx;
+   81:    const storedCounterUgx = Number(proposal.verifiedSpendUgx || 0);
+   82:    const counterVarianceUgx = storedCounterUgx - netSpendUgx;
+   83:    const approvedAmountUgx = Number(proposal.amountUgx || 0);
+   84:    if (netSpendUgx < 0) proposalFindings.push({
+   85:     code: 'NEGATIVE_NET_SPEND', severity: 'critical',
+   86:     message: 'Valid reversal total exceeds gross verified original spend.',
+   87:    });
+   88:    if (netSpendUgx > approvedAmountUgx) proposalFindings.push({
+   89:     code: 'APPROVED_AMOUNT_EXCEEDED', severity: 'critical',
+   90:     message: 'Calculated net spend exceeds the approved proposal amount.',
+   91:    });
+   92:    if (storedCounterUgx !== netSpendUgx) proposalFindings.push({
+   93:     code: 'COUNTER_VARIANCE', severity: 'high',
+   94:     message: 'Stored commitment counter differs from calculated net spend.',
+   95:    });
+   96:    for (const spend of linked) {
+   97:     if (!boundedProposals.some((p) => String(p._id) === String(spend.proposalId))) {
+   98:      proposalFindings.push({
+   99:       code: 'ORPHAN_PROPOSAL_LINK', severity: 'high',
+  100:       spendRecordId: String(spend._id),
+  101:       message: 'Spend references a proposal outside the scanned proposal set.',
+  102:      });
+  103:     }
+  104:    }
+  105:    findings.push({
+  106:     proposalId,
+  107:     proposalCode: proposal.proposalCode,
+  108:     businessLine: proposal.businessLine,
+  109:     status: proposal.status,
+  110:     approvedAmountUgx,
+  111:     grossOriginalVerifiedSpendUgx: grossOriginalsUgx,
+  112:     validReversalTotalUgx,
+  113:     netSpendUgx,
+  114:     remainingApprovedAmountUgx: approvedAmountUgx - netSpendUgx,
+  115:     storedCommitmentCounterUgx: storedCounterUgx,
+  116:     counterVarianceUgx,
+  117:     findings: proposalFindings,
+  118:    });
+  119:   }
+  120:
+  121:   // Catch spend rows that reference a proposal not present in the bounded proposal set.
+  122:   const proposalIds = new Set(boundedProposals.map((p) => String(p._id)));
+  123:   for (const spend of boundedSpends) {
+  124:    if (!proposalIds.has(String(spend.proposalId))) {
+  125:     findings.push({
+  126:      proposalId: String(spend.proposalId),
+  127:      proposalCode: spend.proposalCode || null,
+  128:      approvedAmountUgx: null,
+  129:      grossOriginalVerifiedSpendUgx: spend.status === 'verified' && !spend.correctionOfSpendId ? Number(spend.amountUgx || 0) : 0,
+  130:      validReversalTotalUgx: 0,
+  131:      netSpendUgx: null,
+  132:      remainingApprovedAmountUgx: null,
+  133:      storedCommitmentCounterUgx: null,
+  134:      counterVarianceUgx: null,
+  135:      findings: [{
+  136:       code: 'ORPHAN_PROPOSAL_LINK',
+  137:       severity: 'high',
+  138:       spendRecordId: String(spend._id),
+  139:       message: 'Spend references a proposal that was not found in the bounded proposal scan.',
+  140:      }],
+  141:     });
+  142:    }
+  143:   }
+  144:
+  145:   const isPartial = spendsTruncated || proposalsTruncated;
+  146:   return {
+  147:    runId,
+  148:    asOf,
+  149:    readOnly: true,
+  150:    isPartial,
+  151:    scanLimits: { spendRecords: 1000, proposals: 500 },
+  152:    scanned: { spendRecords: Math.min(boundedSpends.length, 1000), proposals: Math.min(boundedProposals.length, 500) },
+  153:    warning: isPartial ? 'Source scan exceeded a configured limit; findings are partial and must not be treated as a full reconciliation.' : null,
+  154:    totals: {
+  155:     proposalCount: findings.length,
+  156:     criticalFindingCount: findings.reduce((n, p) => n + p.findings.filter((f: any) => f.severity === 'critical').length, 0),
+  157:     highFindingCount: findings.reduce((n, p) => n + p.findings.filter((f: any) => f.severity === 'high').length, 0),
+  158:    },
+  159:    proposals: findings,
+  160:   };
+  161:  }
+  162:
+  163:  async dashboard(){
+  164:   const [spends,proposals]=await Promise.all([
+  165:    this.spends.find().sort({spendDate:-1,createdAt:-1}).limit(1000).lean(),
+  166:    this.proposals.find().sort({createdAt:-1}).limit(500).lean(),
+  167:   ]);
+  168:   const rows=proposals as any[], entries=spends as any[];
+  169:   const verified=entries.filter(x=>x.status==='verified');
+  170:   const summaries=rows.filter(p=>['approved','executed'].includes(p.status)).map(p=>{
+  171:    const approvedSpend=verified.filter(s=>String(s.proposalId)===String(p._id));
+  172:    const verifiedUgx=approvedSpend.reduce((n,s)=>n+Number(s.amountUgx||0),0);
+  173:    const pendingUgx=entries.filter(s=>String(s.proposalId)===String(p._id)&&s.status==='submitted').reduce((n,s)=>n+Number(s.amountUgx||0),0);
+  174:    return {proposalId:String(p._id),proposalCode:p.proposalCode,title:p.title,businessLine:p.businessLine,approvedAmountUgx:Number(p.amountUgx||0),verifiedSpendUgx:verifiedUgx,pendingVerificationUgx:pendingUgx,remainingAgainstApprovalUgx:Number(p.amountUgx||0)-verifiedUgx,overrun:verifiedUgx>Number(p.amountUgx||0)};
+  175:   });
+  176:   return {generatedAt:new Date().toISOString(),spends:entries,proposals:rows.filter(p=>['approved','executed'].includes(p.status)).map(p=>({_id:String(p._id),proposalCode:p.proposalCode,title:p.title,businessLine:p.businessLine,amountUgx:p.amountUgx,status:p.status})),summaries,warnings:[spends.length>=1000||proposals.length>=500?'At least one query reached its record limit; totals may be incomplete.':null,'Only verified spend entries count as actual spend. Submitted entries remain unverified and should not be treated as confirmed expenditure.','This register records evidence and does not move money or connect to a bank.'].filter(Boolean)};
+  177:  }
+  178:  async create(dto:any,user:any){
+  179:   if(!dto.spendCode?.trim()||!dto.proposalId||!dto.spendDate||!dto.supplierOrRecipient?.trim()||!dto.evidenceReference?.trim())throw new BadRequestException('Spend code, approved proposal, date, supplier/recipient and evidence reference are required.');
+  180:   const amount=Number(dto.amountUgx);if(!Number.isFinite(amount)||amount<=0)throw new BadRequestException('Spend amount must be greater than zero.');
+  181:   const proposal:any=await this.proposals.findById(dto.proposalId).lean();
+  182:   if(!proposal)throw new NotFoundException('Linked capital proposal not found.');
+  183:   if(!['approved','executed'].includes(proposal.status))throw new BadRequestException('Spend records can only link to an approved or executed capital proposal.');
+  184:   if(await this.spends.findOne({spendCode:dto.spendCode.trim()}).lean())throw new BadRequestException('Spend code already exists.');
+  185:   const row=await this.spends.create({spendCode:dto.spendCode.trim(),proposalId:String(proposal._id),proposalCode:proposal.proposalCode,businessLine:proposal.businessLine,amountUgx:amount,spendDate:dto.spendDate,supplierOrRecipient:dto.supplierOrRecipient.trim(),evidenceReference:dto.evidenceReference.trim(),status:'submitted',recordedBy:user.email});
+  186:   await this.audit.record(user.email,'created','capital_spend_record',String(row._id),`Submitted spend evidence ${row.spendCode} for ${row.proposalCode}`);
+  187:   return row;
+  188:  }
+  189:  async review(id:string,dto:any,user:any){
+  190:   const row:any=await this.spends.findById(id);
+  191:   if(!row)throw new NotFoundException('Spend record not found.');
+  192:   if(!['verified','rejected'].includes(dto.status))throw new BadRequestException('Spend review status must be verified or rejected.');
+  193:   if(!dto.reviewNote?.trim())throw new BadRequestException('Review note is required.');
+  194:   if(row.status!=='submitted')throw new ConflictException('Only submitted spend records can be reviewed. Create a correction/reversal workflow for a previously reviewed record.');
+  195:   if(dto.status==='verified'){
+  196:    const proposal:any=await this.proposals.findById(row.proposalId).lean();
+  197:    if(!proposal)throw new NotFoundException('Linked capital proposal not found.');
+  198:    if(!['approved','executed'].includes(proposal.status))throw new BadRequestException('Linked proposal is no longer approved or executed.');
+  199:
+  200:    // Backfill the counter once for older proposal documents. Conditional update means concurrent
+  201:    // first-time initialisers race safely: only one can set a missing counter.
+  202:    const priorRows:any[]=await this.spends.find({proposalId:row.proposalId,status:'verified'}).select({amountUgx:1}).lean();
+  203:    const legacyTotal=priorRows.reduce((n,s)=>n+Number(s.amountUgx||0),0);
+  204:    await this.proposals.updateOne(
+  205:     {_id:proposal._id,verifiedSpendUgx:{$exists:false}},
+  206:     {$set:{verifiedSpendUgx:legacyTotal}},
+  207:    );
+  208:
+  209:    // Atomic conditional increment: MongoDB evaluates the remaining-commitment predicate and
+  210:    // increments the counter in one document update, so concurrent verifications cannot both
+  211:    // spend the same remaining amount.
+  212:    const reserved:any=await this.proposals.findOneAndUpdate(
+  213:     {_id:proposal._id,$expr:{$lte:[{$add:[{$ifNull:['$verifiedSpendUgx',0]},Number(row.amountUgx)]},'$amountUgx']}},
+  214:     {$inc:{verifiedSpendUgx:Number(row.amountUgx)}},
+  215:     {new:true},
+  216:    ).lean();
+  217:    if(!reserved)throw new BadRequestException('Verification would exceed the approved proposal amount. No spend was verified; review the evidence and proposal.');
+  218:   }
+  219:   row.status=dto.status;row.reviewedBy=user.email;row.reviewNote=dto.reviewNote.trim();row.reviewedAt=new Date();await row.save();
+  220:   await this.audit.record(user.email,'updated','capital_spend_record',String(row._id),`Spend record ${row.spendCode} marked ${row.status}`);
+  221:   return row;
+  222:  }
+  223:
+  224:  async addEvidenceReference(id:string,dto:any,user:any){
+  225:   const row:any=await this.spends.findById(id);
+  226:   if(!row)throw new NotFoundException('Spend record not found.');
+  227:   const next=String(dto.evidenceReference||'').trim();
+  228:   const reason=String(dto.reason||'').trim();
+  229:   if(next.length<3||next.length>500)throw new BadRequestException('Evidence reference must be between 3 and 500 characters.');
+  230:   if(reason.length<8||reason.length>1000)throw new BadRequestException('Explain why the evidence reference is being added or corrected (8â€“1000 characters).');
+  231:   const previous=String(row.evidenceReference||'');
+  232:   if(previous===next)throw new BadRequestException('New evidence reference is identical to the current reference.');
+  233:   // Keep prior references in the append-only event collection; do not erase history.
+  234:   await this.evidenceEvents.create({spendRecordId:String(row._id),eventType:'evidence_reference_added',actor:user.email,reason,previousValue:previous,newValue:next,isFinancialReversal:false});
+  235:   row.evidenceReference=next;
+  236:   if(row.status==='verified'){
+  237:    row.correctionState='correction_requested';
+  238:    row.correctionReason=`Evidence reference changed after verification: ${reason}`;
+  239:   }
+  240:   await row.save();
+  241:   await this.audit.record(user.email,'updated','capital_spend_evidence',String(row._id),`Updated evidence reference for ${row.spendCode}; prior reference retained in evidence event history`);
+  242:   return row;
+  243:  }
+  244:
+  245:  async requestCorrection(id:string,dto:any,user:any){
+  246:   const row:any=await this.spends.findById(id);
+  247:   if(!row)throw new NotFoundException('Spend record not found.');
+  248:   if(row.status!=='verified')throw new BadRequestException('Correction requests are only for verified spend records.');
+  249:   const reason=String(dto.reason||'').trim();
+  250:   if(reason.length<8||reason.length>1000)throw new BadRequestException('Correction reason must be between 8 and 1000 characters.');
+  251:   if(row.correctionState==='correction_requested')throw new ConflictException('A correction is already pending for this spend record.');
+  252:   row.correctionState='correction_requested';row.correctionReason=reason;await row.save();
+  253:   await this.evidenceEvents.create({spendRecordId:String(row._id),eventType:'correction_requested',actor:user.email,reason,previousValue:JSON.stringify({amountUgx:row.amountUgx,status:row.status}),isFinancialReversal:false});
+  254:   await this.audit.record(user.email,'created','capital_spend_correction_request',String(row._id),`Correction requested for verified spend ${row.spendCode}`);
+  255:   return row;
+  256:  }
+  257:
+  258:  async createReversal(id:string,dto:any,user:any){
+  259:   const original:any=await this.spends.findById(id);
+  260:   if(!original)throw new NotFoundException('Original spend record not found.');
+  261:   if(original.status!=='verified')throw new BadRequestException('Only verified spend records can be reversed.');
+  262:   if(original.reversedBySpendId)throw new ConflictException('This spend record has already been reversed.');
+  263:   const reason=String(dto.reason||'').trim();
+  264:   const reversalCode=String(dto.reversalCode||'').trim();
+  265:   const evidenceReference=String(dto.evidenceReference||'').trim();
+  266:   const spendDate=String(dto.spendDate||'').trim();
+  267:   if(reason.length<8||reason.length>1000)throw new BadRequestException('Reversal reason must be between 8 and 1000 characters.');
+  268:   if(!reversalCode||reversalCode.length>100||!evidenceReference||evidenceReference.length>500)throw new BadRequestException('A unique reversal code and evidence reference are required.');
+  269:   if(!/^\d{4}-\d{2}-\d{2}$/.test(spendDate)||new Date(`${spendDate}T00:00:00.000Z`).toISOString?.().slice(0,10)!==spendDate)throw new BadRequestException('Reversal date must be a real YYYY-MM-DD date.');
+  270:   if(await this.spends.findOne({spendCode:reversalCode}).lean())throw new ConflictException('Reversal code already exists.');
+  271:   const proposal:any=await this.proposals.findById(original.proposalId);
+  272:   if(!proposal)throw new NotFoundException('Linked capital proposal not found.');
+  273:   // A reversal is a separate, traceable record. It does not mutate the original verified row.
+  274:   // Counter decrement is conditional and cannot make the counter negative.
+  275:   const decremented:any=await this.proposals.findOneAndUpdate(
+  276:    {_id:proposal._id,verifiedSpendUgx:{$gte:Number(original.amountUgx)}},
+  277:    {$inc:{verifiedSpendUgx:-Number(original.amountUgx)}},
+  278:    {new:true},
+  279:   ).lean();
+  280:   if(!decremented)throw new ConflictException('Verified spend counter is missing or inconsistent. Reconcile the counter before recording this reversal.');
+  281:   let reversal:any;
+  282:   try {
+  283:    reversal=await this.spends.create({spendCode:reversalCode,proposalId:String(proposal._id),proposalCode:original.proposalCode,businessLine:original.businessLine,amountUgx:Number(original.amountUgx),spendDate,supplierOrRecipient:`REVERSAL: ${original.supplierOrRecipient}`,evidenceReference,status:'rejected',recordedBy:user.email,reviewedBy:user.email,reviewNote:`Reversal of ${original.spendCode}: ${reason}`,reviewedAt:new Date(),correctionState:'reversed',correctionOfSpendId:String(original._id),correctionReason:reason});
+  284:    original.reversedBySpendId=String(reversal._id);original.correctionState='reversed';original.correctionReason=reason;await original.save();
+  285:    await this.evidenceEvents.create({spendRecordId:String(original._id),eventType:'reversal_recorded',actor:user.email,reason,previousValue:JSON.stringify({status:original.status,amountUgx:original.amountUgx}),newValue:JSON.stringify({reversalCode,amountUgx:original.amountUgx}),relatedSpendRecordId:String(reversal._id),isFinancialReversal:true});
+  286:    await this.audit.record(user.email,'created','capital_spend_reversal',String(reversal._id),`Recorded reversal ${reversalCode} for verified spend ${original.spendCode}`);
+  287:    return {original:original.toObject(),reversal:reversal.toObject(),warning:'Counter update and record creation are separate operations; reconcile if an error occurs during this workflow.'};
+  288:   } catch (error) {
+  289:    // Attempt to restore counter if the separate record creation/save failed.
+  290:    await this.proposals.updateOne({_id:proposal._id},{$inc:{verifiedSpendUgx:Number(original.amountUgx)}});
+  291:    throw error;
+  292:   }
+  293:  }
+  294:
+  295: }
+
+------------------------------------------------------------
+FILE: apps\api\src\capital-spend-verification\spend-evidence-event.schema.ts
+SHA256: 4AE68048C762844AC372E2E72274981850ED64BF1AD144D01E65075803BA9C6A
+------------------------------------------------------------
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    2: import { HydratedDocument } from 'mongoose';
+    3:
+    4: @Schema({ timestamps: true, versionKey: false })
+    5: export class SpendEvidenceEvent {
+    6:   @Prop({ required: true, index: true }) spendRecordId!: string;
+    7:   @Prop({ required: true, enum: ['evidence_reference_added', 'correction_requested', 'reversal_recorded'] }) eventType!: string;
+    8:   @Prop({ required: true, trim: true }) actor!: string;
+    9:   @Prop({ required: true, trim: true }) reason!: string;
+   10:   @Prop() previousValue?: string;
+   11:   @Prop() newValue?: string;
+   12:   @Prop() relatedSpendRecordId?: string;
+   13:   @Prop({ required: true, default: false }) isFinancialReversal!: boolean;
+   14: }
+   15: export type SpendEvidenceEventDocument = HydratedDocument<SpendEvidenceEvent>;
+   16: export const SpendEvidenceEventSchema = SchemaFactory.createForClass(SpendEvidenceEvent);
+   17: SpendEvidenceEventSchema.index({ spendRecordId: 1, createdAt: -1 });
+
+============================================================
+MODULE: apps/api/src/organizations
+============================================================
+TypeScript files: 15
+
+------------------------------------------------------------
+FILE: apps\api\src\organizations\organization.schema.ts
+SHA256: 837015244F73A2F8783D8808ECECC4886EE06DE2C1E9E68C4DE2716088B39C0C
+------------------------------------------------------------
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    2: import { HydratedDocument } from 'mongoose';
+    3:
+    4: @Schema({ timestamps: true, versionKey: false })
+    5: export class Organization {
+    6:   @Prop({
+    7:     required: true,
+    8:     trim: true,
+    9:     lowercase: true,
+   10:     match: /^[a-z0-9][a-z0-9-]{2,62}$/,
+   11:   })
+   12:   slug!: string;
+   13:
+   14:   @Prop({ required: true, trim: true, maxlength: 160 })
+   15:   name!: string;
+   16:
+   17:   @Prop({ type: String, enum: ['active', 'suspended'], default: 'active' })
+   18:   status!: string;
+   19:
+   20:   @Prop({ type: String, trim: true, maxlength: 3, default: 'UGX' })
+   21:   baseCurrency!: string;
+   22:
+   23:   @Prop({ type: String, trim: true, maxlength: 100, default: 'Africa/Kampala' })
+   24:   timezone!: string;
+   25:
+   26:   @Prop({ type: String, trim: true, maxlength: 80 })
+   27:   country?: string;
+   28:
+   29:   @Prop({ required: true, trim: true, maxlength: 120 })
+   30:   createdBy!: string;
+   31:
+   32:   @Prop({ type: Number, default: 1 })
+   33:   recordVersion!: number;
+   34: }
+   35:
+   36: export type OrganizationDocument = HydratedDocument<Organization>;
+   37:
+   38: export const OrganizationSchema = SchemaFactory.createForClass(Organization);
+   39:
+   40: OrganizationSchema.index({ slug: 1 }, { unique: true });
+   41: OrganizationSchema.index({ status: 1, createdAt: -1 });
+   42:
+   43:
+   44:
+   45:
+   46: // import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+   47: // import { HydratedDocument } from 'mongoose';
+   48:
+   49: // export type OrganizationDocument = HydratedDocument<Organization>;
+   50:
+   51: // @Schema({ timestamps: true, versionKey: false })
+   52: // export class Organization {
+   53: //   @Prop({
+   54: //     required: true,
+   55: //     unique: true,
+   56: //     trim: true,
+   57: //     lowercase: true,
+   58: //     match: /^[a-z0-9][a-z0-9-]{2,62}$/,
+   59: //   })
+   60: //   slug!: string;
+   61:
+   62: //   @Prop({ required: true, trim: true, maxlength: 160 })
+   63: //   name!: string;
+   64:
+   65: //   @Prop({ type: String, enum: ['active', 'suspended'], default: 'active' })
+   66: //   status!: string;
+   67:
+   68: //   @Prop({ type: String, trim: true, maxlength: 3, default: 'UGX' })
+   69: //   baseCurrency!: string;
+   70:
+   71: //   @Prop({ type: String, trim: true, maxlength: 100, default: 'Africa/Kampala' })
+   72: //   timezone!: string;
+   73:
+   74: //   @Prop({ type: String, trim: true, maxlength: 80 })
+   75: //   country?: string;
+   76:
+   77: //   @Prop({ required: true, trim: true, maxlength: 120 })
+   78: //   createdBy!: string;
+   79:
+   80: //   @Prop({ type: Number, default: 1 })
+   81: //   recordVersion!: number;
+   82: // }
+   83:
+   84: // export const OrganizationSchema = SchemaFactory.createForClass(Organization);
+   85:
+   86: // OrganizationSchema.index({ slug: 1 }, { unique: true });
+   87: // OrganizationSchema.index({ status: 1, createdAt: -1 });
+
+------------------------------------------------------------
+FILE: apps\api\src\organizations\organization-access.controller.ts
+SHA256: BDDD800867B440D72D95C353B2B5364C637DC6DC85C240417BBE0243D68BD7A5
+------------------------------------------------------------
+    1: import {
+    2:   BadRequestException,
+    3:   Controller,
+    4:   Get,
+    5:   Headers,
+    6:   Req,
+    7: } from '@nestjs/common';
+    8: import { Request } from 'express';
+    9:
+   10: import { OrganizationAccessService } from './organization-access.service';
+   11:
+   12: type AuthenticatedRequest = Request & {
+   13:   user?: { sub?: string; userId?: string; id?: string };
+   14: };
+   15:
+   16: @Controller('organization-access')
+   17: export class OrganizationAccessController {
+   18:   constructor(private readonly access: OrganizationAccessService) {}
+   19:
+   20:   @Get('mine')
+   21:   async mine(@Req() req: AuthenticatedRequest) {
+   22:     const userId = req.user?.sub || req.user?.userId || req.user?.id;
+   23:     if (!userId) throw new BadRequestException('Authenticated user ID is missing');
+   24:     return { organizations: await this.access.listMyOrganizations(userId) };
+   25:   }
+   26:
+   27:   @Get('context')
+   28:   async context(
+   29:     @Req() req: AuthenticatedRequest,
+   30:     @Headers('x-organization-id') requestedOrganizationId?: string,
+   31:   ) {
+   32:     const userId = req.user?.sub || req.user?.userId || req.user?.id;
+   33:     if (!userId) throw new BadRequestException('Authenticated user ID is missing');
+   34:     if (!requestedOrganizationId) {
+   35:       throw new BadRequestException('Set X-Organization-Id to an organization you belong to');
+   36:     }
+   37:     return {
+   38:       context: await this.access.resolveContext(userId, requestedOrganizationId),
+   39:       note: 'Context is verified for this response; domain endpoints must explicitly enforce it.',
+   40:     };
+   41:   }
+   42: }
+
+------------------------------------------------------------
+FILE: apps\api\src\organizations\organization-access.service.ts
+SHA256: C9A6EF04370D74BC5F9E07367354D793CEBAC57FDCD895E9250718314E35488C
+------------------------------------------------------------
+    1: import {
+    2:   ForbiddenException,
+    3:   Injectable,
+    4:   NotFoundException,
+    5: } from '@nestjs/common';
+    6: import { InjectModel } from '@nestjs/mongoose';
+    7: import { Model, Types } from 'mongoose';
+    8: import { Organization, OrganizationDocument } from './organization.schema';
+    9: import {
+   10:   OrganizationMembership,
+   11:   OrganizationMembershipDocument,
+   12: } from './organization-membership.schema';
+   13: import { OrganizationContext } from './organization-context';
+   14:
+   15: @Injectable()
+   16: export class OrganizationAccessService {
+   17:   constructor(
+   18:     @InjectModel(Organization.name)
+   19:     private readonly organizations: Model<OrganizationDocument>,
+   20:     @InjectModel(OrganizationMembership.name)
+   21:     private readonly memberships: Model<OrganizationMembershipDocument>,
+   22:   ) {}
+   23:
+   24:   /**
+   25:    * Resolve a verified active organization context for a user.
+   26:    * The organization ID is only a selector: membership and organization status
+   27:    * are checked against the database on every call.
+   28:    */
+   29:   async resolveContext(userId: string, requestedOrganizationId: string): Promise<OrganizationContext> {
+   30:     if (!Types.ObjectId.isValid(userId) || !Types.ObjectId.isValid(requestedOrganizationId)) {
+   31:       throw new NotFoundException('Organization or membership not found');
+   32:     }
+   33:
+   34:     const organization = await this.organizations.findOne({
+   35:       _id: new Types.ObjectId(requestedOrganizationId),
+   36:       status: 'active',
+   37:     }).lean();
+   38:
+   39:     if (!organization) {
+   40:       throw new NotFoundException('Organization or membership not found');
+   41:     }
+   42:
+   43:     // Membership schema stores both references as strings, so query with the
+   44:     // canonical string IDs rather than BSON ObjectId values.
+   45:     const membership = await this.memberships.findOne({
+   46:       userId: String(userId),
+   47:       organizationId: String(requestedOrganizationId),
+   48:       status: 'active',
+   49:     }).lean();
+   50:
+   51:     if (!membership) {
+   52:       throw new ForbiddenException('No active membership for the selected organization');
+   53:     }
+   54:
+   55:     return {
+   56:       organizationId: String(organization._id),
+   57:       userId: String(userId),
+   58:       roles: Array.isArray((membership as any).roles)
+   59:         ? (membership as any).roles
+   60:         : (typeof (membership as any).role === 'string' && (membership as any).role
+   61:             ? [(membership as any).role]
+   62:             : []),
+   63:     };
+   64:   }
+   65:
+   66:   async listMyOrganizations(userId: string) {
+   67:     if (!Types.ObjectId.isValid(userId)) return [];
+   68:     const memberships = await this.memberships.find({
+   69:       userId: String(userId),
+   70:       status: 'active',
+   71:     }).lean();
+   72:
+   73:     const organizationIds = memberships
+   74:       .map((m: any) => String(m.organizationId))
+   75:       .filter((id: string) => Types.ObjectId.isValid(id));
+   76:     if (!organizationIds.length) return [];
+   77:
+   78:     const organizations = await this.organizations.find({
+   79:       _id: { $in: organizationIds.map((id: string) => new Types.ObjectId(id)) },
+   80:       status: 'active',
+   81:     }).lean();
+   82:
+   83:     const byId = new Map(organizations.map((o: any) => [String(o._id), o]));
+   84:     return memberships.flatMap((m: any) => {
+   85:       const org = byId.get(String(m.organizationId));
+   86:       return org ? [{
+   87:         organizationId: String(org._id),
+   88:         slug: org.slug,
+   89:         name: org.name,
+   90:         roles: Array.isArray(m.roles)
+   91:           ? m.roles
+   92:           : (typeof m.role === 'string' && m.role ? [m.role] : []),
+   93:       }] : [];
+   94:     });
+   95:   }
+   96: }
+
+------------------------------------------------------------
+FILE: apps\api\src\organizations\organization-audit.schema.ts
+SHA256: C0277330B3BE1202AF273AE05B16C2AD618A96E7C0C575C8EA86398A240FF8F5
+------------------------------------------------------------
+    1: import {Prop,Schema,SchemaFactory} from '@nestjs/mongoose';
+    2: @Schema({timestamps:true,versionKey:false})
+    3: export class OrganizationAudit {
+    4:  @Prop({required:true,index:true}) organizationId!:string;
+    5:  @Prop({required:true,trim:true}) actor!:string;
+    6:  @Prop({required:true,enum:['organization_created','membership_added']}) action!:string;
+    7:  @Prop({required:true,trim:true,maxlength:1000}) reason!:string;
+    8:  @Prop({type:Object}) details?:Record<string,unknown>;
+    9: }
+   10: export const OrganizationAuditSchema=SchemaFactory.createForClass(OrganizationAudit);
+   11: OrganizationAuditSchema.index({organizationId:1,createdAt:-1});
+
+------------------------------------------------------------
+FILE: apps\api\src\organizations\organization-authorization.spec.ts
+SHA256: EF8CEBE404C6D70447CFCEF710A6EAFA41D8D8BE278342CCB3AF7A9B9BA64766
+------------------------------------------------------------
+    1: import { ForbiddenException } from '@nestjs/common';
+    2: import {
+    3:   FINANCE_ORGANIZATION_ROLES,
+    4:   requireFinanceOrganizationAccess,
+    5: } from './organization-authorization';
+    6: import { OrganizationContext } from './organization-context';
+    7:
+    8: describe('Finance organization authorization', () => {
+    9:   const baseContext = {
+   10:     organizationId: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+   11:     userId: '111111111111111111111111',
+   12:     roles: [],
+   13:   } as OrganizationContext;
+   14:
+   15:   it.each(['owner', 'admin', 'finance'])(
+   16:     'allows the %s organization role',
+   17:     (role) => {
+   18:       const context = { ...baseContext, roles: [role] };
+   19:
+   20:       expect(requireFinanceOrganizationAccess(context)).toBe(context);
+   21:     },
+   22:   );
+   23:
+   24:   it.each(['manager', 'field_worker', 'viewer', 'unknown_role'])(
+   25:     'denies the %s organization role',
+   26:     (role) => {
+   27:       const context = { ...baseContext, roles: [role] };
+   28:
+   29:       expect(() => requireFinanceOrganizationAccess(context))
+   30:         .toThrow(ForbiddenException);
+   31:     },
+   32:   );
+   33:
+   34:   it('denies an empty membership role list', () => {
+   35:     const context = { ...baseContext, roles: [] };
+   36:
+   37:     expect(() => requireFinanceOrganizationAccess(context))
+   38:       .toThrow(ForbiddenException);
+   39:   });
+   40:
+   41:   it('exposes exactly the approved finance roles', () => {
+   42:     expect([...FINANCE_ORGANIZATION_ROLES]).toEqual([
+   43:       'owner',
+   44:       'admin',
+   45:       'finance',
+   46:     ]);
+   47:   });
+   48: });
+
+------------------------------------------------------------
+FILE: apps\api\src\organizations\organization-authorization.ts
+SHA256: D6B2B62EA9520E9D92834D46AD192865B72E46FAFD106C3D49AEAB7E54B9C3B3
+------------------------------------------------------------
+    1: import { ForbiddenException } from '@nestjs/common';
+    2: import {
+    3:   hasOrganizationRole,
+    4:   OrganizationContext,
+    5:   requireOrganizationContext,
+    6: } from './organization-context';
+    7:
+    8: export const FINANCE_ORGANIZATION_ROLES = [
+    9:   'owner',
+   10:   'admin',
+   11:   'finance',
+   12: ] as const;
+   13:
+   14: /**
+   15:  * Enforces finance access using the resolved active organization membership.
+   16:  * Global account roles must not be used as a substitute for tenant membership.
+   17:  */
+   18: export function requireFinanceOrganizationAccess(
+   19:   context: OrganizationContext,
+   20: ): OrganizationContext {
+   21:   const validContext = requireOrganizationContext(context);
+   22:
+   23:   if (!hasOrganizationRole(validContext, [...FINANCE_ORGANIZATION_ROLES])) {
+   24:     throw new ForbiddenException(
+   25:       'Your organization membership does not permit access to finance operations',
+   26:     );
+   27:   }
+   28:
+   29:   return validContext;
+   30: }
+
+------------------------------------------------------------
+FILE: apps\api\src\organizations\organization-context.ts
+SHA256: 61A7C8909445270D130112594C8128B583E9542BB2474F84F870D76B7BF82EA0
+------------------------------------------------------------
+    1: /**
+    2:  * Phase 86 â€” request-scoped organization context primitives.
+    3:  *
+    4:  * Security note:
+    5:  * These primitives do not themselves establish tenant isolation. They provide
+    6:  * a typed, fail-closed boundary for modules to adopt. Never trust an
+    7:  * organization ID supplied by a query string/body/header without resolving
+    8:  * the authenticated user's active membership server-side.
+    9:  */
+   10: export interface OrganizationContext {
+   11:   organizationId: string;
+   12:   userId: string;
+   13:   roles: string[];
+   14: }
+   15:
+   16: export const ORGANIZATION_CONTEXT_KEY = 'forestOS.organizationContext';
+   17:
+   18: export class OrganizationContextError extends Error {
+   19:   constructor(message = 'An active organization context is required') {
+   20:     super(message);
+   21:     this.name = 'OrganizationContextError';
+   22:   }
+   23: }
+   24:
+   25: export function requireOrganizationContext(
+   26:   context: OrganizationContext | undefined | null,
+   27: ): OrganizationContext {
+   28:   if (!context || !context.organizationId || !context.userId || !Array.isArray(context.roles)) {
+   29:     throw new OrganizationContextError();
+   30:   }
+   31:   return context;
+   32: }
+   33:
+   34: export function hasOrganizationRole(
+   35:   context: OrganizationContext,
+   36:   allowedRoles: string[],
+   37: ): boolean {
+   38:   return context.roles.some((role) => allowedRoles.includes(role));
+   39: }
+
+------------------------------------------------------------
+FILE: apps\api\src\organizations\organization-membership.schema.ts
+SHA256: C19185989BA59774E5C58275BADFBA3AC613A4D8D0E8E84721CFE7C7CF1FCAE5
+------------------------------------------------------------
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    2: import { HydratedDocument } from 'mongoose';
+    3:
+    4: export type OrganizationMembershipDocument =
+    5:   HydratedDocument<OrganizationMembership>;
+    6:
+    7: @Schema({ timestamps: true, versionKey: false })
+    8: export class OrganizationMembership {
+    9:   @Prop({ required: true, index: true, trim: true, lowercase: true })
+   10:   userId!: string;
+   11:
+   12:   @Prop({ required: true, index: true, trim: true })
+   13:   organizationId!: string;
+   14:
+   15:   @Prop({
+   16:     required: true,
+   17:     enum: ['owner', 'admin', 'manager', 'field_worker', 'finance', 'viewer'],
+   18:   })
+   19:   role!: string;
+   20:
+   21:   @Prop({ type: String, enum: ['active', 'suspended'], default: 'active' })
+   22:   status!: string;
+   23:
+   24:   @Prop({ required: true, trim: true })
+   25:   addedBy!: string;
+   26: }
+   27:
+   28: export const OrganizationMembershipSchema =
+   29:   SchemaFactory.createForClass(OrganizationMembership);
+   30:
+   31: OrganizationMembershipSchema.index(
+   32:   { userId: 1, organizationId: 1 },
+   33:   { unique: true },
+   34: );
+   35:
+   36: OrganizationMembershipSchema.index({ organizationId: 1, status: 1, role: 1 });
+
+------------------------------------------------------------
+FILE: apps\api\src\organizations\organization-registry-worker.service.spec.ts
+SHA256: 99CD3E3647ED8001C289FB4AF4D06A6E85C39B8569CADBACE17F55DFE83FF830
+------------------------------------------------------------
+    1: import { BadRequestException } from '@nestjs/common';
+    2: import { Types } from 'mongoose';
+    3: import { OrganizationRegistryWorkerService } from './organization-registry-worker.service';
+    4:
+    5: describe('OrganizationRegistryWorkerService', () => {
+    6:   let model: any;
+    7:   let service: OrganizationRegistryWorkerService;
+    8:   let query: any;
+    9:
+   10:   const idA = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+   11:   const idB = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+   12:   const idC = 'cccccccccccccccccccccccc';
+   13:
+   14:   function mockRows(rows: any[]) {
+   15:     query = {
+   16:       select: jest.fn().mockReturnThis(),
+   17:       sort: jest.fn().mockReturnThis(),
+   18:       limit: jest.fn().mockReturnThis(),
+   19:       lean: jest.fn().mockResolvedValue(rows),
+   20:     };
+   21:
+   22:     model.find.mockReturnValue(query);
+   23:   }
+   24:
+   25:   beforeEach(() => {
+   26:     model = {
+   27:       find: jest.fn(),
+   28:     };
+   29:
+   30:     service = new OrganizationRegistryWorkerService(model);
+   31:   });
+   32:
+   33:   it('uses a bounded default page and returns active organization IDs only', async () => {
+   34:     mockRows([
+   35:       { _id: new Types.ObjectId(idA), name: 'Private name A' },
+   36:       { _id: new Types.ObjectId(idB), name: 'Private name B' },
+   37:     ]);
+   38:
+   39:     const result = await service.listActiveOrganizationIds();
+   40:
+   41:     expect(model.find).toHaveBeenCalledWith({ status: 'active' });
+   42:     expect(query.select).toHaveBeenCalledWith({ _id: 1 });
+   43:     expect(query.sort).toHaveBeenCalledWith({ _id: 1 });
+   44:     expect(query.limit).toHaveBeenCalledWith(201);
+   45:
+   46:     expect(result).toEqual({
+   47:       organizationIds: [idA, idB],
+   48:       nextCursor: null,
+   49:       hasMore: false,
+   50:     });
+   51:
+   52:     expect(result).not.toHaveProperty('organizations');
+   53:     expect(JSON.stringify(result)).not.toContain('Private name');
+   54:   });
+   55:
+   56:   it('uses the supplied cursor and returns a continuation cursor when another page exists', async () => {
+   57:     mockRows([
+   58:       { _id: new Types.ObjectId(idB) },
+   59:       { _id: new Types.ObjectId(idC) },
+   60:     ]);
+   61:
+   62:     const result = await service.listActiveOrganizationIds({
+   63:       afterId: idA,
+   64:       limit: 1,
+   65:     });
+   66:
+   67:     expect(model.find).toHaveBeenCalledWith({
+   68:       status: 'active',
+   69:       _id: { $gt: new Types.ObjectId(idA) },
+   70:     });
+   71:
+   72:     expect(query.limit).toHaveBeenCalledWith(2);
+   73:
+   74:     expect(result).toEqual({
+   75:       organizationIds: [idB],
+   76:       nextCursor: idB,
+   77:       hasMore: true,
+   78:     });
+   79:   });
+   80:
+   81:   it('returns an empty terminal page when no active organizations remain', async () => {
+   82:     mockRows([]);
+   83:
+   84:     const result = await service.listActiveOrganizationIds({
+   85:       afterId: idC,
+   86:       limit: 50,
+   87:     });
+   88:
+   89:     expect(result).toEqual({
+   90:       organizationIds: [],
+   91:       nextCursor: null,
+   92:       hasMore: false,
+   93:     });
+   94:   });
+   95:
+   96:   it('rejects invalid cursors before querying the model', async () => {
+   97:     await expect(
+   98:       service.listActiveOrganizationIds({ afterId: 'not-an-object-id' }),
+   99:     ).rejects.toThrow(BadRequestException);
+  100:
+  101:     expect(model.find).not.toHaveBeenCalled();
+  102:   });
+  103:
+  104:   it.each([0, -1, 501, 1.5, NaN])(
+  105:     'rejects invalid batch limits: %s',
+  106:     async (limit) => {
+  107:       await expect(
+  108:         service.listActiveOrganizationIds({ limit }),
+  109:       ).rejects.toThrow(BadRequestException);
+  110:
+  111:       expect(model.find).not.toHaveBeenCalled();
+  112:     },
+  113:   );
+  114:
+  115:   it('accepts the maximum supported batch size', async () => {
+  116:     mockRows([]);
+  117:
+  118:     await service.listActiveOrganizationIds({ limit: 500 });
+  119:
+  120:     expect(query.limit).toHaveBeenCalledWith(501);
+  121:   });
+  122: });
+
+------------------------------------------------------------
+FILE: apps\api\src\organizations\organization-registry-worker.service.ts
+SHA256: 48B7AF459859CCD697041453F3DA1705331C98F690B43FABE398208506A05275
+------------------------------------------------------------
+    1: import { BadRequestException, Injectable } from '@nestjs/common';
+    2: import { InjectModel } from '@nestjs/mongoose';
+    3: import { Model, Types } from 'mongoose';
+    4: import { Organization } from './organization.schema';
+    5:
+    6: export interface ActiveOrganizationPageOptions {
+    7:   afterId?: string | null;
+    8:   limit?: number;
+    9: }
+   10:
+   11: export interface ActiveOrganizationPage {
+   12:   organizationIds: string[];
+   13:   nextCursor: string | null;
+   14:   hasMore: boolean;
+   15: }
+   16:
+   17: @Injectable()
+   18: export class OrganizationRegistryWorkerService {
+   19:   private static readonly DEFAULT_LIMIT = 200;
+   20:   private static readonly MAX_LIMIT = 500;
+   21:
+   22:   constructor(
+   23:     @InjectModel(Organization.name)
+   24:     private readonly organizations: Model<Organization>,
+   25:   ) {}
+   26:
+   27:   /**
+   28:    * Internal worker-only enumeration.
+   29:    *
+   30:    * Returns active organization IDs only. It deliberately does not expose
+   31:    * organization names, user-facing registry data, or an HTTP endpoint.
+   32:    *
+   33:    * Uses the built-in _id index for stable keyset pagination.
+   34:    */
+   35:   async listActiveOrganizationIds(
+   36:     options: ActiveOrganizationPageOptions = {},
+   37:   ): Promise<ActiveOrganizationPage> {
+   38:     const requestedLimit =
+   39:       options.limit ?? OrganizationRegistryWorkerService.DEFAULT_LIMIT;
+   40:
+   41:     if (
+   42:       !Number.isInteger(requestedLimit) ||
+   43:       requestedLimit < 1 ||
+   44:       requestedLimit > OrganizationRegistryWorkerService.MAX_LIMIT
+   45:     ) {
+   46:       throw new BadRequestException(
+   47:         `limit must be an integer between 1 and ${OrganizationRegistryWorkerService.MAX_LIMIT}.`,
+   48:       );
+   49:     }
+   50:
+   51:     let cursor: Types.ObjectId | undefined;
+   52:
+   53:     if (options.afterId !== undefined && options.afterId !== null) {
+   54:       if (!/^[a-fA-F0-9]{24}$/.test(options.afterId)) {
+   55:         throw new BadRequestException('afterId must be a valid ObjectId.');
+   56:       }
+   57:
+   58:       cursor = new Types.ObjectId(options.afterId);
+   59:     }
+   60:
+   61:     const filter: Record<string, unknown> = {
+   62:       status: 'active',
+   63:     };
+   64:
+   65:     if (cursor) {
+   66:       filter._id = { $gt: cursor };
+   67:     }
+   68:
+   69:     const rows = await this.organizations
+   70:       .find(filter)
+   71:       .select({ _id: 1 })
+   72:       .sort({ _id: 1 })
+   73:       .limit(requestedLimit + 1)
+   74:       .lean();
+   75:
+   76:     const hasMore = rows.length > requestedLimit;
+   77:     const page = hasMore ? rows.slice(0, requestedLimit) : rows;
+   78:
+   79:     return {
+   80:       organizationIds: page.map((row) => String(row._id)),
+   81:       nextCursor:
+   82:         hasMore && page.length > 0
+   83:           ? String(page[page.length - 1]._id)
+   84:           : null,
+   85:       hasMore,
+   86:     };
+   87:   }
+   88: }
+
+------------------------------------------------------------
+FILE: apps\api\src\organizations\organizations.controller.ts
+SHA256: B7BF36348D50EC32BA8D8E0E6DA00CF7CDD5064C3D8FB1F7F7F436C8B16BC4E9
+------------------------------------------------------------
+    1: import {Body,Controller,Get,Param,Post,Query,Req} from '@nestjs/common';import {Roles} from '../auth/roles.decorator';import {OrganizationsService} from './organizations.service';
+    2: @Controller('organizations') @Roles('owner')
+    3: export class OrganizationsController{
+    4:  constructor(private service:OrganizationsService){}
+    5:  @Get() list(){return this.service.list()}
+    6:  @Post() create(@Body() b:any,@Req() req:any){return this.service.create(b,this.actor(req))}
+    7:  @Post('memberships') add(@Body() b:any,@Req() req:any){return this.service.addMembership(b,this.actor(req))}
+    8:  @Get(':id/memberships') memberships(@Param('id') id:string){return this.service.membershipsFor(id)}
+    9:  @Get(':id/audit') audit(@Param('id') id:string,@Query('limit') limit?:string){return this.service.history(id,limit===undefined?100:Number(limit))}
+   10:  private actor(req:any){const u=req.user||{};return String(u.sub||u.email||u.username||'unknown').toLowerCase()}
+   11: }
+
+------------------------------------------------------------
+FILE: apps\api\src\organizations\organizations.module.ts
+SHA256: ECEC466DC5985A0702BFBF7E2D36A309B7B042CC2A1834833A7359A08972E656
+------------------------------------------------------------
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { Organization, OrganizationSchema } from './organization.schema';
+    4: import { OrganizationMembership, OrganizationMembershipSchema } from './organization-membership.schema';
+    5: import { OrganizationAudit, OrganizationAuditSchema } from './organization-audit.schema';
+    6: import { User, UserSchema } from '../auth/user.schema';
+    7: import { OrganizationsController } from './organizations.controller';
+    8: import { OrganizationAccessController } from './organization-access.controller';
+    9: import { OrganizationsService } from './organizations.service';
+   10: import { OrganizationAccessService } from './organization-access.service';
+   11: import { OrganizationRegistryWorkerService } from './organization-registry-worker.service';
+   12:
+   13: @Module({
+   14:   imports: [
+   15:     MongooseModule.forFeature([
+   16:       { name: Organization.name, schema: OrganizationSchema },
+   17:       { name: OrganizationMembership.name, schema: OrganizationMembershipSchema },
+   18:       { name: OrganizationAudit.name, schema: OrganizationAuditSchema },
+   19:       { name: User.name, schema: UserSchema },
+   20:     ]),
+   21:   ],
+   22:   controllers: [OrganizationsController, OrganizationAccessController],
+   23:   providers: [OrganizationsService, OrganizationAccessService, OrganizationRegistryWorkerService],
+   24:   exports: [OrganizationAccessService, OrganizationRegistryWorkerService],
+   25: })
+   26: export class OrganizationsModule {}
+
+------------------------------------------------------------
+FILE: apps\api\src\organizations\organizations.service.ts
+SHA256: FEBEB451EE7F3E6803E0B56B22A2A79282CD89DC0C4320A0E1E307F8FBF4C5C4
+------------------------------------------------------------
+    1: import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+    2: import { InjectModel } from '@nestjs/mongoose';
+    3: import { Model, Types } from 'mongoose';
+    4: import { Organization } from './organization.schema';
+    5: import { OrganizationMembership } from './organization-membership.schema';
+    6: import { OrganizationAudit } from './organization-audit.schema';
+    7: import { User } from '../auth/user.schema';
+    8:
+    9: @Injectable()
+   10: export class OrganizationsService {
+   11:   constructor(
+   12:     @InjectModel(Organization.name) private orgs: Model<Organization>,
+   13:     @InjectModel(OrganizationMembership.name) private memberships: Model<OrganizationMembership>,
+   14:     @InjectModel(OrganizationAudit.name) private audit: Model<OrganizationAudit>,
+   15:     @InjectModel(User.name) private users: Model<User>,
+   16:   ) {}
+   17:
+   18:   async list() {
+   19:     const items = await this.orgs.find({}).sort({ createdAt: -1 }).limit(500).lean();
+   20:     return {
+   21:       items,
+   22:       total: items.length,
+   23:       limit: 500,
+   24:       note: 'Registry view only; listing does not grant access to organization data.',
+   25:     };
+   26:   }
+   27:
+   28:   async create(b: any, actor: string) {
+   29:     const slug = String(b?.slug || '').trim().toLowerCase();
+   30:     const name = String(b?.name || '').trim();
+   31:     const reason = String(b?.reason || '').trim();
+   32:     const currency = String(b?.baseCurrency || 'UGX').trim().toUpperCase();
+   33:     const timezone = String(b?.timezone || 'Africa/Kampala').trim();
+   34:
+   35:     if (!/^[a-z0-9][a-z0-9-]{2,62}$/.test(slug))
+   36:       throw new BadRequestException('slug must be 3â€“63 lowercase letters, numbers, or hyphens');
+   37:     if (!name || name.length > 160)
+   38:       throw new BadRequestException('name is required (max 160 characters)');
+   39:     if (reason.length < 10 || reason.length > 1000)
+   40:       throw new BadRequestException('reason must contain 10â€“1000 characters');
+   41:     if (!/^[A-Z]{3}$/.test(currency))
+   42:       throw new BadRequestException('baseCurrency must be a 3-letter currency code');
+   43:
+   44:     try {
+   45:       const d = await this.orgs.create({
+   46:         slug,
+   47:         name,
+   48:         status: 'active',
+   49:         baseCurrency: currency,
+   50:         timezone,
+   51:         country: String(b?.country || 'Uganda').trim().slice(0, 80),
+   52:         createdBy: actor,
+   53:         recordVersion: 1,
+   54:       });
+   55:       await this.audit.create({
+   56:         organizationId: String(d._id),
+   57:         actor,
+   58:         action: 'organization_created',
+   59:         reason,
+   60:         details: { slug, name, currency, timezone },
+   61:       });
+   62:       return {
+   63:         organization: d.toObject(),
+   64:         note: 'No membership is granted automatically; a separate authorized membership grant is required.',
+   65:       };
+   66:     } catch (e: any) {
+   67:       if (e?.code === 11000) throw new ConflictException('Organization slug already exists');
+   68:       throw e;
+   69:     }
+   70:   }
+   71:
+   72:   async addMembership(b: any, actor: string) {
+   73:     const organizationId = String(b?.organizationId || '').trim();
+   74:     const userIdRaw = String(b?.userId || '').trim().toLowerCase();
+   75:     const role = String(b?.role || '');
+   76:     const reason = String(b?.reason || '').trim();
+   77:
+   78:     if (!organizationId || !userIdRaw)
+   79:       throw new BadRequestException('organizationId and userId are required');
+   80:
+   81:     // NEW: validate the userId is a valid Mongo ObjectId
+   82:     if (!Types.ObjectId.isValid(userIdRaw)) {
+   83:       throw new BadRequestException(
+   84:         'userId must be a valid 24-character Mongo ObjectId (not an email address)',
+   85:       );
+   86:     }
+   87:
+   88:     if (!['owner', 'admin', 'manager', 'field_worker', 'finance', 'viewer'].includes(role))
+   89:       throw new BadRequestException('Unsupported membership role');
+   90:     if (reason.length < 10 || reason.length > 1000)
+   91:       throw new BadRequestException('reason must contain 10â€“1000 characters');
+   92:
+   93:     // NEW: verify the organization exists and is active
+   94:     const org = await this.orgs.findById(organizationId).lean();
+   95:     if (!org) throw new NotFoundException('Organization not found');
+   96:     if (org.status !== 'active')
+   97:       throw new ConflictException('Organization is suspended');
+   98:
+   99:     // NEW: verify the target user actually exists
+  100:     const targetUser = await this.users.findById(userIdRaw).select('_id email active').lean();
+  101:     if (!targetUser) {
+  102:       throw new NotFoundException('User not found. Create the user account first via /api/auth/users.');
+  103:     }
+  104:     if (!targetUser.active) {
+  105:       throw new ConflictException('User account is deactivated.');
+  106:     }
+  107:
+  108:     try {
+  109:       const m = await this.memberships.create({
+  110:         organizationId,
+  111:         userId: userIdRaw,
+  112:         role,
+  113:         status: 'active',
+  114:         addedBy: actor,
+  115:       });
+  116:       await this.audit.create({
+  117:         organizationId,
+  118:         actor,
+  119:         action: 'membership_added',
+  120:         reason,
+  121:         details: { userId: userIdRaw, role, membershipId: String(m._id) },
+  122:       });
+  123:       return m.toObject();
+  124:     } catch (e: any) {
+  125:       if (e?.code === 11000) throw new ConflictException('Membership already exists');
+  126:       throw e;
+  127:     }
+  128:   }
+  129:
+  130:   async membershipsFor(id: string) {
+  131:     if (!(await this.orgs.findById(id).lean()))
+  132:       throw new NotFoundException('Organization not found');
+  133:     const items = await this.memberships
+  134:       .find({ organizationId: id })
+  135:       .sort({ createdAt: -1 })
+  136:       .limit(1000)
+  137:       .lean();
+  138:     return { organizationId: id, items, total: items.length };
+  139:   }
+  140:
+  141:   async history(id: string, limit = 100) {
+  142:     if (!(await this.orgs.findById(id).lean()))
+  143:       throw new NotFoundException('Organization not found');
+  144:     return this.audit
+  145:       .find({ organizationId: id })
+  146:       .sort({ createdAt: -1 })
+  147:       .limit(Math.max(1, Math.min(500, Math.floor(Number(limit) || 100))))
+  148:       .lean();
+  149:   }
+  150: }
+
+------------------------------------------------------------
+FILE: apps\api\src\organizations\organization-scope.ts
+SHA256: 593D37B2148907BA19BE5CFA9179BA0E648B0F1F8AA57014AC3DD8CF24E2B694
+------------------------------------------------------------
+    1: /**
+    2:  * Helpers for consistently applying organization scoping to Mongo queries.
+    3:  *
+    4:  * Adoption guidance:
+    5:  * - Use organizationFilter(context, filters) for reads and updates.
+    6:  * - Use organizationDocument(context, payload) for creates.
+    7:  * - Do not spread user-provided objects after organizationId; that could
+    8:  *   override the trusted tenant ID.
+    9:  * - These helpers are not a substitute for membership resolution or tests.
+   10:  */
+   11: import {
+   12:   OrganizationContext,
+   13:   requireOrganizationContext,
+   14: } from './organization-context';
+   15:
+   16: export type OrganizationFilter = Record<string, unknown> & { organizationId: string };
+   17:
+   18: export function organizationFilter(
+   19:   rawContext: OrganizationContext | undefined | null,
+   20:   filters: Record<string, unknown> = {},
+   21: ): OrganizationFilter {
+   22:   const context = requireOrganizationContext(rawContext);
+   23:   const { organizationId: _untrustedOrganizationId, ...safeFilters } = filters;
+   24:   return { ...safeFilters, organizationId: context.organizationId };
+   25: }
+   26:
+   27: export function organizationDocument<T extends Record<string, unknown>>(
+   28:   rawContext: OrganizationContext | undefined | null,
+   29:   payload: T,
+   30: ): T & { organizationId: string; createdBy: string } {
+   31:   const context = requireOrganizationContext(rawContext);
+   32:   const { organizationId: _untrustedOrganizationId, createdBy: _untrustedCreatedBy, ...safePayload } = payload;
+   33:   return {
+   34:     ...safePayload,
+   35:     organizationId: context.organizationId,
+   36:     createdBy: context.userId,
+   37:   } as T & { organizationId: string; createdBy: string };
+   38: }
+
+------------------------------------------------------------
+FILE: apps\api\src\organizations\tenant-operation-authorization.controller.spec.ts
+SHA256: 68BA2AFAC162BEFD21C6AC61471EACEF85B842752EC36709C7655512537C964A
+------------------------------------------------------------
+    1: import { BadRequestException, ForbiddenException } from '@nestjs/common';
+    2: import { ProcurementController } from '../procurement/procurement.controller';
+    3: import { WorkforceController } from '../workforce/workforce.controller';
+    4: import { MaintenanceController } from '../maintenance/maintenance.controller';
+    5: import { RegistryPersistenceController } from '../registry-persistence/registry-persistence.controller';
+    6:
+    7: describe('Tenant operation authorization controllers', () => {
+    8:   const requestedOrgId = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+    9:   const canonicalOrgId = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+   10:   const userId = '111111111111111111111111';
+   11:
+   12:   const req: any = {
+   13:     user: {
+   14:       sub: userId,
+   15:       email: 'owner@example.com',
+   16:       role: 'owner',
+   17:     },
+   18:   };
+   19:
+   20:   const context = {
+   21:     organizationId: canonicalOrgId,
+   22:     userId,
+   23:     roles: ['owner'],
+   24:   };
+   25:
+   26:   const makeService = (names: string[]) =>
+   27:     names.reduce((result: any, name) => {
+   28:       result[name] = jest.fn().mockResolvedValue({});
+   29:       return result;
+   30:     }, {});
+   31:
+   32:   const makeAccess = () => ({
+   33:     resolveContext: jest.fn().mockResolvedValue(context),
+   34:   });
+   35:
+   36:   async function verifyEndpointMatrix(
+   37:     access: any,
+   38:     service: any,
+   39:     endpoints: Array<{
+   40:       name: string;
+   41:       serviceMethod: string;
+   42:       organizationArgumentIndex: number;
+   43:       invoke: () => Promise<any>;
+   44:     }>,
+   45:   ) {
+   46:     for (const endpoint of endpoints) {
+   47:       jest.clearAllMocks();
+   48:
+   49:       await endpoint.invoke();
+   50:
+   51:       expect(access.resolveContext).toHaveBeenCalledTimes(1);
+   52:       expect(access.resolveContext).toHaveBeenCalledWith(
+   53:         userId,
+   54:         requestedOrgId,
+   55:       );
+   56:
+   57:       const calls = service[endpoint.serviceMethod].mock.calls;
+   58:       expect(calls).toHaveLength(1);
+   59:       expect(calls[0][endpoint.organizationArgumentIndex]).toBe(
+   60:         canonicalOrgId,
+   61:       );
+   62:     }
+   63:   }
+   64:
+   65:   describe('ProcurementController', () => {
+   66:     let service: any;
+   67:     let access: any;
+   68:     let controller: ProcurementController;
+   69:
+   70:     beforeEach(() => {
+   71:       service = makeService([
+   72:         'dashboard',
+   73:         'listSuppliers',
+   74:         'createSupplier',
+   75:         'updateSupplier',
+   76:         'listRequests',
+   77:         'createRequest',
+   78:         'updateRequest',
+   79:         'listOrders',
+   80:         'createOrder',
+   81:         'updateOrder',
+   82:         'listReceipts',
+   83:         'createReceipt',
+   84:       ]);
+   85:       access = makeAccess();
+   86:       controller = new ProcurementController(service, access);
+   87:     });
+   88:
+   89:     it('resolves membership for all 12 operations and forwards the canonical organization ID', async () => {
+   90:       const body = { name: 'Test' };
+   91:       const endpoints = [
+   92:         { name: 'dashboard', serviceMethod: 'dashboard', organizationArgumentIndex: 0, invoke: () => controller.dashboard(req, requestedOrgId) },
+   93:         { name: 'suppliers', serviceMethod: 'listSuppliers', organizationArgumentIndex: 1, invoke: () => controller.suppliers(req, {}, requestedOrgId) },
+   94:         { name: 'createSupplier', serviceMethod: 'createSupplier', organizationArgumentIndex: 2, invoke: () => controller.createSupplier(body, req, requestedOrgId) },
+   95:         { name: 'updateSupplier', serviceMethod: 'updateSupplier', organizationArgumentIndex: 2, invoke: () => controller.updateSupplier('id-1', body, req, requestedOrgId) },
+   96:         { name: 'requests', serviceMethod: 'listRequests', organizationArgumentIndex: 0, invoke: () => controller.requests(req, requestedOrgId) },
+   97:         { name: 'createRequest', serviceMethod: 'createRequest', organizationArgumentIndex: 2, invoke: () => controller.createRequest(body, req, requestedOrgId) },
+   98:         { name: 'updateRequest', serviceMethod: 'updateRequest', organizationArgumentIndex: 2, invoke: () => controller.updateRequest('id-1', body, req, requestedOrgId) },
+   99:         { name: 'orders', serviceMethod: 'listOrders', organizationArgumentIndex: 0, invoke: () => controller.orders(req, requestedOrgId) },
+  100:         { name: 'createOrder', serviceMethod: 'createOrder', organizationArgumentIndex: 2, invoke: () => controller.createOrder(body, req, requestedOrgId) },
+  101:         { name: 'updateOrder', serviceMethod: 'updateOrder', organizationArgumentIndex: 2, invoke: () => controller.updateOrder('id-1', body, req, requestedOrgId) },
+  102:         { name: 'receipts', serviceMethod: 'listReceipts', organizationArgumentIndex: 1, invoke: () => controller.receipts(req, 'order-1', requestedOrgId) },
+  103:         { name: 'createReceipt', serviceMethod: 'createReceipt', organizationArgumentIndex: 2, invoke: () => controller.createReceipt(body, req, requestedOrgId) },
+  104:       ];
+  105:
+  106:       await verifyEndpointMatrix(access, service, endpoints);
+  107:     });
+  108:
+  109:     it('rejects a missing organization header before calling the service', async () => {
+  110:       await expect(controller.dashboard(req, undefined)).rejects.toThrow(BadRequestException);
+  111:       expect(access.resolveContext).not.toHaveBeenCalled();
+  112:       expect(service.dashboard).not.toHaveBeenCalled();
+  113:     });
+  114:
+  115:     it('does not call the service when membership is rejected', async () => {
+  116:       access.resolveContext.mockRejectedValue(new ForbiddenException());
+  117:
+  118:       await expect(controller.createOrder({}, req, requestedOrgId)).rejects.toThrow(ForbiddenException);
+  119:
+  120:       expect(service.createOrder).not.toHaveBeenCalled();
+  121:     });
+  122:   });
+  123:
+  124:   describe('WorkforceController', () => {
+  125:     let service: any;
+  126:     let access: any;
+  127:     let controller: WorkforceController;
+  128:
+  129:     beforeEach(() => {
+  130:       service = makeService([
+  131:         'dashboard',
+  132:         'listWorkers',
+  133:         'createWorker',
+  134:         'listTasks',
+  135:         'createTask',
+  136:         'updateTask',
+  137:         'listEntries',
+  138:         'createEntry',
+  139:       ]);
+  140:       access = makeAccess();
+  141:       controller = new WorkforceController(service, access);
+  142:     });
+  143:
+  144:     it('resolves membership for all 8 operations and forwards the canonical organization ID', async () => {
+  145:       const body = { name: 'Test' };
+  146:       const endpoints = [
+  147:         { name: 'dashboard', serviceMethod: 'dashboard', organizationArgumentIndex: 0, invoke: () => controller.dashboard(req, requestedOrgId) },
+  148:         { name: 'workers', serviceMethod: 'listWorkers', organizationArgumentIndex: 0, invoke: () => controller.workers(req, requestedOrgId) },
+  149:         { name: 'createWorker', serviceMethod: 'createWorker', organizationArgumentIndex: 2, invoke: () => controller.createWorker(body, req, requestedOrgId) },
+  150:         { name: 'tasks', serviceMethod: 'listTasks', organizationArgumentIndex: 0, invoke: () => controller.tasks(req, requestedOrgId) },
+  151:         { name: 'createTask', serviceMethod: 'createTask', organizationArgumentIndex: 2, invoke: () => controller.createTask(body, req, requestedOrgId) },
+  152:         { name: 'updateTask', serviceMethod: 'updateTask', organizationArgumentIndex: 3, invoke: () => controller.updateTask('task-1', body, req, requestedOrgId) },
+  153:         { name: 'entries', serviceMethod: 'listEntries', organizationArgumentIndex: 0, invoke: () => controller.entries(req, 'task-1', requestedOrgId) },
+  154:         { name: 'createEntry', serviceMethod: 'createEntry', organizationArgumentIndex: 2, invoke: () => controller.createEntry(body, req, requestedOrgId) },
+  155:       ];
+  156:
+  157:       await verifyEndpointMatrix(access, service, endpoints);
+  158:     });
+  159:
+  160:     it('rejects a missing organization header before calling the service', async () => {
+  161:       await expect(controller.workers(req, undefined)).rejects.toThrow(BadRequestException);
+  162:       expect(access.resolveContext).not.toHaveBeenCalled();
+  163:       expect(service.listWorkers).not.toHaveBeenCalled();
+  164:     });
+  165:
+  166:     it('does not call the service when membership is rejected', async () => {
+  167:       access.resolveContext.mockRejectedValue(new ForbiddenException());
+  168:
+  169:       await expect(controller.createTask({}, req, requestedOrgId)).rejects.toThrow(ForbiddenException);
+  170:
+  171:       expect(service.createTask).not.toHaveBeenCalled();
+  172:     });
+  173:   });
+  174:
+  175:   describe('MaintenanceController', () => {
+  176:     let service: any;
+  177:     let access: any;
+  178:     let controller: MaintenanceController;
+  179:
+  180:     beforeEach(() => {
+  181:       service = makeService([
+  182:         'dashboard',
+  183:         'listAssets',
+  184:         'createAsset',
+  185:         'updateAsset',
+  186:         'listRecords',
+  187:         'createRecord',
+  188:         'updateRecord',
+  189:         'listParts',
+  190:         'createPart',
+  191:         'adjustPart',
+  192:       ]);
+  193:       access = makeAccess();
+  194:       controller = new MaintenanceController(service, access);
+  195:     });
+  196:
+  197:     it('resolves membership for all 10 operations and forwards the canonical organization ID', async () => {
+  198:       const body = { name: 'Test' };
+  199:       const endpoints = [
+  200:         { name: 'dashboard', serviceMethod: 'dashboard', organizationArgumentIndex: 0, invoke: () => controller.dashboard(req, requestedOrgId) },
+  201:         { name: 'assets', serviceMethod: 'listAssets', organizationArgumentIndex: 0, invoke: () => controller.assets(req, {}, requestedOrgId) },
+  202:         { name: 'createAsset', serviceMethod: 'createAsset', organizationArgumentIndex: 2, invoke: () => controller.createAsset(body, req, requestedOrgId) },
+  203:         { name: 'updateAsset', serviceMethod: 'updateAsset', organizationArgumentIndex: 2, invoke: () => controller.updateAsset('asset-1', body, req, requestedOrgId) },
+  204:         { name: 'records', serviceMethod: 'listRecords', organizationArgumentIndex: 0, invoke: () => controller.records(req, 'asset-1', requestedOrgId) },
+  205:         { name: 'createRecord', serviceMethod: 'createRecord', organizationArgumentIndex: 2, invoke: () => controller.createRecord(body, req, requestedOrgId) },
+  206:         { name: 'updateRecord', serviceMethod: 'updateRecord', organizationArgumentIndex: 3, invoke: () => controller.updateRecord('record-1', body, req, requestedOrgId) },
+  207:         { name: 'parts', serviceMethod: 'listParts', organizationArgumentIndex: 0, invoke: () => controller.parts(req, requestedOrgId) },
+  208:         { name: 'createPart', serviceMethod: 'createPart', organizationArgumentIndex: 2, invoke: () => controller.createPart(body, req, requestedOrgId) },
+  209:         { name: 'adjustPart', serviceMethod: 'adjustPart', organizationArgumentIndex: 3, invoke: () => controller.adjustPart('part-1', body, req, requestedOrgId) },
+  210:       ];
+  211:
+  212:       await verifyEndpointMatrix(access, service, endpoints);
+  213:     });
+  214:
+  215:     it('rejects a missing organization header before calling the service', async () => {
+  216:       await expect(controller.parts(req, undefined)).rejects.toThrow(BadRequestException);
+  217:       expect(access.resolveContext).not.toHaveBeenCalled();
+  218:       expect(service.listParts).not.toHaveBeenCalled();
+  219:     });
+  220:
+  221:     it('does not call the service when membership is rejected', async () => {
+  222:       access.resolveContext.mockRejectedValue(new ForbiddenException());
+  223:
+  224:       await expect(controller.createAsset({}, req, requestedOrgId)).rejects.toThrow(ForbiddenException);
+  225:
+  226:       expect(service.createAsset).not.toHaveBeenCalled();
+  227:     });
+  228:   });
+  229:
+  230:   describe('RegistryPersistenceController', () => {
+  231:     let service: any;
+  232:     let access: any;
+  233:     let controller: RegistryPersistenceController;
+  234:
+  235:     beforeEach(() => {
+  236:       service = makeService(['commit']);
+  237:       access = makeAccess();
+  238:       controller = new RegistryPersistenceController(service, access);
+  239:     });
+  240:
+  241:     it('resolves active membership and forwards the canonical organization ID', async () => {
+  242:       const body: any = { batchId: 'batch-1' };
+  243:
+  244:       await controller.commit(req, requestedOrgId, body);
+  245:
+  246:       expect(access.resolveContext).toHaveBeenCalledWith(userId, requestedOrgId);
+  247:       expect(service.commit).toHaveBeenCalledWith(canonicalOrgId, body);
+  248:     });
+  249:
+  250:     it('rejects a missing organization header before calling the service', async () => {
+  251:       await expect(controller.commit(req, undefined, {} as any)).rejects.toThrow(BadRequestException);
+  252:       expect(access.resolveContext).not.toHaveBeenCalled();
+  253:       expect(service.commit).not.toHaveBeenCalled();
+  254:     });
+  255:
+  256:     it('does not commit when membership is rejected', async () => {
+  257:       access.resolveContext.mockRejectedValue(new ForbiddenException());
+  258:
+  259:       await expect(controller.commit(req, requestedOrgId, {} as any)).rejects.toThrow(ForbiddenException);
+  260:
+  261:       expect(service.commit).not.toHaveBeenCalled();
+  262:     });
+  263:   });
+  264: });
+
+============================================================
+MODULE: apps/api/src/auth
+============================================================
+TypeScript files: 9
+
+------------------------------------------------------------
+FILE: apps\api\src\auth\auth.controller.ts
+SHA256: 00DAD67A6C5FE28CD883EADD5EBA969794F5D2D0F8AAB3BCCB76B55BD887476D
+------------------------------------------------------------
+    1: import {Body,Controller,Get,Post,Req,UnauthorizedException,ForbiddenException} from '@nestjs/common';
+    2: import {InjectModel} from '@nestjs/mongoose';
+    3: import {Model} from 'mongoose';
+    4: import {JwtService} from '@nestjs/jwt';
+    5: import * as bcrypt from 'bcryptjs';
+    6: import {User} from './user.schema';
+    7: import {Public,Roles} from './roles.decorator';
+    8: @Controller('auth')
+    9: export class AuthController {
+   10:  constructor(@InjectModel(User.name) private users:Model<User>,private jwt:JwtService){}
+   11:  @Public() @Post('setup-owner') async setup(@Body() body:{email?:string;password?:string;setupKey?:string}){
+   12:   if(!process.env.OWNER_SETUP_KEY||body.setupKey!==process.env.OWNER_SETUP_KEY)throw new ForbiddenException('Owner setup key is not valid');
+   13:   if(await this.users.countDocuments({})>0)throw new ForbiddenException('Setup is already complete');
+   14:   const email=String(body.email||'').trim().toLowerCase(),password=String(body.password||'');
+   15:   if(!email.includes('@')||password.length<12)throw new UnauthorizedException('Use a valid email and a password of at least 12 characters');
+   16:   const user=await this.users.create({email,passwordHash:await bcrypt.hash(password,12),role:'owner',active:true});
+   17:   return this.issue(user);
+   18:  }
+   19:  @Public() @Post('login') async login(@Body() body:{email?:string;password?:string}){
+   20:   const user=await this.users.findOne({email:String(body.email||'').trim().toLowerCase(),active:true}).select('+passwordHash');
+   21:   if(!user||!await bcrypt.compare(String(body.password||''),user.passwordHash))throw new UnauthorizedException('Email or password is incorrect');
+   22:   return this.issue(user);
+   23:  }
+   24:  @Post('users') @Roles('owner') async createWorker(@Body() body:{email?:string;password?:string;role?:string}){
+   25:   const email=String(body.email||'').trim().toLowerCase(),password=String(body.password||'');
+   26:   if(!email.includes('@')||password.length<12)throw new UnauthorizedException('Use a valid email and a password of at least 12 characters');
+   27:   const role=body.role==='owner'?'owner':'field_worker';
+   28:   const user=await this.users.create({email,passwordHash:await bcrypt.hash(password,12),role,active:true});
+   29:   return {id:(user as any)._id,email:user.email,role:user.role,active:user.active};
+   30:  }
+   31:  @Get('me') me(@Req() req:any){return {id:req.user.sub,email:req.user.email,role:req.user.role};}
+   32:  private issue(user:any){const payload={sub:String(user._id),email:user.email,role:user.role};return {accessToken:this.jwt.sign(payload),user:{id:payload.sub,email:user.email,role:user.role}};}
+   33: }
+
+------------------------------------------------------------
+FILE: apps\api\src\auth\auth.module.ts
+SHA256: 021180C257D0C1C54839D7E33544A8FB447FBF1C7B240C51146ACD5C6E61CFAC
+------------------------------------------------------------
+    1: import {Module} from '@nestjs/common';
+    2: import {MongooseModule} from '@nestjs/mongoose';
+    3: import {JwtModule} from '@nestjs/jwt';
+    4: import {APP_GUARD} from '@nestjs/core';
+    5: import {User,UserSchema} from './user.schema';
+    6: import {AuthController} from './auth.controller';
+    7: import {AuthGuard} from './roles.guard';
+    8: import {resolveJwtSecret} from './jwt-secret-policy';
+    9: @Module({imports:[MongooseModule.forFeature([{name:User.name,schema:UserSchema}]),JwtModule.register({secret:resolveJwtSecret(process.env),signOptions:{expiresIn:'8h'}})],controllers:[AuthController],providers:[AuthGuard,{provide:APP_GUARD,useClass:AuthGuard}],exports:[JwtModule]})
+   10: export class AuthModule{}
+
+------------------------------------------------------------
+FILE: apps\api\src\auth\guards\jwt-auth.guard.ts
+SHA256: E18E097B02F506225A8B5773BE646682013650579F84ECE2E164A6580FC7A337
+------------------------------------------------------------
+    1: export { JwtAuthGuard } from '../jwt-auth.guard';
+
+------------------------------------------------------------
+FILE: apps\api\src\auth\jwt-auth.guard.ts
+SHA256: 297C97E7FF9216C99D0882D2245726AFB4848894AFF92B3EFABD32D8A6B52A69
+------------------------------------------------------------
+    1: import { Injectable } from '@nestjs/common';
+    2: import { AuthGuard } from '@nestjs/passport';
+    3:
+    4: @Injectable()
+    5: export class JwtAuthGuard extends AuthGuard('jwt') {}
+
+------------------------------------------------------------
+FILE: apps\api\src\auth\jwt-secret-policy.d.ts
+SHA256: B1D8FE0962B78554B08A03067245B7CF9549E05623A03A84B1F6EA531B7D974B
+------------------------------------------------------------
+    1: export function resolveJwtSecret(env?: NodeJS.ProcessEnv | Record<string, string | undefined>): string;
+
+------------------------------------------------------------
+FILE: apps\api\src\auth\jwt-secret-policy.ts
+SHA256: 27AD13ADF60D100F573856B19324B01FE1CB8EF50CCE63A5E9DC40C34B1DAFEE
+------------------------------------------------------------
+    1: const PLACEHOLDERS = new Set([
+    2:   'secret',
+    3:   'changeme',
+    4:   'change-me',
+    5:   'password',
+    6:   'jwt_secret',
+    7:   'your-secret',
+    8:   'your_jwt_secret',
+    9:   'development-secret',
+   10:   'test-secret',
+   11: ]);
+   12:
+   13: /**
+   14:  * Resolve a signing secret before Nest registers JwtModule.
+   15:  * Never invent a fallback.
+   16:  */
+   17: export function resolveJwtSecret(
+   18:   env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env,
+   19: ): string {
+   20:   const secret =
+   21:     typeof env.JWT_SECRET === 'string' ? env.JWT_SECRET.trim() : '';
+   22:
+   23:   const environment = String(env.NODE_ENV || 'development')
+   24:     .trim()
+   25:     .toLowerCase();
+   26:
+   27:   if (!secret) {
+   28:     throw new Error(
+   29:       'JWT_SECRET must be configured before the API can start.',
+   30:     );
+   31:   }
+   32:
+   33:   if (PLACEHOLDERS.has(secret.toLowerCase())) {
+   34:     throw new Error(
+   35:       'JWT_SECRET uses a known placeholder value; configure a unique secret.',
+   36:     );
+   37:   }
+   38:
+   39:   if (environment === 'production' && secret.length < 32) {
+   40:     throw new Error(
+   41:       'Production JWT_SECRET must contain at least 32 characters.',
+   42:     );
+   43:   }
+   44:
+   45:   if (environment === 'production' && /^(.)\1+$/.test(secret)) {
+   46:     throw new Error(
+   47:       'Production JWT_SECRET must not be a repeated-character value.',
+   48:     );
+   49:   }
+   50:
+   51:   return secret;
+   52: }
+
+------------------------------------------------------------
+FILE: apps\api\src\auth\roles.decorator.ts
+SHA256: 21B0F97D04D7F2DBA271F8B42EAE9C8853BC28D445894A80EFEEA7A5D6A32026
+------------------------------------------------------------
+    1: import {SetMetadata} from '@nestjs/common';
+    2: export const IS_PUBLIC_KEY='isPublic';
+    3: export const Public=()=>SetMetadata(IS_PUBLIC_KEY,true);
+    4: export const ROLES_KEY='roles';
+    5: export const Roles=(...roles:string[])=>SetMetadata(ROLES_KEY,roles);
+
+------------------------------------------------------------
+FILE: apps\api\src\auth\roles.guard.ts
+SHA256: 4BA196D968D6EDD88E73168449B620061200D72B600D65FC859820E5620E4EA2
+------------------------------------------------------------
+    1:
+    2: import {
+    3:   CanActivate,
+    4:   ExecutionContext,
+    5:   ForbiddenException,
+    6:   Injectable,
+    7:   UnauthorizedException,
+    8: } from '@nestjs/common';
+    9: import { InjectModel } from '@nestjs/mongoose';
+   10: import { Reflector } from '@nestjs/core';
+   11: import { JwtService } from '@nestjs/jwt';
+   12: import { Model } from 'mongoose';
+   13: import { IS_PUBLIC_KEY, ROLES_KEY } from './roles.decorator';
+   14: import { User } from './user.schema';
+   15:
+   16: @Injectable()
+   17: export class AuthGuard implements CanActivate {
+   18:   constructor(
+   19:     private readonly jwt: JwtService,
+   20:     private readonly reflector: Reflector,
+   21:     @InjectModel(User.name)
+   22:     private readonly users: Model<User>,
+   23:   ) {}
+   24:
+   25:   async canActivate(ctx: ExecutionContext): Promise<boolean> {
+   26:     const isPublic = this.reflector.getAllAndOverride<boolean>(
+   27:       IS_PUBLIC_KEY,
+   28:       [ctx.getHandler(), ctx.getClass()],
+   29:     );
+   30:
+   31:     if (isPublic) {
+   32:       return true;
+   33:     }
+   34:
+   35:     const req = ctx.switchToHttp().getRequest();
+   36:     const authorization = req.headers?.authorization;
+   37:
+   38:     if (typeof authorization !== 'string') {
+   39:       throw new UnauthorizedException('Sign in required');
+   40:     }
+   41:
+   42:     const bearerMatch = /^Bearer\s+(\S+)$/i.exec(authorization.trim());
+   43:
+   44:     if (!bearerMatch) {
+   45:       throw new UnauthorizedException('Sign in required');
+   46:     }
+   47:
+   48:     const token = bearerMatch[1];
+   49:
+   50:     let claims: Record<string, unknown>;
+   51:
+   52:     try {
+   53:       claims = await this.jwt.verifyAsync<Record<string, unknown>>(token);
+   54:     } catch {
+   55:       throw new UnauthorizedException('Invalid or expired session');
+   56:     }
+   57:
+   58:     const subject = claims.sub;
+   59:
+   60:     if (
+   61:       typeof subject !== 'string' ||
+   62:       !/^[a-fA-F0-9]{24}$/.test(subject)
+   63:     ) {
+   64:       throw new UnauthorizedException('Invalid or expired session');
+   65:     }
+   66:
+   67:     // The database is authoritative for current account status and role.
+   68:     // Database failures intentionally propagate rather than being
+   69:     // incorrectly reported as invalid JWTs.
+   70:     const account = await this.users
+   71:       .findById(subject)
+   72:       .select('_id email role active')
+   73:       .exec();
+   74:
+   75:     if (!account || account.active !== true) {
+   76:       throw new UnauthorizedException('Account is unavailable');
+   77:     }
+   78:
+   79:     req.user = {
+   80:       ...claims,
+   81:       sub: String(account._id),
+   82:       email: account.email,
+   83:       role: account.role,
+   84:     };
+   85:
+   86:     const roles = this.reflector.getAllAndOverride<string[]>(
+   87:       ROLES_KEY,
+   88:       [ctx.getHandler(), ctx.getClass()],
+   89:     );
+   90:
+   91:     if (roles?.length && !roles.includes(account.role)) {
+   92:       throw new ForbiddenException(
+   93:         'Your account cannot access this action',
+   94:       );
+   95:     }
+   96:
+   97:     return true;
+   98:   }
+   99: }
+  100:
+  101: export { AuthGuard as RolesGuard };
+
+------------------------------------------------------------
+FILE: apps\api\src\auth\user.schema.ts
+SHA256: 8945C5F2F1381112B6AA638F42E4404C985DAE2A3A111BC554293672E8007B4F
+------------------------------------------------------------
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    2: import { HydratedDocument } from 'mongoose';
+    3: export type UserDocument = HydratedDocument<User>;
+    4: @Schema({timestamps:true})
+    5: export class User {
+    6:  @Prop({required:true,unique:true,lowercase:true,trim:true}) email!:string;
+    7:  @Prop({required:true,select:false}) passwordHash!:string;
+    8:  @Prop({required:true,enum:['owner','field_worker'],default:'field_worker'}) role!:string;
+    9:  @Prop({required:true,default:true}) active!:boolean;
+   10: }
+   11: export const UserSchema=SchemaFactory.createForClass(User);
+
+========== TENANT FIELD AND QUERY INVENTORY ==========
+
+--- apps/api/src/financial-reconciliation | Pattern: organizationId ---
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:10: organizationId: '6aec29f09b731c98872ca3d6',
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:41: controller.list(undefined, { user: {} }, context.organizationId),
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:60: await controller.list('2026-11', req, context.organizationId);
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:64: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:76: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:81: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:89: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:94: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:101: await controller.create(dto as any, req, context.organizationId);
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:111: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:128: controller.list(undefined, req, context.organizationId),
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:144: controller.list(undefined, req, context.organizationId),
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts:26: private async context(req: any, organizationId?: string) {
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts:32: if (!organizationId) {
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts:36: return requireFinanceOrganizationAccess(await this.organizationAccess.resolveContext(String(userId), organizationId));
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts:43: @Headers('x-organization-id') organizationId?: string,
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts:45: return this.service.list(month, await this.context(req, organizationId));
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts:52: @Headers('x-organization-id') organizationId?: string,
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts:54: return this.service.create(dto, req.user, await this.context(req, organizationId));
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts:62: @Headers('x-organization-id') organizationId?: string,
+apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts:64: return this.service.review(id, req.user, notes, await this.context(req, organizationId));
+apps\api\src\financial-reconciliation\financial-reconciliation.schema.ts:5: @Prop({ required: true, index: true, trim: true }) organizationId!: string;
+apps\api\src\financial-reconciliation\financial-reconciliation.schema.ts:36: organizationId: 1,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:18: organizationId: '6aec29f09b731c98872ca3d6',
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:84: organizationId: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:103: organizationId: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:177: organizationId: 'untrusted-organization',
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:189: organizationId: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:196: expect(transactionFilter.organizationId).toBe(context.organizationId);
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:209: expect(documents[0].organizationId).toBe(context.organizationId);
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:224: tenantId: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:232: organizationId: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:299: organizationId: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:316: tenantId: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:324: organizationId: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:174: organizationId: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:188: tenantId: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:196: organizationId: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:249: tenantId: context.organizationId,
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:257: organizationId: context.organizationId,
+
+--- apps/api/src/financial-reconciliation | Pattern: organizationFilter ---
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:15: import { organizationFilter } from '../organizations/organization-scope';
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:85: .find(organizationFilter(context, month ? { month } : {}))
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:136: .findOne(organizationFilter(context, {
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:150: .find(organizationFilter(context, {
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:223: .findOne(organizationFilter(context, { _id: id }))
+
+--- apps/api/src/financial-reconciliation | Pattern: organizationDocument ---
+
+--- apps/api/src/financial-reconciliation | Pattern: findOne\( ---
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:136: .findOne(organizationFilter(context, {
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:223: .findOne(organizationFilter(context, { _id: id }))
+
+--- apps/api/src/financial-reconciliation | Pattern: findById\( ---
+
+--- apps/api/src/financial-reconciliation | Pattern: \.find\( ---
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:85: .find(organizationFilter(context, month ? { month } : {}))
+apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:150: .find(organizationFilter(context, {
+
+--- apps/api/src/financial-reconciliation | Pattern: updateOne\( ---
+
+--- apps/api/src/financial-reconciliation | Pattern: findOneAndUpdate\( ---
+
+--- apps/api/src/financial-reconciliation | Pattern: deleteOne\( ---
+
+--- apps/api/src/financial-reconciliation | Pattern: deleteMany\( ---
+
+--- apps/api/src/financial-escalations | Pattern: organizationId ---
+
+--- apps/api/src/financial-escalations | Pattern: organizationFilter ---
+
+--- apps/api/src/financial-escalations | Pattern: organizationDocument ---
+
+--- apps/api/src/financial-escalations | Pattern: findOne\( ---
+apps\api\src\financial-escalations\financial-escalations.service.ts:33: const existing = await this.escalations.findOne({ sourceType, sourceReference });
+apps\api\src\financial-escalations\financial-escalations.service.ts:83: const doc = await this.escalations.findOne({ escalationId: id });
+
+--- apps/api/src/financial-escalations | Pattern: findById\( ---
+
+--- apps/api/src/financial-escalations | Pattern: \.find\( ---
+apps\api\src\financial-escalations\financial-escalations.service.ts:29: return this.escalations.find(query).sort({ priority: -1, dueDate: 1, createdAt: -1 }).limit(1000).lean();
+apps\api\src\financial-escalations\financial-escalations.service.ts:53: this.investigations.find({ month, status: { $nin: ['Resolved','Closed - reviewed'] } }).limit(1000).lean(),
+apps\api\src\financial-escalations\financial-escalations.service.ts:54: this.actions.find({ month, status: { $ne: 'Completed' } }).limit(1000).lean(),
+apps\api\src\financial-escalations\financial-escalations.service.ts:55: this.evidence.find({ month, reviewStatus: { $in: ['Rejected','Needs more information'] } }).limit(1000).lean(),
+apps\api\src\financial-escalations\financial-escalations.service.ts:56: this.reconciliations.find({ month, $or: [{ status: { $ne: 'Matched' } }, { reviewed: { $ne: true } }] }).limit(500).lean(),
+
+--- apps/api/src/financial-escalations | Pattern: updateOne\( ---
+
+--- apps/api/src/financial-escalations | Pattern: findOneAndUpdate\( ---
+
+--- apps/api/src/financial-escalations | Pattern: deleteOne\( ---
+
+--- apps/api/src/financial-escalations | Pattern: deleteMany\( ---
+
+--- apps/api/src/capital-spend-verification | Pattern: organizationId ---
+
+--- apps/api/src/capital-spend-verification | Pattern: organizationFilter ---
+
+--- apps/api/src/capital-spend-verification | Pattern: organizationDocument ---
+
+--- apps/api/src/capital-spend-verification | Pattern: findOne\( ---
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:184: if(await this.spends.findOne({spendCode:dto.spendCode.trim()}).lean())throw new BadRequestException('Spend code already exists.');
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:270: if(await this.spends.findOne({spendCode:reversalCode}).lean())throw new ConflictException('Reversal code already exists.');
+
+--- apps/api/src/capital-spend-verification | Pattern: findById\( ---
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:181: const proposal:any=await this.proposals.findById(dto.proposalId).lean();
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:190: const row:any=await this.spends.findById(id);
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:196: const proposal:any=await this.proposals.findById(row.proposalId).lean();
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:225: const row:any=await this.spends.findById(id);
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:246: const row:any=await this.spends.findById(id);
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:259: const original:any=await this.spends.findById(id);
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:271: const proposal:any=await this.proposals.findById(original.proposalId);
+
+--- apps/api/src/capital-spend-verification | Pattern: \.find\( ---
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:20: this.spends.find().sort({createdAt: 1, _id: 1}).limit(1001).lean(),
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:21: this.proposals.find().sort({createdAt: 1, _id: 1}).limit(501).lean(),
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:165: this.spends.find().sort({spendDate:-1,createdAt:-1}).limit(1000).lean(),
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:166: this.proposals.find().sort({createdAt:-1}).limit(500).lean(),
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:202: const priorRows:any[]=await this.spends.find({proposalId:row.proposalId,status:'verified'}).select({amountUgx:1}).lean();
+
+--- apps/api/src/capital-spend-verification | Pattern: updateOne\( ---
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:204: await this.proposals.updateOne(
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:290: await this.proposals.updateOne({_id:proposal._id},{$inc:{verifiedSpendUgx:Number(original.amountUgx)}});
+
+--- apps/api/src/capital-spend-verification | Pattern: findOneAndUpdate\( ---
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:212: const reserved:any=await this.proposals.findOneAndUpdate(
+apps\api\src\capital-spend-verification\capital-spend-verification.service.ts:275: const decremented:any=await this.proposals.findOneAndUpdate(
+
+--- apps/api/src/capital-spend-verification | Pattern: deleteOne\( ---
+
+--- apps/api/src/capital-spend-verification | Pattern: deleteMany\( ---
+
+========== GLOBAL ORGANIZATION CONTEXT WIRING ==========
+
+--- apps/api/src/app.module.ts ---
+    1: import { RegistryPersistenceModule } from './registry-persistence/registry-persistence.module';
+    2: import {SalesModule} from './sales/sales.module';
+    3: import {InventoryModule} from './inventory/inventory.module';
+    4: import { FieldCaptureModule } from './field-capture/field-capture.module';
+    5: import { FieldWorkforceModule } from './field-workforce/field-workforce.module';
+    6: import { ApiaryActionsModule } from './apiary-actions/apiary-actions.module';
+    7: import { ApiaryIntelligenceModule } from './apiary-intelligence/apiary-intelligence.module';
+    8: import { ApiaryOperationsModule } from './apiary-operations/apiary-operations.module';
+    9: import {OrganizationsModule} from './organizations/organizations.module';
+   10: import {NotificationPoliciesModule} from './notification-policies/notification-policies.module';
+   11: import {CaseEvidenceModule} from './case-evidence/case-evidence.module';
+   12: import { FinancialInvestigationCasesModule } from './financial-investigation-cases/financial-investigation-cases.module';
+   13: import { MonthlyFinancialCloseModule } from './monthly-financial-close/monthly-financial-close.module';
+   14: import { CapitalSpendVerificationModule } from './capital-spend-verification/capital-spend-verification.module';
+   15: import { CapitalAllocationModule } from './capital-allocation/capital-allocation.module';
+   16: import { ReinvestmentDecisionEngineModule } from './reinvestment-decision-engine/reinvestment-decision-engine.module';
+   17: import { FinancialControlPerformanceModule } from './financial-control-performance/financial-control-performance.module';
+   18: import { FinancialControlReportModule } from './financial-control-report/financial-control-report.module';
+   19: import { FinancialEscalationsModule } from './financial-escalations/financial-escalations.module';
+   20: import { FinancialAuditTrailModule } from './financial-audit-trail/financial-audit-trail.module';
+   21: import { FinancialEvidenceModule } from './financial-evidence/financial-evidence.module';
+   22: import { FinancialActionCentreModule } from './financial-action-centre/financial-action-centre.module';
+   23: import { FinancialGovernanceModule } from './financial-governance/financial-governance.module';
+   24: import { FinancialInvestigationModule } from './financial-investigations/financial-investigation.module';
+   25: import { FinancialExceptionsModule } from './financial-exceptions/financial-exceptions.module';
+   26: import { StatementMatchingModule } from './statement-matching/statement-matching.module';
+   27: import { FinancialReconciliationModule } from './financial-reconciliation/financial-reconciliation.module';
+   28: import { FinancialReportsModule } from './financial-reports/financial-reports.module';
+   29: import { CorrectiveActionsModule } from './corrective-actions/corrective-actions.module';
+   30: import { FieldInspectionsModule } from './field-inspections/field-inspections.module';
+   31: import { FieldNavigationModule } from './field-navigation/field-navigation.module';
+   32: import { FarmMapModule } from './farm-map/farm-map.module';
+   33: import { PhotoEvidenceModule } from './photo-evidence/photo-evidence.module';
+   34: import { FieldVerificationModule } from './field-verification/field-verification.module';
+   35: import { FinanceModule } from './finance/finance.module';
+   36: import { FieldLogsModule } from './field-logs/field-logs.module';
+   37: import { TasksModule } from './tasks/tasks.module';
+   38: import { VideoEvidenceModule } from './video-evidence/video-evidence.module';
+   39: import {HarvestIntakeModule} from './harvest-intake/harvest-intake.module';
+   40: import { BiologicalAssetsModule } from './biological-assets/biological-assets.module';
+   41: import { CommonModule } from './common/common.module';
+   42: import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {HealthController} from './health.controller';import {PlantationsModule} from './plantations/plantations.module';import {HivesModule} from './hives/hives.module';import {AuthModule} from './auth/auth.module';import {InspectionsModule} from './inspections/inspections.module';import {EvidenceModule} from './evidence/evidence.module';import {AuditModule} from './audit/audit.module';import {DashboardModule} from './dashboard/dashboard.module';import {GrowthModule} from './growth/growth.module';import {HarvestModule} from './harvest/harvest.module';import {RegenerationModule} from './regeneration/regeneration.module';import {NurseryModule} from './nursery/nursery.module';import {WorkforceModule} from './workforce/workforce.module';import {CostIntelligenceModule} from './cost-intelligence/cost-intelligence.module';import {CashflowModule} from './cashflow/cashflow.module';import {InvestmentModule} from './investment/investment.module';import {RiskManagementModule} from './risk-management/risk-management.module';import {MaintenanceModule} from './maintenance/maintenance.module';import {ProcurementModule} from './procurement/procurement.module';import {InventoryControlModule} from './inventory-control/inventory-control.module';import {IntegrationWorkflowsModule} from './integration-workflows/integration-workflows.module';import {ManagementIntelligenceModule} from './management-intelligence/management-intelligence.module';import {DataIntegrityModule} from './data-integrity/data-integrity.module';import {BackupContinuityModule} from './backup-continuity/backup-continuity.module';import {PerformanceStrategyModule} from './performance-strategy/performance-strategy.module';import {PerformanceIntelligenceModule} from './performance-intelligence/performance-intelligence.module';import {AlertCenterModule} from './alert-center/alert-center.module';import {CommandCentreModule} from './command-centre/command-centre.module';import {StandardOperatingProceduresModule} from './standard-operating-procedures/standard-operating-procedures.module';@Module({imports:[CommonModule,SalesModule,InventoryModule,FieldCaptureModule,FieldWorkforceModule,ApiaryActionsModule,ApiaryIntelligenceModule,ApiaryOperationsModule,OrganizationsModule,NotificationPoliciesModule,CaseEvidenceModule, FinancialInvestigationCasesModule, MonthlyFinancialCloseModule, CapitalSpendVerificationModule, CapitalAllocationModule, ReinvestmentDecisionEngineModule, FinancialControlPerformanceModule, FinancialControlReportModule, FinancialEscalationsModule, FinancialAuditTrailModule, FinancialEvidenceModule, FinancialActionCentreModule, FinancialGovernanceModule, FinancialInvestigationModule, FinancialExceptionsModule, StatementMatchingModule, FinancialReconciliationModule,
+   43:     CorrectiveActionsModule,
+   44:     FieldInspectionsModule,
+   45:     FieldLogsModule,
+   46:     TasksModule,
+   47:     VideoEvidenceModule,
+   48:     FieldNavigationModule,
+   49:     FarmMapModule,MongooseModule.forRoot(process.env.MONGODB_URI||'mongodb://127.0.0.1:27017/forestos'),AuthModule,PlantationsModule,HivesModule,InspectionsModule,EvidenceModule,AuditModule,DashboardModule,GrowthModule,HarvestModule, HarvestIntakeModule, RegenerationModule,NurseryModule,WorkforceModule,CostIntelligenceModule,CashflowModule,InvestmentModule,RiskManagementModule,MaintenanceModule,ProcurementModule,BiologicalAssetsModule,InventoryControlModule,IntegrationWorkflowsModule,ManagementIntelligenceModule,DataIntegrityModule,BackupContinuityModule,PerformanceStrategyModule,PerformanceIntelligenceModule,AlertCenterModule,CommandCentreModule,StandardOperatingProceduresModule, RegistryPersistenceModule, FinancialReportsModule, FieldVerificationModule, PhotoEvidenceModule, FinanceModule],controllers:[HealthController]}) export class AppModule{}
+
+========== AUDIT BOUNDARIES ==========
+No source files modified.
+No tests executed.
+No Git staging or commits.
+No database, migration or index operations.
+No unrelated working-tree files modified.
+
+[PASS] H13 dependency audit completed.
+Branch: main
+HEAD: 4357f2e84a7d23c64a1adc8520c17846e05dd3b7
+Report: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\reports\ForestOS_Stage4BE-11F5-H13_FINANCIAL_DEPENDENCY_AUDIT_20261212_022247.txt
+**********************
+Windows PowerShell transcript end
+End time: 20261212022255
+**********************

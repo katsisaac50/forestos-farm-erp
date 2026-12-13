@@ -1,0 +1,58 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261211035203
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\katon\AppData\Local\Programs\Microsoft VS Code\fd90a6deb0\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 12800
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+
+========== STAGE 4V-D: DASHBOARD SCOPE CORRECTION ==========
+Active unscoped task query matches: 1
+Backup completed: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\backups\Stage4VD_20261211_035203
+
+Scoped active task query count: 1
+Unscoped active task query count: 0
+
+--- Updated dashboard query ---
+
+      // ⚠️ TEMPORARY — these schemas do not yet have organizationId.
+      // After adding the field + backfilling + scoping their services,
+      // change these three lines to use `filter`:
+>>       //   this.tasks.find(filter).lean(),
+      //   this.inspections.find(filter).lean(),
+      //   this.evidence.countDocuments(filter),
+      this.tasks.find(filter).lean(),
+      // change these three lines to use `filter`:
+      //   this.tasks.find(filter).lean(),
+      //   this.inspections.find(filter).lean(),
+      //   this.evidence.countDocuments(filter),
+>>       this.tasks.find(filter).lean(),
+      this.inspections.find().lean(),
+      this.evidence.countDocuments(filter),
+    ]);
+
+--- Dashboard diff ---
+
+
+--- Whitespace verification ---
+
+
+--- Operational files remain outside this stage ---
+No field-workforce or field-capture files were edited.
+
+STAGE 4V-D COMPLETE: ONE ACTIVE QUERY SCOPED.
+**********************
+Windows PowerShell transcript end
+End time: 20261211035210
+**********************

@@ -4,6 +4,7 @@ export type RecoverySchedulerStateDocument=HydratedDocument<RecoverySchedulerSta
 @Schema({timestamps:true,collection:'recovery_scheduler_state'})
 export class RecoverySchedulerState {
  @Prop({type:String,default:'recovery-escalation-evaluator'}) _id:string;
+ @Prop({type:String,index:true}) organizationId?:string;
  @Prop({type:String}) ownerToken?:string;
  @Prop({type:Date,default:new Date(0)}) leaseUntil:Date;
  @Prop({type:Date}) lastRunAt?:Date;

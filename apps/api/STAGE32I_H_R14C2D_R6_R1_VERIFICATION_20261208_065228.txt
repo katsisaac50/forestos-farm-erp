@@ -1,0 +1,231 @@
+R14C2D-R6-R1 READ-ONLY VERIFICATION
+Generated: 2026-12-08T06:52:28.8900461+01:00
+Working directory: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api
+
+========== 1. TENANT IMPORT COUNTS ==========
+OrganizationContext import: 1
+organizationFilter import: 1
+
+========== 2. EVIDENCE SERVICE METHOD SIGNATURES ==========
+uploadFile: async uploadFile(caseId:string,evidenceCode:string,description:string|undefined,actor:string,file:any,rawContext:OrganizationContext){
+downloadFile: async downloadFile(id:string,rawContext:OrganizationContext){
+list: async list(caseId:string,rawContext:OrganizationContext){
+history: async history(id:string,rawContext:OrganizationContext){
+review: async review(id:string,actor:string,reason:string,description:string|undefined,rawContext:OrganizationContext){
+quarantine: async quarantine(id:string,actor:string,reason:string,rawContext:OrganizationContext){
+
+========== 3. TENANT-SCOPING MARKERS ==========
+Pattern: requireOrganizationContext | Matches: 7
+  L14: import {OrganizationContext,requireOrganizationContext} from '../organizations/organization-context';
+  L57: const context=requireOrganizationContext(rawContext);
+  L81: const context=requireOrganizationContext(rawContext);
+  L347: const context=requireOrganizationContext(rawContext);
+  L353: const context=requireOrganizationContext(rawContext);
+  L360: const context=requireOrganizationContext(rawContext);
+  L371: const context=requireOrganizationContext(rawContext);
+Pattern: organizationFilter\(context | Matches: 9
+  L61: const c=await this.cases.findOne(organizationFilter(context,{_id:caseId})).lean();if(!c)throw new NotFoundException('Investigation case not found');
+  L75: if(record){try{await this.evidence.deleteOne(organizationFilter(context,{_id:record._id}))}catch{}}
+  L82: const r=await this.evidence.findOne(organizationFilter(context,{_id:id}));
+  L349: if(!await this.cases.findOne(organizationFilter(context,{_id:caseId})).lean())throw new NotFoundException('Investigation case not found');
+  L350: return this.evidence.find(organizationFilter(context,{caseId,status:{$ne:'quarantined'}})).sort({createdAt:-1}).limit(200).lean();
+  L354: const evidence=await this.evidence.findOne(organizationFilter(context,{_id:id})).lean();
+  L356: const events=await this.events.find(organizationFilter(context,{evidenceId:id})).sort({createdAt:1}).limit(500).lean();
+  L362: const r=await this.evidence.findOne(organizationFilter(context,{_id:id}));
+  L373: const r=await this.evidence.findOne(organizationFilter(context,{_id:id}));
+Pattern: organizationId\s*:\s*context\.organizationId | Matches: 5
+  L71: record=await this.evidence.create({organizationId:context.organizationId,caseId:String(c._id),caseCode:c.caseCode,evidenceCode:evidenceCode.trim(),originalFileName:safeName,storedFileName,mimeType,sizeBytes:file.buffer.length,sha256,uploadedBy:actor,status:'active',description:description?.trim()||undefined});
+  L72: await this.events.create({organizationId:context.organizationId,evidenceId:String(record._id),evidenceCode:record.evidenceCode,eventType:'uploaded',actor,reason:'Private file stored; SHA-256 calculated from uploaded bytes',sha256});
+  L91: await this.events.create({organizationId:context.organizationId,evidenceId:String(r._id),evidenceCode:r.evidenceCode,eventType:'quarantined',actor:'system:integrity-check',reason:'Integrity verification failed during download; file withheld',sha256:actual});
+  L367: await this.events.create({organizationId:context.organizationId,evidenceId:String(r._id),evidenceCode:r.evidenceCode,eventType:'reviewed',actor,reason:reason.trim(),sha256:r.sha256});
+  L377: await this.events.create({organizationId:context.organizationId,evidenceId:String(r._id),evidenceCode:r.evidenceCode,eventType:'quarantined',actor,reason:reason.trim(),sha256:r.sha256});
+Pattern: async uploadFile | Matches: 1
+  L56: async uploadFile(caseId:string,evidenceCode:string,description:string|undefined,actor:string,file:any,rawContext:OrganizationContext){
+Pattern: async downloadFile | Matches: 1
+  L80: async downloadFile(id:string,rawContext:OrganizationContext){
+Pattern: async list\( | Matches: 1
+  L346: async list(caseId:string,rawContext:OrganizationContext){
+Pattern: async history\( | Matches: 1
+  L352: async history(id:string,rawContext:OrganizationContext){
+Pattern: async review\( | Matches: 1
+  L359: async review(id:string,actor:string,reason:string,description:string|undefined,rawContext:OrganizationContext){
+Pattern: async quarantine\( | Matches: 1
+  L370: async quarantine(id:string,actor:string,reason:string,rawContext:OrganizationContext){
+
+========== 4. EVIDENCE METHOD CALL SITES ==========
+
+CALL PATTERN: \.uploadFile\s*\(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.controller.ts:18: return this.service.uploadFile(String(body.caseId||''),String(body.evidenceCode||''),body.description,this.evidenceActor(req),file,context);
+
+CALL PATTERN: \.downloadFile\s*\(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.controller.ts:23: const result=await this.service.downloadFile(id,context);
+
+CALL PATTERN: \.list\s*\(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:43: return this.journals.list(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\accounting.controller.ts:85: return this.periods.list(await this.context(req, organizationId));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\periods.service.ts:141: return (await this.list(rawContext)).find((p) => p._id === String(period!._id))!;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\periods.service.ts:166: return (await this.list(rawContext)).find((p) => p._id === String(period._id))!;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.controller.ts:18: return this.actions.list(await this.context(req, organizationId), query || {});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.controller.ts:37: return this.service.list(context.organizationId, Number(limit) || 100);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\backup-continuity\backup-continuity.controller.ts:9: @Get('records') list(){return this.service.list();}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets.controller.ts:28: return this.service.list(await this.context(req, organizationId));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.controller.ts:67: @Get() async list(@Query('caseId') caseId:string,@Req() req:any,@Headers('x-organization-id') organizationId?:string){const context=await this.evidenceContext(req,organizationId);return this.service.list(caseId,context)}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.controller.ts:7: @Get() list(@Req() req:any){return this.service.list(req.user)}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\evidence\evidence.controller.ts:41: return this.service.list(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\evidence\evidence.controller.ts:82: //  @Get() list(@Query('inspectionId') id:string,@Req() req:any){return this.service.list(id,req.user);}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\farm-map\farm-map.controller.ts:8: @Get() list(@Query('includeArchived') includeArchived?:string) { return this.service.list(includeArchived==='true'); }
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.controller.ts:59: return this.captures.list(await this.context(req, orgId), query || {});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.controller.ts:11: return this.service.list(req.user);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-navigation\field-navigation.controller.ts:12: return this.service.list();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-verification\field-verification.controller.ts:11: return this.service.list(actor,role.includes('owner'));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-action-centre\financial-action-centre.controller.ts:12: return this.service.list(month, status);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-audit-trail\financial-audit-trail.controller.ts:11: return this.service.list(month, entityType, entityReference);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-escalations\financial-escalations.controller.ts:9: @Get() list(@Query('month') month?: string, @Query('status') status?: string) { return this.service.list(month, status); }
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-evidence\financial-evidence.controller.ts:10: @Get() list(@Query('month') month?: string, @Query('status') status?: string) { return this.service.list(month, status); }
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.spec.ts:49: invoke: () => controller.list('open', 'high', request, requestedOrgId),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.spec.ts:92: controller.list(undefined, undefined, { user: {} }, requestedOrgId),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.spec.ts:101: controller.list(undefined, undefined, request, undefined as any),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.ts:34: return this.service.list(status, severity, context);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:97: service.list(undefined, undefined, undefined as any),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:113: await expect(service.list('open', 'high', context)).resolves.toBe(rows);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:126: service.list('invalid-status', undefined, context),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:130: service.list(undefined, 'invalid-severity', context),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.controller.spec.ts:38: await controller.list('2026-11', 'Open', req, orgId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.controller.spec.ts:79: await controller.list(undefined, undefined, req, orgId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.controller.spec.ts:86: controller.list(undefined, undefined, { user: {} }, orgId),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.controller.spec.ts:95: controller.list(undefined, undefined, { user: { sub: userId } }, undefined),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.controller.spec.ts:116: controller.list(undefined, undefined, { user: { sub: userId } }, orgId),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.controller.ts:68: return this.service.list(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:70: service.list(undefined, undefined, undefined as any),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:85: await expect(service.list('2026-11', 'Open', context)).resolves.toBe(rows);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:101: service.list('2026-13', undefined, context),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:41: controller.list(undefined, { user: {} }, context.organizationId),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:50: controller.list(undefined, req, undefined),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:60: await controller.list('2026-11', req, context.organizationId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:73: await controller.list(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:86: await controller.list(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:128: controller.list(undefined, req, context.organizationId),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts:45: return this.service.list(month, await this.context(req, organizationId));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:81: await expect(service.list(undefined, context)).resolves.toEqual(rows);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:100: await service.list('2026-11', context);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:110: service.list('2026-13', context),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\growth\growth.controller.ts:15: return this.service.list(await this.context(req,organizationId),blockId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.controller.ts:38: return this.service.list(req.user, await this.context(req, organizationId));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inspections\inspections.controller.ts:70: //  @Get() list(@Req() req:any){return this.service.list(req.user);}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.controller.ts:61: return this.service.list(context, q);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.controller.ts:141: //  @Get('events') list(@Query()q:any){return this.service.list(q);}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.controller.ts:27: @Get() list(){return this.service.list()}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.controller.ts:5: @Get() list(){return this.service.list()}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\photo-evidence\photo-evidence.controller.ts:14: @Get() async list(@Req() req:any){return this.service.list(this.actor(req),this.owner(req));}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.controller.spec.ts:41: await controller.list('2026-12', req, orgId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.controller.spec.ts:99: controller.list(undefined, { user: {} }, orgId),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.controller.spec.ts:108: controller.list(undefined, req, undefined),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.controller.spec.ts:121: controller.list(undefined, req, orgId),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.controller.spec.ts:160: await controller.list(undefined, alternateRequest, orgId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.controller.spec.ts:173: await controller.list(undefined, alternateRequest, orgId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\video-evidence\video-evidence.controller.ts:36: return this.service.list(this.actor(req), this.owner(req));
+
+CALL PATTERN: \.history\s*\(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.controller.ts:28: return this.actions.history(id, await this.context(req, organizationId));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.controller.ts:68: @Get(':id/history') async history(@Param('id') id:string,@Req() req:any,@Headers('x-organization-id') organizationId?:string){const context=await this.evidenceContext(req,organizationId);return this.service.history(id,context)}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.controller.ts:44: return this.workforce.history(id, await this.context(req, orgId));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.controller.ts:30: @Get(':policyKey/history') history(@Param('policyKey') key:string,@Query('limit') limit?:string){return this.service.history(key,limit===undefined?100:Number(limit))}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.controller.ts:9: @Get(':id/audit') audit(@Param('id') id:string,@Query('limit') limit?:string){return this.service.history(id,limit===undefined?100:Number(limit))}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\performance-strategy\performance-strategy.controller.ts:12: @Get('targets/:id/history') history(@Param('id')id:string){return this.service.history(id);}
+
+CALL PATTERN: \.review\s*\(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-allocation\capital-allocation.controller.ts:11: @Patch('proposals/:id/review') review(@Param('id') id:string,@Body() body:any,@Req() req:any){return this.service.review(id,body,req.user);}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\capital-spend-verification\capital-spend-verification.controller.ts:11: @Patch(':id/review') review(@Param('id') id:string,@Body() body:any,@Req() req:any){return this.service.review(id,body,req.user);}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.controller.ts:69: @Post(':id/review') async review(@Param('id') id:string,@Body() dto:ReviewEvidenceDto,@Req() req:any,@Headers('x-organization-id') organizationId?:string){const context=await this.evidenceContext(req,organizationId);return this.service.review(id,this.evidenceActor(req),dto.reason,dto.description,context)}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\corrective-actions\corrective-actions.controller.ts:12: @Post(':id/review') review(@Param('id') id:string,@Body() dto:ReviewCorrectiveActionDto,@Req() req:any){return this.service.review(id,dto,req.user)}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.controller.ts:64: return this.captures.review(id, body, c, req.user?.email || c.userId);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-inspections\field-inspections.controller.ts:26: return this.service.review(id, dto, req.user);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-verification\field-verification.controller.ts:19: return this.service.review(id,dto,String(req.user?.email||req.user?.username||req.user?.sub||'owner'),true);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-verification\field-verification.controller.ts:22: return this.service.review(id,dto,String(req.user?.email||req.user?.username||req.user?.sub||'owner'),false);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-evidence\financial-evidence.controller.ts:12: @Patch(':evidenceId/review') review(@Param('evidenceId') id: string, @Body() dto: ReviewEvidenceDto) { return this.service.review(id, dto); }
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.controller.spec.ts:107: await controller.review(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.controller.ts:64: return this.service.review(id, req.user, notes, await this.context(req, organizationId));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:290: service.review(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:336: service.review(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:349: service.review('not-an-object-id', user, undefined, context),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:372: service.review(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts:26: return this.service.review(id, body, this.actor(req));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\photo-evidence\photo-evidence.controller.ts:28: @Patch(':id/approve') @Roles('owner') async approve(@Param('id') id:string,@Body() dto:PhotoEvidenceReviewDto,@Req() req:any){return this.service.review(id,dto,this.actor(req),true);}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\photo-evidence\photo-evidence.controller.ts:29: @Patch(':id/reject') @Roles('owner') async reject(@Param('id') id:string,@Body() dto:PhotoEvidenceReviewDto,@Req() req:any){return this.service.review(id,dto,this.actor(req),false);}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\video-evidence\video-evidence.controller.ts:76: return this.service.review(id, dto, this.actor(req), true);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\video-evidence\video-evidence.controller.ts:82: return this.service.review(id, dto, this.actor(req), false);
+
+CALL PATTERN: \.quarantine\s*\(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.controller.ts:70: @Post(':id/quarantine') async quarantine(@Param('id') id:string,@Body() dto:QuarantineEvidenceDto,@Req() req:any,@Headers('x-organization-id') organizationId?:string){const context=await this.evidenceContext(req,organizationId);return this.service.quarantine(id,this.evidenceActor(req),dto.reason,context)}
+
+========== 5. CONTROLLER EVIDENCE ROUTES ==========
+
+PATTERN: OrganizationAccessService
+L7: import {OrganizationAccessService} from '../organizations/organization-access.service';
+L12: constructor(private service:CaseEvidenceService,private organizationAccess:OrganizationAccessService){}
+
+PATTERN: X-Organization-Id|x-organization-id
+L15: async upload(@UploadedFile() file:any,@Body() body:any,@Req() req:any,@Headers('x-organization-id') organizationId?:string){
+L21: async download(@Param('id') id:string,@Res({passthrough:true}) res:Response,@Req() req:any,@Headers('x-organization-id') organizationId?:string){
+L67: @Get() async list(@Query('caseId') caseId:string,@Req() req:any,@Headers('x-organization-id') organizationId?:string){const context=await this.evidenceContext(req,organizationId);return this.service.list(caseId,context)}
+L68: @Get(':id/history') async history(@Param('id') id:string,@Req() req:any,@Headers('x-organization-id') organizationId?:string){const context=await this.evidenceContext(req,organizationId);return this.service.history(id,context)}
+L69: @Post(':id/review') async review(@Param('id') id:string,@Body() dto:ReviewEvidenceDto,@Req() req:any,@Headers('x-organization-id') organizationId?:string){const context=await this.evidenceContext(req,organizationId);return this.service.review(id,this.evidenceActor(req),dto.reason,dto.description,context)}
+L70: @Post(':id/quarantine') async quarantine(@Param('id') id:string,@Body() dto:QuarantineEvidenceDto,@Req() req:any,@Headers('x-organization-id') organizationId?:string){const context=await this.evidenceContext(req,organizationId);return this.service.quarantine(id,this.evidenceActor(req),dto.reason,context)}
+L75: if(!organizationId?.trim())throw new BadRequestException('Set X-Organization-Id to an organization you belong to');
+
+PATTERN: evidenceContext
+L17: const context=await this.evidenceContext(req,organizationId);
+L22: const context=await this.evidenceContext(req,organizationId);
+L67: @Get() async list(@Query('caseId') caseId:string,@Req() req:any,@Headers('x-organization-id') organizationId?:string){const context=await this.evidenceContext(req,organizationId);return this.service.list(caseId,context)}
+L68: @Get(':id/history') async history(@Param('id') id:string,@Req() req:any,@Headers('x-organization-id') organizationId?:string){const context=await this.evidenceContext(req,organizationId);return this.service.history(id,context)}
+L69: @Post(':id/review') async review(@Param('id') id:string,@Body() dto:ReviewEvidenceDto,@Req() req:any,@Headers('x-organization-id') organizationId?:string){const context=await this.evidenceContext(req,organizationId);return this.service.review(id,this.evidenceActor(req),dto.reason,dto.description,context)}
+L70: @Post(':id/quarantine') async quarantine(@Param('id') id:string,@Body() dto:QuarantineEvidenceDto,@Req() req:any,@Headers('x-organization-id') organizationId?:string){const context=await this.evidenceContext(req,organizationId);return this.service.quarantine(id,this.evidenceActor(req),dto.reason,context)}
+L71: private async evidenceContext(req:any,organizationId?:string):Promise<OrganizationContext>{
+
+PATTERN: context\.roles\.includes\('owner'\)
+
+PATTERN: service\.uploadFile
+L18: return this.service.uploadFile(String(body.caseId||''),String(body.evidenceCode||''),body.description,this.evidenceActor(req),file,context);
+
+PATTERN: service\.downloadFile
+L23: const result=await this.service.downloadFile(id,context);
+
+PATTERN: service\.list
+L39: recoveryEscalationEvents(@Query('limit') limit?:string,@Query('status') status?:string,@Query('incidentCode') incidentCode?:string,@Query('from') from?:string,@Query('to') to?:string){return this.service.listEscalationEvents(limit===undefined?100:Number(limit),{status,incidentCode,from,to})}
+L51: recoveryIncidents(@Query('status') status?:string){return this.service.listRecoveryIncidents(status)}
+L67: @Get() async list(@Query('caseId') caseId:string,@Req() req:any,@Headers('x-organization-id') organizationId?:string){const context=await this.evidenceContext(req,organizationId);return this.service.list(caseId,context)}
+
+PATTERN: service\.history
+L68: @Get(':id/history') async history(@Param('id') id:string,@Req() req:any,@Headers('x-organization-id') organizationId?:string){const context=await this.evidenceContext(req,organizationId);return this.service.history(id,context)}
+
+PATTERN: service\.review
+L69: @Post(':id/review') async review(@Param('id') id:string,@Body() dto:ReviewEvidenceDto,@Req() req:any,@Headers('x-organization-id') organizationId?:string){const context=await this.evidenceContext(req,organizationId);return this.service.review(id,this.evidenceActor(req),dto.reason,dto.description,context)}
+
+PATTERN: service\.quarantine
+L70: @Post(':id/quarantine') async quarantine(@Param('id') id:string,@Body() dto:QuarantineEvidenceDto,@Req() req:any,@Headers('x-organization-id') organizationId?:string){const context=await this.evidenceContext(req,organizationId);return this.service.quarantine(id,this.evidenceActor(req),dto.reason,context)}
+
+PATTERN: evidenceActor
+L18: return this.service.uploadFile(String(body.caseId||''),String(body.evidenceCode||''),body.description,this.evidenceActor(req),file,context);
+L69: @Post(':id/review') async review(@Param('id') id:string,@Body() dto:ReviewEvidenceDto,@Req() req:any,@Headers('x-organization-id') organizationId?:string){const context=await this.evidenceContext(req,organizationId);return this.service.review(id,this.evidenceActor(req),dto.reason,dto.description,context)}
+L70: @Post(':id/quarantine') async quarantine(@Param('id') id:string,@Body() dto:QuarantineEvidenceDto,@Req() req:any,@Headers('x-organization-id') organizationId?:string){const context=await this.evidenceContext(req,organizationId);return this.service.quarantine(id,this.evidenceActor(req),dto.reason,context)}
+L80: private evidenceActor(req:any):string{
+
+========== 6. GIT DIFF CHECK ==========
+git diff --check exit code: 0
+warning: in the working copy of 'apps/api/src/case-evidence/case-evidence.controller.ts', LF will be replaced by CRLF the next time Git touches it
+
+========== 7. DIFF SUMMARY ==========
+git diff --stat exit code: 0
+warning: in the working copy of 'apps/api/src/case-evidence/case-evidence.controller.ts', LF will be replaced by CRLF the next time Git touches it
+ .../src/case-evidence/case-evidence.controller.ts  | 38 ++++++++++----
+ .../api/src/case-evidence/case-evidence.service.ts | 58 ++++++++++++++--------
+ 2 files changed, 65 insertions(+), 31 deletions(-)
+
+========== 8. SOURCE HASHES ==========
+src\case-evidence\case-evidence.service.ts : 5326B2FC649C6F15D6281E1A5C3B5655B96A598ACA47514AD302D94C99F41089
+src\case-evidence\case-evidence.controller.ts : 61262FE59BC0F6353E8969C0184685F9E60C6769AB687EF454380C35E63BCB94
+
+========== 9. BASIC GATES ==========
+Tenant imports unique: True
+Git diff check exit code zero: True
+RESULT: BASIC GATES PASSED — REVIEW CALL SITES BEFORE BUILD

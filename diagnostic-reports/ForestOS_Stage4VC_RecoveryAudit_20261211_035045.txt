@@ -1,0 +1,163 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261211035045
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\katon\AppData\Local\Programs\Microsoft VS Code\fd90a6deb0\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 12800
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+
+========== STAGE 4V-C: RECOVERY AUDIT ==========
+
+================================================
+FILE: apps\api\src\tasks\tasks.schema.ts
+Current SHA256: B5C20C8FECA539313DA0DCA09A6698256FBB3D994E28A28CD2286B42C7E24844
+Backup  SHA256: B734F4CECF987DD6EE8F58E7C8FEF48590CAB6C6BD80B35CFB13365AA4E5C1FC
+STATUS: DIFFERENT FROM BACKUP
+
+--- Current active model references ---
+4: export type ManagementTaskDocument = HydratedDocument<ManagementTask>;
+6: @Schema({ timestamps: true, collection: 'managementtasks' })
+7: export class ManagementTask {
+54: export const ManagementTaskSchema = SchemaFactory.createForClass(ManagementTask);
+57: ManagementTaskSchema.index(
+62: ManagementTaskSchema.index({ organizationId: 1, status: 1 });
+63: ManagementTaskSchema.index({ organizationId: 1, dueDate: 1 });
+
+--- Diff against Stage 4V-B backup ---
+
+Diff exit code: 1
+
+================================================
+FILE: apps\api\src\tasks\tasks.module.ts
+Current SHA256: EBC3AFC6B0DB8E2F86D49C543ADB58A771E6ACFABDD74C22A741131BA6FA3D71
+Backup  SHA256: E570A676953E0DD491080C5EE2C4042F9EFCB586BC0AE7538865E4C4FB3DE25F
+STATUS: DIFFERENT FROM BACKUP
+
+--- Current active model references ---
+3: import { ManagementTask, ManagementTaskSchema } from './tasks.schema';
+10:     MongooseModule.forFeature([{ name: ManagementTask.name, schema: ManagementTaskSchema }]),
+
+--- Diff against Stage 4V-B backup ---
+
+Diff exit code: 1
+
+================================================
+FILE: apps\api\src\tasks\tasks.service.ts
+Current SHA256: 533F24BF5BAD626196C41AB3FE09F9F0F4FB26EF3651962441D5430B7DDF1894
+Backup  SHA256: B3FB20C1DF403D58822A75769FFC7CC401C77FE5633AE131F54F2AB2AB1AC3A3
+STATUS: DIFFERENT FROM BACKUP
+
+--- Current active model references ---
+2: import { InjectModel } from '@nestjs/mongoose';
+4: import { ManagementTask } from './tasks.schema';
+18:     @InjectModel(ManagementTask.name) private model: Model<ManagementTask>,
+
+--- Diff against Stage 4V-B backup ---
+
+Diff exit code: 1
+
+================================================
+FILE: apps\api\src\dashboard\dashboard.module.ts
+Current SHA256: 8415B6A5EA8D73744A50C90E3CD70B2F6F8BB0BA88DAE6E1C9C53FA5F9FA5EBE
+Backup  SHA256: 8C66C9BF09226EF4D8884CF3C0A3AA83CC0CC8ACA120F15EB1B712CE2FCFB94A
+STATUS: DIFFERENT FROM BACKUP
+
+--- Current active model references ---
+6: import { ManagementTask, ManagementTaskSchema } from '../tasks/tasks.schema';
+15:     MongooseModule.forFeature([
+19:       { name: ManagementTask.name, schema: ManagementTaskSchema },
+
+--- Diff against Stage 4V-B backup ---
+
+Diff exit code: 1
+
+================================================
+FILE: apps\api\src\dashboard\dashboard.service.ts
+Current SHA256: DC9ED1438A00AF4006EB098EE5FD763E7BC8709AC28F8385E5555773BF8503B0
+Backup  SHA256: 4CE1828A56DB081CFCAB7527C277A84DD11655E178A4BD079BCF0CBA4E8E17B9
+STATUS: DIFFERENT FROM BACKUP
+
+--- Current active model references ---
+2: import { InjectModel } from '@nestjs/mongoose';
+7: import { ManagementTask } from '../tasks/tasks.schema';
+19:     @InjectModel(FinanceTransaction.name) private finance: Model<FinanceTransaction>,
+20:     @InjectModel(SalesOrder.name) private sales: Model<SalesOrder>,
+21:     @InjectModel(InventoryItem.name) private inventory: Model<InventoryItem>,
+22:     @InjectModel(ManagementTask.name) private tasks: Model<ManagementTask>,
+23:     @InjectModel(Inspection.name) private inspections: Model<Inspection>,
+24:     @InjectModel(Evidence.name) private evidence: Model<Evidence>,
+45:       this.tasks.find().lean(),
+
+--- Diff against Stage 4V-B backup ---
+
+Diff exit code: 1
+
+--- Exact dashboard task query locations ---
+
+Line 42
+        // ⚠️ TEMPORARY — these schemas do not yet have organizationId.
+        // After adding the field + backfilling + scoping their services,
+        // change these three lines to use `filter`:
+>>       //   this.tasks.find(filter).lean(),
+        //   this.inspections.find(filter).lean(),
+        //   this.evidence.countDocuments(filter),
+        this.tasks.find().lean(),
+
+Line 45
+        //   this.tasks.find(filter).lean(),
+        //   this.inspections.find(filter).lean(),
+        //   this.evidence.countDocuments(filter),
+>>       this.tasks.find().lean(),
+        this.inspections.find().lean(),
+        this.evidence.countDocuments(filter),
+      ]);
+
+Line 133
+  //       this.finance.find().lean(),
+  //       this.sales.find().lean(),
+  //       this.inventory.find().lean(),
+>> //       this.tasks.find().lean(),
+  //       this.inspections.find().lean(),
+  //       this.evidence.countDocuments(),
+  //     ]);
+
+--- Operational FieldTask references ---
+
+apps\api\src\field-workforce\field-workforce.module.ts
+import { FieldWorker, FieldWorkerSchema, FieldTask, FieldTaskSchema, FieldTaskEvent, FieldTaskEventSchema } from './field-workforce.schema';
+    { name: FieldTask.name, schema: FieldTaskSchema },
+    { name: FieldTaskEvent.name, schema: FieldTaskEventSchema },
+
+apps\api\src\field-capture\field-capture.module.ts
+import { FieldTask, FieldTaskSchema } from '../field-workforce/field-workforce.schema';
+    { name: FieldTask.name, schema: FieldTaskSchema },
+
+apps\api\src\field-workforce\field-workforce.schema.ts
+export class FieldTask {
+export const FieldTaskSchema = SchemaFactory.createForClass(FieldTask);
+FieldTaskSchema.index({ organizationId: 1, taskId: 1 }, { unique: true });
+FieldTaskSchema.index({ organizationId: 1, workerId: 1, status: 1, dueDate: 1 });
+FieldTaskSchema.index({ organizationId: 1, apiaryActionId: 1 });
+export class FieldTaskEvent {
+export const FieldTaskEventSchema = SchemaFactory.createForClass(FieldTaskEvent);
+FieldTaskEventSchema.index({ organizationId: 1, taskId: 1, createdAt: -1 });
+
+--- Git status for affected files ---
+
+
+STAGE 4V-C COMPLETE: NO FILES MODIFIED.
+**********************
+Windows PowerShell transcript end
+End time: 20261211035108
+**********************

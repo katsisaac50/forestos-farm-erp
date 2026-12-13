@@ -1,0 +1,989 @@
+STAGE 28C - READ-ONLY CONSUMER AND TRANSACTION CONTRACT REVIEW
+Generated: 2026-12-04T21:55:30.7616925+01:00
+Working directory: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api
+
+
+==========================================================================================
+FILE: src/common/unit-of-work.ts
+==========================================================================================
+import { Injectable } from '@nestjs/common';
+import { InjectConnection } from '@nestjs/mongoose';
+import { ClientSession, Connection } from 'mongoose';
+
+/**
+ * Runs a business operation inside a single MongoDB transaction.
+ *
+ * NetSuite-style contract:
+ *   - Either every write inside `work()` commits, or none do.
+ *   - Nested writes (e.g. hive create + GL acquisition + GL harvest) share
+ *     the same session, so a downstream failure rolls back the upstream write.
+ *
+ * Callers must NEVER start their own session when already inside `run()`.
+ * If you need a session, pass it down â€” never open a new one.
+ */
+@Injectable()
+export class UnitOfWork {
+  constructor(@InjectConnection() private readonly conn: Connection) {}
+
+  async run<T>(work: (session: ClientSession) => Promise<T>): Promise<T> {
+    const session = await this.conn.startSession();
+    try {
+      let result!: T;
+      await session.withTransaction(async () => {
+        result = await work(session);
+      });
+      return result;
+    } finally {
+      await session.endSession();
+    }
+  }
+}
+
+==========================================================================================
+FILE: src/common/common.module.ts
+==========================================================================================
+import { Global, Module } from '@nestjs/common';
+import { UnitOfWork } from './unit-of-work';
+
+@Global()
+@Module({
+  providers: [UnitOfWork],
+  exports: [UnitOfWork],
+})
+export class CommonModule {}
+
+==========================================================================================
+FILE: src/audit/audit.module.ts
+==========================================================================================
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { AuditEvent, AuditEventSchema } from './audit.schema';
+import { AuditService } from './audit.service';
+import { AuditController } from './audit.controller';
+import { OrganizationsModule } from '../organizations/organizations.module';
+
+@Module({
+  imports: [
+    MongooseModule.forFeature([{ name: AuditEvent.name, schema: AuditEventSchema }]),
+    OrganizationsModule,
+  ],
+  controllers: [AuditController],
+  providers: [AuditService],
+  exports: [AuditService],
+})
+export class AuditModule {}
+
+==========================================================================================
+FILE: src/statement-matching/statement-matching.controller.ts
+==========================================================================================
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Headers,
+  Param,
+  Post,
+  Query,
+  Req,
+} from '@nestjs/common';
+import { Roles } from '../auth/roles.decorator';
+import { OrganizationAccessService } from '../organizations/organization-access.service';
+import { OrganizationContext } from '../organizations/organization-context';
+import { StatementMatchingService } from './statement-matching.service';
+import { ImportStatementDto, MatchDecisionDto } from './dto';
+
+@Controller('statement-matching')
+@Roles('owner')
+export class StatementMatchingController {
+  constructor(
+    private readonly service: StatementMatchingService,
+    private readonly organizationAccess: OrganizationAccessService,
+  ) {}
+
+  private async context(
+    req: any,
+    organizationId?: string,
+  ): Promise<OrganizationContext> {
+    const userId = req.user?.sub || req.user?.userId || req.user?.id;
+    if (!userId) {
+      throw new BadRequestException('Authenticated user ID is missing');
+    }
+    if (!organizationId) {
+      throw new BadRequestException('X-Organization-Id header required');
+    }
+
+    return this.organizationAccess.resolveContext(
+      String(userId),
+      organizationId,
+    );
+  }
+
+  private actorEmail(req: any): string {
+    const email = typeof req.user?.email === 'string'
+      ? req.user.email.trim().toLowerCase()
+      : '';
+
+    if (!email) {
+      throw new BadRequestException('Authenticated actor email is required');
+    }
+
+    return email;
+  }
+
+  @Get('imports')
+  async list(
+    @Query('month') month: string | undefined,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    return this.service.listImports(
+      month,
+      await this.context(req, organizationId),
+    );
+  }
+
+  @Get('imports/:importId')
+  async get(
+    @Param('importId') importId: string,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    return this.service.getImport(
+      importId,
+      await this.context(req, organizationId),
+    );
+  }
+
+  @Post('imports')
+  async create(
+    @Body() dto: ImportStatementDto,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    const context = await this.context(req, organizationId);
+    return this.service.importCsv(dto, this.actorEmail(req), context);
+  }
+
+  @Get('imports/:importId/rows/:rowId/candidates')
+  async candidates(
+    @Param('importId') importId: string,
+    @Param('rowId') rowId: string,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    return this.service.candidates(
+      importId,
+      rowId,
+      await this.context(req, organizationId),
+    );
+  }
+
+  @Post('imports/:importId/rows/:rowId/decision')
+  async decide(
+    @Param('importId') importId: string,
+    @Param('rowId') rowId: string,
+    @Body() dto: MatchDecisionDto,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    const context = await this.context(req, organizationId);
+
+    return this.service.decide(
+      importId,
+      rowId,
+      dto.decision,
+      dto.transactionId,
+      this.actorEmail(req),
+      context,
+    );
+  }
+}
+
+==========================================================================================
+FILE: src/statement-matching/statement-matching.module.ts
+==========================================================================================
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import {
+  StatementImport,
+  StatementImportSchema,
+  StatementRow,
+  StatementRowSchema,
+} from './statement-matching.schema';
+import { StatementMatchingController } from './statement-matching.controller';
+import { StatementMatchingService } from './statement-matching.service';
+import {
+  FinanceTransaction,
+  FinanceTransactionSchema,
+} from '../finance/finance.schema';
+import { AuditModule } from '../audit/audit.module';
+import { OrganizationsModule } from '../organizations/organizations.module';
+
+@Module({
+  imports: [
+    MongooseModule.forFeature([
+      { name: StatementImport.name, schema: StatementImportSchema },
+      { name: StatementRow.name, schema: StatementRowSchema },
+      { name: FinanceTransaction.name, schema: FinanceTransactionSchema },
+    ]),
+    AuditModule,
+    OrganizationsModule,
+  ],
+  controllers: [StatementMatchingController],
+  providers: [StatementMatchingService],
+})
+export class StatementMatchingModule {}
+
+==========================================================================================
+FILE: src/cashflow/cashflow.module.ts
+==========================================================================================
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { AuditModule } from '../audit/audit.module';
+import { OrganizationsModule } from '../organizations/organizations.module';
+import { CashflowController } from './cashflow.controller';
+import { CashflowService } from './cashflow.service';
+import {
+  CashPosition,
+  CashPositionSchema,
+  CashflowPlan,
+  CashflowPlanSchema,
+  CapitalDecision,
+  CapitalDecisionSchema,
+} from './cashflow.schema';
+
+@Module({
+  imports: [
+    MongooseModule.forFeature([
+      { name: CashPosition.name, schema: CashPositionSchema },
+      { name: CashflowPlan.name, schema: CashflowPlanSchema },
+      { name: CapitalDecision.name, schema: CapitalDecisionSchema },
+    ]),
+    AuditModule,
+    OrganizationsModule,
+  ],
+  controllers: [CashflowController],
+  providers: [CashflowService],
+})
+export class CashflowModule {}
+
+==========================================================================================
+FILE: src/financial-action-centre/financial-action-centre.service.ts
+==========================================================================================
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { randomUUID } from 'crypto';
+import { Model } from 'mongoose';
+import { FinancialInvestigation } from '../financial-investigations/financial-investigation.schema';
+import { FinancialReconciliation } from '../financial-reconciliation/financial-reconciliation.schema';
+import { UpdateActionDto } from './update-action.dto';
+import { FinancialAction } from './financial-action.schema';
+
+@Injectable()
+export class FinancialActionCentreService {
+  constructor(
+    @InjectModel(FinancialAction.name) private readonly actions: Model<FinancialAction>,
+    @InjectModel(FinancialInvestigation.name) private readonly investigations: Model<FinancialInvestigation>,
+    @InjectModel(FinancialReconciliation.name) private readonly reconciliations: Model<FinancialReconciliation>,
+  ) {}
+
+  async list(requestedMonth?: string, status?: string) {
+    const month = requestedMonth || new Date().toISOString().slice(0, 7);
+    if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new BadRequestException('month must use YYYY-MM format');
+    const allowed = ['Open', 'In progress', 'Awaiting verification', 'Completed'];
+    if (status && !allowed.includes(status)) throw new BadRequestException('Invalid action status');
+    await this.seedActions(month);
+    const query: Record<string, any> = { month };
+    if (status) query.status = status;
+    return this.actions.find(query).sort({ priority: -1, dueDate: 1, createdAt: -1 }).limit(500).lean();
+  }
+
+  private async seedActions(month: string) {
+    const [investigations, reconciliations] = await Promise.all([
+      this.investigations.find({ month, status: { $nin: ['Resolved', 'Closed - reviewed'] } }).limit(1000).lean(),
+      this.reconciliations.find({ month }).limit(500).lean(),
+    ]);
+    for (const x of investigations as any[]) {
+      const actionId = `ACT-${String(x.investigationId || randomUUID()).replace(/[^a-zA-Z0-9-]/g, '').slice(-32)}`;
+      const status = x.dueDate && new Date(x.dueDate) < new Date() ? 'Open' : 'Open';
+      await this.actions.updateOne(
+        { sourceType: 'Investigation', sourceReference: String(x.investigationId) },
+        { $setOnInsert: {
+          actionId, sourceType: 'Investigation', sourceReference: String(x.investigationId), month,
+          title: `Resolve investigation: ${x.title}`, description: x.description || 'Review and resolve this financial investigation.',
+          priority: ['Low','Medium','High','Critical'].includes(x.priority) ? x.priority : 'Medium',
+          status, assignedTo: x.assignedTo || '', dueDate: x.dueDate || undefined,
+          history: [{ at: new Date(), event: 'Created from outstanding investigation' }],
+        } },
+        { upsert: true },
+      );
+    }
+    for (const x of reconciliations as any[]) {
+      if (x.status === 'Matched' && x.reviewed) continue;
+      const ref = `${x.accountName}-${month}`;
+      const actionId = `ACT-REC-${Buffer.from(ref).toString('hex').slice(0, 24)}`;
+      await this.actions.updateOne(
+        { sourceType: 'Reconciliation', sourceReference: ref },
+        { $setOnInsert: {
+          actionId, sourceType: 'Reconciliation', sourceReference: ref, month,
+          title: `Review reconciliation: ${x.accountName}`, description: `Reconciliation status: ${x.status}; closing difference: ${x.closingDifferenceUgx ?? 'not recorded'} UGX.`,
+          priority: Math.abs(Number(x.closingDifferenceUgx) || 0) > 1 ? 'High' : 'Medium',
+          status: 'Open', assignedTo: '', history: [{ at: new Date(), event: 'Created from reconciliation needing attention' }],
+        } },
+        { upsert: true },
+      );
+    }
+  }
+
+  async update(actionId: string, dto: UpdateActionDto) {
+    const action = await this.actions.findOne({ actionId });
+    if (!action) throw new NotFoundException('Financial action not found. Refresh the action centre to generate actions from current source records.');
+    const previousStatus = action.status;
+    if (dto.status === 'Completed' && !String(dto.verificationNote || action.verificationNote || '').trim()) {
+      throw new BadRequestException('A verification note is required before completing an action.');
+    }
+    if (dto.status === 'Completed' && dto.verificationNote) action.verificationNote = dto.verificationNote.trim();
+    if (dto.status && dto.status !== previousStatus) {
+      action.history.push({ at: new Date(), event: 'Status changed', from: previousStatus, to: dto.status });
+      action.status = dto.status;
+      if (dto.status === 'Completed') {
+        action.completedAt = new Date();
+        action.completedBy = 'owner';
+      } else {
+        action.completedAt = undefined;
+        action.completedBy = undefined;
+      }
+    }
+    if (dto.actionNote !== undefined) action.actionNote = dto.actionNote.trim();
+    if (dto.assignedTo !== undefined) action.assignedTo = dto.assignedTo.trim();
+    if (dto.verificationNote !== undefined && dto.status !== 'Completed') action.verificationNote = dto.verificationNote.trim();
+    action.history.push({ at: new Date(), event: 'Action updated' });
+    await action.save();
+    return action;
+  }
+}
+
+==========================================================================================
+FILE: src/financial-audit-trail/financial-audit-trail.service.ts
+==========================================================================================
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { randomUUID } from 'crypto';
+import { FinancialAuditEntry } from './financial-audit-trail.schema';
+import { FinancialEvidence } from '../financial-evidence/financial-evidence.schema';
+import { FinancialAction } from '../financial-action-centre/financial-action.schema';
+import { FinancialInvestigation } from '../financial-investigations/financial-investigation.schema';
+import { FinancialReconciliation } from '../financial-reconciliation/financial-reconciliation.schema';
+import { FinanceTransaction } from '../finance/finance.schema';
+
+@Injectable()
+export class FinancialAuditTrailService {
+ constructor(
+  @InjectModel(FinancialAuditEntry.name) private readonly entries: Model<FinancialAuditEntry>,
+  @InjectModel(FinancialEvidence.name) private readonly evidence: Model<FinancialEvidence>,
+  @InjectModel(FinancialAction.name) private readonly actions: Model<FinancialAction>,
+  @InjectModel(FinancialInvestigation.name) private readonly investigations: Model<FinancialInvestigation>,
+  @InjectModel(FinancialReconciliation.name) private readonly reconciliations: Model<FinancialReconciliation>,
+  @InjectModel(FinanceTransaction.name) private readonly transactions: Model<FinanceTransaction>,
+ ) {}
+
+ async list(requestedMonth?: string, entityType?: string, entityReference?: string) {
+  const month = requestedMonth || new Date().toISOString().slice(0,7);
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new BadRequestException('month must use YYYY-MM format');
+  const query: Record<string, any> = { month };
+  if (entityType) query.entityType = entityType;
+  if (entityReference) query.entityReference = entityReference;
+  await this.syncSnapshotEvents(month);
+  return this.entries.find(query).sort({ occurredAt: -1, createdAt: -1 }).limit(2000).lean();
+ }
+
+ private async syncSnapshotEvents(month: string) {
+  const [transactions, investigations, actions, evidence, reconciliations] = await Promise.all([
+   this.transactions.find({ date: { $gte: new Date(`${month}-01T00:00:00.000Z`), $lt: new Date(Date.UTC(Number(month.slice(0,4)), Number(month.slice(5,7)), 1)) } }).limit(2000).lean(),
+   this.investigations.find({ month }).limit(1000).lean(),
+   this.actions.find({ month }).limit(1000).lean(),
+   this.evidence.find({ month }).limit(1000).lean(),
+   this.reconciliations.find({ month }).limit(500).lean(),
+  ]);
+  const docs: any[] = [];
+  for (const x of transactions as any[]) docs.push({ entityType:'Transaction', entityReference:String(x.transactionId), eventType:'Transaction snapshot', summary:`${x.direction} ${x.amountUgx} UGX â€” ${x.description || x.category || 'No description'}`, occurredAt:x.date, details:{amountUgx:x.amountUgx,direction:x.direction,category:x.category,receiptReference:x.receiptReference} });
+  for (const x of investigations as any[]) {
+   docs.push({ entityType:'Investigation', entityReference:String(x.investigationId), eventType:'Investigation snapshot', summary:x.title || 'Financial investigation', sourceStatus:x.status, occurredAt:x.updatedAt || x.createdAt, details:{priority:x.priority,assignedTo:x.assignedTo,dueDate:x.dueDate,resolutionNote:x.resolutionNote} });
+   for (const h of (x.history || [])) docs.push({ entityType:'Investigation', entityReference:String(x.investigationId), eventType:String(h.event || 'Investigation history'), summary:String(h.note || h.event || 'Investigation update'), occurredAt:h.at ? new Date(h.at) : x.updatedAt, details:{history:h} });
+  }
+  for (const x of actions as any[]) {
+   docs.push({ entityType:'Corrective action', entityReference:String(x.actionId), eventType:'Action snapshot', summary:x.title || 'Corrective action', sourceStatus:x.status, actionStatus:x.status, occurredAt:x.updatedAt || x.createdAt, details:{priority:x.priority,assignedTo:x.assignedTo,dueDate:x.dueDate,actionNote:x.actionNote,verificationNote:x.verificationNote} });
+   for (const h of (x.history || [])) docs.push({ entityType:'Corrective action', entityReference:String(x.actionId), eventType:String(h.event || 'Action history'), summary:String(h.note || h.event || 'Action update'), actionStatus:String(h.to || x.status), occurredAt:h.at ? new Date(h.at) : x.updatedAt, details:{history:h} });
+  }
+  for (const x of evidence as any[]) {
+   docs.push({ entityType:'Evidence', entityReference:String(x.evidenceId), eventType:'Evidence snapshot', summary:x.title || 'Evidence reference', evidenceStatus:x.reviewStatus, reviewer:x.reviewedBy, occurredAt:x.updatedAt || x.createdAt, details:{evidenceType:x.evidenceType,reference:x.reference,sourceActionId:x.sourceActionId,reviewNote:x.reviewNote} });
+   for (const h of (x.history || [])) docs.push({ entityType:'Evidence', entityReference:String(x.evidenceId), eventType:String(h.event || 'Evidence history'), summary:String(h.note || h.event || 'Evidence update'), evidenceStatus:String(h.to || x.reviewStatus), reviewer:x.reviewedBy, occurredAt:h.at ? new Date(h.at) : x.updatedAt, details:{history:h} });
+  }
+  for (const x of reconciliations as any[]) docs.push({ entityType:'Reconciliation', entityReference:`${x.accountName}-${month}`, eventType:'Reconciliation snapshot', summary:`${x.accountName}: ${x.status}; difference ${x.closingDifferenceUgx ?? 'not recorded'} UGX`, sourceStatus:x.status, reviewer:x.reviewedBy, occurredAt:x.updatedAt || x.createdAt, details:{accountType:x.accountType,closingDifferenceUgx:x.closingDifferenceUgx,reviewed:x.reviewed,reviewedAt:x.reviewedAt} });
+
+  for (const d of docs) {
+   const occurredAt = d.occurredAt && !Number.isNaN(new Date(d.occurredAt).getTime()) ? new Date(d.occurredAt) : new Date();
+   const eventType = d.eventType;
+   const identity = `${month}|${d.entityType}|${d.entityReference}|${eventType}|${occurredAt.toISOString()}|${d.summary}`;
+   const auditEntryId = `AUD-${Buffer.from(identity).toString('hex').slice(0,60)}-${randomUUID().slice(0,8)}`;
+   // Snapshot entries are append-only per refresh; no source record is modified.
+   await this.entries.updateOne({ auditEntryId }, { $setOnInsert: {
+    auditEntryId, month, entityType:d.entityType, entityReference:d.entityReference, eventType,
+    summary:d.summary, sourceStatus:d.sourceStatus, evidenceStatus:d.evidenceStatus, actionStatus:d.actionStatus,
+    reviewer:d.reviewer, occurredAt, details:d.details,
+   } }, { upsert:true });
+  }
+ }
+}
+
+==========================================================================================
+FILE: src/financial-control-report/financial-control-report.service.ts
+==========================================================================================
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { FinancialEscalation } from '../financial-escalations/financial-escalations.schema';
+import { FinancialAction } from '../financial-action-centre/financial-action.schema';
+import { FinancialInvestigation } from '../financial-investigations/financial-investigation.schema';
+import { FinancialEvidence } from '../financial-evidence/financial-evidence.schema';
+import { FinancialReconciliation } from '../financial-reconciliation/financial-reconciliation.schema';
+
+@Injectable()
+export class FinancialControlReportService {
+ constructor(
+  @InjectModel(FinancialEscalation.name) private readonly escalations: Model<FinancialEscalation>,
+  @InjectModel(FinancialAction.name) private readonly actions: Model<FinancialAction>,
+  @InjectModel(FinancialInvestigation.name) private readonly investigations: Model<FinancialInvestigation>,
+  @InjectModel(FinancialEvidence.name) private readonly evidence: Model<FinancialEvidence>,
+  @InjectModel(FinancialReconciliation.name) private readonly reconciliations: Model<FinancialReconciliation>,
+ ) {}
+ async report(requestedMonth?: string, requestedCompareTo?: string) {
+  const month = requestedMonth || new Date().toISOString().slice(0,7);
+  const compareTo = requestedCompareTo || this.previousMonth(month);
+  this.validateMonth(month); this.validateMonth(compareTo);
+  const [escalations, priorEscalations, actions, investigations, evidence, reconciliations] = await Promise.all([
+   this.escalations.find({ month }).limit(1000).lean(),
+   this.escalations.find({ month: compareTo }).limit(1000).lean(),
+   this.actions.find({ month }).limit(1000).lean(),
+   this.investigations.find({ month }).limit(1000).lean(),
+   this.evidence.find({ month }).limit(1000).lean(),
+   this.reconciliations.find({ month }).limit(500).lean(),
+  ]);
+  const active = escalations.filter((x:any)=>x.status!=='Resolved');
+  const overdue = active.filter((x:any)=>x.dueDate && new Date(x.dueDate)<new Date());
+  const priorActive = priorEscalations.filter((x:any)=>x.status!=='Resolved');
+  const completedActions = actions.filter((x:any)=>x.status==='Completed').length;
+  const actionCompletionRate = actions.length ? Math.round(completedActions/actions.length*1000)/10 : 0;
+  const closedInvestigations = investigations.filter((x:any)=>['Resolved','Closed - reviewed'].includes(x.status));
+  const rejectedEvidence = evidence.filter((x:any)=>['Rejected','Needs more information'].includes(x.reviewStatus));
+  const unresolvedReconciliations = reconciliations.filter((x:any)=>x.status!=='Matched'||!x.reviewed);
+  const priorityCounts = ['Critical','High','Medium'].map(priority=>({priority,count:active.filter((x:any)=>x.priority===priority).length}));
+  const sourceCounts = ['Investigation','Corrective action','Evidence','Reconciliation'].map(sourceType=>({sourceType,count:active.filter((x:any)=>x.sourceType===sourceType).length}));
+  const repeated = new Map<string,number>();
+  for (const x of active as any[]) {
+   const key=`${x.sourceType}|${x.reason || x.title}`.toLowerCase().replace(/\s+/g,' ').trim();
+   repeated.set(key,(repeated.get(key)||0)+1);
+  }
+  const repeatedPatterns=[...repeated.entries()].filter(([,count])=>count>1).map(([pattern,count])=>({pattern,count})).sort((a,b)=>b.count-a.count).slice(0,20);
+  const change = active.length-priorActive.length;
+  const caps=[];
+  if(escalations.length===1000||priorEscalations.length===1000||actions.length===1000||investigations.length===1000||evidence.length===1000||reconciliations.length===500) caps.push('At least one source query reached its record limit; metrics may be incomplete.');
+  return {
+   month, compareTo, generatedAt:new Date().toISOString(),
+   metrics:{
+    escalationCount:escalations.length, activeEscalations:active.length, overdueEscalations:overdue.length,
+    resolvedEscalations:escalations.length-active.length, activeEscalationChangeVsPriorMonth:change,
+    priorMonthActiveEscalations:priorActive.length,
+    criticalOpen:active.filter((x:any)=>x.priority==='Critical').length,
+    highOpen:active.filter((x:any)=>x.priority==='High').length,
+    mediumOpen:active.filter((x:any)=>x.priority==='Medium').length,
+    actionCount:actions.length, completedActions, actionCompletionRatePercent:actionCompletionRate,
+    outstandingInvestigations:investigations.filter((x:any)=>!['Resolved','Closed - reviewed'].includes(x.status)).length,
+    closedInvestigations:closedInvestigations.length,
+    evidenceNeedingAttention:rejectedEvidence.length,
+    reconciliationsNeedingAttention:unresolvedReconciliations.length,
+   },
+   priorityCounts, sourceCounts, repeatedPatterns,
+   topOpenEscalations:active.sort((a:any,b:any)=>['Critical','High','Medium'].indexOf(a.priority)-['Critical','High','Medium'].indexOf(b.priority)).slice(0,25).map((x:any)=>({escalationId:x.escalationId,title:x.title,sourceType:x.sourceType,sourceReference:x.sourceReference,priority:x.priority,status:x.status,dueDate:x.dueDate,reason:x.reason})),
+   warnings:caps,
+   interpretation:[
+    'This is an operational management report, not an audited financial statement.',
+    'The month-over-month change compares active escalation records assigned to each month; it is not a count of new incidents created during the month.',
+    'Action completion rate is completed corrective-action records divided by all corrective-action records for the selected month.',
+    'Repeated patterns are based on repeated escalation reason/title text and may reflect similar legitimate issues.',
+    'Only records already present in the source collections are included; this report does not itself run the escalation refresh process.',
+   ]
+  };
+ }
+ private previousMonth(month:string) {
+  const [y,m]=month.split('-').map(Number);
+  const d=new Date(Date.UTC(y,m-2,1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}`;
+ }
+ private validateMonth(month:string) {
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new BadRequestException('Month values must use YYYY-MM format');
+ }
+}
+
+==========================================================================================
+FILE: src/financial-escalations/financial-escalations.service.ts
+==========================================================================================
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { randomUUID } from 'crypto';
+import { Model } from 'mongoose';
+import { FinancialEscalation } from './financial-escalations.schema';
+import { FinancialInvestigation } from '../financial-investigations/financial-investigation.schema';
+import { FinancialAction } from '../financial-action-centre/financial-action.schema';
+import { FinancialEvidence } from '../financial-evidence/financial-evidence.schema';
+import { FinancialReconciliation } from '../financial-reconciliation/financial-reconciliation.schema';
+import { UpdateEscalationDto } from './update-escalation.dto';
+
+@Injectable()
+export class FinancialEscalationsService {
+ constructor(
+  @InjectModel(FinancialEscalation.name) private readonly escalations: Model<FinancialEscalation>,
+  @InjectModel(FinancialInvestigation.name) private readonly investigations: Model<FinancialInvestigation>,
+  @InjectModel(FinancialAction.name) private readonly actions: Model<FinancialAction>,
+  @InjectModel(FinancialEvidence.name) private readonly evidence: Model<FinancialEvidence>,
+  @InjectModel(FinancialReconciliation.name) private readonly reconciliations: Model<FinancialReconciliation>,
+ ) {}
+
+ async list(requestedMonth?: string, status?: string) {
+  const month = requestedMonth || new Date().toISOString().slice(0,7);
+  this.validateMonth(month);
+  if (status && !['Open','Acknowledged','Action required','Resolved'].includes(status)) throw new BadRequestException('Invalid escalation status');
+  await this.refreshEscalations(month);
+  const query: Record<string, any> = { month };
+  if (status) query.status = status;
+  return this.escalations.find(query).sort({ priority: -1, dueDate: 1, createdAt: -1 }).limit(1000).lean();
+ }
+
+ private async upsert(sourceType: string, sourceReference: string, month: string, title: string, reason: string, priority: string, dueDate?: Date) {
+  const existing = await this.escalations.findOne({ sourceType, sourceReference });
+  if (existing) {
+   // Do not overwrite human workflow status or notes during a refresh.
+   if (existing.status !== 'Resolved') {
+    existing.title = title; existing.reason = reason; existing.priority = priority;
+    if (dueDate) existing.dueDate = dueDate;
+    await existing.save();
+   }
+   return;
+  }
+  const escalationId = `ESC-${randomUUID()}`;
+  await this.escalations.create({
+   escalationId, month, sourceType, sourceReference, title, reason, priority, status: 'Open', dueDate,
+   history: [{ at: new Date(), event: 'Escalation created from source control condition' }],
+  });
+ }
+
+ private async refreshEscalations(month: string) {
+  const now = new Date();
+  const [investigations, actions, evidence, reconciliations] = await Promise.all([
+   this.investigations.find({ month, status: { $nin: ['Resolved','Closed - reviewed'] } }).limit(1000).lean(),
+   this.actions.find({ month, status: { $ne: 'Completed' } }).limit(1000).lean(),
+   this.evidence.find({ month, reviewStatus: { $in: ['Rejected','Needs more information'] } }).limit(1000).lean(),
+   this.reconciliations.find({ month, $or: [{ status: { $ne: 'Matched' } }, { reviewed: { $ne: true } }] }).limit(500).lean(),
+  ]);
+  for (const x of investigations as any[]) {
+   const overdue = x.dueDate && new Date(x.dueDate) < now;
+   const critical = x.priority === 'Critical';
+   if (overdue || critical) await this.upsert('Investigation', String(x.investigationId), month,
+    `Investigation requires escalation: ${x.title}`, overdue ? 'Investigation is past its due date.' : 'Investigation has Critical priority.',
+    critical ? 'Critical' : 'High', x.dueDate ? new Date(x.dueDate) : undefined);
+  }
+  for (const x of actions as any[]) {
+   const overdue = x.dueDate && new Date(x.dueDate) < now;
+   if (overdue || x.status === 'Awaiting verification') await this.upsert('Corrective action', String(x.actionId), month,
+    `Corrective action needs attention: ${x.title}`, overdue ? 'Corrective action is past its due date.' : 'Action is awaiting verification.',
+    overdue ? 'High' : 'Medium', x.dueDate ? new Date(x.dueDate) : undefined);
+  }
+  for (const x of evidence as any[]) await this.upsert('Evidence', String(x.evidenceId), month,
+   `Evidence review issue: ${x.title}`, `Evidence review status is ${x.reviewStatus}.`, 'High');
+  for (const x of reconciliations as any[]) {
+   const difference = Math.abs(Number(x.closingDifferenceUgx) || 0);
+   await this.upsert('Reconciliation', `${x.accountName}-${month}`, month,
+    `Reconciliation requires review: ${x.accountName}`,
+    `Status: ${x.status}; reviewed: ${Boolean(x.reviewed)}; absolute closing difference: ${difference} UGX.`,
+    difference > 1 ? 'High' : 'Medium');
+  }
+ }
+
+ async update(id: string, dto: UpdateEscalationDto) {
+  const doc = await this.escalations.findOne({ escalationId: id });
+  if (!doc) throw new NotFoundException('Escalation not found. Refresh the escalation centre to evaluate current source records.');
+  const previous = doc.status;
+  if (dto.status === 'Resolved' && !String(dto.resolutionNote || doc.resolutionNote || '').trim()) {
+   throw new BadRequestException('A resolution note is required before resolving an escalation.');
+  }
+  if (dto.status && dto.status !== previous) {
+   doc.history.push({ at: new Date(), event: 'Status changed', from: previous, to: dto.status });
+   doc.status = dto.status;
+   if (dto.status === 'Resolved') doc.resolvedAt = new Date();
+   else doc.resolvedAt = undefined;
+  }
+  if (dto.assignedTo !== undefined) doc.assignedTo = dto.assignedTo.trim();
+  if (dto.resolutionNote !== undefined) doc.resolutionNote = dto.resolutionNote.trim();
+  doc.history.push({ at: new Date(), event: 'Escalation updated' });
+  await doc.save();
+  return doc;
+ }
+
+ private validateMonth(month: string) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new BadRequestException('month must use YYYY-MM format');
+ }
+}
+
+==========================================================================================
+FILE: src/financial-governance/financial-governance.service.ts
+==========================================================================================
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { FinancialInvestigation } from '../financial-investigations/financial-investigation.schema';
+import { FinancialReconciliation } from '../financial-reconciliation/financial-reconciliation.schema';
+import { FinanceTransaction } from '../finance/finance.schema';
+import { StatementImport, StatementRow } from '../statement-matching/statement-matching.schema';
+
+@Injectable()
+export class FinancialGovernanceService {
+  constructor(
+    @InjectModel(FinancialInvestigation.name) private readonly investigations: Model<FinancialInvestigation>,
+    @InjectModel(FinancialReconciliation.name) private readonly reconciliations: Model<FinancialReconciliation>,
+    @InjectModel(FinanceTransaction.name) private readonly transactions: Model<FinanceTransaction>,
+    @InjectModel(StatementImport.name) private readonly imports: Model<StatementImport>,
+    @InjectModel(StatementRow.name) private readonly rows: Model<StatementRow>,
+  ) {}
+
+  async getScorecard(requestedMonth?: string) {
+    const month = requestedMonth || new Date().toISOString().slice(0, 7);
+    if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new BadRequestException('month must use YYYY-MM format');
+    const start = new Date(`${month}-01T00:00:00.000Z`);
+    const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1));
+    const now = new Date();
+    const [investigations, reconciliationDocs, transactionDocs, importDocs] = await Promise.all([
+      this.investigations.find({ month }).sort({ dueDate: 1 }).limit(1000).lean(),
+      this.reconciliations.find({ month }).sort({ accountName: 1 }).limit(500).lean(),
+      this.transactions.find({ date: { $gte: start, $lt: end } }).sort({ date: -1 }).limit(2000).lean(),
+      this.imports.find({ month }).sort({ createdAt: -1 }).limit(100).lean(),
+    ]);
+    const importIds = importDocs.map((x: any) => x.importId);
+    const statementRows = importIds.length
+      ? await this.rows.find({ importId: { $in: importIds } }).sort({ date: -1 }).limit(5000).lean()
+      : [];
+    const active = investigations.filter((x: any) => !['Resolved', 'Closed - reviewed'].includes(x.status));
+    const overdue = active.filter((x: any) => x.dueDate && new Date(x.dueDate) < now);
+    const closed = investigations.filter((x: any) => ['Resolved', 'Closed - reviewed'].includes(x.status));
+    const durations = closed.filter((x: any) => x.createdAt && x.resolvedAt)
+      .map((x: any) => Math.max(0, new Date(x.resolvedAt).getTime() - new Date(x.createdAt).getTime()) / 86400000);
+    const unresolvedRecon = reconciliationDocs.filter((x: any) => x.status !== 'Matched' || !x.reviewed);
+    const matched = statementRows.filter((x: any) => x.matchStatus === 'Matched').length;
+    const eligibleRows = statementRows.filter((x: any) => x.matchStatus !== 'Ignored').length;
+    const missingReceipts = transactionDocs.filter((x: any) => x.direction !== 'Transfer' && !String(x.receiptReference || '').trim()).length;
+    const duplicateBuckets = new Map<string, number>();
+    for (const t of transactionDocs as any[]) {
+      const key = [new Date(t.date).toISOString().slice(0,10), t.direction, Number(t.amountUgx), String(t.description || '').toLowerCase().replace(/\\s+/g,' ').trim()].join('|');
+      duplicateBuckets.set(key, (duplicateBuckets.get(key) || 0) + 1);
+    }
+    const duplicateGroups = [...duplicateBuckets.values()].filter(n => n > 1).length;
+    const capWarnings = [];
+    if (transactionDocs.length === 2000) capWarnings.push('Ledger query reached 2,000 records; totals may be incomplete.');
+    if (importDocs.length === 100) capWarnings.push('Statement import query reached 100 imports; matching metrics may be incomplete.');
+    if (statementRows.length === 5000) capWarnings.push('Statement row query reached 5,000 rows; matching metrics may be incomplete.');
+    if (investigations.length === 1000) capWarnings.push('Investigation query reached 1,000 records.');
+    if (reconciliationDocs.length === 500) capWarnings.push('Reconciliation query reached 500 records.');
+    return {
+      month, generatedAt: now.toISOString(),
+      summary: {
+        investigations: investigations.length,
+        outstandingInvestigations: active.length,
+        overdueInvestigations: overdue.length,
+        resolvedInvestigations: closed.length,
+        averageResolutionDays: durations.length ? Math.round((durations.reduce((a,b)=>a+b,0)/durations.length)*10)/10 : 0,
+        reconciliations: reconciliationDocs.length,
+        reconciliationsNeedingAttention: unresolvedRecon.length,
+        ledgerTransactions: transactionDocs.length,
+        missingReceiptReferences: missingReceipts,
+        possibleDuplicateGroups: duplicateGroups,
+        statementImports: importDocs.length,
+        statementRows: statementRows.length,
+        matchedStatementRows: matched,
+        statementRowsEligibleForMatching: eligibleRows,
+        matchingRatePercent: eligibleRows ? Math.round((matched/eligibleRows)*1000)/10 : 0,
+      },
+      investigationQueue: active.slice(0,100).map((x: any) => ({
+        investigationId: x.investigationId, title: x.title, priority: x.priority, status: x.status,
+        assignedTo: x.assignedTo, dueDate: x.dueDate, overdue: !!x.dueDate && new Date(x.dueDate) < now,
+      })),
+      reconciliationQueue: unresolvedRecon.slice(0,100).map((x: any) => ({
+        accountName: x.accountName, accountType: x.accountType, status: x.status,
+        reviewed: !!x.reviewed, closingDifferenceUgx: x.closingDifferenceUgx,
+      })),
+      statementStatusCounts: ['Matched','Suggested','Unmatched','Ignored'].map(status => ({
+        status, count: statementRows.filter((x: any) => x.matchStatus === status).length,
+      })),
+      dataLimitsReached: capWarnings.length > 0,
+      warnings: capWarnings,
+      interpretation: [
+        'This scorecard summarises records stored in ForestOS; it is not an audited financial statement.',
+        'Missing receipts and duplicate-like groups are control prompts, not proof of fraud or loss.',
+        'Matching rate excludes rows marked Ignored and is based on the statement rows retrieved for this month.',
+        'Average resolution days uses closed investigations with both creation and resolution timestamps.',
+        'The month filter uses the record month for investigations/reconciliations/imports and UTC transaction dates for ledger entries.',
+      ],
+    };
+  }
+}
+
+==========================================================================================
+FILE: src/monthly-financial-close/monthly-financial-close.service.ts
+==========================================================================================
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { createHash } from 'crypto';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { AuditService } from '../audit/audit.service';
+import { FinancialReconciliation } from '../financial-reconciliation/financial-reconciliation.schema';
+import { FinancialEscalation } from '../financial-escalations/financial-escalations.schema';
+import { CapitalSpendRecord } from '../capital-spend-verification/capital-spend-verification.schema';
+import { MonthlyFinancialClose } from './monthly-financial-close.schema';
+import { MonthlyCloseVersion } from './monthly-close-version.schema';
+
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+const CHECKS = [
+  'incomeExpenseReviewed', 'receiptsAndEvidenceReviewed', 'cashCountCompleted',
+  'bankAndMobileMoneyChecked', 'capitalSpendReviewed', 'openIssuesAssigned',
+  'backupConfirmed', 'managementReviewCompleted',
+] as const;
+
+@Injectable()
+export class MonthlyFinancialCloseService {
+  constructor(
+    @InjectModel(MonthlyFinancialClose.name) private closes: Model<MonthlyFinancialClose>,
+    @InjectModel(MonthlyCloseVersion.name) private versions: Model<MonthlyCloseVersion>,
+    @InjectModel(FinancialReconciliation.name) private reconciliations: Model<FinancialReconciliation>,
+    @InjectModel(FinancialEscalation.name) private escalations: Model<FinancialEscalation>,
+    @InjectModel(CapitalSpendRecord.name) private spends: Model<CapitalSpendRecord>,
+    private audit: AuditService,
+  ) {}
+
+
+  private fingerprintSnapshot(data: any): string {
+    const stable = (value: any): any => {
+      if (Array.isArray(value)) return value.map(stable);
+      if (value && typeof value === 'object') {
+        const result: any = {};
+        for (const key of Object.keys(value).sort()) {
+          if (key === '__v' || key === 'updatedAt' || key === 'createdAt') continue;
+          result[key] = stable(value[key]);
+        }
+        return result;
+      }
+      return value instanceof Date ? value.toISOString() : value;
+    };
+    return createHash('sha256').update(JSON.stringify(stable(data))).digest('hex');
+  }
+
+  private async appendVersion(record: any, actor: string, eventType: string, reason?: string) {
+    await this.versions.create({
+      closeId: String(record._id), month: record.month, eventType, actor,
+      versionNumber: Number(record.closeVersion || 1),
+      snapshot: {
+        status: record.status, closeVersion: Number(record.closeVersion || 1),
+        cashCountUgx: record.cashCountUgx, bankStatementBalanceUgx: record.bankStatementBalanceUgx,
+        mobileMoneyBalanceUgx: record.mobileMoneyBalanceUgx, otherAccountBalanceUgx: record.otherAccountBalanceUgx,
+        checklist: record.checklist, preparerNote: record.preparerNote,
+        varianceExplanation: record.varianceExplanation, preparedBy: record.preparedBy,
+        reviewedBy: record.reviewedBy, reviewerNote: record.reviewerNote,
+        closedAt: record.closedAt, reopenedAt: record.reopenedAt, reopenReason: record.reopenReason,
+        sourceSummary: record.sourceSummary, sourceFingerprint: record.sourceFingerprint,
+        sourceChangedAfterClose: record.sourceChangedAfterClose,
+      },
+      reason, sourceFingerprint: record.sourceFingerprint,
+    });
+  }
+
+  private validateMonth(month: string) {
+    if (!month || !MONTH_RE.test(month)) throw new BadRequestException('month must use YYYY-MM format');
+  }
+
+  async dashboard(month?: string) {
+    const selected = month || new Date().toISOString().slice(0, 7);
+    this.validateMonth(selected);
+    const [close, reconciliations, openEscalations, verifiedSpend, pendingSpend] = await Promise.all([
+      this.closes.findOne({ month: selected }).lean(),
+      this.reconciliations.find({ month: selected }).sort({ accountName: 1 }).limit(300).lean(),
+      this.escalations.find({ month: selected, status: { $ne: 'Resolved' } }).sort({ priority: 1 }).limit(300).lean(),
+      this.spends.find({ spendDate: { $regex: '^' + selected }, status: 'verified' }).limit(1000).lean(),
+      this.spends.find({ spendDate: { $regex: '^' + selected }, status: 'submitted' }).limit(1000).lean(),
+    ]);
+    const total = (rows: any[]) => rows.reduce((sum, row) => sum + (Number(row.amountUgx) || 0), 0);
+    const sourceFingerprint = this.fingerprintSnapshot({
+      reconciliations, openEscalations,
+      verifiedSpend: (verifiedSpend as any[]).map((x:any)=>({_id:String(x._id),amountUgx:x.amountUgx,status:x.status,evidenceReference:x.evidenceReference,spendDate:x.spendDate,proposalId:x.proposalId,correctionState:x.correctionState,reversedBySpendId:x.reversedBySpendId})),
+      pendingSpend: (pendingSpend as any[]).map((x:any)=>({_id:String(x._id),amountUgx:x.amountUgx,status:x.status,evidenceReference:x.evidenceReference,spendDate:x.spendDate,proposalId:x.proposalId})),
+    });
+    let sourceChangedAfterClose = Boolean(close?.sourceChangedAfterClose);
+    if (close?.status === 'closed' && close.sourceFingerprint && close.sourceFingerprint !== sourceFingerprint && !sourceChangedAfterClose) {
+      sourceChangedAfterClose = true;
+      await this.closes.updateOne({_id: close._id, status:'closed', sourceChangedAfterClose:{$ne:true}}, {$set:{sourceChangedAfterClose:true,sourceChangedDetectedAt:new Date()}});
+      await this.versions.create({closeId:String(close._id),month:selected,eventType:'source_changed',actor:'system',versionNumber:Number(close.closeVersion||1),snapshot:{status:'closed',sourceChangedAfterClose:true,previousFingerprint:close.sourceFingerprint,currentFingerprint:sourceFingerprint},reason:'Current bounded source snapshot differs from the fingerprint captured at close.',sourceFingerprint});
+      await this.audit.record('system','monthly_financial_period_source_changed','monthly_financial_close',String(close._id),`Financial source records changed after period ${selected} was closed`,{month:selected});
+    }
+    return {
+      month: selected,
+      generatedAt: new Date().toISOString(),
+      close: close ? {...close, sourceFingerprintCurrent: sourceFingerprint, sourceChangedAfterClose} : null,
+      sourceFingerprintCurrent: sourceFingerprint,
+      reconciliations,
+      openEscalations,
+      verifiedCapitalSpendUgx: total(verifiedSpend as any[]),
+      pendingCapitalSpendUgx: total(pendingSpend as any[]),
+      controlSummary: {
+        reconciliationCount: reconciliations.length,
+        reviewedReconciliations: reconciliations.filter((r: any) => r.reviewed).length,
+        unresolvedReconciliations: reconciliations.filter((r: any) => r.status !== 'Matched' || !r.reviewed).length,
+        openEscalationCount: openEscalations.length,
+        criticalOpenEscalationCount: openEscalations.filter((e: any) => e.priority === 'Critical').length,
+        pendingSpendRecordCount: pendingSpend.length,
+      },
+      requiredChecklist: CHECKS,
+      warnings: [
+        'This is a management checklist and recorded-data snapshot, not a statutory accounting statement.',
+        'Account balances are manually entered by the preparer and are not fetched from banks or mobile-money providers.',
+        'A close does not certify that all transactions were recorded; completeness depends on source records and evidence.',
+        'Financial records are bounded to the latest 300 reconciliations/escalations and 1,000 spend records per status.',
+      ],
+    };
+  }
+
+  async saveDraft(body: any, actor: string) {
+    this.validateMonth(String(body.month || ''));
+    const amountFields = ['cashCountUgx', 'bankStatementBalanceUgx', 'mobileMoneyBalanceUgx', 'otherAccountBalanceUgx'];
+    for (const field of amountFields) {
+      const n = Number(body[field]);
+      if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) throw new BadRequestException(`${field} must be a non-negative whole UGX amount`);
+    }
+    if (!String(body.preparerNote || '').trim()) throw new BadRequestException('preparerNote is required');
+    const allowedKeys = new Set<string>(CHECKS);
+    if (!body.checklist || typeof body.checklist !== 'object' || Array.isArray(body.checklist)) {
+      throw new BadRequestException('checklist must be an object of boolean values');
+    }
+    for (const [key, value] of Object.entries(body.checklist)) {
+      if (!allowedKeys.has(key)) throw new BadRequestException(`Unsupported checklist item: ${key}`);
+      if (typeof value !== 'boolean') throw new BadRequestException(`Checklist item ${key} must be true or false`);
+    }
+    const checklist: Record<string, boolean> = {};
+    for (const key of CHECKS) checklist[key] = body.checklist[key] === true;
+    const existing = await this.closes.findOne({ month: body.month });
+    if (existing?.status === 'closed') throw new ConflictException('This month is closed. Reopen it with a reason before editing.');
+    const source = await this.dashboard(body.month);
+    const payload: any = {
+      month: body.month,
+      status: CHECKS.every(k => checklist[k]) ? 'ready_for_review' : 'draft',
+      cashCountUgx: Number(body.cashCountUgx),
+      bankStatementBalanceUgx: Number(body.bankStatementBalanceUgx),
+      mobileMoneyBalanceUgx: Number(body.mobileMoneyBalanceUgx),
+      otherAccountBalanceUgx: Number(body.otherAccountBalanceUgx),
+      checklist,
+      preparerNote: String(body.preparerNote).trim(),
+      varianceExplanation: String(body.varianceExplanation || '').trim(),
+      preparedBy: actor,
+      sourceSummary: source.controlSummary,
+      sourceFingerprint: source.sourceFingerprintCurrent,
+      sourceChangedAfterClose: false,
+    };
+    let record: any;
+    if (existing) {
+      existing.closeVersion = Number(existing.closeVersion || 1) + 1;
+      Object.assign(existing, payload);
+      existing.reviewedBy = undefined;
+      existing.reviewedAt = undefined;
+      existing.reviewerNote = undefined;
+      record = await existing.save();
+    } else {
+      record = await this.closes.create(payload);
+    }
+    await this.appendVersion(record, actor, 'draft_saved', String(body.preparerNote).trim());
+    await this.audit.record(actor, 'monthly_financial_close_draft_saved', 'monthly_financial_close', String(record._id), `Saved close checklist for ${body.month}`, { month: body.month, status: payload.status });
+    return record.toObject ? record.toObject() : record;
+  }
+
+  async review(id: string, body: any, actor: string) {
+    const record: any = await this.closes.findById(id);
+    if (!record) throw new NotFoundException('Monthly close record not found');
+    if (record.status === 'closed') throw new ConflictException('This month is already closed; reopen with a reason before changing it.');
+    if (!String(body.reviewerNote || '').trim()) throw new BadRequestException('reviewerNote is required');
+    const missing = CHECKS.filter(k => record.checklist?.[k] !== true);
+    if (missing.length) throw new BadRequestException(`Complete required checklist items before closing: ${missing.join(', ')}`);
+    const [reconciliations, openEscalations] = await Promise.all([
+      this.reconciliations.find({ month: record.month }).limit(300).lean(),
+      this.escalations.find({ month: record.month, status: { $ne: 'Resolved' } }).limit(300).lean(),
+    ]);
+    const unresolved = reconciliations.filter((r: any) => r.status !== 'Matched' || !r.reviewed);
+    const critical = openEscalations.filter((e: any) => e.priority === 'Critical');
+    if ((unresolved.length || critical.length) && !String(body.exceptionDisposition || '').trim()) {
+      throw new BadRequestException('There are unresolved reconciliation items or critical escalations. Record exceptionDisposition to document why the month may be closed with these issues outstanding.');
+    }
+    const latestSource = await this.dashboard(record.month);
+    record.sourceFingerprint = latestSource.sourceFingerprintCurrent;
+    record.sourceSummary = latestSource.controlSummary;
+    record.sourceChangedAfterClose = false;
+    record.sourceChangedDetectedAt = undefined;
+    record.closeVersion = Number(record.closeVersion || 1) + 1;
+    record.status = 'closed';
+    record.reviewedBy = actor;
+    record.reviewedAt = new Date();
+    record.closedAt = new Date();
+    record.reviewerNote = String(body.reviewerNote).trim();
+    if (body.exceptionDisposition) record.varianceExplanation = [record.varianceExplanation, `Close exceptions: ${String(body.exceptionDisposition).trim()}`].filter(Boolean).join(' | ');
+    await record.save();
+    await this.appendVersion(record, actor, 'closed', String(body.reviewerNote).trim());
+    await this.audit.record(actor, 'monthly_financial_period_closed', 'monthly_financial_close', String(record._id), `Closed financial period ${record.month}`, { month: record.month, unresolvedReconciliations: unresolved.length, criticalOpenEscalations: critical.length });
+    return record.toObject();
+  }
+
+  async versionsForMonth(month: string) {
+    this.validateMonth(month);
+    return this.versions.find({month}).sort({createdAt: 1, versionNumber: 1}).limit(500).lean();
+  }
+
+  async reopen(id: string, body: any, actor: string) {
+    const record: any = await this.closes.findById(id);
+    if (!record) throw new NotFoundException('Monthly close record not found');
+    if (record.status !== 'closed') throw new ConflictException('Only a closed period can be reopened.');
+    const reason = String(body.reason || '').trim();
+    if (reason.length < 8) throw new BadRequestException('Provide a specific reopen reason (at least 8 characters).');
+    record.status = 'reopened';
+    record.closeVersion = Number(record.closeVersion || 1) + 1;
+    record.sourceChangedAfterClose = false;
+    record.reopenedAt = new Date();
+    record.reopenReason = reason;
+    record.reviewerNote = [record.reviewerNote, `Reopened by ${actor}: ${reason}`].filter(Boolean).join(' | ');
+    await record.save();
+    await this.appendVersion(record, actor, 'reopened', reason);
+    await this.audit.record(actor, 'monthly_financial_period_reopened', 'monthly_financial_close', String(record._id), `Reopened financial period ${record.month}`, { month: record.month, reason });
+    return record.toObject();
+  }
+}
+
+========== MONTH VALIDATION SOURCE LINES ==========
+
+FILE: src/financial-reconciliation/dto.ts
+1: import { IsIn, IsNumber, IsOptional, IsString, Matches, Min } from 'class-validator';
+5:   @Matches(/^\\d{4}-(0[1-9]|1[0-2])$/) month!: string;
+
+FILE: src/financial-reconciliation/financial-reconciliation.service.ts
+15:   list(month?: string) {
+16:     if (month && !/^\\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new BadRequestException('month must use YYYY-MM format');
+17:     return this.reconciliations.find(month ? { month } : {}).sort({ month: -1, accountName: 1 }).limit(300).lean();
+21:     const [year, monthNumber] = dto.month.split('-').map(Number);
+22:     const start = new Date(Date.UTC(year, monthNumber - 1, 1));
+23:     const end = new Date(Date.UTC(year, monthNumber, 1));
+
+FILE: src/financial-reconciliation/financial-reconciliation.schema.ts
+7:   @Prop({ required: true, match: /^\\d{4}-(0[1-9]|1[0-2])$/ }) month!: string;
+24: FinancialReconciliationSchema.index({ accountName: 1, month: 1 }, { unique: true });
+25: FinancialReconciliationSchema.index({ month: -1, createdAt: -1 });

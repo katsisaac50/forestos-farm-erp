@@ -1,0 +1,883 @@
+STAGE32I-H SOURCE PACKAGE
+Generated: 2026-12-07T07:10:58.7315762+01:00
+READ ONLY
+
+==========================================================================================
+FILE: src\case-evidence\case-evidence.controller.ts
+SHA256: E44FF97DEA0E593DFB933E46185077455EEFA1754C59DF06C00BC9CF476E64FB
+==========================================================================================
+import {Body,Controller,Get,Param,Post,Patch,Query,Req,UploadedFile,UseInterceptors,Res,BadRequestException} from '@nestjs/common';
+import {FileInterceptor} from '@nestjs/platform-express';
+import {memoryStorage} from 'multer';
+import type {Response} from 'express';
+import {Roles} from '../auth/roles.decorator';
+import {CaseEvidenceService} from './case-evidence.service';
+import {QuarantineEvidenceDto,ReviewEvidenceDto} from './dto';
+@Controller('case-evidence') @Roles('owner')
+export class CaseEvidenceController {
+ constructor(private service:CaseEvidenceService){}
+ @Post('upload')
+ @UseInterceptors(FileInterceptor('file',{storage:memoryStorage(),limits:{fileSize:10*1024*1024,files:1}}))
+ upload(@UploadedFile() file:any,@Body() body:any,@Req() req:any){
+  if(!file)throw new BadRequestException('A file is required');
+  return this.service.uploadFile(String(body.caseId||''),String(body.evidenceCode||''),body.description,this.actor(req),file);
+ }
+ @Get(':id/download')
+ async download(@Param('id') id:string,@Res({passthrough:true}) res:Response){
+  const result=await this.service.downloadFile(id);
+  res.setHeader('Content-Type',result.mimeType);
+  res.setHeader('Content-Disposition','attachment; filename="'+result.fileName.replace(/["\\\\\\r\\n]/g,'_')+'"');
+  res.setHeader('X-Content-Type-Options','nosniff');
+  res.setHeader('Cache-Control','no-store');
+  return result.stream;
+ }
+ @Get('recovery-escalations/provider-health')
+ recoveryProviderHealth(){return this.service.getNotificationProviderHealth()}
+ @Post('recovery-escalations/events/:id/replay')
+ replayRecoveryNotification(@Param('id') id:string,@Body() body:any,@Req() req:any){return this.service.replayFailedNotification(id,this.actor(req),body?.reason)}
+ @Get('recovery-escalations/scheduler-status')
+ recoverySchedulerStatus(){return this.service.getRecoverySchedulerStatus()}
+ @Post('recovery-escalations/run')
+ runRecoveryEscalations(@Body() body:any,@Req() req:any){return this.service.runRecoveryEscalationEvaluation(this.actor(req),body?.daysAhead===undefined?7:Number(body.daysAhead))}
+ @Get('recovery-escalations/events')
+ recoveryEscalationEvents(@Query('limit') limit?:string,@Query('status') status?:string,@Query('incidentCode') incidentCode?:string,@Query('from') from?:string,@Query('to') to?:string){return this.service.listEscalationEvents(limit===undefined?100:Number(limit),{status,incidentCode,from,to})}
+ @Get('recovery-escalations/audit-summary')
+ recoveryNotificationAuditSummary(){return this.service.getNotificationAuditSummary()}
+ @Get('recovery-escalations/delivery-status')
+ recoveryDeliveryStatus(){return this.service.getNotificationDeliveryStatus()}
+ @Post('recovery-escalations/deliver')
+ deliverRecoveryNotifications(@Body() body:any,@Req() req:any){return this.service.processQueuedNotifications(this.actor(req),body?.limit===undefined?25:Number(body.limit))}
+ @Post('recovery-escalations/retry-failed')
+ retryFailedRecoveryNotifications(@Body() body:any){return this.service.retryFailedNotifications(body?.limit===undefined?25:Number(body.limit))}
+ @Get('recovery-alerts')
+ recoveryAlerts(@Query('daysAhead') daysAhead?:string){return this.service.getRecoveryAlerts(daysAhead===undefined?7:Number(daysAhead))}
+ @Get('recovery-incidents')
+ recoveryIncidents(@Query('status') status?:string){return this.service.listRecoveryIncidents(status)}
+ @Post('recovery-incidents')
+ createRecoveryIncident(@Body() body:any,@Req() req:any){return this.service.createRecoveryIncident(body,this.actor(req))}
+ @Patch('recovery-incidents/:id')
+ updateRecoveryIncident(@Param('id') id:string,@Body() body:any,@Req() req:any){return this.service.updateRecoveryIncident(id,body,this.actor(req))}
+ @Post('recovery-incidents/:id/approve')
+ approveRecoveryIncident(@Param('id') id:string,@Body('reason') reason:string,@Req() req:any){return this.service.approveRecoveryIncident(id,this.actor(req),reason)}
+ @Post('recovery-incidents/:id/close')
+ closeRecoveryIncident(@Param('id') id:string,@Body() body:any,@Req() req:any){return this.service.closeRecoveryIncident(id,this.actor(req),body.reason,body.resolutionSummary)}
+ @Get('operations/health')
+ storageHealth(){return this.service.storageHealth()}
+ @Post('operations/reconcile')
+ reconcile(@Body() body:any,@Req() req:any){
+  const apply=body?.apply===true;
+  return this.service.reconcileStorage(apply,this.actor(req));
+ }
+ @Get() list(@Query('caseId') caseId:string){return this.service.list(caseId)}
+ @Get(':id/history') history(@Param('id') id:string){return this.service.history(id)}
+ @Post(':id/review') review(@Param('id') id:string,@Body() dto:ReviewEvidenceDto,@Req() req:any){return this.service.review(id,this.actor(req),dto.reason,dto.description)}
+ @Post(':id/quarantine') quarantine(@Param('id') id:string,@Body() dto:QuarantineEvidenceDto,@Req() req:any){return this.service.quarantine(id,this.actor(req),dto.reason)}
+ private actor(req:any){const u=req.user||{};return String(u.email||u.username||u.sub||'unknown').toLowerCase()}
+}
+
+
+==========================================================================================
+FILE: src\case-evidence\case-evidence.service.ts
+SHA256: ACBA685FD133425E189A6214F9B8E765082A3191AE5DBB7C4702B3CD60977AFA
+==========================================================================================
+import {BadRequestException,Injectable,NotFoundException,InternalServerErrorException,StreamableFile} from '@nestjs/common';
+import {createHash,randomUUID} from 'crypto';
+import {mkdir,writeFile,readFile,unlink,readdir,stat} from 'fs/promises';
+import {basename,join,resolve} from 'path';
+import {InjectModel} from '@nestjs/mongoose';
+import {Model} from 'mongoose';
+import {CaseEvidence} from './case-evidence.schema';
+import {CaseEvidenceEvent} from './case-evidence-event.schema';
+import {FinancialInvestigationCase} from '../financial-investigation-cases/financial-investigation-case.schema';
+import {EvidenceRecoveryIncident} from './evidence-recovery-incident.schema';
+import {RecoveryEscalationEvent} from './recovery-escalation-event.schema';
+import {ConflictException,OnModuleInit,OnModuleDestroy} from '@nestjs/common';
+import {RecoverySchedulerState} from './recovery-scheduler-state.schema';
+@Injectable()
+export class CaseEvidenceService implements OnModuleInit,OnModuleDestroy {
+ private schedulerTimer?:ReturnType<typeof setInterval>;
+ private readonly schedulerInstance=randomUUID();
+ constructor(@InjectModel(CaseEvidence.name) private evidence:Model<CaseEvidence>,@InjectModel(CaseEvidenceEvent.name) private events:Model<CaseEvidenceEvent>,@InjectModel(FinancialInvestigationCase.name) private cases:Model<FinancialInvestigationCase>,@InjectModel(EvidenceRecoveryIncident.name) private incidents:Model<EvidenceRecoveryIncident>,@InjectModel(RecoveryEscalationEvent.name) private escalationEvents:Model<RecoveryEscalationEvent>,@InjectModel(RecoverySchedulerState.name) private schedulerState:Model<RecoverySchedulerState>){}
+ onModuleInit(){
+  if(process.env.RECOVERY_ESCALATION_SCHEDULER_ENABLED!=='true')return;
+  const minutes=Math.max(5,Math.min(1440,Number(process.env.RECOVERY_ESCALATION_INTERVAL_MINUTES)||15));
+  this.schedulerTimer=setInterval(()=>{void this.runScheduledRecoveryEvaluation().catch(()=>undefined)},minutes*60*1000);
+  (this.schedulerTimer as any).unref?.();
+ }
+ onModuleDestroy(){if(this.schedulerTimer)clearInterval(this.schedulerTimer)}
+ async getRecoverySchedulerStatus(){
+  const enabled=process.env.RECOVERY_ESCALATION_SCHEDULER_ENABLED==='true';
+  const minutes=Math.max(5,Math.min(1440,Number(process.env.RECOVERY_ESCALATION_INTERVAL_MINUTES)||15));
+  const state=await this.schedulerState.findById('recovery-escalation-evaluator').lean();
+  return {enabled,intervalMinutes:minutes,leaseDurationSeconds:120,worker:'recovery-escalation-evaluator',lastRunAt:state?.lastRunAt||null,lastStatus:state?.lastStatus||null,lastError:state?.lastError||null,runCount:state?.runCount||0,note:enabled?'Scheduled evaluation is enabled. Events are internal logs only; no external notifications are sent.':'Scheduler is disabled. Set RECOVERY_ESCALATION_SCHEDULER_ENABLED=true to enable.'};
+ }
+ private async runScheduledRecoveryEvaluation(){
+  const now=new Date();const leaseUntil=new Date(now.getTime()+120000);
+  let claimed:any;
+  try{claimed=await this.schedulerState.findOneAndUpdate({_id:'recovery-escalation-evaluator',$or:[{leaseUntil:{$lte:now}},{leaseUntil:{$exists:false}}]},{$set:{ownerToken:this.schedulerInstance,leaseUntil},$setOnInsert:{runCount:0}},{upsert:true,new:true,setDefaultsOnInsert:true}).lean()}
+  catch(err:any){if(err?.code===11000)return;throw err}
+  if(!claimed||claimed.ownerToken!==this.schedulerInstance)return;
+  try{
+   await this.runRecoveryEscalationEvaluation('system:scheduled-worker',7);
+   await this.processQueuedNotifications('system:scheduled-worker',25);
+   await this.schedulerState.updateOne({_id:'recovery-escalation-evaluator',ownerToken:this.schedulerInstance},{$set:{lastRunAt:new Date(),lastStatus:'success',lastError:null,leaseUntil:new Date(0)},$inc:{runCount:1}});
+  }catch(err:any){
+   const message=String(err?.message||'Unknown scheduler error').slice(0,500);
+   await this.schedulerState.updateOne({_id:'recovery-escalation-evaluator',ownerToken:this.schedulerInstance},{$set:{lastRunAt:new Date(),lastStatus:'failed',lastError:message,leaseUntil:new Date(0)},$inc:{runCount:1}});
+  }
+ }
+ private storageDir(){return resolve(process.env.EVIDENCE_STORAGE_DIR||join(process.cwd(),'private-evidence'))}
+ private identifyContent(buffer:Buffer):string{
+  if(buffer.length>=5&&buffer.subarray(0,5).toString('ascii')==='%PDF-')return 'application/pdf';
+  if(buffer.length>=8&&buffer.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))return 'image/png';
+  if(buffer.length>=3&&buffer[0]===0xff&&buffer[1]===0xd8&&buffer[2]===0xff)return 'image/jpeg';
+  throw new BadRequestException('Unsupported file content. Only PDF, PNG, and JPEG files are accepted.');
+ }
+ async uploadFile(caseId:string,evidenceCode:string,description:string|undefined,actor:string,file:any){
+  if(!caseId?.trim()||!evidenceCode?.trim())throw new BadRequestException('caseId and evidenceCode are required');
+  if(!file?.buffer?.length)throw new BadRequestException('A file is required');
+  if(file.buffer.length>10*1024*1024)throw new BadRequestException('Maximum file size is 10 MB');
+  const c=await this.cases.findById(caseId).lean();if(!c)throw new NotFoundException('Investigation case not found');
+  const mimeType=this.identifyContent(file.buffer);
+  const safeName=basename(String(file.originalname||'evidence')).replace(/[\\\\/\\x00-\\x1f\\x7f]/g,'_').slice(0,180)||'evidence';
+  const storedFileName=randomUUID()+'.bin';
+  const sha256=createHash('sha256').update(file.buffer).digest('hex');
+  const dir=this.storageDir();await mkdir(dir,{recursive:true,mode:0o700});
+  const filePath=join(dir,storedFileName);
+  await writeFile(filePath,file.buffer,{flag:'wx',mode:0o600});
+  let record:any;
+  try{
+   record=await this.evidence.create({caseId:String(c._id),caseCode:c.caseCode,evidenceCode:evidenceCode.trim(),originalFileName:safeName,storedFileName,mimeType,sizeBytes:file.buffer.length,sha256,uploadedBy:actor,status:'active',description:description?.trim()||undefined});
+   await this.events.create({evidenceId:String(record._id),evidenceCode:record.evidenceCode,eventType:'uploaded',actor,reason:'Private file stored; SHA-256 calculated from uploaded bytes',sha256});
+   return record.toObject();
+  }catch(err){
+   if(record){try{await this.evidence.deleteOne({_id:record._id})}catch{}}
+   try{await unlink(filePath)}catch{}
+   throw err;
+  }
+ }
+ async downloadFile(id:string){
+  const r=await this.evidence.findById(id);if(!r)throw new NotFoundException('Evidence not found');
+  if(r.status!=='active')throw new BadRequestException('Only active evidence can be downloaded');
+  const filePath=join(this.storageDir(),basename(r.storedFileName));
+  let bytes:Buffer;
+  try{bytes=await readFile(filePath)}catch{throw new NotFoundException('Private evidence file is missing from storage')}
+  const actual=createHash('sha256').update(bytes).digest('hex');
+  if(actual!==r.sha256||bytes.length!==r.sizeBytes){
+   r.status='quarantined';await r.save();
+   await this.events.create({evidenceId:String(r._id),evidenceCode:r.evidenceCode,eventType:'quarantined',actor:'system:integrity-check',reason:'Integrity verification failed during download; file withheld',sha256:actual});
+   throw new InternalServerErrorException('Evidence integrity verification failed. The file was quarantined and withheld.');
+  }
+  const safeDownloadName=basename(r.originalFileName).replace(/["\\\\\\r\\n]/g,'_').slice(0,180)||'evidence';
+  return {stream:new StreamableFile(bytes,{type:r.mimeType,disposition:'attachment; filename="'+safeDownloadName+'"'}),mimeType:r.mimeType,fileName:safeDownloadName};
+ }
+ async listEscalationEvents(limit=100, filters:any={}){
+  const bounded=Math.max(1,Math.min(500,Math.floor(Number(limit)||100)));
+  const query:any={};
+  const status=String(filters.status||'').trim();
+  if(['queued','suppressed','failed','sent','logged_only'].includes(status))query.deliveryStatus=status;
+  const incidentCode=String(filters.incidentCode||'').trim().slice(0,80);
+  if(incidentCode)query.incidentCode={$regex:incidentCode.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'$options':'i'};
+  const from=filters.from?new Date(filters.from):null; const to=filters.to?new Date(filters.to):null;
+  if((from&&!Number.isNaN(from.getTime()))||(to&&!Number.isNaN(to.getTime()))){query.createdAt={};if(from&&!Number.isNaN(from.getTime()))query.createdAt.$gte=from;if(to&&!Number.isNaN(to.getTime()))query.createdAt.$lte=to;}
+  return this.escalationEvents.find(query).sort({createdAt:-1}).limit(bounded).lean();
+ }
+ async getNotificationAuditSummary(){
+  const since=new Date(Date.now()-24*60*60*1000);
+  const [statusGroups,providerGroups,recent,failedTotal,sentTotal,total]=await Promise.all([
+   this.escalationEvents.aggregate([{$group:{_id:'$deliveryStatus',count:{$sum:1}}}]),
+   this.escalationEvents.aggregate([{$group:{_id:{$ifNull:['$providerName','internal_log']},count:{$sum:1}}}]),
+   this.escalationEvents.countDocuments({createdAt:{$gte:since}}),
+   this.escalationEvents.countDocuments({deliveryStatus:'failed'}),
+   this.escalationEvents.countDocuments({deliveryStatus:'sent'}),
+   this.escalationEvents.countDocuments({})
+  ]);
+  const statuses:any={queued:0,failed:0,sent:0,suppressed:0,logged_only:0};for(const row of statusGroups)statuses[row._id]=row.count;
+  const providerBreakdown:any={};for(const row of providerGroups)providerBreakdown[row._id]=row.count;
+  return {generatedAt:new Date().toISOString(),since24Hours:recent,total,statuses,providerBreakdown,deliverySuccessRate:sentTotal+failedTotal?Number((sentTotal/(sentTotal+failedTotal)*100).toFixed(1)):null,failedUnresolved:statuses.failed,warning:statuses.failed?'Failed events require review. Success indicates provider HTTP acceptance only.':'No currently failed events. Success indicates provider HTTP acceptance only.'};
+ }
+ async getNotificationProviderHealth(){
+  const raw=String(process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL||'').trim();
+  let configured=false;let secure=false;let host:string|null=null;let configurationError:string|null=null;
+  if(raw){try{const u=new URL(raw);configured=['https:','http:'].includes(u.protocol);secure=u.protocol==='https:';host=u.host;if(!configured)configurationError='Only HTTPS endpoints are permitted, except localhost HTTP for development.';if(u.protocol==='http:'&&!['localhost','127.0.0.1','::1'].includes(u.hostname)){secure=false;configurationError='HTTP is only permitted for localhost development.';}}catch{configurationError='Configured webhook URL is invalid.'}}
+  const [queued,failed,sent,staleFailures,lastFailure]=await Promise.all([
+   this.escalationEvents.countDocuments({deliveryStatus:'queued'}),
+   this.escalationEvents.countDocuments({deliveryStatus:'failed'}),
+   this.escalationEvents.countDocuments({deliveryStatus:'sent'}),
+   this.escalationEvents.countDocuments({deliveryStatus:'failed',updatedAt:{$lt:new Date(Date.now()-60*60*1000)}}),
+   this.escalationEvents.findOne({deliveryStatus:'failed'}).sort({updatedAt:-1}).select({updatedAt:1,lastError:1,incidentCode:1,attemptCount:1}).lean()
+  ]);
+  return {generatedAt:new Date().toISOString(),provider:raw?'webhook':'internal_log_only',configured:!!raw,urlValid:configured,secure:secure||!!(raw&&(()=>{try{return ['localhost','127.0.0.1','::1'].includes(new URL(raw).hostname)&&new URL(raw).protocol==='http:'}catch{return false}})()),host,configurationError,counts:{queued,failed,sent,staleFailures},maxAttempts:Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5)),lastFailure:lastFailure?{at:(lastFailure as any).updatedAt,incidentCode:lastFailure.incidentCode,attemptCount:lastFailure.attemptCount,error:lastFailure.lastError}:null,health:configurationError?'configuration_error':!raw?'not_configured':failed?'degraded':'configured',note:'Configuration checks do not send a test message. HTTP 2xx indicates provider acceptance, not recipient delivery.'};
+ }
+ async replayFailedNotification(id:string,actor:string,reason:string){
+  const why=String(reason||'').trim();if(why.length<10)throw new BadRequestException('A replay reason of at least 10 characters is required.');if(why.length>500)throw new BadRequestException('Replay reason must be 500 characters or fewer.');
+  const current:any=await this.escalationEvents.findById(id).lean();if(!current)throw new NotFoundException('Notification event not found.');if(current.deliveryStatus!=='failed')throw new ConflictException('Only failed notifications can be manually replayed.');
+  const now=new Date();const updated:any=await this.escalationEvents.findOneAndUpdate({_id:id,deliveryStatus:'failed'},{$set:{deliveryStatus:'queued',nextAttemptAt:now,lastReplayReason:why,lastReplayedBy:actor,lastReplayedAt:now},$inc:{manualReplayCount:1}},{new:true}).lean();
+  if(!updated)throw new ConflictException('Notification status changed during replay; refresh and review the event.');
+  return {ok:true,eventId:String(updated._id),incidentCode:updated.incidentCode,status:updated.deliveryStatus,manualReplayCount:updated.manualReplayCount,replayedBy:actor,replayedAt:now,reason:why,note:'Queued for delivery; this action does not itself send the notification. Provider acceptance and recipient delivery are distinct.'};
+ }
+ async getNotificationDeliveryStatus(){
+  const configured=!!process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL;
+  const [queued,failed,sent,loggedOnly]=await Promise.all([
+   this.escalationEvents.countDocuments({deliveryStatus:'queued'}),
+   this.escalationEvents.countDocuments({deliveryStatus:'failed'}),
+   this.escalationEvents.countDocuments({deliveryStatus:'sent'}),
+   this.escalationEvents.countDocuments({deliveryStatus:'logged_only'})
+  ]);
+  return {provider:configured?'webhook':'internal_log_only',configured,endpointConfigured:configured,counts:{queued,failed,sent,loggedOnly},maxAttempts:Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5)),note:configured?'A webhook endpoint is configured. Events are marked sent only after the endpoint returns a 2xx response. Verify that the endpoint is an authorized email/notification service.':'No delivery endpoint configured; evaluations are recorded internally and no external messages are sent.'};
+ }
+ async processQueuedNotifications(actor:string,limit=25){
+  const maxBatch=Math.max(1,Math.min(100,Math.floor(Number(limit)||25)));
+  const endpoint=String(process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL||'').trim();
+  const token=String(process.env.RECOVERY_NOTIFICATION_WEBHOOK_TOKEN||'').trim();
+  if(!endpoint)return {provider:'internal_log_only',processed:0,sent:0,failed:0,skipped:true,note:'Set RECOVERY_NOTIFICATION_WEBHOOK_URL to enable delivery.'};
+  let parsed:URL;try{parsed=new URL(endpoint)}catch{return {provider:'webhook',processed:0,sent:0,failed:0,skipped:true,error:'RECOVERY_NOTIFICATION_WEBHOOK_URL is not a valid URL.'}}
+  if(!['https:','http:'].includes(parsed.protocol)|| (parsed.protocol==='http:'&&!['localhost','127.0.0.1','::1'].includes(parsed.hostname)))return {provider:'webhook',processed:0,sent:0,failed:0,skipped:true,error:'Webhook must use HTTPS. HTTP is allowed only for localhost testing.'};
+  const maxAttempts=Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5));
+  const now=new Date();
+  const batch:any[]=await this.escalationEvents.find({deliveryStatus:{$in:['queued','failed']},attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:now}},{nextAttemptAt:{$exists:false}}]}).sort({createdAt:1}).limit(maxBatch).lean();
+  let sent=0,failed=0,processed=0;
+  for(const item of batch){
+   const claim=await this.escalationEvents.findOneAndUpdate({_id:item._id,deliveryStatus:{$in:['queued','failed']},attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:new Date()}},{nextAttemptAt:{$exists:false}}]},{$set:{deliveryStatus:'queued',providerName:'webhook',lastError:undefined,nextAttemptAt:new Date(Date.now()+60000)},$inc:{attemptCount:1}},{new:true}).lean();
+   if(!claim)continue;
+   processed++;
+   try{
+    const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),10000);
+    let response:Response;
+    try{response=await fetch(endpoint,{method:'POST',headers:{'content-type':'application/json','accept':'application/json',...(token?{'authorization':`Bearer ${token}`}:{})},body:JSON.stringify({eventId:String(claim._id),dedupeKey:claim.dedupeKey,incidentId:claim.incidentId,incidentCode:claim.incidentCode,alertType:claim.alertType,recipient:claim.recipient,channel:'email_notification_webhook',message:claim.message,evaluatedAt:claim.evaluatedAt,dueDate:claim.dueDate||null,daysOverdue:claim.daysOverdue||0,attempt:claim.attemptCount,actor}),signal:controller.signal});}
+    finally{clearTimeout(timer)}
+    if(!response.ok)throw new Error(`Provider returned HTTP ${response.status}`);
+    await this.escalationEvents.updateOne({_id:claim._id,deliveryStatus:'queued'},{$set:{deliveryStatus:'sent',deliveredAt:new Date(),lastError:undefined,nextAttemptAt:undefined,channel:'webhook'}});sent++;
+   }catch(err:any){
+    const attempts=Number(claim.attemptCount)||1;const retryDelay=Math.min(360,Math.pow(2,Math.max(0,attempts-1))*5);const message=String(err?.name==='AbortError'?'Provider request timed out':err?.message||'Unknown provider error').slice(0,500);
+    await this.escalationEvents.updateOne({_id:claim._id,deliveryStatus:'queued'},{$set:{deliveryStatus:'failed',lastError:message,nextAttemptAt:attempts<maxAttempts?new Date(Date.now()+retryDelay*60000):undefined,providerName:'webhook'}});failed++;
+   }
+  }
+  return {provider:'webhook',processed,sent,failed,skipped:false,maxAttempts,note:'Sent means the configured endpoint returned a 2xx HTTP response; it does not independently prove that an end-user read the message.'};
+ }
+ async retryFailedNotifications(limit=25){
+  const maxAttempts=Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5));
+  const now=new Date();
+  const result=await this.escalationEvents.updateMany({deliveryStatus:'failed',attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:now}},{nextAttemptAt:{$exists:false}}]},{$set:{deliveryStatus:'queued',nextAttemptAt:now}});
+  return {...await this.processQueuedNotifications('owner:manual-retry',limit),requeued:result.modifiedCount||0};
+ }
+ async runRecoveryEscalationEvaluation(actor:string,daysAhead=7){
+  const now=new Date();const days=Math.max(1,Math.min(30,Math.floor(Number(daysAhead)||7)));
+  const cutoff=new Date(now.getTime()+days*86400000);
+  const incidents:any[]=await this.incidents.find({status:{$ne:'closed'}}).sort({dueDate:1,updatedAt:1}).limit(1000).lean();
+  const proposed:any[]=[];
+  const deliveryConfigured=!!process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL;
+  for(const r of incidents){
+   const due=r.dueDate?new Date(r.dueDate):null;
+   const overdue=!!(due&&!Number.isNaN(due.getTime())&&due<now);
+   const daysOverdue=overdue?Math.floor((now.getTime()-due!.getTime())/86400000):0;
+   let alertType:string|undefined;
+   if(overdue&&r.severity==='critical')alertType='critical_overdue';
+   else if(overdue)alertType='overdue';
+   else if(due&&due>=now&&due<=cutoff)alertType='due_soon';
+   else if(!r.assignedTo?.trim())alertType='unassigned';
+   else if(r.status==='awaiting_approval')alertType='approval_waiting';
+   if(!alertType)continue;
+   const recipient=String(r.assignedTo||'unassigned').trim();
+   const bucket=alertType==='due_soon'?due!.toISOString().slice(0,10):alertType==='overdue'||alertType==='critical_overdue'?`${Math.max(1,daysOverdue)}d`:now.toISOString().slice(0,10);
+   const dedupeKey=`${String(r._id)}:${alertType}:${recipient}:${bucket}`;
+   const message=alertType==='critical_overdue'?`CRITICAL recovery incident ${r.incidentCode} is overdue by ${daysOverdue} day(s). Escalate to management.`:
+    alertType==='overdue'?`Recovery incident ${r.incidentCode} is overdue by ${daysOverdue} day(s). Review and update its recovery plan.`:
+    alertType==='due_soon'?`Recovery incident ${r.incidentCode} is due on ${due!.toISOString().slice(0,10)}. Confirm progress.`:
+    alertType==='unassigned'?`Recovery incident ${r.incidentCode} has no assigned owner. Assign an accountable person.`:
+    `Recovery incident ${r.incidentCode} is awaiting approval. Arrange independent review.`;
+   proposed.push({incidentId:String(r._id),incidentCode:r.incidentCode,alertType,recipient,channel:deliveryConfigured?'webhook':'internal_log',deliveryStatus:deliveryConfigured?'queued':'logged_only',message,dedupeKey,evaluatedAt:now,dueDate:due||undefined,daysOverdue:overdue?daysOverdue:undefined,attemptCount:0,providerName:deliveryConfigured?'webhook':undefined});
+  }
+  const created:any[]=[];let duplicates=0;
+  for(const event of proposed){
+   try{const saved=await this.escalationEvents.create(event);created.push(saved.toObject())}
+   catch(err:any){if(err?.code===11000){duplicates++;continue}throw err}
+  }
+  return {evaluatedAt:now.toISOString(),evaluatedBy:actor,recordsScanned:incidents.length,scanTruncated:incidents.length===1000,proposedCount:proposed.length,newLogEntries:created.length,duplicatesSuppressed:duplicates,delivery:{channel:deliveryConfigured?'webhook':'internal_log',queued:created.filter((e:any)=>e.deliveryStatus==='queued').length,actualNotificationsSent:false},entries:created,note:deliveryConfigured?'New events are queued for the configured webhook; run the delivery worker or wait for the scheduler.':'This run records deduplicated internal events only. Configure RECOVERY_NOTIFICATION_WEBHOOK_URL to enable external delivery.'};
+ }
+ async getRecoveryAlerts(daysAhead=7){
+  const boundedDays=Math.max(1,Math.min(30,Number.isFinite(Number(daysAhead))?Math.floor(Number(daysAhead)):7));
+  const now=new Date();const cutoff=new Date(now.getTime()+boundedDays*24*60*60*1000);
+  const incidents:any[]=await this.incidents.find({status:{$ne:'closed'}}).sort({dueDate:1,updatedAt:1}).limit(1000).lean();
+  const overdue:any[]=[];const dueSoon:any[]=[];const criticalOpen:any[]=[];const awaitingApproval:any[]=[];const unassigned:any[]=[];
+  for(const r of incidents){
+   const due=r.dueDate?new Date(r.dueDate):null;
+   const item={_id:String(r._id),incidentCode:r.incidentCode,title:r.title,severity:r.severity,status:r.status,assignedTo:r.assignedTo||'',dueDate:r.dueDate||null,caseId:r.caseId||'',evidenceId:r.evidenceId||'',createdAt:r.createdAt||null,recordVersion:r.recordVersion};
+   if(due&&!Number.isNaN(due.getTime())&&due<now)overdue.push({...item,daysOverdue:Math.floor((now.getTime()-due.getTime())/(24*60*60*1000))});
+   else if(due&&due>=now&&due<=cutoff)dueSoon.push({...item,daysUntilDue:Math.ceil((due.getTime()-now.getTime())/(24*60*60*1000))});
+   if(['critical','high'].includes(r.severity))criticalOpen.push(item);
+   if(r.status==='awaiting_approval')awaitingApproval.push(item);
+   if(!r.assignedTo?.trim())unassigned.push(item);
+  }
+  const severityRank: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+const priority = (a: any, b: any) =>
+  (severityRank[a.severity] ?? 4) - (severityRank[b.severity] ?? 4);
+  for(const list of [overdue,dueSoon,criticalOpen,awaitingApproval,unassigned])list.sort(priority);
+  return {generatedAt:now.toISOString(),dueSoonWindowDays:boundedDays,recordsScanned:incidents.length,scanTruncated:incidents.length===1000,counts:{open:incidents.length,overdue:overdue.length,dueSoon:dueSoon.length,criticalOrHigh:criticalOpen.length,awaitingApproval:awaitingApproval.length,unassigned:unassigned.length},overdue,dueSoon,criticalOpen,awaitingApproval,unassigned,delivery:{mode:'on_demand_dashboard',emailSent:false,smsSent:false},note:'Alerts are computed when this endpoint is requested. No background scheduler or email/SMS delivery is configured.'};
+ }
+ async listRecoveryIncidents(status?:string){
+  const allowed=['open','assigned','in_progress','awaiting_recovery','awaiting_approval','closed'];
+  if(status&&!allowed.includes(status))throw new BadRequestException('Invalid incident status');
+  return this.incidents.find(status?{status}:{}).sort({severity:1,dueDate:1,updatedAt:-1}).limit(500).lean();
+ }
+ async createRecoveryIncident(dto:any,actor:string){
+  if(!dto?.incidentCode?.trim()||!dto?.title?.trim()||!dto?.description?.trim())throw new BadRequestException('Incident code, title and description are required');
+  const severity=['critical','high','medium','low'].includes(dto.severity)?dto.severity:'medium';
+  if(dto.caseId&&!await this.cases.findById(dto.caseId).lean())throw new NotFoundException('Linked investigation case not found');
+  if(dto.evidenceId&&!await this.evidence.findById(dto.evidenceId).lean())throw new NotFoundException('Linked evidence record not found');
+  const history=[{at:new Date(),actor,action:'created',reason:'Recovery incident created',fromStatus:'',toStatus:'open',version:1}];
+  return (await this.incidents.create({incidentCode:dto.incidentCode.trim(),title:dto.title.trim(),description:dto.description.trim(),severity,status:'open',caseId:dto.caseId||undefined,evidenceId:dto.evidenceId||undefined,createdBy:actor,assignedTo:dto.assignedTo?.trim()||undefined,dueDate:dto.dueDate?new Date(dto.dueDate):undefined,recordVersion:1,history})).toObject();
+ }
+ async updateRecoveryIncident(id:string,dto:any,actor:string){
+  const r:any=await this.incidents.findById(id);if(!r)throw new NotFoundException('Recovery incident not found');
+  if(dto.expectedVersion!==undefined&&Number(dto.expectedVersion)!==r.recordVersion)throw new ConflictException('Incident changed. Refresh and retry.');
+  if(r.status==='closed')throw new ConflictException('Closed incidents cannot be changed; create a follow-up incident if needed.');
+  const previous=r.status;const changes:string[]=[];
+  if(dto.assignedTo!==undefined&&dto.assignedTo!==r.assignedTo){r.assignedTo=String(dto.assignedTo).trim()||undefined;changes.push('assignment updated')}
+  if(dto.dueDate!==undefined){r.dueDate=dto.dueDate?new Date(dto.dueDate):undefined;changes.push('deadline updated')}
+  if(dto.resolutionSummary!==undefined&&String(dto.resolutionSummary).trim()){r.resolutionSummary=String(dto.resolutionSummary).trim();changes.push('resolution summary updated')}
+  if(dto.status!==undefined){
+   const allowed=['open','assigned','in_progress','awaiting_recovery','awaiting_approval','closed'];
+   if(!allowed.includes(dto.status))throw new BadRequestException('Invalid incident status');
+   if(dto.status==='closed')throw new BadRequestException('Use the close action with a documented reason and required independent approval.');
+   if(dto.status!==r.status){r.status=dto.status;changes.push('status changed')}
+  }
+  if(!changes.length)throw new BadRequestException('No changes supplied');
+  r.recordVersion+=1;r.history.push({at:new Date(),actor,action:'updated',reason:String(dto.reason||changes.join('; ')).trim(),fromStatus:previous,toStatus:r.status,version:r.recordVersion});
+  await r.save();return r.toObject();
+ }
+ async approveRecoveryIncident(id:string,actor:string,reason:string){
+  if(!reason?.trim())throw new BadRequestException('Approval reason is required');
+  const r:any=await this.incidents.findById(id);if(!r)throw new NotFoundException('Recovery incident not found');
+  if(r.status!=='awaiting_approval')throw new BadRequestException('Incident must be awaiting approval');
+  if(r.createdBy===actor||r.assignedTo===actor)throw new BadRequestException('Creator or assigned owner cannot independently approve closure');
+  r.approvedBy=actor;r.approvedAt=new Date();r.recordVersion+=1;
+  r.history.push({at:new Date(),actor,action:'closure_approved',reason:reason.trim(),fromStatus:r.status,toStatus:r.status,version:r.recordVersion});
+  await r.save();return r.toObject();
+ }
+ async closeRecoveryIncident(id:string,actor:string,reason:string,resolutionSummary:string){
+  if(!reason?.trim()||!resolutionSummary?.trim())throw new BadRequestException('Closure reason and resolution summary are required');
+  const r:any=await this.incidents.findById(id);if(!r)throw new NotFoundException('Recovery incident not found');
+  if(r.status==='closed')throw new ConflictException('Incident is already closed');
+  if(['critical','high'].includes(r.severity)&&(!r.approvedBy||r.approvedBy===actor||r.approvedBy===r.createdBy))throw new BadRequestException('Critical/high incidents require an independent closure approval before closure');
+  const previous=r.status;r.status='closed';r.closeReason=reason.trim();r.resolutionSummary=resolutionSummary.trim();r.closedBy=actor;r.closedAt=new Date();r.recordVersion+=1;
+  r.history.push({at:new Date(),actor,action:'closed',reason:reason.trim(),fromStatus:previous,toStatus:'closed',version:r.recordVersion});
+  await r.save();return r.toObject();
+ }
+ async storageHealth(){
+  const dir=this.storageDir();
+  try{
+   await mkdir(dir,{recursive:true,mode:0o700});
+   const entries=await readdir(dir,{withFileTypes:true});
+   const files=entries.filter(e=>e.isFile()).length;
+   const dirs=entries.filter(e=>e.isDirectory()).length;
+   return {storageConfigured:true,storageDirectoryConfigured:true,fileCount:files,subdirectoryCount:dirs,storageDirectory:dir,checkedAt:new Date().toISOString(),note:'Path is reported for owner operations only. This is not a disk-capacity or backup-health check.'};
+  }catch(err:any){return {storageConfigured:false,storageDirectoryConfigured:false,error:String(err?.code||err?.message||'storage unavailable'),checkedAt:new Date().toISOString()}}
+ }
+ async reconcileStorage(apply:boolean,actor:string){
+  const dir=this.storageDir();
+  await mkdir(dir,{recursive:true,mode:0o700});
+  const records=await this.evidence.find({}).select('_id evidenceCode storedFileName sha256 sizeBytes status').limit(5001).lean();
+  const truncated=records.length>5000;
+  const bounded=records.slice(0,5000);
+  const diskEntries=await readdir(dir,{withFileTypes:true});
+  const diskFiles=new Set(diskEntries.filter(e=>e.isFile()).map(e=>e.name));
+  const referenced=new Set(bounded.map((r:any)=>basename(String(r.storedFileName||''))));
+  const missing:any[]=[];
+  const corrupt:any[]=[];
+  for(const rec of bounded as any[]){
+   const key=basename(String(rec.storedFileName||''));
+   if(!key||!diskFiles.has(key)){missing.push({evidenceId:String(rec._id),evidenceCode:rec.evidenceCode,storedFileName:key,status:rec.status});continue}
+   if(rec.status==='active'){
+    try{
+     const p=join(dir,key);const [bytes,meta]=await Promise.all([readFile(p),stat(p)]);
+     const hash=createHash('sha256').update(bytes).digest('hex');
+     if(hash!==rec.sha256||bytes.length!==rec.sizeBytes||meta.size!==rec.sizeBytes){
+      corrupt.push({evidenceId:String(rec._id),evidenceCode:rec.evidenceCode,expectedSha256:rec.sha256,actualSha256:hash,expectedSize:rec.sizeBytes,actualSize:bytes.length,status:rec.status});
+     }
+    }catch{missing.push({evidenceId:String(rec._id),evidenceCode:rec.evidenceCode,storedFileName:key,status:rec.status})}
+   }
+  }
+  const orphanFiles=[...diskFiles].filter(name=>!referenced.has(name)).map(name=>({storedFileName:name}));
+  const actions:any[]=[];
+  if(apply){
+   for(const item of corrupt){
+    const rec:any=await this.evidence.findById(item.evidenceId);
+    if(rec&&rec.status==='active'){
+     rec.status='quarantined';await rec.save();
+     await this.events.create({evidenceId:String(rec._id),evidenceCode:rec.evidenceCode,eventType:'quarantined',actor,reason:'Storage reconciliation detected hash or size mismatch; file withheld',sha256:item.actualSha256});
+     actions.push({type:'quarantine_corrupt_record',evidenceId:item.evidenceId});
+    }
+   }
+   for(const item of missing){
+    const rec:any=await this.evidence.findById(item.evidenceId);
+    if(rec&&rec.status==='active'){
+     rec.status='quarantined';await rec.save();
+     await this.events.create({evidenceId:String(rec._id),evidenceCode:rec.evidenceCode,eventType:'quarantined',actor,reason:'Storage reconciliation found missing file; evidence record quarantined pending recovery',sha256:rec.sha256});
+     actions.push({type:'quarantine_missing_record',evidenceId:item.evidenceId});
+    }
+   }
+  }
+  return {mode:apply?'apply':'dry_run',checkedAt:new Date().toISOString(),recordsScanned:bounded.length,scanTruncated:truncated,missingCount:missing.length,corruptCount:corrupt.length,orphanFileCount:orphanFiles.length,missing,corrupt,orphanFiles,actions,note:'Orphan files are reported but never automatically deleted. Missing/corrupt records are only marked quarantined when apply=true. Reconciliation is bounded and not a transactional snapshot.'};
+ }
+ async list(caseId:string){
+  if(!caseId?.trim())throw new BadRequestException('caseId is required');
+  if(!await this.cases.findById(caseId).lean())throw new NotFoundException('Investigation case not found');
+  return this.evidence.find({caseId,status:{$ne:'quarantined'}}).sort({createdAt:-1}).limit(200).lean();
+ }
+ async history(id:string){
+  const evidence=await this.evidence.findById(id).lean();if(!evidence)throw new NotFoundException('Evidence not found');
+  const events=await this.events.find({evidenceId:id}).sort({createdAt:1}).limit(500).lean();return {evidence,events};
+ }
+ async review(id:string,actor:string,reason:string,description?:string){
+  if(!reason?.trim())throw new BadRequestException('Review reason required');
+  const r=await this.evidence.findById(id);if(!r)throw new NotFoundException('Evidence not found');
+  if(r.status!=='active')throw new BadRequestException('Only active evidence can be reviewed');
+  if(description?.trim())r.description=description.trim();await r.save();
+  await this.events.create({evidenceId:String(r._id),evidenceCode:r.evidenceCode,eventType:'reviewed',actor,reason:reason.trim(),sha256:r.sha256});return r.toObject();
+ }
+ async quarantine(id:string,actor:string,reason:string){
+  if(!reason?.trim())throw new BadRequestException('Quarantine reason required');
+  const r=await this.evidence.findById(id);if(!r)throw new NotFoundException('Evidence not found');
+  if(r.status==='quarantined')throw new BadRequestException('Already quarantined');
+  r.status='quarantined';await r.save();
+  await this.events.create({evidenceId:String(r._id),evidenceCode:r.evidenceCode,eventType:'quarantined',actor,reason:reason.trim(),sha256:r.sha256});return r.toObject();
+ }
+}
+
+
+==========================================================================================
+FILE: src\case-evidence\case-evidence.module.ts
+SHA256: BC6BDB22F0D77D5B2A5E5D981082C77BF7BF95BD9DB9CEE09D3DD9FC1C01A896
+==========================================================================================
+import {Module} from '@nestjs/common';
+import {AuditModule} from '../audit/audit.module';
+import {CommonModule} from '../common/common.module';
+import {OrganizationsModule} from '../organizations/organizations.module';
+import {MongooseModule} from '@nestjs/mongoose';
+import {CaseEvidence,CaseEvidenceSchema} from './case-evidence.schema';
+import {CaseEvidenceEvent,CaseEvidenceEventSchema} from './case-evidence-event.schema';
+import {EvidenceRecoveryIncident,EvidenceRecoveryIncidentSchema} from './evidence-recovery-incident.schema';
+import {RecoveryEscalationEvent,RecoveryEscalationEventSchema} from './recovery-escalation-event.schema';
+import {RecoverySchedulerState,RecoverySchedulerStateSchema} from './recovery-scheduler-state.schema';
+import {FinancialInvestigationCase,FinancialInvestigationCaseSchema} from '../financial-investigation-cases/financial-investigation-case.schema';
+import {CaseEvidenceController} from './case-evidence.controller';
+import {CaseEvidenceService} from './case-evidence.service';
+@Module({imports:[CommonModule,AuditModule,OrganizationsModule,MongooseModule.forFeature([
+ {name:CaseEvidence.name,schema:CaseEvidenceSchema},
+ {name:CaseEvidenceEvent.name,schema:CaseEvidenceEventSchema},
+ {name:EvidenceRecoveryIncident.name,schema:EvidenceRecoveryIncidentSchema},
+ {name:RecoveryEscalationEvent.name,schema:RecoveryEscalationEventSchema},
+ {name:RecoverySchedulerState.name,schema:RecoverySchedulerStateSchema},
+ {name:FinancialInvestigationCase.name,schema:FinancialInvestigationCaseSchema}
+])],controllers:[CaseEvidenceController],providers:[CaseEvidenceService]})
+export class CaseEvidenceModule{}
+
+
+==========================================================================================
+FILE: src\case-evidence\case-evidence.schema.ts
+SHA256: 78852A4A5F434A59E3707198D2979871A2BE899DB30DC4E58983AD4CB871E1C4
+==========================================================================================
+import {Prop,Schema,SchemaFactory} from '@nestjs/mongoose';
+@Schema({timestamps:true,versionKey:false})
+export class CaseEvidence {
+ @Prop({required:true,index:true,trim:true}) organizationId!:string;
+ @Prop({required:true,index:true}) caseId!:string;
+ @Prop({required:true,trim:true}) caseCode!:string;
+ @Prop({required:true,unique:true,trim:true}) evidenceCode!:string;
+ @Prop({required:true,trim:true}) originalFileName!:string;
+ @Prop({required:true,trim:true}) storedFileName!:string;
+ @Prop({required:true,trim:true}) mimeType!:string;
+ @Prop({required:true,min:1}) sizeBytes!:number;
+ @Prop({required:true,match:/^[a-f0-9]{64}$/i}) sha256!:string;
+ @Prop({required:true,trim:true}) uploadedBy!:string;
+ @Prop({required:true,enum:['active','superseded','quarantined'],default:'active'}) status!:string;
+ @Prop({trim:true}) description?:string;
+}
+export const CaseEvidenceSchema=SchemaFactory.createForClass(CaseEvidence);
+CaseEvidenceSchema.index({caseId:1,createdAt:-1});
+CaseEvidenceSchema.index({organizationId:1,caseId:1,createdAt:-1});
+CaseEvidenceSchema.index({sha256:1});
+
+
+==========================================================================================
+FILE: src\case-evidence\case-evidence-event.schema.ts
+SHA256: E896E4CA0BB85DF88CCF27DC59B6468AFA728F8D68B57FD27D63EC17B48678E7
+==========================================================================================
+import {Prop,Schema,SchemaFactory} from '@nestjs/mongoose';
+@Schema({timestamps:true,versionKey:false})
+export class CaseEvidenceEvent {
+ @Prop({required:true,index:true,trim:true}) organizationId!:string;
+ @Prop({required:true,index:true}) evidenceId!:string;
+ @Prop({required:true,trim:true}) evidenceCode!:string;
+ @Prop({required:true,enum:['uploaded','reviewed','quarantined','integrity_check','missing_file','recovery']}) eventType!:string;
+ @Prop({required:true,trim:true}) actor!:string;
+ @Prop({required:true,trim:true}) reason!:string;
+ @Prop({trim:true}) sha256?:string;
+}
+export const CaseEvidenceEventSchema=SchemaFactory.createForClass(CaseEvidenceEvent);
+CaseEvidenceEventSchema.index({evidenceId:1,createdAt:1});
+CaseEvidenceEventSchema.index({organizationId:1,evidenceId:1,createdAt:1});
+
+
+==========================================================================================
+FILE: src\case-evidence\evidence-recovery-incident.schema.ts
+SHA256: E75DBBBAF4C97BA9FB07DB590A82FF2A97A7F2C0D304EAD59FA8A1CAFDEA81AC
+==========================================================================================
+import {Prop,Schema,SchemaFactory} from '@nestjs/mongoose';
+@Schema({timestamps:true,versionKey:false})
+export class EvidenceRecoveryIncident {
+ @Prop({required:true,index:true,trim:true}) organizationId!:string;
+ @Prop({required:true,unique:true,trim:true}) incidentCode!:string;
+ @Prop({required:true,trim:true}) title!:string;
+ @Prop({required:true,trim:true}) description!:string;
+ @Prop({required:true,enum:['critical','high','medium','low'],default:'medium',index:true}) severity!:string;
+ @Prop({required:true,enum:['open','assigned','in_progress','awaiting_recovery','awaiting_approval','closed'],default:'open',index:true}) status!:string;
+ @Prop({trim:true,index:true}) caseId?:string;
+ @Prop({trim:true,index:true}) evidenceId?:string;
+ @Prop({required:true,trim:true}) createdBy!:string;
+ @Prop({trim:true,index:true}) assignedTo?:string;
+ @Prop() dueDate?:Date;
+ @Prop({trim:true}) resolutionSummary?:string;
+ @Prop({trim:true}) closeReason?:string;
+ @Prop({trim:true}) closedBy?:string;
+ @Prop() closedAt?:Date;
+ @Prop({trim:true}) approvedBy?:string;
+ @Prop() approvedAt?:Date;
+ @Prop({required:true,default:1,min:1}) recordVersion!:number;
+ @Prop({type:[{at:Date,actor:String,action:String,reason:String,fromStatus:String,toStatus:String,version:Number}],default:[]}) history!:any[];
+}
+export const EvidenceRecoveryIncidentSchema=SchemaFactory.createForClass(EvidenceRecoveryIncident);
+EvidenceRecoveryIncidentSchema.index({status:1,severity:1,dueDate:1});
+EvidenceRecoveryIncidentSchema.index({organizationId:1,status:1,severity:1,dueDate:1});
+EvidenceRecoveryIncidentSchema.index({caseId:1,evidenceId:1});
+EvidenceRecoveryIncidentSchema.index({organizationId:1,caseId:1,evidenceId:1});
+
+
+==========================================================================================
+FILE: src\case-evidence\recovery-escalation-event.schema.ts
+SHA256: F2F0E9DA02B0C9C02CC602AD25382C06A78C3E19A5A879A65BD6F0477C519772
+==========================================================================================
+import {Prop,Schema,SchemaFactory} from '@nestjs/mongoose';
+@Schema({timestamps:true,versionKey:false})
+export class RecoveryEscalationEvent {
+ @Prop({required:true,index:true,trim:true}) organizationId!:string;
+ @Prop({required:true,index:true}) incidentId!:string;
+ @Prop({required:true,trim:true}) incidentCode!:string;
+ @Prop({required:true,enum:['due_soon','overdue','critical_overdue','unassigned','approval_waiting']}) alertType!:string;
+ @Prop({required:true,trim:true}) recipient!:string;
+ @Prop({required:true,trim:true}) channel!:string;
+ @Prop({required:true,enum:['queued','suppressed','failed','sent','logged_only']}) deliveryStatus!:string;
+ @Prop({required:true,trim:true}) message!:string;
+ @Prop({required:true,trim:true}) dedupeKey!:string;
+ @Prop({required:true}) evaluatedAt!:Date;
+ @Prop() dueDate?:Date;
+ @Prop() daysOverdue?:number;
+ @Prop({type:Number,default:0}) attemptCount!:number;
+ @Prop({type:Date,index:true}) nextAttemptAt?:Date;
+ @Prop({type:String}) lastError?:string;
+ @Prop({type:Date}) deliveredAt?:Date;
+ @Prop({type:String}) providerName?:string;
+ @Prop({type:Number,default:0}) manualReplayCount!:number;
+ @Prop({type:String}) lastReplayReason?:string;
+ @Prop({type:String}) lastReplayedBy?:string;
+ @Prop({type:Date}) lastReplayedAt?:Date;
+}
+export const RecoveryEscalationEventSchema=SchemaFactory.createForClass(RecoveryEscalationEvent);
+RecoveryEscalationEventSchema.index({dedupeKey:1},{unique:true});
+RecoveryEscalationEventSchema.index({incidentId:1,createdAt:-1});
+RecoveryEscalationEventSchema.index({organizationId:1,incidentId:1,createdAt:-1});
+RecoveryEscalationEventSchema.index({organizationId:1,deliveryStatus:1,nextAttemptAt:1,createdAt:1});
+
+
+==========================================================================================
+FILE: src\organizations\organization-context.ts
+SHA256: 61A7C8909445270D130112594C8128B583E9542BB2474F84F870D76B7BF82EA0
+==========================================================================================
+/**
+ * Phase 86 — request-scoped organization context primitives.
+ *
+ * Security note:
+ * These primitives do not themselves establish tenant isolation. They provide
+ * a typed, fail-closed boundary for modules to adopt. Never trust an
+ * organization ID supplied by a query string/body/header without resolving
+ * the authenticated user's active membership server-side.
+ */
+export interface OrganizationContext {
+  organizationId: string;
+  userId: string;
+  roles: string[];
+}
+
+export const ORGANIZATION_CONTEXT_KEY = 'forestOS.organizationContext';
+
+export class OrganizationContextError extends Error {
+  constructor(message = 'An active organization context is required') {
+    super(message);
+    this.name = 'OrganizationContextError';
+  }
+}
+
+export function requireOrganizationContext(
+  context: OrganizationContext | undefined | null,
+): OrganizationContext {
+  if (!context || !context.organizationId || !context.userId || !Array.isArray(context.roles)) {
+    throw new OrganizationContextError();
+  }
+  return context;
+}
+
+export function hasOrganizationRole(
+  context: OrganizationContext,
+  allowedRoles: string[],
+): boolean {
+  return context.roles.some((role) => allowedRoles.includes(role));
+}
+
+
+==========================================================================================
+FILE: src\organizations\organization-scope.ts
+SHA256: 593D37B2148907BA19BE5CFA9179BA0E648B0F1F8AA57014AC3DD8CF24E2B694
+==========================================================================================
+/**
+ * Helpers for consistently applying organization scoping to Mongo queries.
+ *
+ * Adoption guidance:
+ * - Use organizationFilter(context, filters) for reads and updates.
+ * - Use organizationDocument(context, payload) for creates.
+ * - Do not spread user-provided objects after organizationId; that could
+ *   override the trusted tenant ID.
+ * - These helpers are not a substitute for membership resolution or tests.
+ */
+import {
+  OrganizationContext,
+  requireOrganizationContext,
+} from './organization-context';
+
+export type OrganizationFilter = Record<string, unknown> & { organizationId: string };
+
+export function organizationFilter(
+  rawContext: OrganizationContext | undefined | null,
+  filters: Record<string, unknown> = {},
+): OrganizationFilter {
+  const context = requireOrganizationContext(rawContext);
+  const { organizationId: _untrustedOrganizationId, ...safeFilters } = filters;
+  return { ...safeFilters, organizationId: context.organizationId };
+}
+
+export function organizationDocument<T extends Record<string, unknown>>(
+  rawContext: OrganizationContext | undefined | null,
+  payload: T,
+): T & { organizationId: string; createdBy: string } {
+  const context = requireOrganizationContext(rawContext);
+  const { organizationId: _untrustedOrganizationId, createdBy: _untrustedCreatedBy, ...safePayload } = payload;
+  return {
+    ...safePayload,
+    organizationId: context.organizationId,
+    createdBy: context.userId,
+  } as T & { organizationId: string; createdBy: string };
+}
+
+
+==========================================================================================
+FILE: src\organizations\organization-access.service.ts
+SHA256: C9A6EF04370D74BC5F9E07367354D793CEBAC57FDCD895E9250718314E35488C
+==========================================================================================
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import { Organization, OrganizationDocument } from './organization.schema';
+import {
+  OrganizationMembership,
+  OrganizationMembershipDocument,
+} from './organization-membership.schema';
+import { OrganizationContext } from './organization-context';
+
+@Injectable()
+export class OrganizationAccessService {
+  constructor(
+    @InjectModel(Organization.name)
+    private readonly organizations: Model<OrganizationDocument>,
+    @InjectModel(OrganizationMembership.name)
+    private readonly memberships: Model<OrganizationMembershipDocument>,
+  ) {}
+
+  /**
+   * Resolve a verified active organization context for a user.
+   * The organization ID is only a selector: membership and organization status
+   * are checked against the database on every call.
+   */
+  async resolveContext(userId: string, requestedOrganizationId: string): Promise<OrganizationContext> {
+    if (!Types.ObjectId.isValid(userId) || !Types.ObjectId.isValid(requestedOrganizationId)) {
+      throw new NotFoundException('Organization or membership not found');
+    }
+
+    const organization = await this.organizations.findOne({
+      _id: new Types.ObjectId(requestedOrganizationId),
+      status: 'active',
+    }).lean();
+
+    if (!organization) {
+      throw new NotFoundException('Organization or membership not found');
+    }
+
+    // Membership schema stores both references as strings, so query with the
+    // canonical string IDs rather than BSON ObjectId values.
+    const membership = await this.memberships.findOne({
+      userId: String(userId),
+      organizationId: String(requestedOrganizationId),
+      status: 'active',
+    }).lean();
+
+    if (!membership) {
+      throw new ForbiddenException('No active membership for the selected organization');
+    }
+
+    return {
+      organizationId: String(organization._id),
+      userId: String(userId),
+      roles: Array.isArray((membership as any).roles)
+        ? (membership as any).roles
+        : (typeof (membership as any).role === 'string' && (membership as any).role
+            ? [(membership as any).role]
+            : []),
+    };
+  }
+
+  async listMyOrganizations(userId: string) {
+    if (!Types.ObjectId.isValid(userId)) return [];
+    const memberships = await this.memberships.find({
+      userId: String(userId),
+      status: 'active',
+    }).lean();
+
+    const organizationIds = memberships
+      .map((m: any) => String(m.organizationId))
+      .filter((id: string) => Types.ObjectId.isValid(id));
+    if (!organizationIds.length) return [];
+
+    const organizations = await this.organizations.find({
+      _id: { $in: organizationIds.map((id: string) => new Types.ObjectId(id)) },
+      status: 'active',
+    }).lean();
+
+    const byId = new Map(organizations.map((o: any) => [String(o._id), o]));
+    return memberships.flatMap((m: any) => {
+      const org = byId.get(String(m.organizationId));
+      return org ? [{
+        organizationId: String(org._id),
+        slug: org.slug,
+        name: org.name,
+        roles: Array.isArray(m.roles)
+          ? m.roles
+          : (typeof m.role === 'string' && m.role ? [m.role] : []),
+      }] : [];
+    });
+  }
+}
+
+
+==========================================================================================
+FILE: src\audit\audit.service.ts
+SHA256: 298C882FEE7D9ADCBFA24ED9F0F0D21517E906C9F68388E98BAF0863801CB4E6
+==========================================================================================
+import { ForbiddenException, Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { ClientSession, Model } from 'mongoose';
+import { AuditEvent } from './audit.schema';
+
+/** Trusted identity must come from the authenticated server-side request context. */
+export interface AuditTenantContext {
+  tenantId: string;
+  actorEmail: string;
+}
+
+@Injectable()
+export class AuditService {
+  constructor(@InjectModel(AuditEvent.name) private readonly model: Model<AuditEvent>) {}
+
+  /**
+   * Compatibility writer for legacy call sites. Events written here have no tenantId
+   * and are intentionally excluded from tenant-scoped listings until reconciled.
+   * New tenant-aware call sites should use recordForTenant().
+   */
+  record(actorEmail:string,action:string,entityType:string,entityId:string,summary:string,metadata?:Record<string,unknown>) {
+    return this.model.create({ actorEmail: actorEmail.toLowerCase(), action, entityType, entityId, summary, metadata });
+  }
+
+  /** Explicitly attributes an event to a validated tenant and actor. */
+  recordForTenant(
+    context: AuditTenantContext,
+    action: string,
+    entityType: string,
+    entityId: string,
+    summary: string,
+    metadata?: Record<string, unknown>,
+    session?: ClientSession,
+  ) {
+    const tenantId = typeof context?.tenantId === 'string' ? context.tenantId.trim() : '';
+    const actorEmail = typeof context?.actorEmail === 'string' ? context.actorEmail.trim().toLowerCase() : '';
+    if (!tenantId || !actorEmail) throw new ForbiddenException('Trusted tenant and actor context are required for tenant-aware audit events');
+
+    const document = { tenantId, actorEmail, action, entityType, entityId, summary, metadata };
+
+    if (session) {
+      return this.model.create([document], { session }).then(([event]) => event);
+    }
+
+    return this.model.create(document);
+  }
+
+  /** Tenant-scoped listing. Missing tenant context fails closed. */
+  list(tenantId: string, limit = 100) {
+    const trustedTenantId = typeof tenantId === 'string' ? tenantId.trim() : '';
+    if (!trustedTenantId) throw new ForbiddenException('Tenant context is required to list audit events');
+    const safeLimit = Math.min(Math.max(Number.isFinite(limit) ? Math.trunc(limit) : 100, 1), 200);
+    return this.model.find({ tenantId: trustedTenantId }).sort({ createdAt: -1 }).limit(safeLimit).lean();
+  }
+}
+
+
+==========================================================================================
+FILE: src\common\unit-of-work.ts
+SHA256: BA391A8C3C93F4F9D69596B01000B518A35ADF0D543153BAE5AED0B5992A6762
+==========================================================================================
+import { Injectable } from '@nestjs/common';
+import { InjectConnection } from '@nestjs/mongoose';
+import { ClientSession, Connection } from 'mongoose';
+
+/**
+ * Runs a business operation inside a single MongoDB transaction.
+ *
+ * NetSuite-style contract:
+ *   - Either every write inside `work()` commits, or none do.
+ *   - Nested writes (e.g. hive create + GL acquisition + GL harvest) share
+ *     the same session, so a downstream failure rolls back the upstream write.
+ *
+ * Callers must NEVER start their own session when already inside `run()`.
+ * If you need a session, pass it down — never open a new one.
+ */
+@Injectable()
+export class UnitOfWork {
+  constructor(@InjectConnection() private readonly conn: Connection) {}
+
+  async run<T>(work: (session: ClientSession) => Promise<T>): Promise<T> {
+    const session = await this.conn.startSession();
+    try {
+      let result!: T;
+      await session.withTransaction(async () => {
+        result = await work(session);
+      });
+      return result;
+    } finally {
+      await session.endSession();
+    }
+  }
+}
+
+CASE EVIDENCE TEST INVENTORY
+No existing Case Evidence test files found.

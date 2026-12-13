@@ -1,0 +1,183 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261211032842
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\katon\AppData\Local\Programs\Microsoft VS Code\fd90a6deb0\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 12800
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+
+========== STAGE 4K: TASK COLLECTION PRESERVATION AUDIT ==========
+Project: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity
+Started: 2026-12-11 03:28:42
+
+--- 1. Git status ---
+
+
+--- 2. Package versions ---
+
+
+--- 3. NestJS Mongoose provider implementation ---
+Provider file: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\node_modules\@nestjs\mongoose\dist\mongoose.providers.js
+
+  node_modules\@nestjs\mongoose\dist\mongoose.providers.js:8:        ...providers,
+  node_modules\@nestjs\mongoose\dist\mongoose.providers.js:9:        ...(option.discriminators || []).map((d) => ({
+  node_modules\@nestjs\mongoose\dist\mongoose.providers.js:10:            provide: (0, mongoose_utils_1.getModelToken)(d.name, connectionName),
+> node_modules\@nestjs\mongoose\dist\mongoose.providers.js:11:            useFactory: (model) => model.discriminator(d.name, d.schema, d.value),
+  node_modules\@nestjs\mongoose\dist\mongoose.providers.js:12:            inject: [(0, mongoose_utils_1.getModelToken)(option.name, connectionName)],
+  node_modules\@nestjs\mongoose\dist\mongoose.providers.js:13:        })),
+  node_modules\@nestjs\mongoose\dist\mongoose.providers.js:14:        {
+  node_modules\@nestjs\mongoose\dist\mongoose.providers.js:15:            provide: (0, mongoose_utils_1.getModelToken)(option.name, connectionName),
+> node_modules\@nestjs\mongoose\dist\mongoose.providers.js:16:            useFactory: (connection) => {
+> node_modules\@nestjs\mongoose\dist\mongoose.providers.js:17:                const model = connection.models[option.name] ? connection.models[option.name] : connection.model(option.name, option.schema,
+option.collection);
+  node_modules\@nestjs\mongoose\dist\mongoose.providers.js:18:                return model;
+  node_modules\@nestjs\mongoose\dist\mongoose.providers.js:19:            },
+  node_modules\@nestjs\mongoose\dist\mongoose.providers.js:20:            inject: [(0, mongoose_utils_1.getConnectionToken)(connectionName)],
+  node_modules\@nestjs\mongoose\dist\mongoose.providers.js:21:        },
+  node_modules\@nestjs\mongoose\dist\mongoose.providers.js:22:    ], []);
+  node_modules\@nestjs\mongoose\dist\mongoose.providers.js:27:            ...providers,
+  node_modules\@nestjs\mongoose\dist\mongoose.providers.js:28:            {
+  node_modules\@nestjs\mongoose\dist\mongoose.providers.js:29:                provide: (0, mongoose_utils_1.getModelToken)(option.name, connectionName),
+> node_modules\@nestjs\mongoose\dist\mongoose.providers.js:30:                useFactory: async (connection, ...args) => {
+> node_modules\@nestjs\mongoose\dist\mongoose.providers.js:31:                    const schema = await option.useFactory(...args);
+> node_modules\@nestjs\mongoose\dist\mongoose.providers.js:32:                    const model = connection.model(option.name, schema, option.collection);
+  node_modules\@nestjs\mongoose\dist\mongoose.providers.js:33:                    return model;
+  node_modules\@nestjs\mongoose\dist\mongoose.providers.js:34:                },
+  node_modules\@nestjs\mongoose\dist\mongoose.providers.js:35:                inject: [(0, mongoose_utils_1.getConnectionToken)(connectionName), ...(option.inject || [])],
+  node_modules\@nestjs\mongoose\dist\mongoose.providers.js:36:            },
+  node_modules\@nestjs\mongoose\dist\mongoose.providers.js:37:            ...(option.discriminators || []).map((d) => ({
+  node_modules\@nestjs\mongoose\dist\mongoose.providers.js:38:                provide: (0, mongoose_utils_1.getModelToken)(d.name, connectionName),
+> node_modules\@nestjs\mongoose\dist\mongoose.providers.js:39:                useFactory: (model) => model.discriminator(d.name, d.schema, d.value),
+  node_modules\@nestjs\mongoose\dist\mongoose.providers.js:40:                inject: [(0, mongoose_utils_1.getModelToken)(option.name, connectionName)],
+  node_modules\@nestjs\mongoose\dist\mongoose.providers.js:41:            })),
+  node_modules\@nestjs\mongoose\dist\mongoose.providers.js:42:        ];
+  node_modules\@nestjs\mongoose\dist\mongoose.providers.js:43:    }, []);
+  node_modules\@nestjs\mongoose\dist\mongoose.providers.js:44:}
+
+--- 4. Task schema collection configuration ---
+
+### C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts
+  apps\api\src\tasks\tasks.schema.ts:5:
+> apps\api\src\tasks\tasks.schema.ts:6:@Schema({ timestamps: true })
+  apps\api\src\tasks\tasks.schema.ts:7:export class FieldTask {
+  apps\api\src\tasks\tasks.schema.ts:8:  @Prop({ required: true, index: true })
+  apps\api\src\tasks\tasks.schema.ts:9:  organizationId!: string;
+  apps\api\src\tasks\tasks.schema.ts:53:
+> apps\api\src\tasks\tasks.schema.ts:54:export const FieldTaskSchema = SchemaFactory.createForClass(FieldTask);
+  apps\api\src\tasks\tasks.schema.ts:55:
+  apps\api\src\tasks\tasks.schema.ts:56:// Scope uniqueness to the org — two farms can both have a task called TASK-001.
+> apps\api\src\tasks\tasks.schema.ts:57:FieldTaskSchema.index(
+  apps\api\src\tasks\tasks.schema.ts:58:  { organizationId: 1, taskId: 1 },
+  apps\api\src\tasks\tasks.schema.ts:59:  { unique: true, name: 'uniq_task_id_per_org' },
+  apps\api\src\tasks\tasks.schema.ts:60:);
+  apps\api\src\tasks\tasks.schema.ts:61:
+> apps\api\src\tasks\tasks.schema.ts:62:FieldTaskSchema.index({ organizationId: 1, status: 1 });
+> apps\api\src\tasks\tasks.schema.ts:63:FieldTaskSchema.index({ organizationId: 1, dueDate: 1 });
+  apps\api\src\tasks\tasks.schema.ts:64:
+  apps\api\src\tasks\tasks.schema.ts:65:
+  apps\api\src\tasks\tasks.schema.ts:66:
+  apps\api\src\tasks\tasks.schema.ts:68:// import {Prop,Schema,SchemaFactory} from '@nestjs/mongoose';
+> apps\api\src\tasks\tasks.schema.ts:69:// @Schema({timestamps:true}) export class FieldTask {
+  apps\api\src\tasks\tasks.schema.ts:70://  @Prop({required:true,unique:true,trim:true}) taskId!:string; @Prop({required:true,trim:true}) title!:string;
+  apps\api\src\tasks\tasks.schema.ts:71://  @Prop({required:true,enum:['Forestry','Beekeeping','Finance','Sales','Admin','Compliance']}) workstream!:string;
+  apps\api\src\tasks\tasks.schema.ts:72://  @Prop({required:true,trim:true}) responsiblePerson!:string; @Prop({required:true}) dueDate!:Date;
+  apps\api\src\tasks\tasks.schema.ts:77:// }
+> apps\api\src\tasks\tasks.schema.ts:78:// export const FieldTaskSchema=SchemaFactory.createForClass(FieldTask);
+
+### C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.schema.ts
+  apps\api\src\field-workforce\field-workforce.schema.ts:2:
+> apps\api\src\field-workforce\field-workforce.schema.ts:3:@Schema({ timestamps: true })
+  apps\api\src\field-workforce\field-workforce.schema.ts:4:export class FieldWorker {
+  apps\api\src\field-workforce\field-workforce.schema.ts:5:  @Prop({ required: true, index: true }) organizationId!: string;
+  apps\api\src\field-workforce\field-workforce.schema.ts:6:  @Prop({ required: true, trim: true }) workerId!: string;
+  apps\api\src\field-workforce\field-workforce.schema.ts:14:}
+> apps\api\src\field-workforce\field-workforce.schema.ts:15:export const FieldWorkerSchema = SchemaFactory.createForClass(FieldWorker);
+> apps\api\src\field-workforce\field-workforce.schema.ts:16:FieldWorkerSchema.index({ organizationId: 1, workerId: 1 }, { unique: true });
+> apps\api\src\field-workforce\field-workforce.schema.ts:17:FieldWorkerSchema.index({ organizationId: 1, status: 1, displayName: 1 });
+  apps\api\src\field-workforce\field-workforce.schema.ts:18:
+> apps\api\src\field-workforce\field-workforce.schema.ts:19:@Schema({ timestamps: true })
+  apps\api\src\field-workforce\field-workforce.schema.ts:20:export class FieldTask {
+  apps\api\src\field-workforce\field-workforce.schema.ts:21:  @Prop({ required: true, index: true }) organizationId!: string;
+  apps\api\src\field-workforce\field-workforce.schema.ts:22:  @Prop({ required: true, trim: true }) taskId!: string;
+  apps\api\src\field-workforce\field-workforce.schema.ts:38:}
+> apps\api\src\field-workforce\field-workforce.schema.ts:39:export const FieldTaskSchema = SchemaFactory.createForClass(FieldTask);
+> apps\api\src\field-workforce\field-workforce.schema.ts:40:FieldTaskSchema.index({ organizationId: 1, taskId: 1 }, { unique: true });
+> apps\api\src\field-workforce\field-workforce.schema.ts:41:FieldTaskSchema.index({ organizationId: 1, workerId: 1, status: 1, dueDate: 1 });
+> apps\api\src\field-workforce\field-workforce.schema.ts:42:FieldTaskSchema.index({ organizationId: 1, apiaryActionId: 1 });
+  apps\api\src\field-workforce\field-workforce.schema.ts:43:
+> apps\api\src\field-workforce\field-workforce.schema.ts:44:@Schema({ timestamps: true })
+  apps\api\src\field-workforce\field-workforce.schema.ts:45:export class FieldTaskEvent {
+  apps\api\src\field-workforce\field-workforce.schema.ts:46:  @Prop({ required: true, index: true }) organizationId!: string;
+  apps\api\src\field-workforce\field-workforce.schema.ts:47:  @Prop({ required: true, index: true }) taskId!: string;
+  apps\api\src\field-workforce\field-workforce.schema.ts:52:}
+> apps\api\src\field-workforce\field-workforce.schema.ts:53:export const FieldTaskEventSchema = SchemaFactory.createForClass(FieldTaskEvent);
+> apps\api\src\field-workforce\field-workforce.schema.ts:54:FieldTaskEventSchema.index({ organizationId: 1, taskId: 1, createdAt: -1 });
+
+--- 5. All task-related collection declarations ---
+No explicit task/workforce collection declarations found.
+
+--- 6. MongoDB task collection counts (read-only) ---
+
+
+--- 7. Management task and operational task model references ---
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.module.ts:6 import { FieldTask, FieldTaskSchema } from '../tasks/tasks.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.module.ts:19 { name: FieldTask.name, schema: FieldTaskSchema },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.module.ts:36 // import { FieldTask, FieldTaskSchema } from '../tasks/tasks.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.module.ts:46 //     { name: FieldTask.name, schema: FieldTaskSchema },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:22 @InjectModel(FieldTask.name) private tasks: Model<FieldTask>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\dashboard\dashboard.service.ts:124 //     @InjectModel(FieldTask.name) private tasks: Model<FieldTask>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.module.ts:4 import { FieldTask, FieldTaskSchema } from '../field-workforce/field-workforce.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.module.ts:14 { name: FieldTask.name, schema: FieldTaskSchema },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-capture\field-capture.service.ts:17 @InjectModel(FieldTask.name) private readonly tasks: Model<FieldTask>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.module.ts:5 import { FieldWorker, FieldWorkerSchema, FieldTask, FieldTaskSchema, FieldTaskEvent, FieldTaskEventSchema } from './field-workforce.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.module.ts:12 { name: FieldTask.name, schema: FieldTaskSchema },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.schema.ts:39 export const FieldTaskSchema = SchemaFactory.createForClass(FieldTask);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.schema.ts:40 FieldTaskSchema.index({ organizationId: 1, taskId: 1 }, { unique: true });
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.schema.ts:41 FieldTaskSchema.index({ organizationId: 1, workerId: 1, status: 1, dueDate: 1 });
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.schema.ts:42 FieldTaskSchema.index({ organizationId: 1, apiaryActionId: 1 });
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.service.ts:17 @InjectModel(FieldTask.name) private readonly tasks: Model<FieldTask>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\field-workforce\field-workforce.service.ts:18 @InjectModel(FieldTaskEvent.name) private readonly events: Model<FieldTaskEvent>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.module.ts:3 import { FieldTask, FieldTaskSchema } from './tasks.schema';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.module.ts:10 MongooseModule.forFeature([{ name: FieldTask.name, schema: FieldTaskSchema }]),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.module.ts:18 // import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {FieldTask,FieldTaskSchema} from './tasks.schema';import {TasksController} from './tasks.controller';import {TasksService} from './tasks.service';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.module.ts:19 // @Module({imports:[MongooseModule.forFeature([{name:FieldTask.name,schema:FieldTaskSchema}])],controllers:[TasksController],providers:[TasksService]}) export class TasksModule{}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:54 export const FieldTaskSchema = SchemaFactory.createForClass(FieldTask);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:57 FieldTaskSchema.index(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:62 FieldTaskSchema.index({ organizationId: 1, status: 1 });
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:63 FieldTaskSchema.index({ organizationId: 1, dueDate: 1 });
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.schema.ts:78 // export const FieldTaskSchema=SchemaFactory.createForClass(FieldTask);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.ts:18 @InjectModel(FieldTask.name) private model: Model<FieldTask>,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.ts:60 // @Injectable() export class TasksService {constructor(@InjectModel(FieldTask.name) private model:Model<FieldTask>){} findAll(){return this.model.find().sort({dueDate:1}).limit(500).lean();} create(dto:CreateTaskDto){return this.model.create(dto);} async update(id:string,dto:Partial<CreateTaskDto>){const x=await this.model.findByIdAndUpdate(id,dto,{new:true,runValidators:true}).lean();if(!x)throw new NotFoundException('Task not found');return x;}}
+
+--- 8. Task collection and migration scripts ---
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase140-farm-operations-inspections.js:28 const inspectionIds = new Set(), taskIds = new Set();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase140-farm-operations-inspections.js:70 if (taskIds.has(id)) errors.push(`Duplicate task id: ${id}`);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase140-farm-operations-inspections.js:71 taskIds.add(id);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase142-farm-task-execution.js:49 if(t.status!=="cancelled"&&t.priority==="critical"&&!["verified"].includes(t.status))escalations.push({type:"critical_task",taskId:t.id,owner:t.owner,area:t.area,message:`Critical task ${t.id} requires priority attention.`});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase142-farm-task-execution.js:50 if(overdue.some(x=>x.id===t.id))escalations.push({type:"overdue_task",taskId:t.id,owner:t.owner,area:t.area,message:`Task ${t.id} is overdue.`});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase142-farm-task-execution.js:51 if(t.status==="blocked")escalations.push({type:"blocked_task",taskId:t.id,owner:t.owner,area:t.area,message:`Task ${t.id} is blocked; resolve the dependency or escalate.`});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase142-farm-task-execution.js:52 if(t.status==="returned")escalations.push({type:"returned_task",taskId:t.id,owner:t.owner,area:t.area,message:`Task ${t.id} was returned for correction.`});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase142-farm-task-execution.js:53 if(t.status==="verified"&&(!str(t.verifiedBy)||!date(t.verifiedDate)||t.verifiedDate>now))escalations.push({type:"verification_record_exception",taskId:t.id,message:`Verified task ${t.id} lacks a valid verifier/date on or before the report date.`});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase142-farm-task-execution.js:54 if(t.status==="verified"&&t.completedQuantity!==undefined&&t.plannedQuantity!==undefined&&t.completedQuantity<t.plannedQuantity)escalations.push({type:"quantity_shortfall",taskId:t.id,owner:t.owner,area:t.area,message:`Verified task ${t.id} records less quantity than planned.`});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase143-supervisor-verification-evidence-contract-tests.js:5 function data(o={}){return {records:[{id:'V1',taskId:'T1',worker:'Worker A',area:'Block A',submittedDate:'2026-10-27',status:'approved',plannedQuantity:10,reportedQuantity:10,unit:'rows',evidence:[{id:'E1',type:'photo',reference:'photo.jpg',capturedDate:'2026-10-27'}],checklist:[{criterion:'Quality',required:true,result:'pass'}],review:{reviewer:'Supervisor',date:'2026-10-28',decision:'approve'},...o}]}}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase143-supervisor-verification-evidence-contract-tests.js:9 t('global duplicate evidence id',()=>{let x=data();x.records.push({...x.records[0],id:'V2',taskId:'T2'});assert(analyze(x,'2026-10-28').errors.some(e=>e.code==='duplicate_evidence_id'))});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase143-supervisor-verification-evidence-contract-tests.js:12 t('missing task',()=>assert(analyze(data({taskId:''}),'2026-10-28').errors.some(e=>e.code==='task_id_required')));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase143-supervisor-verification-evidence-contract-tests.js:39 t('status summary',()=>{let x=data();x.records.push({...x.records[0],id:'V2',taskId:'T2',status:'submitted',review:null,evidence:[{id:'E2',type:'photo',reference:'x',capturedDate:'2026-10-27'}]});assert.equal(analyze(x,'2026-10-28').summary.byStatus.submitted,1)});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\scripts\phase143-supervisor-verification-evidence.js:19 if(!str(r.taskId))err('task_id_required','taskId is required.');
+
+========== STAGE 4K COMPLETE ==========
+**********************
+Windows PowerShell transcript end
+End time: 20261211032856
+**********************

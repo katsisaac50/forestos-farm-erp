@@ -1,0 +1,91 @@
+﻿========== H18-R6-R20 FINAL CORRECTION REVIEW ==========
+Timestamp: 2026-12-12 04:03:53
+
+========== 1. GIT DIFF CHECK ==========
+git diff --check: PASSED
+
+========== 2. INVESTMENT SERVICE DIFF ==========
+
+========== 3. NEW DUPLICATE-KEY TESTS ==========
+
+  apps\api\src\investment\investment.service.spec.ts:348:      annualCostGrowthPct: 0,
+  apps\api\src\investment\investment.service.spec.ts:349:      discountRatePct: 0,
+  apps\api\src\investment\investment.service.spec.ts:350:      contingencyPct: 0,
+  apps\api\src\investment\investment.service.spec.ts:351:    }, {}, ctx)).rejects.toThrow(BadRequestException);
+  apps\api\src\investment\investment.service.spec.ts:352:
+  apps\api\src\investment\investment.service.spec.ts:353:    expect(scenarios.create).not.toHaveBeenCalled();
+  apps\api\src\investment\investment.service.spec.ts:354:  });
+  apps\api\src\investment\investment.service.spec.ts:355:
+> apps\api\src\investment\investment.service.spec.ts:356:  it('handles a concurrent scenario duplicate-key error', async () => {
+  apps\api\src\investment\investment.service.spec.ts:357:    scenarios.findOne.mockReturnValue(query(null));
+  apps\api\src\investment\investment.service.spec.ts:358:    scenarios.create.mockRejectedValue({ code: 11000 });
+  apps\api\src\investment\investment.service.spec.ts:359:
+  apps\api\src\investment\investment.service.spec.ts:360:    await expect(service.createScenario({
+  apps\api\src\investment\investment.service.spec.ts:361:      scenarioCode: 'EUC-003',
+  apps\api\src\investment\investment.service.spec.ts:362:      name: 'Concurrent duplicate',
+  apps\api\src\investment\investment.service.spec.ts:363:      businessLine: 'eucalyptus',
+  apps\api\src\investment\investment.service.spec.ts:364:      startDate: '2027-01-01',
+  apps\api\src\investment\investment.service.spec.ts:365:      horizonYears: 1,
+  apps\api\src\investment\investment.service.spec.ts:366:      initialInvestmentUgx: 100,
+  apps\api\src\investment\investment.service.spec.ts:367:      annualOperatingCostUgx: 10,
+  apps\api\src\investment\investment.service.spec.ts:368:      annualRevenueUgx: 20,
+  apps\api\src\investment\investment.service.spec.ts:369:      annualRevenueGrowthPct: 0,
+  apps\api\src\investment\investment.service.spec.ts:370:      annualCostGrowthPct: 0,
+  apps\api\src\investment\investment.service.spec.ts:371:      discountRatePct: 0,
+  apps\api\src\investment\investment.service.spec.ts:372:      contingencyPct: 0,
+  apps\api\src\investment\investment.service.spec.ts:373:    }, user, ctx)).rejects.toThrow(ConflictException);
+  apps\api\src\investment\investment.service.spec.ts:374:
+  apps\api\src\investment\investment.service.spec.ts:375:    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  apps\api\src\investment\investment.service.spec.ts:376:  });
+  apps\api\src\investment\investment.service.spec.ts:377:
+> apps\api\src\investment\investment.service.spec.ts:378:  it('handles a concurrent decision duplicate-key error', async () => {
+  apps\api\src\investment\investment.service.spec.ts:379:    scenarios.findOne.mockReturnValue(query({
+  apps\api\src\investment\investment.service.spec.ts:380:      _id: 'scenario-a',
+  apps\api\src\investment\investment.service.spec.ts:381:      organizationId: orgA,
+  apps\api\src\investment\investment.service.spec.ts:382:    }));
+  apps\api\src\investment\investment.service.spec.ts:383:    decisions.findOne.mockReturnValue(query(null));
+  apps\api\src\investment\investment.service.spec.ts:384:    decisions.create.mockRejectedValue({ code: 11000 });
+  apps\api\src\investment\investment.service.spec.ts:385:
+  apps\api\src\investment\investment.service.spec.ts:386:    await expect(service.createDecision({
+  apps\api\src\investment\investment.service.spec.ts:387:      decisionCode: 'DEC-003',
+  apps\api\src\investment\investment.service.spec.ts:388:      scenarioId: 'scenario-a',
+  apps\api\src\investment\investment.service.spec.ts:389:      decisionDate: '2026-12-12',
+  apps\api\src\investment\investment.service.spec.ts:390:      decision: 'approved',
+  apps\api\src\investment\investment.service.spec.ts:391:      rationale: 'Concurrent duplicate test',
+  apps\api\src\investment\investment.service.spec.ts:392:    }, user, ctx)).rejects.toThrow(ConflictException);
+  apps\api\src\investment\investment.service.spec.ts:393:
+  apps\api\src\investment\investment.service.spec.ts:394:    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  apps\api\src\investment\investment.service.spec.ts:395:  });});
+
+
+
+
+========== 4. R17 BACKUP INVENTORY ==========
+
+FullName                                                                                                                              Length LastWriteTime        
+--------                                                                                                                              ------ -------------        
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\backups\H18-R6-R17_20261212_035759\investment.service.spec.ts  10353 12/12/2026 3:42:59 AM
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\backups\H18-R6-R17_20261212_035759\investment.service.ts        9760 12/12/2026 3:31:59 AM
+
+
+
+
+========== 5. INVESTMENT FILE HASHES ==========
+7801A316E3EBFD68EE50E601C7A4D9DF9DA9AD998557D9F858EF9FA4B814C912  apps\api\src\investment\investment.schema.ts
+1F791DE396B2B53A545EBC32B670A3B7159E3C7C5845F4749BE0D3E83046ADD7  apps\api\src\investment\investment.service.ts
+AF178BA90A8F5E07E99CB11371D4304FCF2FD574E5E76FEB531801A0CB9C3F6A  apps\api\src\investment\investment.controller.ts
+E463DC0BBCEEE5EF58DBAC1BAAD5F2CEA951D9D88DAD88396956DD0786332E98  apps\api\src\investment\investment.module.ts
+42CAFFB1203744D856E78C022161F5E6692E722AB0621990A7BD4810385696AB  apps\api\src\investment\investment.service.spec.ts
+5F016D1A4A7007B5104FF8F881F770878ED847CDE0BA15B8A82AC2A41383F4C6  apps\api\src\investment\investment.controller.spec.ts
+
+========== 6. INVESTMENT GIT STATUS ==========
+ M apps/api/src/investment/investment.controller.ts
+ M apps/api/src/investment/investment.module.ts
+ M apps/api/src/investment/investment.schema.ts
+ M apps/api/src/investment/investment.service.ts
+?? apps/api/src/investment/investment.controller.spec.ts
+?? apps/api/src/investment/investment.service.spec.ts
+?? apps/api/src/investment/investment.service.spec.ts.H18-R6-R11-20261212_034258.bak
+?? reports/H18-R6-R20_FINAL_CORRECTION_REVIEW/
+
+========== REVIEW CAPTURE COMPLETE ==========

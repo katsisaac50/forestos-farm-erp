@@ -1,0 +1,1125 @@
+﻿STAGE32I-H-R11 SYSTEM WORKER DESIGN PREFLIGHT
+
+============================================================
+FILE: src\organizations\organization-context.ts
+============================================================
+/**
+ * Phase 86 â€” request-scoped organization context primitives.
+ *
+ * Security note:
+ * These primitives do not themselves establish tenant isolation. They provide
+ * a typed, fail-closed boundary for modules to adopt. Never trust an
+ * organization ID supplied by a query string/body/header without resolving
+ * the authenticated user's active membership server-side.
+ */
+export interface OrganizationContext {
+  organizationId: string;
+  userId: string;
+  roles: string[];
+}
+
+export const ORGANIZATION_CONTEXT_KEY = 'forestOS.organizationContext';
+
+export class OrganizationContextError extends Error {
+  constructor(message = 'An active organization context is required') {
+    super(message);
+    this.name = 'OrganizationContextError';
+  }
+}
+
+export function requireOrganizationContext(
+  context: OrganizationContext | undefined | null,
+): OrganizationContext {
+  if (!context || !context.organizationId || !context.userId || !Array.isArray(context.roles)) {
+    throw new OrganizationContextError();
+  }
+  return context;
+}
+
+export function hasOrganizationRole(
+  context: OrganizationContext,
+  allowedRoles: string[],
+): boolean {
+  return context.roles.some((role) => allowedRoles.includes(role));
+}
+
+============================================================
+FILE: src\organizations\organization-scope.ts
+============================================================
+/**
+ * Helpers for consistently applying organization scoping to Mongo queries.
+ *
+ * Adoption guidance:
+ * - Use organizationFilter(context, filters) for reads and updates.
+ * - Use organizationDocument(context, payload) for creates.
+ * - Do not spread user-provided objects after organizationId; that could
+ *   override the trusted tenant ID.
+ * - These helpers are not a substitute for membership resolution or tests.
+ */
+import {
+  OrganizationContext,
+  requireOrganizationContext,
+} from './organization-context';
+
+export type OrganizationFilter = Record<string, unknown> & { organizationId: string };
+
+export function organizationFilter(
+  rawContext: OrganizationContext | undefined | null,
+  filters: Record<string, unknown> = {},
+): OrganizationFilter {
+  const context = requireOrganizationContext(rawContext);
+  const { organizationId: _untrustedOrganizationId, ...safeFilters } = filters;
+  return { ...safeFilters, organizationId: context.organizationId };
+}
+
+export function organizationDocument<T extends Record<string, unknown>>(
+  rawContext: OrganizationContext | undefined | null,
+  payload: T,
+): T & { organizationId: string; createdBy: string } {
+  const context = requireOrganizationContext(rawContext);
+  const { organizationId: _untrustedOrganizationId, createdBy: _untrustedCreatedBy, ...safePayload } = payload;
+  return {
+    ...safePayload,
+    organizationId: context.organizationId,
+    createdBy: context.userId,
+  } as T & { organizationId: string; createdBy: string };
+}
+
+============================================================
+FILE: src\common\unit-of-work.ts
+============================================================
+import { Injectable } from '@nestjs/common';
+import { InjectConnection } from '@nestjs/mongoose';
+import { ClientSession, Connection } from 'mongoose';
+
+/**
+ * Runs a business operation inside a single MongoDB transaction.
+ *
+ * NetSuite-style contract:
+ *   - Either every write inside `work()` commits, or none do.
+ *   - Nested writes (e.g. hive create + GL acquisition + GL harvest) share
+ *     the same session, so a downstream failure rolls back the upstream write.
+ *
+ * Callers must NEVER start their own session when already inside `run()`.
+ * If you need a session, pass it down â€” never open a new one.
+ */
+@Injectable()
+export class UnitOfWork {
+  constructor(@InjectConnection() private readonly conn: Connection) {}
+
+  async run<T>(work: (session: ClientSession) => Promise<T>): Promise<T> {
+    const session = await this.conn.startSession();
+    try {
+      let result!: T;
+      await session.withTransaction(async () => {
+        result = await work(session);
+      });
+      return result;
+    } finally {
+      await session.endSession();
+    }
+  }
+}
+
+============================================================
+FILE: src\common\common.module.ts
+============================================================
+import { Global, Module } from '@nestjs/common';
+import { UnitOfWork } from './unit-of-work';
+
+@Global()
+@Module({
+  providers: [UnitOfWork],
+  exports: [UnitOfWork],
+})
+export class CommonModule {}
+
+============================================================
+FILE: src\audit\audit.service.ts
+============================================================
+import { ForbiddenException, Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { ClientSession, Model } from 'mongoose';
+import { AuditEvent } from './audit.schema';
+
+/** Trusted identity must come from the authenticated server-side request context. */
+export interface AuditTenantContext {
+  tenantId: string;
+  actorEmail: string;
+}
+
+@Injectable()
+export class AuditService {
+  constructor(@InjectModel(AuditEvent.name) private readonly model: Model<AuditEvent>) {}
+
+  /**
+   * Compatibility writer for legacy call sites. Events written here have no tenantId
+   * and are intentionally excluded from tenant-scoped listings until reconciled.
+   * New tenant-aware call sites should use recordForTenant().
+   */
+  record(actorEmail:string,action:string,entityType:string,entityId:string,summary:string,metadata?:Record<string,unknown>) {
+    return this.model.create({ actorEmail: actorEmail.toLowerCase(), action, entityType, entityId, summary, metadata });
+  }
+
+  /** Explicitly attributes an event to a validated tenant and actor. */
+  recordForTenant(
+    context: AuditTenantContext,
+    action: string,
+    entityType: string,
+    entityId: string,
+    summary: string,
+    metadata?: Record<string, unknown>,
+    session?: ClientSession,
+  ) {
+    const tenantId = typeof context?.tenantId === 'string' ? context.tenantId.trim() : '';
+    const actorEmail = typeof context?.actorEmail === 'string' ? context.actorEmail.trim().toLowerCase() : '';
+    if (!tenantId || !actorEmail) throw new ForbiddenException('Trusted tenant and actor context are required for tenant-aware audit events');
+
+    const document = { tenantId, actorEmail, action, entityType, entityId, summary, metadata };
+
+    if (session) {
+      return this.model.create([document], { session }).then(([event]) => event);
+    }
+
+    return this.model.create(document);
+  }
+
+  /** Tenant-scoped listing. Missing tenant context fails closed. */
+  list(tenantId: string, limit = 100) {
+    const trustedTenantId = typeof tenantId === 'string' ? tenantId.trim() : '';
+    if (!trustedTenantId) throw new ForbiddenException('Tenant context is required to list audit events');
+    const safeLimit = Math.min(Math.max(Number.isFinite(limit) ? Math.trunc(limit) : 100, 1), 200);
+    return this.model.find({ tenantId: trustedTenantId }).sort({ createdAt: -1 }).limit(safeLimit).lean();
+  }
+}
+
+============================================================
+FILE: src\audit\audit.module.ts
+============================================================
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { AuditEvent, AuditEventSchema } from './audit.schema';
+import { AuditService } from './audit.service';
+import { AuditController } from './audit.controller';
+import { OrganizationsModule } from '../organizations/organizations.module';
+
+@Module({
+  imports: [
+    MongooseModule.forFeature([{ name: AuditEvent.name, schema: AuditEventSchema }]),
+    OrganizationsModule,
+  ],
+  controllers: [AuditController],
+  providers: [AuditService],
+  exports: [AuditService],
+})
+export class AuditModule {}
+
+--- SERVICE CONSTRUCTOR AND SCHEDULER ---
+import {BadRequestException,Injectable,NotFoundException,InternalServerErrorException,StreamableFile} from '@nestjs/common';
+import {createHash,randomUUID} from 'crypto';
+import {mkdir,writeFile,readFile,unlink,readdir,stat} from 'fs/promises';
+import {basename,join,resolve} from 'path';
+import {InjectModel} from '@nestjs/mongoose';
+import {Model} from 'mongoose';
+import {CaseEvidence} from './case-evidence.schema';
+import {CaseEvidenceEvent} from './case-evidence-event.schema';
+import {FinancialInvestigationCase} from '../financial-investigation-cases/financial-investigation-case.schema';
+import {EvidenceRecoveryIncident} from './evidence-recovery-incident.schema';
+import {RecoveryEscalationEvent} from './recovery-escalation-event.schema';
+import {ConflictException,OnModuleInit,OnModuleDestroy} from '@nestjs/common';
+import {RecoverySchedulerState} from './recovery-scheduler-state.schema';
+@Injectable()
+export class CaseEvidenceService implements OnModuleInit,OnModuleDestroy {
+ private schedulerTimer?:ReturnType<typeof setInterval>;
+ private readonly schedulerInstance=randomUUID();
+ constructor(@InjectModel(CaseEvidence.name) private evidence:Model<CaseEvidence>,@InjectModel(CaseEvidenceEvent.name) private events:Model<CaseEvidenceEvent>,@InjectModel(FinancialInvestigationCase.name) private cases:Model<FinancialInvestigationCase>,@InjectModel(EvidenceRecoveryIncident.name) private incidents:Model<EvidenceRecoveryIncident>,@InjectModel(RecoveryEscalationEvent.name) private escalationEvents:Model<RecoveryEscalationEvent>,@InjectModel(RecoverySchedulerState.name) private schedulerState:Model<RecoverySchedulerState>){}
+ onModuleInit(){
+  if(process.env.RECOVERY_ESCALATION_SCHEDULER_ENABLED!=='true')return;
+  const minutes=Math.max(5,Math.min(1440,Number(process.env.RECOVERY_ESCALATION_INTERVAL_MINUTES)||15));
+  this.schedulerTimer=setInterval(()=>{void this.runScheduledRecoveryEvaluation().catch(()=>undefined)},minutes*60*1000);
+  (this.schedulerTimer as any).unref?.();
+ }
+ onModuleDestroy(){if(this.schedulerTimer)clearInterval(this.schedulerTimer)}
+ async getRecoverySchedulerStatus(){
+  const enabled=process.env.RECOVERY_ESCALATION_SCHEDULER_ENABLED==='true';
+  const minutes=Math.max(5,Math.min(1440,Number(process.env.RECOVERY_ESCALATION_INTERVAL_MINUTES)||15));
+  const state=await this.schedulerState.findById('recovery-escalation-evaluator').lean();
+  return {enabled,intervalMinutes:minutes,leaseDurationSeconds:120,worker:'recovery-escalation-evaluator',lastRunAt:state?.lastRunAt||null,lastStatus:state?.lastStatus||null,lastError:state?.lastError||null,runCount:state?.runCount||0,note:enabled?'Scheduled evaluation is enabled. Events are internal logs only; no external notifications are sent.':'Scheduler is disabled. Set RECOVERY_ESCALATION_SCHEDULER_ENABLED=true to enable.'};
+ }
+ private async runScheduledRecoveryEvaluation(){
+  const now=new Date();const leaseUntil=new Date(now.getTime()+120000);
+  let claimed:any;
+  try{claimed=await this.schedulerState.findOneAndUpdate({_id:'recovery-escalation-evaluator',$or:[{leaseUntil:{$lte:now}},{leaseUntil:{$exists:false}}]},{$set:{ownerToken:this.schedulerInstance,leaseUntil},$setOnInsert:{runCount:0}},{upsert:true,new:true,setDefaultsOnInsert:true}).lean()}
+  catch(err:any){if(err?.code===11000)return;throw err}
+  if(!claimed||claimed.ownerToken!==this.schedulerInstance)return;
+  try{
+   await this.runRecoveryEscalationEvaluation('system:scheduled-worker',7);
+   await this.processQueuedNotifications('system:scheduled-worker',25);
+   await this.schedulerState.updateOne({_id:'recovery-escalation-evaluator',ownerToken:this.schedulerInstance},{$set:{lastRunAt:new Date(),lastStatus:'success',lastError:null,leaseUntil:new Date(0)},$inc:{runCount:1}});
+  }catch(err:any){
+   const message=String(err?.message||'Unknown scheduler error').slice(0,500);
+   await this.schedulerState.updateOne({_id:'recovery-escalation-evaluator',ownerToken:this.schedulerInstance},{$set:{lastRunAt:new Date(),lastStatus:'failed',lastError:message,leaseUntil:new Date(0)},$inc:{runCount:1}});
+  }
+ }
+ private storageDir(){return resolve(process.env.EVIDENCE_STORAGE_DIR||join(process.cwd(),'private-evidence'))}
+ private identifyContent(buffer:Buffer):string{
+  if(buffer.length>=5&&buffer.subarray(0,5).toString('ascii')==='%PDF-')return 'application/pdf';
+  if(buffer.length>=8&&buffer.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))return 'image/png';
+  if(buffer.length>=3&&buffer[0]===0xff&&buffer[1]===0xd8&&buffer[2]===0xff)return 'image/jpeg';
+  throw new BadRequestException('Unsupported file content. Only PDF, PNG, and JPEG files are accepted.');
+ }
+ async uploadFile(caseId:string,evidenceCode:string,description:string|undefined,actor:string,file:any){
+  if(!caseId?.trim()||!evidenceCode?.trim())throw new BadRequestException('caseId and evidenceCode are required');
+  if(!file?.buffer?.length)throw new BadRequestException('A file is required');
+  if(file.buffer.length>10*1024*1024)throw new BadRequestException('Maximum file size is 10 MB');
+  const c=await this.cases.findById(caseId).lean();if(!c)throw new NotFoundException('Investigation case not found');
+  const mimeType=this.identifyContent(file.buffer);
+  const safeName=basename(String(file.originalname||'evidence')).replace(/[\\\\/\\x00-\\x1f\\x7f]/g,'_').slice(0,180)||'evidence';
+  const storedFileName=randomUUID()+'.bin';
+  const sha256=createHash('sha256').update(file.buffer).digest('hex');
+  const dir=this.storageDir();await mkdir(dir,{recursive:true,mode:0o700});
+  const filePath=join(dir,storedFileName);
+  await writeFile(filePath,file.buffer,{flag:'wx',mode:0o600});
+  let record:any;
+  try{
+   record=await this.evidence.create({caseId:String(c._id),caseCode:c.caseCode,evidenceCode:evidenceCode.trim(),originalFileName:safeName,storedFileName,mimeType,sizeBytes:file.buffer.length,sha256,uploadedBy:actor,status:'active',description:description?.trim()||undefined});
+   await this.events.create({evidenceId:String(record._id),evidenceCode:record.evidenceCode,eventType:'uploaded',actor,reason:'Private file stored; SHA-256 calculated from uploaded bytes',sha256});
+   return record.toObject();
+  }catch(err){
+   if(record){try{await this.evidence.deleteOne({_id:record._id})}catch{}}
+   try{await unlink(filePath)}catch{}
+   throw err;
+  }
+
+--- SERVICE NOTIFICATION AND EVALUATION METHODS ---
+   this.escalationEvents.countDocuments({deliveryStatus:'sent'}),
+   this.escalationEvents.countDocuments({})
+  ]);
+  const statuses:any={queued:0,failed:0,sent:0,suppressed:0,logged_only:0};for(const row of statusGroups)statuses[row._id]=row.count;
+  const providerBreakdown:any={};for(const row of providerGroups)providerBreakdown[row._id]=row.count;
+  return {generatedAt:new Date().toISOString(),since24Hours:recent,total,statuses,providerBreakdown,deliverySuccessRate:sentTotal+failedTotal?Number((sentTotal/(sentTotal+failedTotal)*100).toFixed(1)):null,failedUnresolved:statuses.failed,warning:statuses.failed?'Failed events require review. Success indicates provider HTTP acceptance only.':'No currently failed events. Success indicates provider HTTP acceptance only.'};
+ }
+ async getNotificationProviderHealth(){
+  const raw=String(process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL||'').trim();
+  let configured=false;let secure=false;let host:string|null=null;let configurationError:string|null=null;
+  if(raw){try{const u=new URL(raw);configured=['https:','http:'].includes(u.protocol);secure=u.protocol==='https:';host=u.host;if(!configured)configurationError='Only HTTPS endpoints are permitted, except localhost HTTP for development.';if(u.protocol==='http:'&&!['localhost','127.0.0.1','::1'].includes(u.hostname)){secure=false;configurationError='HTTP is only permitted for localhost development.';}}catch{configurationError='Configured webhook URL is invalid.'}}
+  const [queued,failed,sent,staleFailures,lastFailure]=await Promise.all([
+   this.escalationEvents.countDocuments({deliveryStatus:'queued'}),
+   this.escalationEvents.countDocuments({deliveryStatus:'failed'}),
+   this.escalationEvents.countDocuments({deliveryStatus:'sent'}),
+   this.escalationEvents.countDocuments({deliveryStatus:'failed',updatedAt:{$lt:new Date(Date.now()-60*60*1000)}}),
+   this.escalationEvents.findOne({deliveryStatus:'failed'}).sort({updatedAt:-1}).select({updatedAt:1,lastError:1,incidentCode:1,attemptCount:1}).lean()
+  ]);
+  return {generatedAt:new Date().toISOString(),provider:raw?'webhook':'internal_log_only',configured:!!raw,urlValid:configured,secure:secure||!!(raw&&(()=>{try{return ['localhost','127.0.0.1','::1'].includes(new URL(raw).hostname)&&new URL(raw).protocol==='http:'}catch{return false}})()),host,configurationError,counts:{queued,failed,sent,staleFailures},maxAttempts:Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5)),lastFailure:lastFailure?{at:(lastFailure as any).updatedAt,incidentCode:lastFailure.incidentCode,attemptCount:lastFailure.attemptCount,error:lastFailure.lastError}:null,health:configurationError?'configuration_error':!raw?'not_configured':failed?'degraded':'configured',note:'Configuration checks do not send a test message. HTTP 2xx indicates provider acceptance, not recipient delivery.'};
+ }
+ async replayFailedNotification(id:string,actor:string,reason:string){
+  const why=String(reason||'').trim();if(why.length<10)throw new BadRequestException('A replay reason of at least 10 characters is required.');if(why.length>500)throw new BadRequestException('Replay reason must be 500 characters or fewer.');
+  const current:any=await this.escalationEvents.findById(id).lean();if(!current)throw new NotFoundException('Notification event not found.');if(current.deliveryStatus!=='failed')throw new ConflictException('Only failed notifications can be manually replayed.');
+  const now=new Date();const updated:any=await this.escalationEvents.findOneAndUpdate({_id:id,deliveryStatus:'failed'},{$set:{deliveryStatus:'queued',nextAttemptAt:now,lastReplayReason:why,lastReplayedBy:actor,lastReplayedAt:now},$inc:{manualReplayCount:1}},{new:true}).lean();
+  if(!updated)throw new ConflictException('Notification status changed during replay; refresh and review the event.');
+  return {ok:true,eventId:String(updated._id),incidentCode:updated.incidentCode,status:updated.deliveryStatus,manualReplayCount:updated.manualReplayCount,replayedBy:actor,replayedAt:now,reason:why,note:'Queued for delivery; this action does not itself send the notification. Provider acceptance and recipient delivery are distinct.'};
+ }
+ async getNotificationDeliveryStatus(){
+  const configured=!!process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL;
+  const [queued,failed,sent,loggedOnly]=await Promise.all([
+   this.escalationEvents.countDocuments({deliveryStatus:'queued'}),
+   this.escalationEvents.countDocuments({deliveryStatus:'failed'}),
+   this.escalationEvents.countDocuments({deliveryStatus:'sent'}),
+   this.escalationEvents.countDocuments({deliveryStatus:'logged_only'})
+  ]);
+  return {provider:configured?'webhook':'internal_log_only',configured,endpointConfigured:configured,counts:{queued,failed,sent,loggedOnly},maxAttempts:Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5)),note:configured?'A webhook endpoint is configured. Events are marked sent only after the endpoint returns a 2xx response. Verify that the endpoint is an authorized email/notification service.':'No delivery endpoint configured; evaluations are recorded internally and no external messages are sent.'};
+ }
+ async processQueuedNotifications(actor:string,limit=25){
+  const maxBatch=Math.max(1,Math.min(100,Math.floor(Number(limit)||25)));
+  const endpoint=String(process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL||'').trim();
+  const token=String(process.env.RECOVERY_NOTIFICATION_WEBHOOK_TOKEN||'').trim();
+  if(!endpoint)return {provider:'internal_log_only',processed:0,sent:0,failed:0,skipped:true,note:'Set RECOVERY_NOTIFICATION_WEBHOOK_URL to enable delivery.'};
+  let parsed:URL;try{parsed=new URL(endpoint)}catch{return {provider:'webhook',processed:0,sent:0,failed:0,skipped:true,error:'RECOVERY_NOTIFICATION_WEBHOOK_URL is not a valid URL.'}}
+  if(!['https:','http:'].includes(parsed.protocol)|| (parsed.protocol==='http:'&&!['localhost','127.0.0.1','::1'].includes(parsed.hostname)))return {provider:'webhook',processed:0,sent:0,failed:0,skipped:true,error:'Webhook must use HTTPS. HTTP is allowed only for localhost testing.'};
+  const maxAttempts=Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5));
+  const now=new Date();
+  const batch:any[]=await this.escalationEvents.find({deliveryStatus:{$in:['queued','failed']},attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:now}},{nextAttemptAt:{$exists:false}}]}).sort({createdAt:1}).limit(maxBatch).lean();
+  let sent=0,failed=0,processed=0;
+  for(const item of batch){
+   const claim=await this.escalationEvents.findOneAndUpdate({_id:item._id,deliveryStatus:{$in:['queued','failed']},attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:new Date()}},{nextAttemptAt:{$exists:false}}]},{$set:{deliveryStatus:'queued',providerName:'webhook',lastError:undefined,nextAttemptAt:new Date(Date.now()+60000)},$inc:{attemptCount:1}},{new:true}).lean();
+   if(!claim)continue;
+   processed++;
+   try{
+    const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),10000);
+    let response:Response;
+    try{response=await fetch(endpoint,{method:'POST',headers:{'content-type':'application/json','accept':'application/json',...(token?{'authorization':`Bearer ${token}`}:{})},body:JSON.stringify({eventId:String(claim._id),dedupeKey:claim.dedupeKey,incidentId:claim.incidentId,incidentCode:claim.incidentCode,alertType:claim.alertType,recipient:claim.recipient,channel:'email_notification_webhook',message:claim.message,evaluatedAt:claim.evaluatedAt,dueDate:claim.dueDate||null,daysOverdue:claim.daysOverdue||0,attempt:claim.attemptCount,actor}),signal:controller.signal});}
+    finally{clearTimeout(timer)}
+    if(!response.ok)throw new Error(`Provider returned HTTP ${response.status}`);
+    await this.escalationEvents.updateOne({_id:claim._id,deliveryStatus:'queued'},{$set:{deliveryStatus:'sent',deliveredAt:new Date(),lastError:undefined,nextAttemptAt:undefined,channel:'webhook'}});sent++;
+   }catch(err:any){
+    const attempts=Number(claim.attemptCount)||1;const retryDelay=Math.min(360,Math.pow(2,Math.max(0,attempts-1))*5);const message=String(err?.name==='AbortError'?'Provider request timed out':err?.message||'Unknown provider error').slice(0,500);
+    await this.escalationEvents.updateOne({_id:claim._id,deliveryStatus:'queued'},{$set:{deliveryStatus:'failed',lastError:message,nextAttemptAt:attempts<maxAttempts?new Date(Date.now()+retryDelay*60000):undefined,providerName:'webhook'}});failed++;
+   }
+  }
+  return {provider:'webhook',processed,sent,failed,skipped:false,maxAttempts,note:'Sent means the configured endpoint returned a 2xx HTTP response; it does not independently prove that an end-user read the message.'};
+ }
+ async retryFailedNotifications(limit=25){
+  const maxAttempts=Math.max(1,Math.min(10,Number(process.env.RECOVERY_NOTIFICATION_MAX_ATTEMPTS)||5));
+  const now=new Date();
+  const result=await this.escalationEvents.updateMany({deliveryStatus:'failed',attemptCount:{$lt:maxAttempts},$or:[{nextAttemptAt:{$lte:now}},{nextAttemptAt:{$exists:false}}]},{$set:{deliveryStatus:'queued',nextAttemptAt:now}});
+  return {...await this.processQueuedNotifications('owner:manual-retry',limit),requeued:result.modifiedCount||0};
+ }
+ async runRecoveryEscalationEvaluation(actor:string,daysAhead=7){
+  const now=new Date();const days=Math.max(1,Math.min(30,Math.floor(Number(daysAhead)||7)));
+  const cutoff=new Date(now.getTime()+days*86400000);
+  const incidents:any[]=await this.incidents.find({status:{$ne:'closed'}}).sort({dueDate:1,updatedAt:1}).limit(1000).lean();
+  const proposed:any[]=[];
+  const deliveryConfigured=!!process.env.RECOVERY_NOTIFICATION_WEBHOOK_URL;
+  for(const r of incidents){
+   const due=r.dueDate?new Date(r.dueDate):null;
+   const overdue=!!(due&&!Number.isNaN(due.getTime())&&due<now);
+   const daysOverdue=overdue?Math.floor((now.getTime()-due!.getTime())/86400000):0;
+   let alertType:string|undefined;
+   if(overdue&&r.severity==='critical')alertType='critical_overdue';
+   else if(overdue)alertType='overdue';
+   else if(due&&due>=now&&due<=cutoff)alertType='due_soon';
+   else if(!r.assignedTo?.trim())alertType='unassigned';
+   else if(r.status==='awaiting_approval')alertType='approval_waiting';
+   if(!alertType)continue;
+   const recipient=String(r.assignedTo||'unassigned').trim();
+   const bucket=alertType==='due_soon'?due!.toISOString().slice(0,10):alertType==='overdue'||alertType==='critical_overdue'?`${Math.max(1,daysOverdue)}d`:now.toISOString().slice(0,10);
+   const dedupeKey=`${String(r._id)}:${alertType}:${recipient}:${bucket}`;
+   const message=alertType==='critical_overdue'?`CRITICAL recovery incident ${r.incidentCode} is overdue by ${daysOverdue} day(s). Escalate to management.`:
+    alertType==='overdue'?`Recovery incident ${r.incidentCode} is overdue by ${daysOverdue} day(s). Review and update its recovery plan.`:
+    alertType==='due_soon'?`Recovery incident ${r.incidentCode} is due on ${due!.toISOString().slice(0,10)}. Confirm progress.`:
+    alertType==='unassigned'?`Recovery incident ${r.incidentCode} has no assigned owner. Assign an accountable person.`:
+    `Recovery incident ${r.incidentCode} is awaiting approval. Arrange independent review.`;
+   proposed.push({incidentId:String(r._id),incidentCode:r.incidentCode,alertType,recipient,channel:deliveryConfigured?'webhook':'internal_log',deliveryStatus:deliveryConfigured?'queued':'logged_only',message,dedupeKey,evaluatedAt:now,dueDate:due||undefined,daysOverdue:overdue?daysOverdue:undefined,attemptCount:0,providerName:deliveryConfigured?'webhook':undefined});
+  }
+  const created:any[]=[];let duplicates=0;
+  for(const event of proposed){
+   try{const saved=await this.escalationEvents.create(event);created.push(saved.toObject())}
+   catch(err:any){if(err?.code===11000){duplicates++;continue}throw err}
+  }
+  return {evaluatedAt:now.toISOString(),evaluatedBy:actor,recordsScanned:incidents.length,scanTruncated:incidents.length===1000,proposedCount:proposed.length,newLogEntries:created.length,duplicatesSuppressed:duplicates,delivery:{channel:deliveryConfigured?'webhook':'internal_log',queued:created.filter((e:any)=>e.deliveryStatus==='queued').length,actualNotificationsSent:false},entries:created,note:deliveryConfigured?'New events are queued for the configured webhook; run the delivery worker or wait for the scheduler.':'This run records deduplicated internal events only. Configure RECOVERY_NOTIFICATION_WEBHOOK_URL to enable external delivery.'};
+ }
+ async getRecoveryAlerts(daysAhead=7){
+  const boundedDays=Math.max(1,Math.min(30,Number.isFinite(Number(daysAhead))?Math.floor(Number(daysAhead)):7));
+  const now=new Date();const cutoff=new Date(now.getTime()+boundedDays*24*60*60*1000);
+  const incidents:any[]=await this.incidents.find({status:{$ne:'closed'}}).sort({dueDate:1,updatedAt:1}).limit(1000).lean();
+  const overdue:any[]=[];const dueSoon:any[]=[];const criticalOpen:any[]=[];const awaitingApproval:any[]=[];const unassigned:any[]=[];
+  for(const r of incidents){
+   const due=r.dueDate?new Date(r.dueDate):null;
+   const item={_id:String(r._id),incidentCode:r.incidentCode,title:r.title,severity:r.severity,status:r.status,assignedTo:r.assignedTo||'',dueDate:r.dueDate||null,caseId:r.caseId||'',evidenceId:r.evidenceId||'',createdAt:r.createdAt||null,recordVersion:r.recordVersion};
+   if(due&&!Number.isNaN(due.getTime())&&due<now)overdue.push({...item,daysOverdue:Math.floor((now.getTime()-due.getTime())/(24*60*60*1000))});
+   else if(due&&due>=now&&due<=cutoff)dueSoon.push({...item,daysUntilDue:Math.ceil((due.getTime()-now.getTime())/(24*60*60*1000))});
+   if(['critical','high'].includes(r.severity))criticalOpen.push(item);
+   if(r.status==='awaiting_approval')awaitingApproval.push(item);
+   if(!r.assignedTo?.trim())unassigned.push(item);
+  }
+  const severityRank: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+const priority = (a: any, b: any) =>
+  (severityRank[a.severity] ?? 4) - (severityRank[b.severity] ?? 4);
+  for(const list of [overdue,dueSoon,criticalOpen,awaitingApproval,unassigned])list.sort(priority);
+  return {generatedAt:now.toISOString(),dueSoonWindowDays:boundedDays,recordsScanned:incidents.length,scanTruncated:incidents.length===1000,counts:{open:incidents.length,overdue:overdue.length,dueSoon:dueSoon.length,criticalOrHigh:criticalOpen.length,awaitingApproval:awaitingApproval.length,unassigned:unassigned.length},overdue,dueSoon,criticalOpen,awaitingApproval,unassigned,delivery:{mode:'on_demand_dashboard',emailSent:false,smsSent:false},note:'Alerts are computed when this endpoint is requested. No background scheduler or email/SMS delivery is configured.'};
+ }
+
+--- SERVICE RECONCILIATION AND EVIDENCE METHODS ---
+ }
+ async listRecoveryIncidents(status?:string){
+  const allowed=['open','assigned','in_progress','awaiting_recovery','awaiting_approval','closed'];
+  if(status&&!allowed.includes(status))throw new BadRequestException('Invalid incident status');
+  return this.incidents.find(status?{status}:{}).sort({severity:1,dueDate:1,updatedAt:-1}).limit(500).lean();
+ }
+ async createRecoveryIncident(dto:any,actor:string){
+  if(!dto?.incidentCode?.trim()||!dto?.title?.trim()||!dto?.description?.trim())throw new BadRequestException('Incident code, title and description are required');
+  const severity=['critical','high','medium','low'].includes(dto.severity)?dto.severity:'medium';
+  if(dto.caseId&&!await this.cases.findById(dto.caseId).lean())throw new NotFoundException('Linked investigation case not found');
+  if(dto.evidenceId&&!await this.evidence.findById(dto.evidenceId).lean())throw new NotFoundException('Linked evidence record not found');
+  const history=[{at:new Date(),actor,action:'created',reason:'Recovery incident created',fromStatus:'',toStatus:'open',version:1}];
+  return (await this.incidents.create({incidentCode:dto.incidentCode.trim(),title:dto.title.trim(),description:dto.description.trim(),severity,status:'open',caseId:dto.caseId||undefined,evidenceId:dto.evidenceId||undefined,createdBy:actor,assignedTo:dto.assignedTo?.trim()||undefined,dueDate:dto.dueDate?new Date(dto.dueDate):undefined,recordVersion:1,history})).toObject();
+ }
+ async updateRecoveryIncident(id:string,dto:any,actor:string){
+  const r:any=await this.incidents.findById(id);if(!r)throw new NotFoundException('Recovery incident not found');
+  if(dto.expectedVersion!==undefined&&Number(dto.expectedVersion)!==r.recordVersion)throw new ConflictException('Incident changed. Refresh and retry.');
+  if(r.status==='closed')throw new ConflictException('Closed incidents cannot be changed; create a follow-up incident if needed.');
+  const previous=r.status;const changes:string[]=[];
+  if(dto.assignedTo!==undefined&&dto.assignedTo!==r.assignedTo){r.assignedTo=String(dto.assignedTo).trim()||undefined;changes.push('assignment updated')}
+  if(dto.dueDate!==undefined){r.dueDate=dto.dueDate?new Date(dto.dueDate):undefined;changes.push('deadline updated')}
+  if(dto.resolutionSummary!==undefined&&String(dto.resolutionSummary).trim()){r.resolutionSummary=String(dto.resolutionSummary).trim();changes.push('resolution summary updated')}
+  if(dto.status!==undefined){
+   const allowed=['open','assigned','in_progress','awaiting_recovery','awaiting_approval','closed'];
+   if(!allowed.includes(dto.status))throw new BadRequestException('Invalid incident status');
+   if(dto.status==='closed')throw new BadRequestException('Use the close action with a documented reason and required independent approval.');
+   if(dto.status!==r.status){r.status=dto.status;changes.push('status changed')}
+  }
+  if(!changes.length)throw new BadRequestException('No changes supplied');
+  r.recordVersion+=1;r.history.push({at:new Date(),actor,action:'updated',reason:String(dto.reason||changes.join('; ')).trim(),fromStatus:previous,toStatus:r.status,version:r.recordVersion});
+  await r.save();return r.toObject();
+ }
+ async approveRecoveryIncident(id:string,actor:string,reason:string){
+  if(!reason?.trim())throw new BadRequestException('Approval reason is required');
+  const r:any=await this.incidents.findById(id);if(!r)throw new NotFoundException('Recovery incident not found');
+  if(r.status!=='awaiting_approval')throw new BadRequestException('Incident must be awaiting approval');
+  if(r.createdBy===actor||r.assignedTo===actor)throw new BadRequestException('Creator or assigned owner cannot independently approve closure');
+  r.approvedBy=actor;r.approvedAt=new Date();r.recordVersion+=1;
+  r.history.push({at:new Date(),actor,action:'closure_approved',reason:reason.trim(),fromStatus:r.status,toStatus:r.status,version:r.recordVersion});
+  await r.save();return r.toObject();
+ }
+ async closeRecoveryIncident(id:string,actor:string,reason:string,resolutionSummary:string){
+  if(!reason?.trim()||!resolutionSummary?.trim())throw new BadRequestException('Closure reason and resolution summary are required');
+  const r:any=await this.incidents.findById(id);if(!r)throw new NotFoundException('Recovery incident not found');
+  if(r.status==='closed')throw new ConflictException('Incident is already closed');
+  if(['critical','high'].includes(r.severity)&&(!r.approvedBy||r.approvedBy===actor||r.approvedBy===r.createdBy))throw new BadRequestException('Critical/high incidents require an independent closure approval before closure');
+  const previous=r.status;r.status='closed';r.closeReason=reason.trim();r.resolutionSummary=resolutionSummary.trim();r.closedBy=actor;r.closedAt=new Date();r.recordVersion+=1;
+  r.history.push({at:new Date(),actor,action:'closed',reason:reason.trim(),fromStatus:previous,toStatus:'closed',version:r.recordVersion});
+  await r.save();return r.toObject();
+ }
+ async storageHealth(){
+  const dir=this.storageDir();
+  try{
+   await mkdir(dir,{recursive:true,mode:0o700});
+   const entries=await readdir(dir,{withFileTypes:true});
+   const files=entries.filter(e=>e.isFile()).length;
+   const dirs=entries.filter(e=>e.isDirectory()).length;
+   return {storageConfigured:true,storageDirectoryConfigured:true,fileCount:files,subdirectoryCount:dirs,storageDirectory:dir,checkedAt:new Date().toISOString(),note:'Path is reported for owner operations only. This is not a disk-capacity or backup-health check.'};
+  }catch(err:any){return {storageConfigured:false,storageDirectoryConfigured:false,error:String(err?.code||err?.message||'storage unavailable'),checkedAt:new Date().toISOString()}}
+ }
+ async reconcileStorage(apply:boolean,actor:string){
+  const dir=this.storageDir();
+  await mkdir(dir,{recursive:true,mode:0o700});
+  const records=await this.evidence.find({}).select('_id evidenceCode storedFileName sha256 sizeBytes status').limit(5001).lean();
+  const truncated=records.length>5000;
+  const bounded=records.slice(0,5000);
+  const diskEntries=await readdir(dir,{withFileTypes:true});
+  const diskFiles=new Set(diskEntries.filter(e=>e.isFile()).map(e=>e.name));
+  const referenced=new Set(bounded.map((r:any)=>basename(String(r.storedFileName||''))));
+  const missing:any[]=[];
+  const corrupt:any[]=[];
+  for(const rec of bounded as any[]){
+   const key=basename(String(rec.storedFileName||''));
+   if(!key||!diskFiles.has(key)){missing.push({evidenceId:String(rec._id),evidenceCode:rec.evidenceCode,storedFileName:key,status:rec.status});continue}
+   if(rec.status==='active'){
+    try{
+     const p=join(dir,key);const [bytes,meta]=await Promise.all([readFile(p),stat(p)]);
+     const hash=createHash('sha256').update(bytes).digest('hex');
+     if(hash!==rec.sha256||bytes.length!==rec.sizeBytes||meta.size!==rec.sizeBytes){
+      corrupt.push({evidenceId:String(rec._id),evidenceCode:rec.evidenceCode,expectedSha256:rec.sha256,actualSha256:hash,expectedSize:rec.sizeBytes,actualSize:bytes.length,status:rec.status});
+     }
+    }catch{missing.push({evidenceId:String(rec._id),evidenceCode:rec.evidenceCode,storedFileName:key,status:rec.status})}
+   }
+  }
+  const orphanFiles=[...diskFiles].filter(name=>!referenced.has(name)).map(name=>({storedFileName:name}));
+  const actions:any[]=[];
+  if(apply){
+   for(const item of corrupt){
+    const rec:any=await this.evidence.findById(item.evidenceId);
+    if(rec&&rec.status==='active'){
+     rec.status='quarantined';await rec.save();
+     await this.events.create({evidenceId:String(rec._id),evidenceCode:rec.evidenceCode,eventType:'quarantined',actor,reason:'Storage reconciliation detected hash or size mismatch; file withheld',sha256:item.actualSha256});
+     actions.push({type:'quarantine_corrupt_record',evidenceId:item.evidenceId});
+    }
+   }
+   for(const item of missing){
+    const rec:any=await this.evidence.findById(item.evidenceId);
+    if(rec&&rec.status==='active'){
+     rec.status='quarantined';await rec.save();
+     await this.events.create({evidenceId:String(rec._id),evidenceCode:rec.evidenceCode,eventType:'quarantined',actor,reason:'Storage reconciliation found missing file; evidence record quarantined pending recovery',sha256:rec.sha256});
+     actions.push({type:'quarantine_missing_record',evidenceId:item.evidenceId});
+    }
+   }
+  }
+  return {mode:apply?'apply':'dry_run',checkedAt:new Date().toISOString(),recordsScanned:bounded.length,scanTruncated:truncated,missingCount:missing.length,corruptCount:corrupt.length,orphanFileCount:orphanFiles.length,missing,corrupt,orphanFiles,actions,note:'Orphan files are reported but never automatically deleted. Missing/corrupt records are only marked quarantined when apply=true. Reconciliation is bounded and not a transactional snapshot.'};
+ }
+ async list(caseId:string){
+  if(!caseId?.trim())throw new BadRequestException('caseId is required');
+  if(!await this.cases.findById(caseId).lean())throw new NotFoundException('Investigation case not found');
+  return this.evidence.find({caseId,status:{$ne:'quarantined'}}).sort({createdAt:-1}).limit(200).lean();
+ }
+ async history(id:string){
+  const evidence=await this.evidence.findById(id).lean();if(!evidence)throw new NotFoundException('Evidence not found');
+  const events=await this.events.find({evidenceId:id}).sort({createdAt:1}).limit(500).lean();return {evidence,events};
+ }
+ async review(id:string,actor:string,reason:string,description?:string){
+  if(!reason?.trim())throw new BadRequestException('Review reason required');
+  const r=await this.evidence.findById(id);if(!r)throw new NotFoundException('Evidence not found');
+  if(r.status!=='active')throw new BadRequestException('Only active evidence can be reviewed');
+  if(description?.trim())r.description=description.trim();await r.save();
+  await this.events.create({evidenceId:String(r._id),evidenceCode:r.evidenceCode,eventType:'reviewed',actor,reason:reason.trim(),sha256:r.sha256});return r.toObject();
+ }
+ async quarantine(id:string,actor:string,reason:string){
+  if(!reason?.trim())throw new BadRequestException('Quarantine reason required');
+  const r=await this.evidence.findById(id);if(!r)throw new NotFoundException('Evidence not found');
+  if(r.status==='quarantined')throw new BadRequestException('Already quarantined');
+  r.status='quarantined';await r.save();
+  await this.events.create({evidenceId:String(r._id),evidenceCode:r.evidenceCode,eventType:'quarantined',actor,reason:reason.trim(),sha256:r.sha256});return r.toObject();
+ }
+}
+
+============================================================
+FILE: src\case-evidence\case-evidence.controller.ts
+============================================================
+import {Body,Controller,Get,Param,Post,Patch,Query,Req,UploadedFile,UseInterceptors,Res,BadRequestException} from '@nestjs/common';
+import {FileInterceptor} from '@nestjs/platform-express';
+import {memoryStorage} from 'multer';
+import type {Response} from 'express';
+import {Roles} from '../auth/roles.decorator';
+import {CaseEvidenceService} from './case-evidence.service';
+import {QuarantineEvidenceDto,ReviewEvidenceDto} from './dto';
+@Controller('case-evidence') @Roles('owner')
+export class CaseEvidenceController {
+ constructor(private service:CaseEvidenceService){}
+ @Post('upload')
+ @UseInterceptors(FileInterceptor('file',{storage:memoryStorage(),limits:{fileSize:10*1024*1024,files:1}}))
+ upload(@UploadedFile() file:any,@Body() body:any,@Req() req:any){
+  if(!file)throw new BadRequestException('A file is required');
+  return this.service.uploadFile(String(body.caseId||''),String(body.evidenceCode||''),body.description,this.actor(req),file);
+ }
+ @Get(':id/download')
+ async download(@Param('id') id:string,@Res({passthrough:true}) res:Response){
+  const result=await this.service.downloadFile(id);
+  res.setHeader('Content-Type',result.mimeType);
+  res.setHeader('Content-Disposition','attachment; filename="'+result.fileName.replace(/["\\\\\\r\\n]/g,'_')+'"');
+  res.setHeader('X-Content-Type-Options','nosniff');
+  res.setHeader('Cache-Control','no-store');
+  return result.stream;
+ }
+ @Get('recovery-escalations/provider-health')
+ recoveryProviderHealth(){return this.service.getNotificationProviderHealth()}
+ @Post('recovery-escalations/events/:id/replay')
+ replayRecoveryNotification(@Param('id') id:string,@Body() body:any,@Req() req:any){return this.service.replayFailedNotification(id,this.actor(req),body?.reason)}
+ @Get('recovery-escalations/scheduler-status')
+ recoverySchedulerStatus(){return this.service.getRecoverySchedulerStatus()}
+ @Post('recovery-escalations/run')
+ runRecoveryEscalations(@Body() body:any,@Req() req:any){return this.service.runRecoveryEscalationEvaluation(this.actor(req),body?.daysAhead===undefined?7:Number(body.daysAhead))}
+ @Get('recovery-escalations/events')
+ recoveryEscalationEvents(@Query('limit') limit?:string,@Query('status') status?:string,@Query('incidentCode') incidentCode?:string,@Query('from') from?:string,@Query('to') to?:string){return this.service.listEscalationEvents(limit===undefined?100:Number(limit),{status,incidentCode,from,to})}
+ @Get('recovery-escalations/audit-summary')
+ recoveryNotificationAuditSummary(){return this.service.getNotificationAuditSummary()}
+ @Get('recovery-escalations/delivery-status')
+ recoveryDeliveryStatus(){return this.service.getNotificationDeliveryStatus()}
+ @Post('recovery-escalations/deliver')
+ deliverRecoveryNotifications(@Body() body:any,@Req() req:any){return this.service.processQueuedNotifications(this.actor(req),body?.limit===undefined?25:Number(body.limit))}
+ @Post('recovery-escalations/retry-failed')
+ retryFailedRecoveryNotifications(@Body() body:any){return this.service.retryFailedNotifications(body?.limit===undefined?25:Number(body.limit))}
+ @Get('recovery-alerts')
+ recoveryAlerts(@Query('daysAhead') daysAhead?:string){return this.service.getRecoveryAlerts(daysAhead===undefined?7:Number(daysAhead))}
+ @Get('recovery-incidents')
+ recoveryIncidents(@Query('status') status?:string){return this.service.listRecoveryIncidents(status)}
+ @Post('recovery-incidents')
+ createRecoveryIncident(@Body() body:any,@Req() req:any){return this.service.createRecoveryIncident(body,this.actor(req))}
+ @Patch('recovery-incidents/:id')
+ updateRecoveryIncident(@Param('id') id:string,@Body() body:any,@Req() req:any){return this.service.updateRecoveryIncident(id,body,this.actor(req))}
+ @Post('recovery-incidents/:id/approve')
+ approveRecoveryIncident(@Param('id') id:string,@Body('reason') reason:string,@Req() req:any){return this.service.approveRecoveryIncident(id,this.actor(req),reason)}
+ @Post('recovery-incidents/:id/close')
+ closeRecoveryIncident(@Param('id') id:string,@Body() body:any,@Req() req:any){return this.service.closeRecoveryIncident(id,this.actor(req),body.reason,body.resolutionSummary)}
+ @Get('operations/health')
+ storageHealth(){return this.service.storageHealth()}
+ @Post('operations/reconcile')
+ reconcile(@Body() body:any,@Req() req:any){
+  const apply=body?.apply===true;
+  return this.service.reconcileStorage(apply,this.actor(req));
+ }
+ @Get() list(@Query('caseId') caseId:string){return this.service.list(caseId)}
+ @Get(':id/history') history(@Param('id') id:string){return this.service.history(id)}
+ @Post(':id/review') review(@Param('id') id:string,@Body() dto:ReviewEvidenceDto,@Req() req:any){return this.service.review(id,this.actor(req),dto.reason,dto.description)}
+ @Post(':id/quarantine') quarantine(@Param('id') id:string,@Body() dto:QuarantineEvidenceDto,@Req() req:any){return this.service.quarantine(id,this.actor(req),dto.reason)}
+ private actor(req:any){const u=req.user||{};return String(u.email||u.username||u.sub||'unknown').toLowerCase()}
+}
+
+--- SEARCH: actorEmail ---
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.schema.ts:8: actorEmail!: string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.service.ts:9: actorEmail: string;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.service.ts:21: record(actorEmail:string,action:string,entityType:string,entityId:string,summary:string,metadata?:Record<string,unknown>) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.service.ts:22: return this.model.create({ actorEmail: actorEmail.toLowerCase(), action, entityType, entityId, summary, metadata });
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.service.ts:36: const actorEmail = typeof context?.actorEmail === 'string' ? context.actorEmail.trim().toLowerCase() : '';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.service.ts:37: if (!tenantId || !actorEmail) throw new ForbiddenException('Trusted tenant and actor context are required for tenant-aware audit events');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.service.ts:39: const document = { tenantId, actorEmail, action, entityType, entityId, summary, metadata };
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:180: { tenantId: orgA, actorEmail: 'owner@example.com' },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:248: { tenantId: orgA, actorEmail: 'owner@example.com' },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:348: { tenantId: orgA, actorEmail: 'owner@example.com' },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:23: private actorEmail(user: any): string {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:107: const actorEmail = this.actorEmail(user);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:128: recordedBy: actorEmail,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:132: { tenantId: context.organizationId, actorEmail },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:152: const actorEmail = this.actorEmail(user);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:195: createdBy: actorEmail,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:199: { tenantId: context.organizationId, actorEmail },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:219: const actorEmail = this.actorEmail(user);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:279: recordedBy: actorEmail,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:283: { tenantId: context.organizationId, actorEmail },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.service.ts:36: async create(dto: CreateFinanceDto, rawContext: OrganizationContext, actorEmail: string) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.service.ts:73: actorEmail,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.service.ts:84: async update(id: string, dto: Partial<CreateFinanceDto>, rawContext: OrganizationContext, actorEmail: string) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.service.ts:134: actorEmail,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.ts:54: return this.service.create(dto, this.actorEmail(req), context);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.ts:65: return this.service.update(id, dto, this.actorEmail(req), context);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.ts:76: return this.service.secondReview(id, this.actorEmail(req), reason, context);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.ts:87: return this.service.reopen(id, this.actorEmail(req), reason, context);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.controller.ts:106: private actorEmail(req: any): string {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:237: { tenantId: orgA, actorEmail: 'owner@example.com' },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:31: private actorEmail(value: string): string {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:63: actorEmail: string,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:71: { tenantId: context.organizationId, actorEmail },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:117: const actor = this.actorEmail(rawActor);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:189: const actor = this.actorEmail(rawActor);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:319: const actor = this.actorEmail(rawActor);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:374: const actor = this.actorEmail(rawActor);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.controller.ts:48: private actorEmail(req: any): string {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.controller.ts:82: return this.service.create(dto, this.actorEmail(req), context);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.controller.ts:93: return this.service.update(id, dto, this.actorEmail(req), context);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:157: actorEmail: 'owner@example.com',
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:230: actorEmail: 'owner@example.com',
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.ts:31: private actorEmail(actor: string): string {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.ts:86: const email = this.actorEmail(actor);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.ts:137: actorEmail: email,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.ts:165: const email = this.actorEmail(actor);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.ts:266: actorEmail: email,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:225: actorEmail: 'owner@example.invalid',
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:317: actorEmail: 'owner@example.invalid',
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:33: private actorEmail(user: any): string {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:97: const actorEmail = this.actorEmail(user);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:180: preparedBy: actorEmail,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:189: actorEmail,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:215: const actorEmail = this.actorEmail(user);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:231: record.reviewedBy = actorEmail;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:250: actorEmail,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\growth\growth.service.ts:12: async create(dto:CreateGrowthSampleDto,context:OrganizationContext,actorEmail:string){
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\growth\growth.service.ts:17: return this.samples.create({...safe,organizationId:verified.organizationId,recordedBy:String(actorEmail||verified.userId).toLowerCase()});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:119: { tenantId: orgA, actorEmail: 'owner@example.com' },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:192: { tenantId: orgA, actorEmail: 'owner@example.com' },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:302: { tenantId: orgA, actorEmail: 'owner@example.com' },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:366: { tenantId: orgA, actorEmail: 'owner@example.com' },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.ts:22: private actorEmail(user: any): string {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.ts:44: const actorEmail = this.actorEmail(user);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.ts:71: createdBy: actorEmail,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.ts:75: { tenantId: context.organizationId, actorEmail },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.ts:90: const actorEmail = this.actorEmail(user);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.ts:127: { tenantId: context.organizationId, actorEmail },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.ts:149: const actorEmail = this.actorEmail(user);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.ts:172: createdBy: actorEmail,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.ts:176: { tenantId: context.organizationId, actorEmail },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.ts:200: const actorEmail = this.actorEmail(user);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.ts:222: createdBy: actorEmail,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.ts:226: { tenantId: context.organizationId, actorEmail },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.controller.ts:18: const actorEmail=String(req.user?.email||'').trim().toLowerCase();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.controller.ts:22: if(!actorEmail)throw new BadRequestException('Authenticated user email is missing');
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.controller.ts:25: return this.service.evaluate(context,actorEmail,true);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\plantations\plantations.service.ts:24: async create(dto: CreatePlantationDto, rawContext: OrganizationContext, actorEmail?: string) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\plantations\plantations.service.ts:36: if (actorEmail) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\plantations\plantations.service.ts:38: { tenantId: context.organizationId, actorEmail },
+
+--- SEARCH: recordForTenant ---
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.service.ts:19: * New tenant-aware call sites should use recordForTenant().
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.service.ts:26: recordForTenant(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:54: recordForTenant: jest.fn().mockResolvedValue(undefined),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:179: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:247: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:272: expect(audit.recordForTenant).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:347: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:382: expect(audit.recordForTenant).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:419: audit.recordForTenant.mockRejectedValue(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:434: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:451: audit.recordForTenant.mockRejectedValue(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:469: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:488: audit.recordForTenant.mockRejectedValue(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.spec.ts:509: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:131: await this.audit.recordForTenant(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:198: await this.audit.recordForTenant(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\cashflow\cashflow.service.ts:282: await this.audit.recordForTenant(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:78: recordForTenant: jest.fn().mockResolvedValue(undefined),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:236: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:258: audit.recordForTenant.mockRejectedValue(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:278: expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:302: expect(audit.recordForTenant).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:326: expect(audit.recordForTenant).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:375: expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:393: expect(audit.recordForTenant).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:437: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:504: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.spec.ts:530: expect(audit.recordForTenant).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts:70: await this.audit.recordForTenant(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:56: recordForTenant: jest.fn().mockResolvedValue(undefined),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:154: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:227: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:250: expect(audit.recordForTenant).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:277: expect(audit.recordForTenant).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:305: expect(audit.recordForTenant).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:345: expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:358: audit.recordForTenant.mockRejectedValue(new Error('Audit storage unavailable'));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.spec.ts:365: expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.ts:134: await this.audit.recordForTenant(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-investigations\financial-investigation.service.ts:263: await this.audit.recordForTenant(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:61: recordForTenant: jest.fn().mockResolvedValue(undefined),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:222: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:252: expect(audit.recordForTenant).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:262: audit.recordForTenant.mockRejectedValue(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:271: expect(audit.recordForTenant).toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:314: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:344: expect(audit.recordForTenant).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.spec.ts:367: audit.recordForTenant.mockRejectedValue(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:186: await this.audit.recordForTenant(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\financial-reconciliation\financial-reconciliation.service.ts:247: await this.audit.recordForTenant(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:48: audit = { recordForTenant: jest.fn().mockResolvedValue(undefined) };
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:118: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:134: audit.recordForTenant.mockRejectedValue(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:151: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:191: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:217: expect(audit.recordForTenant).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:224: audit.recordForTenant.mockRejectedValue(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:240: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:266: expect(audit.recordForTenant).not.toHaveBeenCalled();
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:301: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:319: audit.recordForTenant.mockRejectedValue(new Error('Simulated audit failure'));
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:329: expect(audit.recordForTenant).toHaveBeenCalledTimes(1);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:330: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:365: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:381: audit.recordForTenant.mockRejectedValue(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.spec.ts:400: expect(audit.recordForTenant).toHaveBeenCalledWith(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.ts:74: await this.audit.recordForTenant(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.ts:126: await this.audit.recordForTenant(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.ts:175: await this.audit.recordForTenant(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest\harvest.service.ts:225: await this.audit.recordForTenant(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\plantations\plantations.service.ts:37: await this.audit.recordForTenant(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\plantations\plantations.service.ts:59: await this.audit.recordForTenant(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.service.spec.ts:50: recordForTenant: jest.fn().mockResolvedValue(undefined),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.service.ts:192: await this.audit.recordForTenant(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\statement-matching\statement-matching.service.ts:276: await this.audit.recordForTenant(
+
+--- SEARCH: system-worker ---
+
+--- SEARCH: system: ---
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\scripts\seed-inventory-accounts.ts:25: await model.create({ ...acc, organizationId: orgId, active: true, isSystem: true });
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\scripts\seed-new-accounts.ts:21: await model.create({ ...acc, organizationId: orgId, active: true, isSystem: true });
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\finance-gl-adapter.service.ts:110: organizationDocument(ctx, { ...a, active: true, isSystem: true }),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\financial-reports.service.spec.ts:57: { organizationId: orgId, code: '1000', name: 'Cash', type: 'asset', normalSide: 'debit', active: true, isSystem: true, isCash: true },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\financial-reports.service.spec.ts:58: { organizationId: orgId, code: '1310', name: 'Bee Colonies', type: 'asset', normalSide: 'debit', active: true, isSystem: true, isCash: false },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\financial-reports.service.spec.ts:59: { organizationId: orgId, code: '2000', name: 'AP', type: 'liability', normalSide: 'credit', active: true, isSystem: true, isCash: false },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\financial-reports.service.spec.ts:60: { organizationId: orgId, code: '3110', name: 'Reval Surplus', type: 'equity', normalSide: 'credit', active: true, isSystem: true, isCash: false },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\financial-reports.service.spec.ts:61: { organizationId: orgId, code: '4010', name: 'Honey Sales', type: 'revenue', normalSide: 'credit', active: true, isSystem: true, isCash: false },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\financial-reports.service.spec.ts:62: { organizationId: orgId, code: '6120', name: 'BA Loss', type: 'expense', normalSide: 'debit', active: true, isSystem: true, isCash: false },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\periods.service.spec.ts:60: { organizationId: orgId, code: '1000', name: 'Cash', type: 'asset', normalSide: 'debit', active: true, isSystem: true, isCash: true },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\periods.service.spec.ts:61: { organizationId: orgId, code: '2000', name: 'AP', type: 'liability', normalSide: 'credit', active: true, isSystem: true, isCash: false },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.spec.ts:91: ].map((a) => ({ ...a, organizationId: orgId, active: true, isSystem: true })),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\trial-balance.service.spec.ts:57: { organizationId: orgId, code: '1000', name: 'Cash', type: 'asset', normalSide: 'debit', active: true, isSystem: true, isCash: true },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\trial-balance.service.spec.ts:58: { organizationId: orgId, code: '2000', name: 'AP', type: 'liability', normalSide: 'credit', active: true, isSystem: true, isCash: false },
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary\apiary-gl.service.spec.ts:94: active: true, isSystem: true,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:39: await this.runRecoveryEscalationEvaluation('system:scheduled-worker',7);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:40: await this.processQueuedNotifications('system:scheduled-worker',25);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.service.ts:86: await this.events.create({evidenceId:String(r._id),evidenceCode:r.evidenceCode,eventType:'quarantined',actor:'system:integrity-check',reason:'Integrity verification failed during download; file withheld',sha256:actual});
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\hives\hives.service.spec.ts:95: isSystem: true,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\notification-policies\notification-policies.service.ts:74: async evaluate(rawContext:OrganizationContext,actor='system:policy-evaluator',dryRun=true){
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\procurement\procurement.service.spec.ts:102: active: true, isSystem: true,
+
+--- SEARCH: OrganizationContext ---
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\scripts\backfill-hive-biological-assets.ts:14: import { OrganizationContext } from '../../organizations/organization-context';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\scripts\backfill-hive-biological-assets.ts:81: const context: OrganizationContext = {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\backfill.service.ts:7: import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\backfill.service.ts:30: async backfill(rawContext: OrganizationContext): Promise<BackfillReport> {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\backfill.service.ts:31: const context = requireOrganizationContext(rawContext);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\finance-gl-adapter.service.ts:7: import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\finance-gl-adapter.service.ts:28: context: OrganizationContext,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\finance-gl-adapter.service.ts:31: const ctx = requireOrganizationContext(context);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\finance-gl-adapter.service.ts:92: async hasPostedEntry(context: OrganizationContext, sourceId: string): Promise<boolean> {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\finance-gl-adapter.service.ts:93: const ctx = requireOrganizationContext(context);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\finance-gl-adapter.service.ts:104: private async ensureChart(context: OrganizationContext): Promise<void> {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\finance-gl-adapter.service.ts:105: const ctx = requireOrganizationContext(context);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\financial-reports.service.spec.ts:15: import { OrganizationContext } from '../organizations/organization-context';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\financial-reports.service.spec.ts:27: const ctx = { organizationId: orgId, userId: 't@t', roles: ['owner'] } as OrganizationContext;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\financial-reports.service.ts:5: import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\financial-reports.service.ts:71: rawContext: OrganizationContext,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\financial-reports.service.ts:76: const context = requireOrganizationContext(rawContext);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\financial-reports.service.ts:132: rawContext: OrganizationContext,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\financial-reports.service.ts:136: const context = requireOrganizationContext(rawContext);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\financial-reports.service.ts:196: rawContext: OrganizationContext,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\financial-reports.service.ts:200: const context = requireOrganizationContext(rawContext);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\journal-entries.service.ts:6: import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\journal-entries.service.ts:60: rawContext: OrganizationContext,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\journal-entries.service.ts:65: const context = requireOrganizationContext(rawContext);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\journal-entries.service.ts:118: async detail(rawContext: OrganizationContext, id: string): Promise<JournalDetail> {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\journal-entries.service.ts:119: const context = requireOrganizationContext(rawContext);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\journal-entries.service.ts:169: rawContext: OrganizationContext,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\journal-entries.service.ts:173: const context = requireOrganizationContext(rawContext);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\journal-entries.service.ts:222: rawContext: OrganizationContext,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\journal-entries.service.ts:227: const context = requireOrganizationContext(rawContext);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\periods.service.spec.ts:16: import { OrganizationContext } from '../organizations/organization-context';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\periods.service.spec.ts:28: const ctx = { organizationId: orgId, userId: 't@t', roles: ['owner'] } as OrganizationContext;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\periods.service.ts:5: import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\periods.service.ts:33: async list(rawContext: OrganizationContext): Promise<PeriodRow[]> {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\periods.service.ts:34: const context = requireOrganizationContext(rawContext);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\periods.service.ts:76: rawContext: OrganizationContext,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\periods.service.ts:81: const context = requireOrganizationContext(rawContext);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\periods.service.ts:145: rawContext: OrganizationContext,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\periods.service.ts:150: const context = requireOrganizationContext(rawContext);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.spec.ts:23: import { OrganizationContext } from '../organizations/organization-context';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.spec.ts:40: } as OrganizationContext;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.ts:11: import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.ts:57: async post(rawContext: OrganizationContext, input: PostEntryInput): Promise<JournalEntry> {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.ts:85: rawContext: OrganizationContext,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.ts:89: const context = requireOrganizationContext(rawContext);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.ts:152: rawContext: OrganizationContext,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.ts:156: const context = requireOrganizationContext(rawContext);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.ts:177: async ensurePeriod(context: OrganizationContext, date: Date) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.ts:178: const ctx = requireOrganizationContext(context);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.ts:245: context: OrganizationContext,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.ts:263: context: OrganizationContext,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.ts:283: context: OrganizationContext,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.ts:300: context: OrganizationContext,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\reports.service.ts:5: import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\reports.service.ts:43: rawContext: OrganizationContext,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\reports.service.ts:48: const context = requireOrganizationContext(rawContext);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\trial-balance.service.spec.ts:14: import { OrganizationContext } from '../organizations/organization-context';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\trial-balance.service.spec.ts:25: const ctx = { organizationId: orgId, userId: 't@t', roles: ['owner'] } as OrganizationContext;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\trial-balance.service.ts:5: import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\trial-balance.service.ts:57: rawContext: OrganizationContext,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\trial-balance.service.ts:62: const context = requireOrganizationContext(rawContext);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\trial-balance.service.ts:161: context: OrganizationContext,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary\apiary-gl.service.spec.ts:19: import { OrganizationContext } from '../organizations/organization-context';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary\apiary-gl.service.spec.ts:38: } as OrganizationContext;
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary\apiary-gl.service.ts:2: import { OrganizationContext } from '../organizations/organization-context';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary\apiary-gl.service.ts:40: async postAcquisition(context: OrganizationContext, hive: HiveLedgerSnapshot): Promise<void> {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary\apiary-gl.service.ts:56: context: OrganizationContext,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary\apiary-gl.service.ts:103: context: OrganizationContext,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary\apiary-gl.service.ts:122: context: OrganizationContext,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary\apiary-gl.service.ts:159: context: OrganizationContext,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary\apiary-gl.service.ts:191: context: OrganizationContext,
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.service.ts:4: import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.service.ts:23: private async assertHive(context: OrganizationContext, hiveId: string) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.service.ts:29: private async event(context: OrganizationContext, actionId: string, actorId: string, eventType: string, changes?: any, note?: string) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.service.ts:33: async list(rawContext: OrganizationContext, filters: any = {}) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.service.ts:34: const context = requireOrganizationContext(rawContext);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.service.ts:49: async create(dto: any, rawContext: OrganizationContext, actorId: string) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.service.ts:50: const context = requireOrganizationContext(rawContext);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.service.ts:79: async update(id: string, dto: any, rawContext: OrganizationContext, actorId: string) {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-actions\apiary-actions.service.ts:80: const context = requireOrganizationContext(rawContext);
+
+--- SEARCH: organizationDocument( ---
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\finance-gl-adapter.service.ts:110: organizationDocument(ctx, { ...a, active: true, isSystem: true }),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\periods.service.ts:92: organizationDocument(context, {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.ts:112: organizationDocument(context, {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\accounting\posting.service.ts:187: organizationDocument(ctx, {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-operations\apiary-operations.service.ts:34: const payload = organizationDocument(context, {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\apiary-operations\apiary-operations.service.ts:61: const payload = organizationDocument(context, {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets.service.ts:59: organizationDocument(context, {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets.service.ts:82: organizationDocument(context, {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\biological-assets\biological-assets.service.ts:121: organizationDocument(context, {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\finance\finance.service.ts:38: const payload = organizationDocument(context, dto as unknown as Record<string, unknown>);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest-intake\harvest-intake.service.ts:63: organizationDocument(context, {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest-intake\harvest-intake.service.ts:111: organizationDocument(context, {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\harvest-intake\harvest-intake.service.ts:162: organizationDocument(context, { ...input, createdBy: actor }),
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\hives\hives.service.ts:48: const payload: any = organizationDocument(
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\integration-workflows\integration-workflows.service.ts:197: const payload = organizationDocument(context, {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory\inventory.service.ts:7: create(dto:CreateInventoryDto,rawContext:OrganizationContext){const c=requireOrganizationContext(rawContext);return this.model.create(organizationDocument(c,dto as unknown as Record<string,unknown>));}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory-control\inventory-control.service.ts:84: const payload = organizationDocument(context, {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\inventory-control\inventory-control.service.ts:295: const movementPayload = organizationDocument(context, {
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organization-scope.ts:6: * - Use organizationDocument(context, payload) for creates.
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\plantations\plantations.service.ts:26: const payload = organizationDocument(context, dto as unknown as Record<string, unknown>);
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\sales\sales.service.ts:7: create(dto:CreateSalesDto,rawContext:OrganizationContext){const c=requireOrganizationContext(rawContext);return this.model.create(organizationDocument(c,dto as unknown as Record<string,unknown>));}
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\tasks\tasks.service.ts:32: const payload = organizationDocument(context, dto as unknown as Record<string, unknown>);
+
+--- MODULE: src\organizations\organizations.module.ts ---
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.module.ts:12:@Module({
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.module.ts:13:  imports: [
+@Module({
+    MongooseModule.forFeature([
+      { name: Organization.name, schema: OrganizationSchema },
+      { name: OrganizationMembership.name, schema: OrganizationMembershipSchema },
+      { name: OrganizationAudit.name, schema: OrganizationAuditSchema },
+      { name: User.name, schema: UserSchema },
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.module.ts:14:    MongooseModule.forFeature([
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.module.ts:15:      { name: Organization.name, schema: OrganizationSchema },
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.module.ts:16:      { name: OrganizationMembership.name, schema: OrganizationMembershipSchema },
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.module.ts:17:      { name: OrganizationAudit.name, schema: OrganizationAuditSchema },
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.module.ts:18:      { name: User.name, schema: UserSchema },
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.module.ts:19:    ]),
+  imports: [
+      { name: Organization.name, schema: OrganizationSchema },
+      { name: OrganizationMembership.name, schema: OrganizationMembershipSchema },
+      { name: OrganizationAudit.name, schema: OrganizationAuditSchema },
+      { name: User.name, schema: UserSchema },
+    ]),
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.module.ts:21:  controllers: [OrganizationsController, OrganizationAccessController],
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.module.ts:22:  providers: [OrganizationsService, OrganizationAccessService],
+  controllers: [OrganizationsController, OrganizationAccessController],
+  exports: [OrganizationAccessService],
+})
+export class OrganizationsModule {}
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.module.ts:23:  exports: [OrganizationAccessService],
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.module.ts:24:})
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\organizations\organizations.module.ts:25:export class OrganizationsModule {}
+  providers: [OrganizationsService, OrganizationAccessService],
+})
+export class OrganizationsModule {}
+
+--- MODULE: src\case-evidence\case-evidence.module.ts ---
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.module.ts:13:import {CaseEvidenceService} from './case-evidence.service';
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.module.ts:14:@Module({imports:[CommonModule,AuditModule,OrganizationsModule,MongooseModule.forFeature([
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.module.ts:15: {name:CaseEvidence.name,schema:CaseEvidenceSchema},
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.module.ts:16: {name:CaseEvidenceEvent.name,schema:CaseEvidenceEventSchema},
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.module.ts:17: {name:EvidenceRecoveryIncident.name,schema:EvidenceRecoveryIncidentSchema},
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.module.ts:18: {name:RecoveryEscalationEvent.name,schema:RecoveryEscalationEventSchema},
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.module.ts:19: {name:RecoverySchedulerState.name,schema:RecoverySchedulerStateSchema},
+import {CaseEvidenceService} from './case-evidence.service';
+ {name:CaseEvidence.name,schema:CaseEvidenceSchema},
+ {name:CaseEvidenceEvent.name,schema:CaseEvidenceEventSchema},
+ {name:EvidenceRecoveryIncident.name,schema:EvidenceRecoveryIncidentSchema},
+ {name:RecoveryEscalationEvent.name,schema:RecoveryEscalationEventSchema},
+ {name:RecoverySchedulerState.name,schema:RecoverySchedulerStateSchema},
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.module.ts:20: {name:FinancialInvestigationCase.name,schema:FinancialInvestigationCaseSchema}
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.module.ts:21:])],controllers:[CaseEvidenceController],providers:[CaseEvidenceService]})
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\case-evidence\case-evidence.module.ts:22:export class CaseEvidenceModule{}
+ {name:FinancialInvestigationCase.name,schema:FinancialInvestigationCaseSchema}
+export class CaseEvidenceModule{}
+
+--- MODULE: src\common\common.module.ts ---
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\common\common.module.ts:5:@Module({
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\common\common.module.ts:6:  providers: [UnitOfWork],
+@Module({
+  exports: [UnitOfWork],
+})
+export class CommonModule {}
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\common\common.module.ts:7:  exports: [UnitOfWork],
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\common\common.module.ts:8:})
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\common\common.module.ts:9:export class CommonModule {}
+  providers: [UnitOfWork],
+})
+export class CommonModule {}
+
+--- MODULE: src\audit\audit.module.ts ---
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.module.ts:8:@Module({
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.module.ts:9:  imports: [
+@Module({
+    MongooseModule.forFeature([{ name: AuditEvent.name, schema: AuditEventSchema }]),
+    OrganizationsModule,
+  ],
+  controllers: [AuditController],
+  providers: [AuditService],
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.module.ts:10:    MongooseModule.forFeature([{ name: AuditEvent.name, schema: AuditEventSchema }]),
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.module.ts:11:    OrganizationsModule,
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.module.ts:12:  ],
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.module.ts:13:  controllers: [AuditController],
+  imports: [
+    OrganizationsModule,
+  ],
+  controllers: [AuditController],
+  providers: [AuditService],
+  exports: [AuditService],
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.module.ts:14:  providers: [AuditService],
+  controllers: [AuditController],
+  exports: [AuditService],
+})
+export class AuditModule {}
+> C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.module.ts:15:  exports: [AuditService],
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.module.ts:16:})
+  C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\src\audit\audit.module.ts:17:export class AuditModule {}
+  providers: [AuditService],
+})
+export class AuditModule {}
+src\organizations\organization-access.service.ts | LINES=96 | SHA256=C9A6EF04370D74BC5F9E07367354D793CEBAC57FDCD895E9250718314E35488C
+src\organizations\organizations.module.ts | LINES=25 | SHA256=32515DFA4ECB3C3093A03BB759B066774EA826744B0E21C23A45D553E6BB2C95
+src\case-evidence\case-evidence.controller.ts | LINES=68 | SHA256=E44FF97DEA0E593DFB933E46185077455EEFA1754C59DF06C00BC9CF476E64FB
+src\case-evidence\case-evidence.service.ts | LINES=364 | SHA256=ACBA685FD133425E189A6214F9B8E765082A3191AE5DBB7C4702B3CD60977AFA
+src\case-evidence\case-evidence.module.ts | LINES=22 | SHA256=BC6BDB22F0D77D5B2A5E5D981082C77BF7BF95BD9DB9CEE09D3DD9FC1C01A896
+src\case-evidence\recovery-scheduler-state.schema.ts | LINES=14 | SHA256=F74370C4CA4BB820045505F22C3282CBA73EE6D4C26EFEB03528CBF2E10E14A7
+src\common\unit-of-work.ts | LINES=32 | SHA256=BA391A8C3C93F4F9D69596B01000B518A35ADF0D543153BAE5AED0B5992A6762
+src\organizations\organization-scope.ts | LINES=38 | SHA256=593D37B2148907BA19BE5CFA9179BA0E648B0F1F8AA57014AC3DD8CF24E2B694
+src\audit\audit.service.ts | LINES=55 | SHA256=298C882FEE7D9ADCBFA24ED9F0F0D21517E906C9F68388E98BAF0863801CB4E6
+ M ../../PHASE199_BUILD_EVIDENCE_REPORT.json
+ M src/case-evidence/case-evidence-event.schema.ts
+ M src/case-evidence/case-evidence.module.ts
+ M src/case-evidence/case-evidence.schema.ts
+ M src/case-evidence/evidence-recovery-incident.schema.ts
+ M src/case-evidence/recovery-escalation-event.schema.ts
+ M src/cashflow/cashflow.controller.ts
+ M src/cashflow/cashflow.module.ts
+ M src/cashflow/cashflow.schema.ts
+ M src/cashflow/cashflow.service.ts
+ M src/financial-exceptions/financial-exceptions.controller.ts
+ M src/financial-exceptions/financial-exceptions.module.ts
+ M src/financial-exceptions/financial-exceptions.service.ts
+ M src/financial-investigation-cases/financial-investigation-case-event.schema.ts
+ M src/financial-investigation-cases/financial-investigation-case.schema.ts
+ M src/financial-investigation-cases/financial-investigation-cases.controller.ts
+ M src/financial-investigation-cases/financial-investigation-cases.module.ts
+ M src/financial-investigation-cases/financial-investigation-cases.service.ts
+ M src/financial-investigations/dto.ts
+ M src/financial-investigations/financial-investigation.controller.ts
+ M src/financial-investigations/financial-investigation.module.ts
+ M src/financial-investigations/financial-investigation.schema.ts
+ M src/financial-investigations/financial-investigation.service.ts
+ M src/financial-reconciliation/dto.ts
+ M src/financial-reconciliation/financial-reconciliation.controller.ts
+ M src/financial-reconciliation/financial-reconciliation.module.ts
+ M src/financial-reconciliation/financial-reconciliation.schema.ts
+ M src/financial-reconciliation/financial-reconciliation.service.ts
+ M src/notification-policies/notification-policies.controller.ts
+ M src/notification-policies/notification-policies.module.ts
+ M src/notification-policies/notification-policies.service.ts
+ M src/statement-matching/statement-matching.controller.ts
+ M src/statement-matching/statement-matching.module.ts
+ M src/statement-matching/statement-matching.schema.ts
+ M src/statement-matching/statement-matching.service.ts
+?? ../../ForestOS_V54_A1_Architecture_Discovery.txt
+?? ../../STAGE32I_H_R3_SCHEDULER_ORGANIZATION_AUDIT.txt
+?? STAGE32B_CASE_EVIDENCE_SOURCE_REVIEW.txt
+?? STAGE32D_NOTIFICATION_POLICIES_REVIEW.txt
+?? STAGE32E_SHARED_ARCHITECTURE_REVIEW.txt
+?? STAGE32G_FINAL_IMPLEMENTATION_PREFLIGHT.txt
+?? STAGE32I_F_CASE_EVIDENCE_SOURCE_REVIEW.txt
+?? STAGE32I_H_R10_SCHEDULER_REGISTRY_AUDIT.txt
+?? STAGE32I_H_R11_SYSTEM_WORKER_DESIGN_PREFLIGHT.txt
+?? STAGE32I_H_R1_DEPENDENCY_AUDIT.txt
+?? STAGE32I_H_R2_IMPLEMENTATION_PATTERN_AUDIT.txt
+?? STAGE32I_H_R4_SCHEMA_TEST_PREFLIGHT.txt
+?? STAGE32I_H_R8_FINAL_IMPLEMENTATION_SNAPSHOT.txt
+?? STAGE32I_H_R9_TENANT_INFRASTRUCTURE_TRACE.txt
+?? STAGE32I_H_SOURCE_PACKAGE.txt
+?? backups/cashflow_controller_test_fix_20261204_214242/
+?? backups/wave1_case_close_reason_fix_20261204_235536/
+?? backups/wave1_case_create_test_fix_20261205_001829/
+?? backups/wave1_case_evidence_prepatch_20261204_231615/
+?? backups/wave1_case_evidence_prepatch_20261205_004126/
+?? backups/wave1_case_evidence_stage32i_implementation_prepatch_20261207_070833/
+?? backups/wave1_case_evidence_stage32i_install_20261207_064244/
+?? backups/wave1_case_evidence_stage32i_prepatch_20261207_041208/
+?? backups/wave1_case_test_inspection_20261205/
+?? backups/wave1_cashflow_baseline_20261204_211144/
+?? backups/wave1_cashflow_prepatch_20261204_211634/
+?? backups/wave1_cashflow_stage27f_20261204_212119/
+?? backups/wave1_cashflow_stage27f_20261204_213020/
+?? backups/wave1_db_baseline_20261204_182514/
+?? backups/wave1_dependent_domains_20261204_181201/
+?? backups/wave1_downstream_consumers_20261204_180537/
+?? backups/wave1_financial_exceptions_prepatch_20261204_220000/
+?? backups/wave1_financial_investigations_import_fix_20261204_232351/
+?? backups/wave1_financial_investigations_patch_20261204_232115/
+?? backups/wave1_financial_reconciliation_20261204_215117/
+?? backups/wave1_financial_reconciliation_stage28d_prepatch_20261204_220224/
+?? backups/wave1_frozen_manifest_20261204_195912/
+?? backups/wave1_investigation_cases_prepatch_20261204_234751/
+?? backups/wave1_investigation_inspection_20261204_231022/
+?? backups/wave1_investigation_test_uuid_fix_20261204_232905/
+?? backups/wave1_investigations_prepatch_20261204_231433/
+?? backups/wave1_notification_policies_partial_stage32h_20261205_005204/
+?? backups/wave1_notification_policies_partial_stage32h_20261205_005305/
+?? backups/wave1_notification_policies_prepatch_20261205_004725/
+?? backups/wave1_notification_policies_stage32h_r4_20261205_010448/
+?? backups/wave1_statement_matching_encoding_fix_20261204/
+?? backups/wave1_statement_matching_patch_20261204_184416/
+?? backups/wave1_statement_matching_test_adjustment_20261204_192553/
+?? backups/wave1_subwave1_20261204_173637/
+?? backups/wave1_upstream_dependencies_20261204_181534/
+?? src/cashflow/cashflow.controller.spec.ts
+?? src/cashflow/cashflow.service.spec.ts
+?? src/financial-exceptions/financial-exceptions.controller.spec.ts
+?? src/financial-exceptions/financial-exceptions.service.spec.ts
+?? src/financial-investigation-cases/financial-investigation-cases.controller.spec.ts
+?? src/financial-investigation-cases/financial-investigation-cases.service.spec.ts
+?? src/financial-investigations/financial-investigation.controller.spec.ts
+?? src/financial-investigations/financial-investigation.service.spec.ts
+?? src/financial-reconciliation/financial-reconciliation.controller.spec.ts
+?? src/financial-reconciliation/financial-reconciliation.service.spec.ts
+?? src/notification-policies/notification-policies.controller.spec.ts
+?? src/notification-policies/notification-policies.service.spec.ts
+?? src/statement-matching/statement-matching.controller.spec.ts
+?? src/statement-matching/statement-matching.service.spec.ts
+?? ../../scripts/phase199-harvest-all-atomic-integration-test.js
+?? ../../scripts/phase199-harvest-cost-atomic-integration-test.js
+?? ../../scripts/phase199-harvest-independent-verification-20261204-v2.js
+?? ../../scripts/phase199-harvest-independent-verification-20261204.js

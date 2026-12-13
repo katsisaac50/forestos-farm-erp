@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
+  Building2,
   ChevronDown,
   Compass,
   Database,
@@ -205,12 +206,23 @@ function matchGroupForPath(pathname: string): string | undefined {
 
 export function NavSidebar() {
   const pathname = usePathname();
-  const { status, user, logout } = useSession();
+  const {
+    status,
+    user,
+    logout,
+    organizations,
+    activeOrganizationId,
+    organizationStatus,
+    refreshOrganizations,
+    switchOrganization,
+  } = useSession();
   const authed = status === 'authenticated';
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState<string[]>([]);
   const [hydrated, setHydrated] = useState(false);
   const [hasUserToggled, setHasUserToggled] = useState(false);
+  const [organizationSwitching, setOrganizationSwitching] = useState(false);
+  const [organizationError, setOrganizationError] = useState<string | null>(null);
 
   const drawerRef = useRef<HTMLElement | null>(null);
   const lastFocusedBeforeOpen = useRef<Element | null>(null);
@@ -365,6 +377,25 @@ export function NavSidebar() {
     });
   }, []);
 
+  async function handleOrganizationChange(
+    event: React.ChangeEvent<HTMLSelectElement>,
+  ) {
+    const nextOrganizationId = event.target.value;
+    if (!nextOrganizationId || nextOrganizationId === activeOrganizationId) return;
+
+    setOrganizationError(null);
+    setOrganizationSwitching(true);
+    try {
+      await switchOrganization(nextOrganizationId);
+      window.location.assign(window.location.href);
+    } catch (error) {
+      setOrganizationError(
+        error instanceof Error ? error.message : 'Unable to switch organization. Please try again.',
+      );
+      setOrganizationSwitching(false);
+    }
+  }
+
   function signOut() {
     logout();
     window.location.href = '/login';
@@ -405,7 +436,62 @@ export function NavSidebar() {
           <Trees className="brandMark" size={22} strokeWidth={2} aria-hidden />
           <span>ForestOS</span>
         </Link>
-        <div className="sub">Masulita Green Farms</div>
+        <section className="orgSwitcher" aria-label="Organization workspace">
+          <div className="orgSwitcherHeading">
+            <Building2 size={14} strokeWidth={1.8} aria-hidden />
+            <span>ORGANIZATION WORKSPACE</span>
+          </div>
+          {organizationStatus === "loading" ? (
+            <div className="orgSwitcherStatus" role="status">Loading organizations?</div>
+          ) : organizationStatus === "unavailable" ? (
+            <div className="orgSwitcherMessage">
+              <span role="status">Organization list unavailable.</span>
+              <button
+                type="button"
+                className="orgSwitcherRetry"
+                onClick={() => void refreshOrganizations()}
+                disabled={organizationSwitching}
+              >
+                <RefreshCw size={13} aria-hidden /> Retry
+              </button>
+            </div>
+          ) : organizations.length === 0 ? (
+            <div className="orgSwitcherStatus" role="status">
+              No active organization membership
+            </div>
+          ) : (
+            <>
+              <label className="orgSwitcherLabel" htmlFor="forestos-organization-select">
+                Active organization
+              </label>
+              <select
+                id="forestos-organization-select"
+                className="orgSwitcherSelect"
+                value={activeOrganizationId ?? ""}
+                onChange={handleOrganizationChange}
+                disabled={organizationSwitching || organizations.length < 2}
+                aria-describedby="org-switcher-help"
+              >
+                <option value="" disabled>Select an organization</option>
+                {organizations.map(organization => (
+                  <option key={organization.organizationId} value={organization.organizationId}>
+                    {organization.name}
+                  </option>
+                ))}
+              </select>
+              <div id="org-switcher-help" className="orgSwitcherStatus">
+                {organizationSwitching
+                  ? "Verifying organization?"
+                  : organizations.length > 1
+                    ? "Switch workspace to change data context."
+                    : organizations[0].roles.join(", ")}
+              </div>
+            </>
+          )}
+          {organizationError && (
+            <div className="orgSwitcherError" role="alert">{organizationError}</div>
+          )}
+        </section>
 
         <nav className="nav" aria-label="Main">
           {NAV_GROUPS.map(group => {

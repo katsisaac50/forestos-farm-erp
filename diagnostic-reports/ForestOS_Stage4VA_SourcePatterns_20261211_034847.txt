@@ -1,0 +1,1074 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261211034847
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\katon\AppData\Local\Programs\Microsoft VS Code\fd90a6deb0\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 12800
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+
+========== STAGE 4V-A: READ-ONLY SOURCE PATTERN AUDIT ==========
+Repository: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity
+
+============================================================
+FILE: apps\api\src\tasks\tasks.schema.ts
+Line count: 78
+CRLF: 0 | LF-only: 78 | CR-only: 0
+SHA256: B734F4CECF987DD6EE8F58E7C8FEF48590CAB6C6BD80B35CFB13365AA4E5C1FC
+
+--- Relevant source lines ---
+
+Line 1:
+>> import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+  import { HydratedDocument } from 'mongoose';
+
+  export type FieldTaskDocument = HydratedDocument<FieldTask>;
+
+Line 2:
+  import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+>> import { HydratedDocument } from 'mongoose';
+
+  export type FieldTaskDocument = HydratedDocument<FieldTask>;
+
+
+Line 4:
+  import { HydratedDocument } from 'mongoose';
+
+>> export type FieldTaskDocument = HydratedDocument<FieldTask>;
+
+  @Schema({ timestamps: true })
+  export class FieldTask {
+
+Line 6:
+  export type FieldTaskDocument = HydratedDocument<FieldTask>;
+
+>> @Schema({ timestamps: true })
+  export class FieldTask {
+    @Prop({ required: true, index: true })
+    organizationId!: string;
+
+Line 7:
+
+  @Schema({ timestamps: true })
+>> export class FieldTask {
+    @Prop({ required: true, index: true })
+    organizationId!: string;
+
+
+Line 9:
+  export class FieldTask {
+    @Prop({ required: true, index: true })
+>>   organizationId!: string;
+
+    @Prop({ required: true, trim: true })
+    taskId!: string;
+
+Line 54:
+  }
+
+>> export const FieldTaskSchema = SchemaFactory.createForClass(FieldTask);
+
+  // Scope uniqueness to the org — two farms can both have a task called TASK-001.
+  FieldTaskSchema.index(
+
+Line 57:
+
+  // Scope uniqueness to the org — two farms can both have a task called TASK-001.
+>> FieldTaskSchema.index(
+    { organizationId: 1, taskId: 1 },
+    { unique: true, name: 'uniq_task_id_per_org' },
+  );
+
+Line 58:
+  // Scope uniqueness to the org — two farms can both have a task called TASK-001.
+  FieldTaskSchema.index(
+>>   { organizationId: 1, taskId: 1 },
+    { unique: true, name: 'uniq_task_id_per_org' },
+  );
+
+
+Line 62:
+  );
+
+>> FieldTaskSchema.index({ organizationId: 1, status: 1 });
+  FieldTaskSchema.index({ organizationId: 1, dueDate: 1 });
+
+
+
+Line 63:
+
+  FieldTaskSchema.index({ organizationId: 1, status: 1 });
+>> FieldTaskSchema.index({ organizationId: 1, dueDate: 1 });
+
+
+
+
+Line 68:
+
+
+>> // import {Prop,Schema,SchemaFactory} from '@nestjs/mongoose';
+  // @Schema({timestamps:true}) export class FieldTask {
+  //  @Prop({required:true,unique:true,trim:true}) taskId!:string; @Prop({required:true,trim:true}) title!:string;
+  //  @Prop({required:true,enum:['Forestry','Beekeeping','Finance','Sales','Admin','Compliance']}) workstream!:string;
+
+Line 69:
+
+  // import {Prop,Schema,SchemaFactory} from '@nestjs/mongoose';
+>> // @Schema({timestamps:true}) export class FieldTask {
+  //  @Prop({required:true,unique:true,trim:true}) taskId!:string; @Prop({required:true,trim:true}) title!:string;
+  //  @Prop({required:true,enum:['Forestry','Beekeeping','Finance','Sales','Admin','Compliance']}) workstream!:string;
+  //  @Prop({required:true,trim:true}) responsiblePerson!:string; @Prop({required:true}) dueDate!:Date;
+
+Line 78:
+  //  @Prop() evidenceReference?:string; @Prop() notes?:string;
+  // }
+>> // export const FieldTaskSchema=SchemaFactory.createForClass(FieldTask);
+
+============================================================
+FILE: apps\api\src\tasks\tasks.module.ts
+Line count: 19
+CRLF: 0 | LF-only: 19 | CR-only: 0
+SHA256: E570A676953E0DD491080C5EE2C4042F9EFCB586BC0AE7538865E4C4FB3DE25F
+
+--- Relevant source lines ---
+
+Line 2:
+  import { Module } from '@nestjs/common';
+>> import { MongooseModule } from '@nestjs/mongoose';
+  import { FieldTask, FieldTaskSchema } from './tasks.schema';
+  import { TasksController } from './tasks.controller';
+  import { TasksService } from './tasks.service';
+
+Line 3:
+  import { Module } from '@nestjs/common';
+  import { MongooseModule } from '@nestjs/mongoose';
+>> import { FieldTask, FieldTaskSchema } from './tasks.schema';
+  import { TasksController } from './tasks.controller';
+  import { TasksService } from './tasks.service';
+  import { OrganizationsModule } from '../organizations/organizations.module';
+
+Line 10:
+  @Module({
+    imports: [
+>>     MongooseModule.forFeature([{ name: FieldTask.name, schema: FieldTaskSchema }]),
+      OrganizationsModule,
+    ],
+    controllers: [TasksController],
+
+Line 18:
+  export class TasksModule {}
+
+>> // import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {FieldTask,FieldTaskSchema} from './tasks.schema';import {TasksController} from './tasks.controller';import {TasksService} from './tasks.service';
+  // @Module({imports:[MongooseModule.forFeature([{name:FieldTask.name,schema:FieldTaskSchema}])],controllers:[TasksController],providers:[TasksService]}) export class TasksModule{}
+
+Line 19:
+
+  // import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {FieldTask,FieldTaskSchema} from './tasks.schema';import {TasksController} from './tasks.controller';import {TasksService} from './tasks.service';
+>> // @Module({imports:[MongooseModule.forFeature([{name:FieldTask.name,schema:FieldTaskSchema}])],controllers:[TasksController],providers:[TasksService]}) export class TasksModule{}
+
+============================================================
+FILE: apps\api\src\tasks\tasks.service.ts
+Line count: 60
+CRLF: 0 | LF-only: 60 | CR-only: 0
+SHA256: B3FB20C1DF403D58822A75769FFC7CC401C77FE5633AE131F54F2AB2AB1AC3A3
+
+--- Relevant source lines ---
+
+Line 2:
+  import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+>> import { InjectModel } from '@nestjs/mongoose';
+  import { Model, Types } from 'mongoose';
+  import { FieldTask } from './tasks.schema';
+  import { CreateTaskDto } from './dto';
+
+Line 4:
+  import { InjectModel } from '@nestjs/mongoose';
+  import { Model, Types } from 'mongoose';
+>> import { FieldTask } from './tasks.schema';
+  import { CreateTaskDto } from './dto';
+  import {
+    OrganizationContext,
+
+Line 12:
+  import {
+    organizationDocument,
+>>   organizationFilter,
+  } from '../organizations/organization-scope';
+
+  @Injectable()
+
+Line 18:
+  export class TasksService {
+    constructor(
+>>     @InjectModel(FieldTask.name) private model: Model<FieldTask>,
+    ) {}
+
+    findAll(rawContext: OrganizationContext) {
+
+Line 24:
+      const context = requireOrganizationContext(rawContext);
+      return this.model
+>>       .find(organizationFilter(context))
+        .sort({ dueDate: 1 })
+        .limit(500)
+        .lean();
+
+Line 45:
+
+      const safeUpdate: Record<string, unknown> = { ...dto };
+>>     delete (safeUpdate as any).organizationId;
+
+      const updated = await this.model
+        .findOneAndUpdate(
+
+Line 49:
+      const updated = await this.model
+        .findOneAndUpdate(
+>>         organizationFilter(context, { _id: id }),
+          safeUpdate,
+          { new: true, runValidators: true },
+        )
+
+Line 59:
+  }
+
+>> // import {Injectable,NotFoundException} from '@nestjs/common';import {InjectModel} from '@nestjs/mongoose';import {Model} from 'mongoose';import {FieldTask} from './tasks.schema';import {CreateTaskDto} from './dto';
+  // @Injectable() export class TasksService {constructor(@InjectModel(FieldTask.name) private model:Model<FieldTask>){} findAll(){return this.model.find().sort({dueDate:1}).limit(500).lean();} create(dto:CreateTaskDto){return this.model.create(dto);} async update(id:string,dto:Partial<CreateTaskDto>){const x=await this.model.findByIdAndUpdate(id,dto,{new:true,runValidators:true}).lean();if(!x)throw new NotFoundException('Task not found');return x;}}
+
+Line 60:
+
+  // import {Injectable,NotFoundException} from '@nestjs/common';import {InjectModel} from '@nestjs/mongoose';import {Model} from 'mongoose';import {FieldTask} from './tasks.schema';import {CreateTaskDto} from './dto';
+>> // @Injectable() export class TasksService {constructor(@InjectModel(FieldTask.name) private model:Model<FieldTask>){} findAll(){return this.model.find().sort({dueDate:1}).limit(500).lean();} create(dto:CreateTaskDto){return this.model.create(dto);} async update(id:string,dto:Partial<CreateTaskDto>){const x=await this.model.findByIdAndUpdate(id,dto,{new:true,runValidators:true}).lean();if(!x)throw new NotFoundException('Task not found');return x;}}
+
+============================================================
+FILE: apps\api\src\dashboard\dashboard.module.ts
+Line count: 53
+CRLF: 0 | LF-only: 53 | CR-only: 0
+SHA256: 8C66C9BF09226EF4D8884CF3C0A3AA83CC0CC8ACA120F15EB1B712CE2FCFB94A
+
+--- Relevant source lines ---
+
+Line 2:
+  import { Module } from '@nestjs/common';
+>> import { MongooseModule } from '@nestjs/mongoose';
+  import { FinanceTransaction, FinanceTransactionSchema } from '../finance/finance.schema';
+  import { SalesOrder, SalesOrderSchema } from '../sales/sales.schema';
+  import { InventoryItem, InventoryItemSchema } from '../inventory/inventory.schema';
+
+Line 6:
+  import { SalesOrder, SalesOrderSchema } from '../sales/sales.schema';
+  import { InventoryItem, InventoryItemSchema } from '../inventory/inventory.schema';
+>> import { FieldTask, FieldTaskSchema } from '../tasks/tasks.schema';
+  import { Inspection, InspectionSchema } from '../inspections/inspection.schema';
+  import { Evidence, EvidenceSchema } from '../evidence/evidence.schema';
+  import { DashboardController } from './dashboard.controller';
+
+Line 15:
+  @Module({
+    imports: [
+>>     MongooseModule.forFeature([
+        { name: FinanceTransaction.name, schema: FinanceTransactionSchema },
+        { name: SalesOrder.name, schema: SalesOrderSchema },
+        { name: InventoryItem.name, schema: InventoryItemSchema },
+
+Line 19:
+        { name: SalesOrder.name, schema: SalesOrderSchema },
+        { name: InventoryItem.name, schema: InventoryItemSchema },
+>>       { name: FieldTask.name, schema: FieldTaskSchema },
+        { name: Inspection.name, schema: InspectionSchema },
+        { name: Evidence.name, schema: EvidenceSchema },
+      ]),
+
+Line 32:
+
+  // import { Module } from '@nestjs/common';
+>> // import { MongooseModule } from '@nestjs/mongoose';
+  // import { FinanceTransaction, FinanceTransactionSchema } from '../finance/finance.schema';
+  // import { SalesOrder, SalesOrderSchema } from '../sales/sales.schema';
+  // import { InventoryItem, InventoryItemSchema } from '../inventory/inventory.schema';
+
+Line 36:
+  // import { SalesOrder, SalesOrderSchema } from '../sales/sales.schema';
+  // import { InventoryItem, InventoryItemSchema } from '../inventory/inventory.schema';
+>> // import { FieldTask, FieldTaskSchema } from '../tasks/tasks.schema';
+  // import { Inspection, InspectionSchema } from '../inspections/inspection.schema';
+  // import { Evidence, EvidenceSchema } from '../evidence/evidence.schema';
+  // import { DashboardController } from './dashboard.controller';
+
+Line 42:
+  // import { DashboardService } from './dashboard.service';
+  // @Module({
+>> //   imports: [MongooseModule.forFeature([
+  //     { name: FinanceTransaction.name, schema: FinanceTransactionSchema },
+  //     { name: SalesOrder.name, schema: SalesOrderSchema },
+  //     { name: InventoryItem.name, schema: InventoryItemSchema },
+
+Line 46:
+  //     { name: SalesOrder.name, schema: SalesOrderSchema },
+  //     { name: InventoryItem.name, schema: InventoryItemSchema },
+>> //     { name: FieldTask.name, schema: FieldTaskSchema },
+  //     { name: Inspection.name, schema: InspectionSchema },
+  //     { name: Evidence.name, schema: EvidenceSchema },
+  //   ])],
+
+============================================================
+FILE: apps\api\src\dashboard\dashboard.service.ts
+Line count: 189
+CRLF: 0 | LF-only: 189 | CR-only: 0
+SHA256: 4CE1828A56DB081CFCAB7527C277A84DD11655E178A4BD079BCF0CBA4E8E17B9
+
+--- Relevant source lines ---
+
+Line 2:
+  import { Injectable } from '@nestjs/common';
+>> import { InjectModel } from '@nestjs/mongoose';
+  import { Model } from 'mongoose';
+  import { FinanceTransaction } from '../finance/finance.schema';
+  import { SalesOrder } from '../sales/sales.schema';
+
+Line 7:
+  import { SalesOrder } from '../sales/sales.schema';
+  import { InventoryItem } from '../inventory/inventory.schema';
+>> import { FieldTask } from '../tasks/tasks.schema';
+  import { Inspection } from '../inspections/inspection.schema';
+  import { Evidence } from '../evidence/evidence.schema';
+  import {
+
+Line 14:
+    requireOrganizationContext,
+  } from '../organizations/organization-context';
+>> import { organizationFilter } from '../organizations/organization-scope';
+
+  @Injectable()
+  export class DashboardService {
+
+Line 19:
+  export class DashboardService {
+    constructor(
+>>     @InjectModel(FinanceTransaction.name) private finance: Model<FinanceTransaction>,
+      @InjectModel(SalesOrder.name) private sales: Model<SalesOrder>,
+      @InjectModel(InventoryItem.name) private inventory: Model<InventoryItem>,
+      @InjectModel(FieldTask.name) private tasks: Model<FieldTask>,
+
+Line 20:
+    constructor(
+      @InjectModel(FinanceTransaction.name) private finance: Model<FinanceTransaction>,
+>>     @InjectModel(SalesOrder.name) private sales: Model<SalesOrder>,
+      @InjectModel(InventoryItem.name) private inventory: Model<InventoryItem>,
+      @InjectModel(FieldTask.name) private tasks: Model<FieldTask>,
+      @InjectModel(Inspection.name) private inspections: Model<Inspection>,
+
+Line 21:
+      @InjectModel(FinanceTransaction.name) private finance: Model<FinanceTransaction>,
+      @InjectModel(SalesOrder.name) private sales: Model<SalesOrder>,
+>>     @InjectModel(InventoryItem.name) private inventory: Model<InventoryItem>,
+      @InjectModel(FieldTask.name) private tasks: Model<FieldTask>,
+      @InjectModel(Inspection.name) private inspections: Model<Inspection>,
+      @InjectModel(Evidence.name) private evidence: Model<Evidence>,
+
+Line 22:
+      @InjectModel(SalesOrder.name) private sales: Model<SalesOrder>,
+      @InjectModel(InventoryItem.name) private inventory: Model<InventoryItem>,
+>>     @InjectModel(FieldTask.name) private tasks: Model<FieldTask>,
+      @InjectModel(Inspection.name) private inspections: Model<Inspection>,
+      @InjectModel(Evidence.name) private evidence: Model<Evidence>,
+    ) {}
+
+Line 23:
+      @InjectModel(InventoryItem.name) private inventory: Model<InventoryItem>,
+      @InjectModel(FieldTask.name) private tasks: Model<FieldTask>,
+>>     @InjectModel(Inspection.name) private inspections: Model<Inspection>,
+      @InjectModel(Evidence.name) private evidence: Model<Evidence>,
+    ) {}
+
+
+Line 24:
+      @InjectModel(FieldTask.name) private tasks: Model<FieldTask>,
+      @InjectModel(Inspection.name) private inspections: Model<Inspection>,
+>>     @InjectModel(Evidence.name) private evidence: Model<Evidence>,
+    ) {}
+
+    async summary(rawContext: OrganizationContext) {
+
+Line 29:
+    async summary(rawContext: OrganizationContext) {
+      const context = requireOrganizationContext(rawContext);
+>>     const filter = organizationFilter(context);
+
+      console.log('org filter:', JSON.stringify(filter));
+
+
+Line 31:
+      const filter = organizationFilter(context);
+
+>>     console.log('org filter:', JSON.stringify(filter));
+
+      const [transactions, orders, items, tasks, inspections, evidenceCount] = await Promise.all([
+        // Scoped — these schemas already have organizationId
+
+Line 34:
+
+      const [transactions, orders, items, tasks, inspections, evidenceCount] = await Promise.all([
+>>       // Scoped — these schemas already have organizationId
+        this.finance.find(filter).lean(),
+        this.sales.find(filter).lean(),
+        this.inventory.find(filter).lean(),
+
+Line 35:
+      const [transactions, orders, items, tasks, inspections, evidenceCount] = await Promise.all([
+        // Scoped — these schemas already have organizationId
+>>       this.finance.find(filter).lean(),
+        this.sales.find(filter).lean(),
+        this.inventory.find(filter).lean(),
+
+
+Line 36:
+        // Scoped — these schemas already have organizationId
+        this.finance.find(filter).lean(),
+>>       this.sales.find(filter).lean(),
+        this.inventory.find(filter).lean(),
+
+        // ⚠️ TEMPORARY — these schemas do not yet have organizationId.
+
+Line 37:
+        this.finance.find(filter).lean(),
+        this.sales.find(filter).lean(),
+>>       this.inventory.find(filter).lean(),
+
+        // ⚠️ TEMPORARY — these schemas do not yet have organizationId.
+        // After adding the field + backfilling + scoping their services,
+
+Line 39:
+        this.inventory.find(filter).lean(),
+
+>>       // ⚠️ TEMPORARY — these schemas do not yet have organizationId.
+        // After adding the field + backfilling + scoping their services,
+        // change these three lines to use `filter`:
+        //   this.tasks.find(filter).lean(),
+
+Line 41:
+        // ⚠️ TEMPORARY — these schemas do not yet have organizationId.
+        // After adding the field + backfilling + scoping their services,
+>>       // change these three lines to use `filter`:
+        //   this.tasks.find(filter).lean(),
+        //   this.inspections.find(filter).lean(),
+        //   this.evidence.countDocuments(filter),
+
+Line 42:
+        // After adding the field + backfilling + scoping their services,
+        // change these three lines to use `filter`:
+>>       //   this.tasks.find(filter).lean(),
+        //   this.inspections.find(filter).lean(),
+        //   this.evidence.countDocuments(filter),
+        this.tasks.find().lean(),
+
+Line 43:
+        // change these three lines to use `filter`:
+        //   this.tasks.find(filter).lean(),
+>>       //   this.inspections.find(filter).lean(),
+        //   this.evidence.countDocuments(filter),
+        this.tasks.find().lean(),
+        this.inspections.find().lean(),
+
+Line 44:
+        //   this.tasks.find(filter).lean(),
+        //   this.inspections.find(filter).lean(),
+>>       //   this.evidence.countDocuments(filter),
+        this.tasks.find().lean(),
+        this.inspections.find().lean(),
+        this.evidence.countDocuments(filter),
+
+Line 45:
+        //   this.inspections.find(filter).lean(),
+        //   this.evidence.countDocuments(filter),
+>>       this.tasks.find().lean(),
+        this.inspections.find().lean(),
+        this.evidence.countDocuments(filter),
+      ]);
+
+Line 46:
+        //   this.evidence.countDocuments(filter),
+        this.tasks.find().lean(),
+>>       this.inspections.find().lean(),
+        this.evidence.countDocuments(filter),
+      ]);
+
+
+Line 47:
+        this.tasks.find().lean(),
+        this.inspections.find().lean(),
+>>       this.evidence.countDocuments(filter),
+      ]);
+
+      const income = transactions.filter(x => x.direction === 'Income').reduce((s, x) => s + Number(x.amountUgx || 0), 0);
+
+Line 50:
+      ]);
+
+>>     const income = transactions.filter(x => x.direction === 'Income').reduce((s, x) => s + Number(x.amountUgx || 0), 0);
+      const expenses = transactions.filter(x => x.direction === 'Expense').reduce((s, x) => s + Number(x.amountUgx || 0), 0);
+      const transfers = transactions.filter(x => x.direction === 'Transfer').reduce((s, x) => s + Number(x.amountUgx || 0), 0);
+      const salesValue = orders.filter(x => x.status !== 'Cancelled').reduce((s, x) => s + Number(x.quantity || 0) * Number(x.unitPriceUgx || 0), 0);
+
+Line 51:
+
+      const income = transactions.filter(x => x.direction === 'Income').reduce((s, x) => s + Number(x.amountUgx || 0), 0);
+>>     const expenses = transactions.filter(x => x.direction === 'Expense').reduce((s, x) => s + Number(x.amountUgx || 0), 0);
+      const transfers = transactions.filter(x => x.direction === 'Transfer').reduce((s, x) => s + Number(x.amountUgx || 0), 0);
+      const salesValue = orders.filter(x => x.status !== 'Cancelled').reduce((s, x) => s + Number(x.quantity || 0) * Number(x.unitPriceUgx || 0), 0);
+      const salesPaid = orders.filter(x => x.status !== 'Cancelled').reduce((s, x) => s + Number(x.amountPaidUgx || 0), 0);
+
+Line 52:
+      const income = transactions.filter(x => x.direction === 'Income').reduce((s, x) => s + Number(x.amountUgx || 0), 0);
+      const expenses = transactions.filter(x => x.direction === 'Expense').reduce((s, x) => s + Number(x.amountUgx || 0), 0);
+>>     const transfers = transactions.filter(x => x.direction === 'Transfer').reduce((s, x) => s + Number(x.amountUgx || 0), 0);
+      const salesValue = orders.filter(x => x.status !== 'Cancelled').reduce((s, x) => s + Number(x.quantity || 0) * Number(x.unitPriceUgx || 0), 0);
+      const salesPaid = orders.filter(x => x.status !== 'Cancelled').reduce((s, x) => s + Number(x.amountPaidUgx || 0), 0);
+      const outstanding = Math.max(0, salesValue - salesPaid);
+
+Line 53:
+      const expenses = transactions.filter(x => x.direction === 'Expense').reduce((s, x) => s + Number(x.amountUgx || 0), 0);
+      const transfers = transactions.filter(x => x.direction === 'Transfer').reduce((s, x) => s + Number(x.amountUgx || 0), 0);
+>>     const salesValue = orders.filter(x => x.status !== 'Cancelled').reduce((s, x) => s + Number(x.quantity || 0) * Number(x.unitPriceUgx || 0), 0);
+      const salesPaid = orders.filter(x => x.status !== 'Cancelled').reduce((s, x) => s + Number(x.amountPaidUgx || 0), 0);
+      const outstanding = Math.max(0, salesValue - salesPaid);
+      const lowStock = items.filter(x => Number(x.openingStock || 0) + Number(x.received || 0) - Number(x.used || 0) <= Number(x.reorderLevel || 0)).length;
+
+Line 54:
+      const transfers = transactions.filter(x => x.direction === 'Transfer').reduce((s, x) => s + Number(x.amountUgx || 0), 0);
+      const salesValue = orders.filter(x => x.status !== 'Cancelled').reduce((s, x) => s + Number(x.quantity || 0) * Number(x.unitPriceUgx || 0), 0);
+>>     const salesPaid = orders.filter(x => x.status !== 'Cancelled').reduce((s, x) => s + Number(x.amountPaidUgx || 0), 0);
+      const outstanding = Math.max(0, salesValue - salesPaid);
+      const lowStock = items.filter(x => Number(x.openingStock || 0) + Number(x.received || 0) - Number(x.used || 0) <= Number(x.reorderLevel || 0)).length;
+      const openTasks = tasks.filter(x => !['Completed', 'Cancelled'].includes(x.status)).length;
+
+Line 56:
+      const salesPaid = orders.filter(x => x.status !== 'Cancelled').reduce((s, x) => s + Number(x.amountPaidUgx || 0), 0);
+      const outstanding = Math.max(0, salesValue - salesPaid);
+>>     const lowStock = items.filter(x => Number(x.openingStock || 0) + Number(x.received || 0) - Number(x.used || 0) <= Number(x.reorderLevel || 0)).length;
+      const openTasks = tasks.filter(x => !['Completed', 'Cancelled'].includes(x.status)).length;
+      const overdueTasks = tasks.filter(x => !['Completed', 'Cancelled'].includes(x.status) && x.dueDate && new Date(x.dueDate) < new Date()).length;
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+
+Line 57:
+      const outstanding = Math.max(0, salesValue - salesPaid);
+      const lowStock = items.filter(x => Number(x.openingStock || 0) + Number(x.received || 0) - Number(x.used || 0) <= Number(x.reorderLevel || 0)).length;
+>>     const openTasks = tasks.filter(x => !['Completed', 'Cancelled'].includes(x.status)).length;
+      const overdueTasks = tasks.filter(x => !['Completed', 'Cancelled'].includes(x.status) && x.dueDate && new Date(x.dueDate) < new Date()).length;
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const sevenDays = new Date(today); sevenDays.setDate(sevenDays.getDate() + 7);
+
+Line 58:
+      const lowStock = items.filter(x => Number(x.openingStock || 0) + Number(x.received || 0) - Number(x.used || 0) <= Number(x.reorderLevel || 0)).length;
+      const openTasks = tasks.filter(x => !['Completed', 'Cancelled'].includes(x.status)).length;
+>>     const overdueTasks = tasks.filter(x => !['Completed', 'Cancelled'].includes(x.status) && x.dueDate && new Date(x.dueDate) < new Date()).length;
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const sevenDays = new Date(today); sevenDays.setDate(sevenDays.getDate() + 7);
+      const openInspections = inspections.filter((x: any) => x.status !== 'Completed');
+
+Line 61:
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const sevenDays = new Date(today); sevenDays.setDate(sevenDays.getDate() + 7);
+>>     const openInspections = inspections.filter((x: any) => x.status !== 'Completed');
+      const overdueInspections = openInspections.filter((x: any) => new Date(x.dueDate) < today);
+      const dueSoonInspections = openInspections.filter((x: any) => new Date(x.dueDate) >= today && new Date(x.dueDate) <= sevenDays);
+      const highRiskInspections = openInspections.filter((x: any) => ['High', 'Critical'].includes(x.priority));
+
+Line 62:
+      const sevenDays = new Date(today); sevenDays.setDate(sevenDays.getDate() + 7);
+      const openInspections = inspections.filter((x: any) => x.status !== 'Completed');
+>>     const overdueInspections = openInspections.filter((x: any) => new Date(x.dueDate) < today);
+      const dueSoonInspections = openInspections.filter((x: any) => new Date(x.dueDate) >= today && new Date(x.dueDate) <= sevenDays);
+      const highRiskInspections = openInspections.filter((x: any) => ['High', 'Critical'].includes(x.priority));
+      const monthly: Record<string, { incomeUgx: number; expensesUgx: number; netUgx: number }> = {};
+
+Line 63:
+      const openInspections = inspections.filter((x: any) => x.status !== 'Completed');
+      const overdueInspections = openInspections.filter((x: any) => new Date(x.dueDate) < today);
+>>     const dueSoonInspections = openInspections.filter((x: any) => new Date(x.dueDate) >= today && new Date(x.dueDate) <= sevenDays);
+      const highRiskInspections = openInspections.filter((x: any) => ['High', 'Critical'].includes(x.priority));
+      const monthly: Record<string, { incomeUgx: number; expensesUgx: number; netUgx: number }> = {};
+      for (const tx of transactions as any[]) {
+
+Line 64:
+      const overdueInspections = openInspections.filter((x: any) => new Date(x.dueDate) < today);
+      const dueSoonInspections = openInspections.filter((x: any) => new Date(x.dueDate) >= today && new Date(x.dueDate) <= sevenDays);
+>>     const highRiskInspections = openInspections.filter((x: any) => ['High', 'Critical'].includes(x.priority));
+      const monthly: Record<string, { incomeUgx: number; expensesUgx: number; netUgx: number }> = {};
+      for (const tx of transactions as any[]) {
+        const date = new Date(tx.date); if (Number.isNaN(date.getTime())) continue;
+
+Line 92:
+          ...overdueInspections.slice(0, 10).map((x: any) => ({ type: 'Overdue inspection', priority: 'High', title: x.title, siteOrBlock: x.siteOrBlock, dueDate: x.dueDate, status: x.status })),
+          ...highRiskInspections.slice(0, 10).map((x: any) => ({ type: 'High-risk inspection', priority: x.priority, title: x.title, siteOrBlock: x.siteOrBlock, dueDate: x.dueDate, status: x.status })),
+>>         ...tasks.filter((x: any) => !['Completed', 'Cancelled'].includes(x.status) && x.dueDate && new Date(x.dueDate) < today).slice(0, 10).map((x: any) => ({ type: 'Overdue task', priority: 'Medium', title: x.title || x.taskName || 'Field task', siteOrBlock: x.siteOrBlock || '', dueDate: x.dueDate, status: x.status })),
+        ].slice(0, 20),
+        performanceByBusinessLine: byLine,
+        warnings: [
+
+Line 109:
+
+  // import { Injectable } from '@nestjs/common';
+>> // import { InjectModel } from '@nestjs/mongoose';
+  // import { Model } from 'mongoose';
+  // import { FinanceTransaction } from '../finance/finance.schema';
+  // import { SalesOrder } from '../sales/sales.schema';
+
+Line 114:
+  // import { SalesOrder } from '../sales/sales.schema';
+  // import { InventoryItem } from '../inventory/inventory.schema';
+>> // import { FieldTask } from '../tasks/tasks.schema';
+  // import { Inspection } from '../inspections/inspection.schema';
+  // import { Evidence } from '../evidence/evidence.schema';
+
+
+Line 121:
+  // export class DashboardService {
+  //   constructor(
+>> //     @InjectModel(FinanceTransaction.name) private finance: Model<FinanceTransaction>,
+  //     @InjectModel(SalesOrder.name) private sales: Model<SalesOrder>,
+  //     @InjectModel(InventoryItem.name) private inventory: Model<InventoryItem>,
+  //     @InjectModel(FieldTask.name) private tasks: Model<FieldTask>,
+
+Line 122:
+  //   constructor(
+  //     @InjectModel(FinanceTransaction.name) private finance: Model<FinanceTransaction>,
+>> //     @InjectModel(SalesOrder.name) private sales: Model<SalesOrder>,
+  //     @InjectModel(InventoryItem.name) private inventory: Model<InventoryItem>,
+  //     @InjectModel(FieldTask.name) private tasks: Model<FieldTask>,
+  //     @InjectModel(Inspection.name) private inspections: Model<Inspection>,
+
+Line 123:
+  //     @InjectModel(FinanceTransaction.name) private finance: Model<FinanceTransaction>,
+  //     @InjectModel(SalesOrder.name) private sales: Model<SalesOrder>,
+>> //     @InjectModel(InventoryItem.name) private inventory: Model<InventoryItem>,
+  //     @InjectModel(FieldTask.name) private tasks: Model<FieldTask>,
+  //     @InjectModel(Inspection.name) private inspections: Model<Inspection>,
+  //     @InjectModel(Evidence.name) private evidence: Model<Evidence>,
+
+Line 124:
+  //     @InjectModel(SalesOrder.name) private sales: Model<SalesOrder>,
+  //     @InjectModel(InventoryItem.name) private inventory: Model<InventoryItem>,
+>> //     @InjectModel(FieldTask.name) private tasks: Model<FieldTask>,
+  //     @InjectModel(Inspection.name) private inspections: Model<Inspection>,
+  //     @InjectModel(Evidence.name) private evidence: Model<Evidence>,
+  //   ) {}
+
+Line 125:
+  //     @InjectModel(InventoryItem.name) private inventory: Model<InventoryItem>,
+  //     @InjectModel(FieldTask.name) private tasks: Model<FieldTask>,
+>> //     @InjectModel(Inspection.name) private inspections: Model<Inspection>,
+  //     @InjectModel(Evidence.name) private evidence: Model<Evidence>,
+  //   ) {}
+  //   async summary() {
+
+Line 126:
+  //     @InjectModel(FieldTask.name) private tasks: Model<FieldTask>,
+  //     @InjectModel(Inspection.name) private inspections: Model<Inspection>,
+>> //     @InjectModel(Evidence.name) private evidence: Model<Evidence>,
+  //   ) {}
+  //   async summary() {
+  //     const [transactions, orders, items, tasks, inspections, evidenceCount] = await Promise.all([
+
+Line 130:
+  //   async summary() {
+  //     const [transactions, orders, items, tasks, inspections, evidenceCount] = await Promise.all([
+>> //       this.finance.find().lean(),
+  //       this.sales.find().lean(),
+  //       this.inventory.find().lean(),
+  //       this.tasks.find().lean(),
+
+Line 131:
+  //     const [transactions, orders, items, tasks, inspections, evidenceCount] = await Promise.all([
+  //       this.finance.find().lean(),
+>> //       this.sales.find().lean(),
+  //       this.inventory.find().lean(),
+  //       this.tasks.find().lean(),
+  //       this.inspections.find().lean(),
+
+Line 132:
+  //       this.finance.find().lean(),
+  //       this.sales.find().lean(),
+>> //       this.inventory.find().lean(),
+  //       this.tasks.find().lean(),
+  //       this.inspections.find().lean(),
+  //       this.evidence.countDocuments(),
+
+Line 133:
+  //       this.sales.find().lean(),
+  //       this.inventory.find().lean(),
+>> //       this.tasks.find().lean(),
+  //       this.inspections.find().lean(),
+  //       this.evidence.countDocuments(),
+  //     ]);
+
+Line 134:
+  //       this.inventory.find().lean(),
+  //       this.tasks.find().lean(),
+>> //       this.inspections.find().lean(),
+  //       this.evidence.countDocuments(),
+  //     ]);
+  //     const income = transactions.filter(x => x.direction === 'Income').reduce((s,x) => s + Number(x.amountUgx || 0), 0);
+
+Line 137:
+  //       this.evidence.countDocuments(),
+  //     ]);
+>> //     const income = transactions.filter(x => x.direction === 'Income').reduce((s,x) => s + Number(x.amountUgx || 0), 0);
+  //     const expenses = transactions.filter(x => x.direction === 'Expense').reduce((s,x) => s + Number(x.amountUgx || 0), 0);
+  //     const transfers = transactions.filter(x => x.direction === 'Transfer').reduce((s,x) => s + Number(x.amountUgx || 0), 0);
+  //     const salesValue = orders.filter(x => x.status !== 'Cancelled').reduce((s,x) => s + Number(x.quantity || 0) * Number(x.unitPriceUgx || 0), 0);
+
+Line 138:
+  //     ]);
+  //     const income = transactions.filter(x => x.direction === 'Income').reduce((s,x) => s + Number(x.amountUgx || 0), 0);
+>> //     const expenses = transactions.filter(x => x.direction === 'Expense').reduce((s,x) => s + Number(x.amountUgx || 0), 0);
+  //     const transfers = transactions.filter(x => x.direction === 'Transfer').reduce((s,x) => s + Number(x.amountUgx || 0), 0);
+  //     const salesValue = orders.filter(x => x.status !== 'Cancelled').reduce((s,x) => s + Number(x.quantity || 0) * Number(x.unitPriceUgx || 0), 0);
+  //     const salesPaid = orders.filter(x => x.status !== 'Cancelled').reduce((s,x) => s + Number(x.amountPaidUgx || 0), 0);
+
+Line 139:
+  //     const income = transactions.filter(x => x.direction === 'Income').reduce((s,x) => s + Number(x.amountUgx || 0), 0);
+  //     const expenses = transactions.filter(x => x.direction === 'Expense').reduce((s,x) => s + Number(x.amountUgx || 0), 0);
+>> //     const transfers = transactions.filter(x => x.direction === 'Transfer').reduce((s,x) => s + Number(x.amountUgx || 0), 0);
+  //     const salesValue = orders.filter(x => x.status !== 'Cancelled').reduce((s,x) => s + Number(x.quantity || 0) * Number(x.unitPriceUgx || 0), 0);
+  //     const salesPaid = orders.filter(x => x.status !== 'Cancelled').reduce((s,x) => s + Number(x.amountPaidUgx || 0), 0);
+  //     const outstanding = Math.max(0, salesValue - salesPaid);
+
+Line 140:
+  //     const expenses = transactions.filter(x => x.direction === 'Expense').reduce((s,x) => s + Number(x.amountUgx || 0), 0);
+  //     const transfers = transactions.filter(x => x.direction === 'Transfer').reduce((s,x) => s + Number(x.amountUgx || 0), 0);
+>> //     const salesValue = orders.filter(x => x.status !== 'Cancelled').reduce((s,x) => s + Number(x.quantity || 0) * Number(x.unitPriceUgx || 0), 0);
+  //     const salesPaid = orders.filter(x => x.status !== 'Cancelled').reduce((s,x) => s + Number(x.amountPaidUgx || 0), 0);
+  //     const outstanding = Math.max(0, salesValue - salesPaid);
+  //     const lowStock = items.filter(x => Number(x.openingStock || 0) + Number(x.received || 0) - Number(x.used || 0) <= Number(x.reorderLevel || 0)).length;
+
+Line 141:
+  //     const transfers = transactions.filter(x => x.direction === 'Transfer').reduce((s,x) => s + Number(x.amountUgx || 0), 0);
+  //     const salesValue = orders.filter(x => x.status !== 'Cancelled').reduce((s,x) => s + Number(x.quantity || 0) * Number(x.unitPriceUgx || 0), 0);
+>> //     const salesPaid = orders.filter(x => x.status !== 'Cancelled').reduce((s,x) => s + Number(x.amountPaidUgx || 0), 0);
+  //     const outstanding = Math.max(0, salesValue - salesPaid);
+  //     const lowStock = items.filter(x => Number(x.openingStock || 0) + Number(x.received || 0) - Number(x.used || 0) <= Number(x.reorderLevel || 0)).length;
+  //     const openTasks = tasks.filter(x => !['Completed','Cancelled'].includes(x.status)).length;
+
+Line 143:
+  //     const salesPaid = orders.filter(x => x.status !== 'Cancelled').reduce((s,x) => s + Number(x.amountPaidUgx || 0), 0);
+  //     const outstanding = Math.max(0, salesValue - salesPaid);
+>> //     const lowStock = items.filter(x => Number(x.openingStock || 0) + Number(x.received || 0) - Number(x.used || 0) <= Number(x.reorderLevel || 0)).length;
+  //     const openTasks = tasks.filter(x => !['Completed','Cancelled'].includes(x.status)).length;
+  //     const overdueTasks = tasks.filter(x => !['Completed','Cancelled'].includes(x.status) && x.dueDate && new Date(x.dueDate) < new Date()).length;
+  //     const today=new Date(); today.setHours(0,0,0,0);
+
+Line 144:
+  //     const outstanding = Math.max(0, salesValue - salesPaid);
+  //     const lowStock = items.filter(x => Number(x.openingStock || 0) + Number(x.received || 0) - Number(x.used || 0) <= Number(x.reorderLevel || 0)).length;
+>> //     const openTasks = tasks.filter(x => !['Completed','Cancelled'].includes(x.status)).length;
+  //     const overdueTasks = tasks.filter(x => !['Completed','Cancelled'].includes(x.status) && x.dueDate && new Date(x.dueDate) < new Date()).length;
+  //     const today=new Date(); today.setHours(0,0,0,0);
+  //     const sevenDays=new Date(today); sevenDays.setDate(sevenDays.getDate()+7);
+
+Line 145:
+  //     const lowStock = items.filter(x => Number(x.openingStock || 0) + Number(x.received || 0) - Number(x.used || 0) <= Number(x.reorderLevel || 0)).length;
+  //     const openTasks = tasks.filter(x => !['Completed','Cancelled'].includes(x.status)).length;
+>> //     const overdueTasks = tasks.filter(x => !['Completed','Cancelled'].includes(x.status) && x.dueDate && new Date(x.dueDate) < new Date()).length;
+  //     const today=new Date(); today.setHours(0,0,0,0);
+  //     const sevenDays=new Date(today); sevenDays.setDate(sevenDays.getDate()+7);
+  //     const openInspections=inspections.filter((x:any)=>x.status!=='Completed');
+
+Line 148:
+  //     const today=new Date(); today.setHours(0,0,0,0);
+  //     const sevenDays=new Date(today); sevenDays.setDate(sevenDays.getDate()+7);
+>> //     const openInspections=inspections.filter((x:any)=>x.status!=='Completed');
+  //     const overdueInspections=openInspections.filter((x:any)=>new Date(x.dueDate)<today);
+  //     const dueSoonInspections=openInspections.filter((x:any)=>new Date(x.dueDate)>=today&&new Date(x.dueDate)<=sevenDays);
+  //     const highRiskInspections=openInspections.filter((x:any)=>['High','Critical'].includes(x.priority));
+
+Line 149:
+  //     const sevenDays=new Date(today); sevenDays.setDate(sevenDays.getDate()+7);
+  //     const openInspections=inspections.filter((x:any)=>x.status!=='Completed');
+>> //     const overdueInspections=openInspections.filter((x:any)=>new Date(x.dueDate)<today);
+  //     const dueSoonInspections=openInspections.filter((x:any)=>new Date(x.dueDate)>=today&&new Date(x.dueDate)<=sevenDays);
+  //     const highRiskInspections=openInspections.filter((x:any)=>['High','Critical'].includes(x.priority));
+  //     const monthly:Record<string,{incomeUgx:number;expensesUgx:number;netUgx:number}>={};
+
+Line 150:
+  //     const openInspections=inspections.filter((x:any)=>x.status!=='Completed');
+  //     const overdueInspections=openInspections.filter((x:any)=>new Date(x.dueDate)<today);
+>> //     const dueSoonInspections=openInspections.filter((x:any)=>new Date(x.dueDate)>=today&&new Date(x.dueDate)<=sevenDays);
+  //     const highRiskInspections=openInspections.filter((x:any)=>['High','Critical'].includes(x.priority));
+  //     const monthly:Record<string,{incomeUgx:number;expensesUgx:number;netUgx:number}>={};
+  //     for(const tx of transactions as any[]){
+
+Line 151:
+  //     const overdueInspections=openInspections.filter((x:any)=>new Date(x.dueDate)<today);
+  //     const dueSoonInspections=openInspections.filter((x:any)=>new Date(x.dueDate)>=today&&new Date(x.dueDate)<=sevenDays);
+>> //     const highRiskInspections=openInspections.filter((x:any)=>['High','Critical'].includes(x.priority));
+  //     const monthly:Record<string,{incomeUgx:number;expensesUgx:number;netUgx:number}>={};
+  //     for(const tx of transactions as any[]){
+  //       const date=new Date(tx.date); if(Number.isNaN(date.getTime())) continue;
+
+Line 179:
+  //         ...overdueInspections.slice(0,10).map((x:any)=>({type:'Overdue inspection',priority:'High',title:x.title,siteOrBlock:x.siteOrBlock,dueDate:x.dueDate,status:x.status})),
+  //         ...highRiskInspections.slice(0,10).map((x:any)=>({type:'High-risk inspection',priority:x.priority,title:x.title,siteOrBlock:x.siteOrBlock,dueDate:x.dueDate,status:x.status})),
+>> //         ...tasks.filter((x:any)=>!['Completed','Cancelled'].includes(x.status)&&x.dueDate&&new Date(x.dueDate)<today).slice(0,10).map((x:any)=>({type:'Overdue task',priority:'Medium',title:x.title||x.taskName||'Field task',siteOrBlock:x.siteOrBlock||'',dueDate:x.dueDate,status:x.status}))
+  //       ].slice(0,20),
+  //       performanceByBusinessLine: byLine,
+  //       warnings: [
+
+============================================================
+FILE: apps\api\src\field-workforce\field-workforce.schema.ts
+Line count: 54
+CRLF: 0 | LF-only: 54 | CR-only: 0
+SHA256: F14A51999F55890DD55C4FCF2E553B350F63CFE5AC649B826AC88AB052615C8D
+
+--- Relevant source lines ---
+
+Line 1:
+>> import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+
+  @Schema({ timestamps: true })
+  export class FieldWorker {
+
+Line 3:
+  import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+
+>> @Schema({ timestamps: true })
+  export class FieldWorker {
+    @Prop({ required: true, index: true }) organizationId!: string;
+    @Prop({ required: true, trim: true }) workerId!: string;
+
+Line 5:
+  @Schema({ timestamps: true })
+  export class FieldWorker {
+>>   @Prop({ required: true, index: true }) organizationId!: string;
+    @Prop({ required: true, trim: true }) workerId!: string;
+    @Prop({ required: true, trim: true, maxlength: 120 }) displayName!: string;
+    @Prop({ trim: true, lowercase: true }) email?: string;
+
+Line 15:
+    @Prop({ required: true }) updatedBy!: string;
+  }
+>> export const FieldWorkerSchema = SchemaFactory.createForClass(FieldWorker);
+  FieldWorkerSchema.index({ organizationId: 1, workerId: 1 }, { unique: true });
+  FieldWorkerSchema.index({ organizationId: 1, status: 1, displayName: 1 });
+
+
+Line 16:
+  }
+  export const FieldWorkerSchema = SchemaFactory.createForClass(FieldWorker);
+>> FieldWorkerSchema.index({ organizationId: 1, workerId: 1 }, { unique: true });
+  FieldWorkerSchema.index({ organizationId: 1, status: 1, displayName: 1 });
+
+  @Schema({ timestamps: true })
+
+Line 17:
+  export const FieldWorkerSchema = SchemaFactory.createForClass(FieldWorker);
+  FieldWorkerSchema.index({ organizationId: 1, workerId: 1 }, { unique: true });
+>> FieldWorkerSchema.index({ organizationId: 1, status: 1, displayName: 1 });
+
+  @Schema({ timestamps: true })
+  export class FieldTask {
+
+Line 19:
+  FieldWorkerSchema.index({ organizationId: 1, status: 1, displayName: 1 });
+
+>> @Schema({ timestamps: true })
+  export class FieldTask {
+    @Prop({ required: true, index: true }) organizationId!: string;
+    @Prop({ required: true, trim: true }) taskId!: string;
+
+Line 20:
+
+  @Schema({ timestamps: true })
+>> export class FieldTask {
+    @Prop({ required: true, index: true }) organizationId!: string;
+    @Prop({ required: true, trim: true }) taskId!: string;
+    @Prop({ required: true, trim: true, maxlength: 180 }) title!: string;
+
+Line 21:
+  @Schema({ timestamps: true })
+  export class FieldTask {
+>>   @Prop({ required: true, index: true }) organizationId!: string;
+    @Prop({ required: true, trim: true }) taskId!: string;
+    @Prop({ required: true, trim: true, maxlength: 180 }) title!: string;
+    @Prop({ trim: true, maxlength: 4000 }) description?: string;
+
+Line 39:
+    @Prop({ required: true }) updatedBy!: string;
+  }
+>> export const FieldTaskSchema = SchemaFactory.createForClass(FieldTask);
+  FieldTaskSchema.index({ organizationId: 1, taskId: 1 }, { unique: true });
+  FieldTaskSchema.index({ organizationId: 1, workerId: 1, status: 1, dueDate: 1 });
+  FieldTaskSchema.index({ organizationId: 1, apiaryActionId: 1 });
+
+Line 40:
+  }
+  export const FieldTaskSchema = SchemaFactory.createForClass(FieldTask);
+>> FieldTaskSchema.index({ organizationId: 1, taskId: 1 }, { unique: true });
+  FieldTaskSchema.index({ organizationId: 1, workerId: 1, status: 1, dueDate: 1 });
+  FieldTaskSchema.index({ organizationId: 1, apiaryActionId: 1 });
+
+
+Line 41:
+  export const FieldTaskSchema = SchemaFactory.createForClass(FieldTask);
+  FieldTaskSchema.index({ organizationId: 1, taskId: 1 }, { unique: true });
+>> FieldTaskSchema.index({ organizationId: 1, workerId: 1, status: 1, dueDate: 1 });
+  FieldTaskSchema.index({ organizationId: 1, apiaryActionId: 1 });
+
+  @Schema({ timestamps: true })
+
+Line 42:
+  FieldTaskSchema.index({ organizationId: 1, taskId: 1 }, { unique: true });
+  FieldTaskSchema.index({ organizationId: 1, workerId: 1, status: 1, dueDate: 1 });
+>> FieldTaskSchema.index({ organizationId: 1, apiaryActionId: 1 });
+
+  @Schema({ timestamps: true })
+  export class FieldTaskEvent {
+
+Line 44:
+  FieldTaskSchema.index({ organizationId: 1, apiaryActionId: 1 });
+
+>> @Schema({ timestamps: true })
+  export class FieldTaskEvent {
+    @Prop({ required: true, index: true }) organizationId!: string;
+    @Prop({ required: true, index: true }) taskId!: string;
+
+Line 45:
+
+  @Schema({ timestamps: true })
+>> export class FieldTaskEvent {
+    @Prop({ required: true, index: true }) organizationId!: string;
+    @Prop({ required: true, index: true }) taskId!: string;
+    @Prop({ required: true }) eventType!: string;
+
+Line 46:
+  @Schema({ timestamps: true })
+  export class FieldTaskEvent {
+>>   @Prop({ required: true, index: true }) organizationId!: string;
+    @Prop({ required: true, index: true }) taskId!: string;
+    @Prop({ required: true }) eventType!: string;
+    @Prop({ required: true }) actorId!: string;
+
+Line 53:
+    @Prop({ trim: true, maxlength: 1000 }) note?: string;
+  }
+>> export const FieldTaskEventSchema = SchemaFactory.createForClass(FieldTaskEvent);
+  FieldTaskEventSchema.index({ organizationId: 1, taskId: 1, createdAt: -1 });
+
+Line 54:
+  }
+  export const FieldTaskEventSchema = SchemaFactory.createForClass(FieldTaskEvent);
+>> FieldTaskEventSchema.index({ organizationId: 1, taskId: 1, createdAt: -1 });
+
+============================================================
+FILE: apps\api\src\field-workforce\field-workforce.module.ts
+Line count: 19
+CRLF: 0 | LF-only: 19 | CR-only: 0
+SHA256: D13D0D4666DCCED75EB8D517789A83A1C38A14823BEC42A86D38511FA08FC162
+
+--- Relevant source lines ---
+
+Line 2:
+  import { Module } from '@nestjs/common';
+>> import { MongooseModule } from '@nestjs/mongoose';
+  import { OrganizationsModule } from '../organizations/organizations.module';
+  import { ApiaryAction, ApiaryActionSchema } from '../apiary-actions/apiary-actions.schema';
+  import { FieldWorker, FieldWorkerSchema, FieldTask, FieldTaskSchema, FieldTaskEvent, FieldTaskEventSchema } from './field-workforce.schema';
+
+Line 5:
+  import { OrganizationsModule } from '../organizations/organizations.module';
+  import { ApiaryAction, ApiaryActionSchema } from '../apiary-actions/apiary-actions.schema';
+>> import { FieldWorker, FieldWorkerSchema, FieldTask, FieldTaskSchema, FieldTaskEvent, FieldTaskEventSchema } from './field-workforce.schema';
+  import { FieldWorkforceController } from './field-workforce.controller';
+  import { FieldWorkforceService } from './field-workforce.service';
+
+
+Line 10:
+
+  @Module({
+>>   imports: [MongooseModule.forFeature([
+      { name: FieldWorker.name, schema: FieldWorkerSchema },
+      { name: FieldTask.name, schema: FieldTaskSchema },
+      { name: FieldTaskEvent.name, schema: FieldTaskEventSchema },
+
+Line 12:
+    imports: [MongooseModule.forFeature([
+      { name: FieldWorker.name, schema: FieldWorkerSchema },
+>>     { name: FieldTask.name, schema: FieldTaskSchema },
+      { name: FieldTaskEvent.name, schema: FieldTaskEventSchema },
+      { name: ApiaryAction.name, schema: ApiaryActionSchema },
+    ]), OrganizationsModule],
+
+Line 13:
+      { name: FieldWorker.name, schema: FieldWorkerSchema },
+      { name: FieldTask.name, schema: FieldTaskSchema },
+>>     { name: FieldTaskEvent.name, schema: FieldTaskEventSchema },
+      { name: ApiaryAction.name, schema: ApiaryActionSchema },
+    ]), OrganizationsModule],
+    controllers: [FieldWorkforceController],
+
+============================================================
+FILE: apps\api\src\field-capture\field-capture.module.ts
+Line count: 20
+CRLF: 0 | LF-only: 20 | CR-only: 0
+SHA256: 83F874885B545E9A33DFACFC01621AE7CB6C9B850AE1E7CEB000A67BA654AE09
+
+--- Relevant source lines ---
+
+Line 2:
+  import { Module } from '@nestjs/common';
+>> import { MongooseModule } from '@nestjs/mongoose';
+  import { OrganizationsModule } from '../organizations/organizations.module';
+  import { FieldTask, FieldTaskSchema } from '../field-workforce/field-workforce.schema';
+  import { FieldCapture, FieldCaptureSchema } from './field-capture.schema';
+
+Line 4:
+  import { MongooseModule } from '@nestjs/mongoose';
+  import { OrganizationsModule } from '../organizations/organizations.module';
+>> import { FieldTask, FieldTaskSchema } from '../field-workforce/field-workforce.schema';
+  import { FieldCapture, FieldCaptureSchema } from './field-capture.schema';
+  import { FieldCaptureController } from './field-capture.controller';
+  import { FieldCaptureService } from './field-capture.service';
+
+Line 12:
+
+  @Module({
+>>   imports: [MongooseModule.forFeature([
+      { name: FieldCapture.name, schema: FieldCaptureSchema },
+      { name: FieldTask.name, schema: FieldTaskSchema },
+      { name: EvidenceAccessEvent.name, schema: EvidenceAccessEventSchema },
+
+Line 14:
+    imports: [MongooseModule.forFeature([
+      { name: FieldCapture.name, schema: FieldCaptureSchema },
+>>     { name: FieldTask.name, schema: FieldTaskSchema },
+      { name: EvidenceAccessEvent.name, schema: EvidenceAccessEventSchema },
+    ]), OrganizationsModule],
+    controllers: [FieldCaptureController],
+
+--- Git status for the inspected files ---
+
+
+--- Existing Stage 4V backup folders ---
+
+FullName                                                                                                               LastWriteTime
+--------                                                                                                               -------------
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\backups\Stage4V_20261211_034753                12/11/2026 3:47:53 AM
+C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\backups\stage4v_actor_identity_20261210_103342 12/10/2026 10:33:42 AM
+
+
+
+STAGE 4V-A COMPLETE: READ-ONLY INSPECTION.
+**********************
+Windows PowerShell transcript end
+End time: 20261211034849
+**********************

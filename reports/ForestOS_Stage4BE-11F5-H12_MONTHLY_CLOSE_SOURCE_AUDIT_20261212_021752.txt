@@ -1,0 +1,686 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261212021752
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\katon\AppData\Local\Programs\Microsoft VS Code\fd90a6deb0\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 15164
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+Transcript started, output file is C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\reports\ForestOS_Stage4BE-11F5-H12_MONTHLY_CLOSE_SOURCE_AUDIT_20261212_021752.txt
+
+========== STAGE 4BE-11F5-H12 ==========
+MONTHLY FINANCIAL CLOSE SOURCE-CONTRACT AUDIT
+
+Branch: main
+HEAD: 4357f2e84a7d23c64a1adc8520c17846e05dd3b7
+
+Discovered TypeScript files: 8
+
+============================================================
+FILE: apps\api\src\monthly-financial-close\dto\reopen-monthly-close.dto.ts
+SHA256: ABF321CB0D0BF9BA94437F282812F6C324749D9A7E544DA26DE130A8A49765C7
+============================================================
+    1: import { IsString, MaxLength, MinLength } from 'class-validator';
+    2: export class ReopenMonthlyCloseDto {
+    3:   @IsString() @MinLength(8) @MaxLength(1000) reason!: string;
+    4: }
+
+============================================================
+FILE: apps\api\src\monthly-financial-close\dto\review-monthly-close.dto.ts
+SHA256: 137014EEA28FDB277B84AA704E1341179F1429121E37419743EB1DA2A80F209C
+============================================================
+    1: import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+    2: export class ReviewMonthlyCloseDto {
+    3:   @IsString() @MinLength(5) @MaxLength(1000) reviewerNote!: string;
+    4:   @IsOptional() @IsString() @MaxLength(2000) exceptionDisposition?: string;
+    5: }
+
+============================================================
+FILE: apps\api\src\monthly-financial-close\dto\save-monthly-close.dto.ts
+SHA256: 8C5A7CA1D7A0C4585BD8109583D4A028D353116B4AA0C0AD34B86C6A5F1AE45C
+============================================================
+    1: import { IsNumber, IsObject, IsOptional, IsString, Matches, MaxLength, Min, MinLength } from 'class-validator';
+    2: import { Type } from 'class-transformer';
+    3:
+    4: export class SaveMonthlyCloseDto {
+    5:   @IsString() @Matches(/^\d{4}-(0[1-9]|1[0-2])$/) month!: string;
+    6:   @Type(() => Number) @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(0) cashCountUgx!: number;
+    7:   @Type(() => Number) @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(0) bankStatementBalanceUgx!: number;
+    8:   @Type(() => Number) @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(0) mobileMoneyBalanceUgx!: number;
+    9:   @Type(() => Number) @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(0) otherAccountBalanceUgx!: number;
+   10:   @IsObject() checklist!: Record<string, boolean>;
+   11:   @IsString() @MinLength(8) @MaxLength(2000) preparerNote!: string;
+   12:   @IsOptional() @IsString() @MaxLength(2000) varianceExplanation?: string;
+   13: }
+
+============================================================
+FILE: apps\api\src\monthly-financial-close\monthly-close-version.schema.ts
+SHA256: 026E35C1B205660A185940045DF9D0B47816C98595DCFEAAE009BC66A354542A
+============================================================
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    2: import { HydratedDocument } from 'mongoose';
+    3:
+    4: @Schema({ timestamps: true, versionKey: false })
+    5: export class MonthlyCloseVersion {
+    6:   @Prop({ required: true, index: true }) closeId!: string;
+    7:   @Prop({ required: true, index: true }) month!: string;
+    8:   @Prop({ required: true, enum: ['draft_saved', 'closed', 'reopened', 'source_changed'] }) eventType!: string;
+    9:   @Prop({ required: true }) actor!: string;
+   10:   @Prop({ required: true }) versionNumber!: number;
+   11:   @Prop({ required: true, type: Object }) snapshot!: Record<string, unknown>;
+   12:   @Prop() reason?: string;
+   13:   @Prop() sourceFingerprint?: string;
+   14: }
+   15: export type MonthlyCloseVersionDocument = HydratedDocument<MonthlyCloseVersion>;
+   16: export const MonthlyCloseVersionSchema = SchemaFactory.createForClass(MonthlyCloseVersion);
+   17: MonthlyCloseVersionSchema.index({ closeId: 1, versionNumber: -1 });
+   18: MonthlyCloseVersionSchema.index({ month: 1, createdAt: -1 });
+
+============================================================
+FILE: apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts
+SHA256: D8DC5FF1B9AC07E762DA2FBA9ECE85B59F9FA9F333A985CFD51F2B38E71819C5
+============================================================
+    1: import { Body, Controller, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
+    2: import { Roles } from '../auth/roles.decorator';
+    3: import { MonthlyFinancialCloseService } from './monthly-financial-close.service';
+    4: import { SaveMonthlyCloseDto } from './dto/save-monthly-close.dto';
+    5: import { ReviewMonthlyCloseDto } from './dto/review-monthly-close.dto';
+    6: import { ReopenMonthlyCloseDto } from './dto/reopen-monthly-close.dto';
+    7:
+    8: @Controller('monthly-financial-close')
+    9: @Roles('owner')
+   10: export class MonthlyFinancialCloseController {
+   11:   constructor(private readonly service: MonthlyFinancialCloseService) {}
+   12:
+   13:   @Get()
+   14:   dashboard(@Query('month') month?: string) { return this.service.dashboard(month); }
+   15:
+   16:   @Get('versions/:month')
+   17:   versions(@Param('month') month: string) { return this.service.versionsForMonth(month); }
+   18:
+   19:   @Post()
+   20:   saveDraft(@Body() body: SaveMonthlyCloseDto, @Req() req: any) {
+   21:     return this.service.saveDraft(body, this.actor(req));
+   22:   }
+   23:
+   24:   @Patch(':id/review')
+   25:   review(@Param('id') id: string, @Body() body: ReviewMonthlyCloseDto, @Req() req: any) {
+   26:     return this.service.review(id, body, this.actor(req));
+   27:   }
+   28:
+   29:   @Patch(':id/reopen')
+   30:   reopen(@Param('id') id: string, @Body() body: ReopenMonthlyCloseDto, @Req() req: any) {
+   31:     return this.service.reopen(id, body, this.actor(req));
+   32:   }
+   33:
+   34:   private actor(req: any): string {
+   35:     const user = req.user || {};
+   36:     return String(user.email || user.username || user.sub || 'unknown').toLowerCase();
+   37:   }
+   38: }
+
+============================================================
+FILE: apps\api\src\monthly-financial-close\monthly-financial-close.module.ts
+SHA256: 63DEF82A4B3125CA806526289D0708CD6C864A2989B03A414FAA748506ED76DC
+============================================================
+    1: import { Module } from '@nestjs/common';
+    2: import { MongooseModule } from '@nestjs/mongoose';
+    3: import { AuditModule } from '../audit/audit.module';
+    4: import { FinancialReconciliation, FinancialReconciliationSchema } from '../financial-reconciliation/financial-reconciliation.schema';
+    5: import { FinancialEscalation, FinancialEscalationSchema } from '../financial-escalations/financial-escalations.schema';
+    6: import { CapitalSpendRecord, CapitalSpendRecordSchema } from '../capital-spend-verification/capital-spend-verification.schema';
+    7: import { MonthlyFinancialClose, MonthlyFinancialCloseSchema } from './monthly-financial-close.schema';
+    8: import { MonthlyFinancialCloseController } from './monthly-financial-close.controller';
+    9: import { MonthlyFinancialCloseService } from './monthly-financial-close.service';
+   10: import { MonthlyCloseVersion, MonthlyCloseVersionSchema } from './monthly-close-version.schema';
+   11:
+   12: @Module({
+   13:   imports: [MongooseModule.forFeature([
+   14:     { name: MonthlyFinancialClose.name, schema: MonthlyFinancialCloseSchema },
+   15:     { name: MonthlyCloseVersion.name, schema: MonthlyCloseVersionSchema },
+   16:     { name: FinancialReconciliation.name, schema: FinancialReconciliationSchema },
+   17:     { name: FinancialEscalation.name, schema: FinancialEscalationSchema },
+   18:     { name: CapitalSpendRecord.name, schema: CapitalSpendRecordSchema },
+   19:   ]), AuditModule],
+   20:   controllers: [MonthlyFinancialCloseController],
+   21:   providers: [MonthlyFinancialCloseService],
+   22: })
+   23: export class MonthlyFinancialCloseModule {}
+
+============================================================
+FILE: apps\api\src\monthly-financial-close\monthly-financial-close.schema.ts
+SHA256: 0732D326A16871C1CB8526059E8835A56EB15DEEE71CB3F466DB974F4FA67EB0
+============================================================
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    2: import { HydratedDocument } from 'mongoose';
+    3:
+    4: @Schema({ timestamps: true })
+    5: export class MonthlyFinancialClose {
+    6:   @Prop({ required: true, unique: true, match: /^\d{4}-(0[1-9]|1[0-2])$/ })
+    7:   month!: string;
+    8:
+    9:   @Prop({ required: true, enum: ['draft', 'ready_for_review', 'closed', 'reopened'], default: 'draft' })
+   10:   status!: string;
+   11:
+   12:   @Prop({ required: true, min: 0 }) cashCountUgx!: number;
+   13:   @Prop({ required: true, min: 0 }) bankStatementBalanceUgx!: number;
+   14:   @Prop({ required: true, min: 0 }) mobileMoneyBalanceUgx!: number;
+   15:   @Prop({ required: true, min: 0 }) otherAccountBalanceUgx!: number;
+   16:
+   17:   @Prop({ required: true, type: Object, default: {} })
+   18:   checklist!: Record<string, boolean>;
+   19:
+   20:   @Prop({ required: true, trim: true }) preparerNote!: string;
+   21:   @Prop() varianceExplanation?: string;
+   22:   @Prop() reviewerNote?: string;
+   23:   @Prop() preparedBy!: string;
+   24:   @Prop() reviewedBy?: string;
+   25:   @Prop() reviewedAt?: Date;
+   26:   @Prop() closedAt?: Date;
+   27:   @Prop() reopenedAt?: Date;
+   28:   @Prop() reopenReason?: string;
+   29:
+   30:   @Prop({ type: Object, default: {} })
+   31:   sourceSummary!: Record<string, unknown>;
+   32:
+   33:   @Prop({ required: true, default: 1, min: 1 }) closeVersion!: number;
+   34:   @Prop() sourceFingerprint?: string;
+   35:   @Prop({ required: true, default: false }) sourceChangedAfterClose!: boolean;
+   36:   @Prop() sourceChangedDetectedAt?: Date;
+   37: }
+   38: export type MonthlyFinancialCloseDocument = HydratedDocument<MonthlyFinancialClose>;
+   39: export const MonthlyFinancialCloseSchema = SchemaFactory.createForClass(MonthlyFinancialClose);
+   40: MonthlyFinancialCloseSchema.index({ month: -1, status: 1 });
+
+============================================================
+FILE: apps\api\src\monthly-financial-close\monthly-financial-close.service.ts
+SHA256: 97A0B1391D3199E2955FB5ECC434E8B246E7AA23FCD931CCF9A35BBBA767AC09
+============================================================
+    1: import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+    2: import { createHash } from 'crypto';
+    3: import { InjectModel } from '@nestjs/mongoose';
+    4: import { Model } from 'mongoose';
+    5: import { AuditService } from '../audit/audit.service';
+    6: import { FinancialReconciliation } from '../financial-reconciliation/financial-reconciliation.schema';
+    7: import { FinancialEscalation } from '../financial-escalations/financial-escalations.schema';
+    8: import { CapitalSpendRecord } from '../capital-spend-verification/capital-spend-verification.schema';
+    9: import { MonthlyFinancialClose } from './monthly-financial-close.schema';
+   10: import { MonthlyCloseVersion } from './monthly-close-version.schema';
+   11:
+   12: const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+   13: const CHECKS = [
+   14:   'incomeExpenseReviewed', 'receiptsAndEvidenceReviewed', 'cashCountCompleted',
+   15:   'bankAndMobileMoneyChecked', 'capitalSpendReviewed', 'openIssuesAssigned',
+   16:   'backupConfirmed', 'managementReviewCompleted',
+   17: ] as const;
+   18:
+   19: @Injectable()
+   20: export class MonthlyFinancialCloseService {
+   21:   constructor(
+   22:     @InjectModel(MonthlyFinancialClose.name) private closes: Model<MonthlyFinancialClose>,
+   23:     @InjectModel(MonthlyCloseVersion.name) private versions: Model<MonthlyCloseVersion>,
+   24:     @InjectModel(FinancialReconciliation.name) private reconciliations: Model<FinancialReconciliation>,
+   25:     @InjectModel(FinancialEscalation.name) private escalations: Model<FinancialEscalation>,
+   26:     @InjectModel(CapitalSpendRecord.name) private spends: Model<CapitalSpendRecord>,
+   27:     private audit: AuditService,
+   28:   ) {}
+   29:
+   30:
+   31:   private fingerprintSnapshot(data: any): string {
+   32:     const stable = (value: any): any => {
+   33:       if (Array.isArray(value)) return value.map(stable);
+   34:       if (value && typeof value === 'object') {
+   35:         const result: any = {};
+   36:         for (const key of Object.keys(value).sort()) {
+   37:           if (key === '__v' || key === 'updatedAt' || key === 'createdAt') continue;
+   38:           result[key] = stable(value[key]);
+   39:         }
+   40:         return result;
+   41:       }
+   42:       return value instanceof Date ? value.toISOString() : value;
+   43:     };
+   44:     return createHash('sha256').update(JSON.stringify(stable(data))).digest('hex');
+   45:   }
+   46:
+   47:   private async appendVersion(record: any, actor: string, eventType: string, reason?: string) {
+   48:     await this.versions.create({
+   49:       closeId: String(record._id), month: record.month, eventType, actor,
+   50:       versionNumber: Number(record.closeVersion || 1),
+   51:       snapshot: {
+   52:         status: record.status, closeVersion: Number(record.closeVersion || 1),
+   53:         cashCountUgx: record.cashCountUgx, bankStatementBalanceUgx: record.bankStatementBalanceUgx,
+   54:         mobileMoneyBalanceUgx: record.mobileMoneyBalanceUgx, otherAccountBalanceUgx: record.otherAccountBalanceUgx,
+   55:         checklist: record.checklist, preparerNote: record.preparerNote,
+   56:         varianceExplanation: record.varianceExplanation, preparedBy: record.preparedBy,
+   57:         reviewedBy: record.reviewedBy, reviewerNote: record.reviewerNote,
+   58:         closedAt: record.closedAt, reopenedAt: record.reopenedAt, reopenReason: record.reopenReason,
+   59:         sourceSummary: record.sourceSummary, sourceFingerprint: record.sourceFingerprint,
+   60:         sourceChangedAfterClose: record.sourceChangedAfterClose,
+   61:       },
+   62:       reason, sourceFingerprint: record.sourceFingerprint,
+   63:     });
+   64:   }
+   65:
+   66:   private validateMonth(month: string) {
+   67:     if (!month || !MONTH_RE.test(month)) throw new BadRequestException('month must use YYYY-MM format');
+   68:   }
+   69:
+   70:   async dashboard(month?: string) {
+   71:     const selected = month || new Date().toISOString().slice(0, 7);
+   72:     this.validateMonth(selected);
+   73:     const [close, reconciliations, openEscalations, verifiedSpend, pendingSpend] = await Promise.all([
+   74:       this.closes.findOne({ month: selected }).lean(),
+   75:       this.reconciliations.find({ month: selected }).sort({ accountName: 1 }).limit(300).lean(),
+   76:       this.escalations.find({ month: selected, status: { $ne: 'Resolved' } }).sort({ priority: 1 }).limit(300).lean(),
+   77:       this.spends.find({ spendDate: { $regex: '^' + selected }, status: 'verified' }).limit(1000).lean(),
+   78:       this.spends.find({ spendDate: { $regex: '^' + selected }, status: 'submitted' }).limit(1000).lean(),
+   79:     ]);
+   80:     const total = (rows: any[]) => rows.reduce((sum, row) => sum + (Number(row.amountUgx) || 0), 0);
+   81:     const sourceFingerprint = this.fingerprintSnapshot({
+   82:       reconciliations, openEscalations,
+   83:       verifiedSpend: (verifiedSpend as any[]).map((x:any)=>({_id:String(x._id),amountUgx:x.amountUgx,status:x.status,evidenceReference:x.evidenceReference,spendDate:x.spendDate,proposalId:x.proposalId,correctionState:x.correctionState,reversedBySpendId:x.reversedBySpendId})),
+   84:       pendingSpend: (pendingSpend as any[]).map((x:any)=>({_id:String(x._id),amountUgx:x.amountUgx,status:x.status,evidenceReference:x.evidenceReference,spendDate:x.spendDate,proposalId:x.proposalId})),
+   85:     });
+   86:     let sourceChangedAfterClose = Boolean(close?.sourceChangedAfterClose);
+   87:     if (close?.status === 'closed' && close.sourceFingerprint && close.sourceFingerprint !== sourceFingerprint && !sourceChangedAfterClose) {
+   88:       sourceChangedAfterClose = true;
+   89:       await this.closes.updateOne({_id: close._id, status:'closed', sourceChangedAfterClose:{$ne:true}}, {$set:{sourceChangedAfterClose:true,sourceChangedDetectedAt:new Date()}});
+   90:       await this.versions.create({closeId:String(close._id),month:selected,eventType:'source_changed',actor:'system',versionNumber:Number(close.closeVersion||1),snapshot:{status:'closed',sourceChangedAfterClose:true,previousFingerprint:close.sourceFingerprint,currentFingerprint:sourceFingerprint},reason:'Current bounded source snapshot differs from the fingerprint captured at close.',sourceFingerprint});
+   91:       await this.audit.record('system','monthly_financial_period_source_changed','monthly_financial_close',String(close._id),`Financial source records changed after period ${selected} was closed`,{month:selected});
+   92:     }
+   93:     return {
+   94:       month: selected,
+   95:       generatedAt: new Date().toISOString(),
+   96:       close: close ? {...close, sourceFingerprintCurrent: sourceFingerprint, sourceChangedAfterClose} : null,
+   97:       sourceFingerprintCurrent: sourceFingerprint,
+   98:       reconciliations,
+   99:       openEscalations,
+  100:       verifiedCapitalSpendUgx: total(verifiedSpend as any[]),
+  101:       pendingCapitalSpendUgx: total(pendingSpend as any[]),
+  102:       controlSummary: {
+  103:         reconciliationCount: reconciliations.length,
+  104:         reviewedReconciliations: reconciliations.filter((r: any) => r.reviewed).length,
+  105:         unresolvedReconciliations: reconciliations.filter((r: any) => r.status !== 'Matched' || !r.reviewed).length,
+  106:         openEscalationCount: openEscalations.length,
+  107:         criticalOpenEscalationCount: openEscalations.filter((e: any) => e.priority === 'Critical').length,
+  108:         pendingSpendRecordCount: pendingSpend.length,
+  109:       },
+  110:       requiredChecklist: CHECKS,
+  111:       warnings: [
+  112:         'This is a management checklist and recorded-data snapshot, not a statutory accounting statement.',
+  113:         'Account balances are manually entered by the preparer and are not fetched from banks or mobile-money providers.',
+  114:         'A close does not certify that all transactions were recorded; completeness depends on source records and evidence.',
+  115:         'Financial records are bounded to the latest 300 reconciliations/escalations and 1,000 spend records per status.',
+  116:       ],
+  117:     };
+  118:   }
+  119:
+  120:   async saveDraft(body: any, actor: string) {
+  121:     this.validateMonth(String(body.month || ''));
+  122:     const amountFields = ['cashCountUgx', 'bankStatementBalanceUgx', 'mobileMoneyBalanceUgx', 'otherAccountBalanceUgx'];
+  123:     for (const field of amountFields) {
+  124:       const n = Number(body[field]);
+  125:       if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) throw new BadRequestException(`${field} must be a non-negative whole UGX amount`);
+  126:     }
+  127:     if (!String(body.preparerNote || '').trim()) throw new BadRequestException('preparerNote is required');
+  128:     const allowedKeys = new Set<string>(CHECKS);
+  129:     if (!body.checklist || typeof body.checklist !== 'object' || Array.isArray(body.checklist)) {
+  130:       throw new BadRequestException('checklist must be an object of boolean values');
+  131:     }
+  132:     for (const [key, value] of Object.entries(body.checklist)) {
+  133:       if (!allowedKeys.has(key)) throw new BadRequestException(`Unsupported checklist item: ${key}`);
+  134:       if (typeof value !== 'boolean') throw new BadRequestException(`Checklist item ${key} must be true or false`);
+  135:     }
+  136:     const checklist: Record<string, boolean> = {};
+  137:     for (const key of CHECKS) checklist[key] = body.checklist[key] === true;
+  138:     const existing = await this.closes.findOne({ month: body.month });
+  139:     if (existing?.status === 'closed') throw new ConflictException('This month is closed. Reopen it with a reason before editing.');
+  140:     const source = await this.dashboard(body.month);
+  141:     const payload: any = {
+  142:       month: body.month,
+  143:       status: CHECKS.every(k => checklist[k]) ? 'ready_for_review' : 'draft',
+  144:       cashCountUgx: Number(body.cashCountUgx),
+  145:       bankStatementBalanceUgx: Number(body.bankStatementBalanceUgx),
+  146:       mobileMoneyBalanceUgx: Number(body.mobileMoneyBalanceUgx),
+  147:       otherAccountBalanceUgx: Number(body.otherAccountBalanceUgx),
+  148:       checklist,
+  149:       preparerNote: String(body.preparerNote).trim(),
+  150:       varianceExplanation: String(body.varianceExplanation || '').trim(),
+  151:       preparedBy: actor,
+  152:       sourceSummary: source.controlSummary,
+  153:       sourceFingerprint: source.sourceFingerprintCurrent,
+  154:       sourceChangedAfterClose: false,
+  155:     };
+  156:     let record: any;
+  157:     if (existing) {
+  158:       existing.closeVersion = Number(existing.closeVersion || 1) + 1;
+  159:       Object.assign(existing, payload);
+  160:       existing.reviewedBy = undefined;
+  161:       existing.reviewedAt = undefined;
+  162:       existing.reviewerNote = undefined;
+  163:       record = await existing.save();
+  164:     } else {
+  165:       record = await this.closes.create(payload);
+  166:     }
+  167:     await this.appendVersion(record, actor, 'draft_saved', String(body.preparerNote).trim());
+  168:     await this.audit.record(actor, 'monthly_financial_close_draft_saved', 'monthly_financial_close', String(record._id), `Saved close checklist for ${body.month}`, { month: body.month, status: payload.status });
+  169:     return record.toObject ? record.toObject() : record;
+  170:   }
+  171:
+  172:   async review(id: string, body: any, actor: string) {
+  173:     const record: any = await this.closes.findById(id);
+  174:     if (!record) throw new NotFoundException('Monthly close record not found');
+  175:     if (record.status === 'closed') throw new ConflictException('This month is already closed; reopen with a reason before changing it.');
+  176:     if (!String(body.reviewerNote || '').trim()) throw new BadRequestException('reviewerNote is required');
+  177:     const missing = CHECKS.filter(k => record.checklist?.[k] !== true);
+  178:     if (missing.length) throw new BadRequestException(`Complete required checklist items before closing: ${missing.join(', ')}`);
+  179:     const [reconciliations, openEscalations] = await Promise.all([
+  180:       this.reconciliations.find({ month: record.month }).limit(300).lean(),
+  181:       this.escalations.find({ month: record.month, status: { $ne: 'Resolved' } }).limit(300).lean(),
+  182:     ]);
+  183:     const unresolved = reconciliations.filter((r: any) => r.status !== 'Matched' || !r.reviewed);
+  184:     const critical = openEscalations.filter((e: any) => e.priority === 'Critical');
+  185:     if ((unresolved.length || critical.length) && !String(body.exceptionDisposition || '').trim()) {
+  186:       throw new BadRequestException('There are unresolved reconciliation items or critical escalations. Record exceptionDisposition to document why the month may be closed with these issues outstanding.');
+  187:     }
+  188:     const latestSource = await this.dashboard(record.month);
+  189:     record.sourceFingerprint = latestSource.sourceFingerprintCurrent;
+  190:     record.sourceSummary = latestSource.controlSummary;
+  191:     record.sourceChangedAfterClose = false;
+  192:     record.sourceChangedDetectedAt = undefined;
+  193:     record.closeVersion = Number(record.closeVersion || 1) + 1;
+  194:     record.status = 'closed';
+  195:     record.reviewedBy = actor;
+  196:     record.reviewedAt = new Date();
+  197:     record.closedAt = new Date();
+  198:     record.reviewerNote = String(body.reviewerNote).trim();
+  199:     if (body.exceptionDisposition) record.varianceExplanation = [record.varianceExplanation, `Close exceptions: ${String(body.exceptionDisposition).trim()}`].filter(Boolean).join(' | ');
+  200:     await record.save();
+  201:     await this.appendVersion(record, actor, 'closed', String(body.reviewerNote).trim());
+  202:     await this.audit.record(actor, 'monthly_financial_period_closed', 'monthly_financial_close', String(record._id), `Closed financial period ${record.month}`, { month: record.month, unresolvedReconciliations: unresolved.length, criticalOpenEscalations: critical.length });
+  203:     return record.toObject();
+  204:   }
+  205:
+  206:   async versionsForMonth(month: string) {
+  207:     this.validateMonth(month);
+  208:     return this.versions.find({month}).sort({createdAt: 1, versionNumber: 1}).limit(500).lean();
+  209:   }
+  210:
+  211:   async reopen(id: string, body: any, actor: string) {
+  212:     const record: any = await this.closes.findById(id);
+  213:     if (!record) throw new NotFoundException('Monthly close record not found');
+  214:     if (record.status !== 'closed') throw new ConflictException('Only a closed period can be reopened.');
+  215:     const reason = String(body.reason || '').trim();
+  216:     if (reason.length < 8) throw new BadRequestException('Provide a specific reopen reason (at least 8 characters).');
+  217:     record.status = 'reopened';
+  218:     record.closeVersion = Number(record.closeVersion || 1) + 1;
+  219:     record.sourceChangedAfterClose = false;
+  220:     record.reopenedAt = new Date();
+  221:     record.reopenReason = reason;
+  222:     record.reviewerNote = [record.reviewerNote, `Reopened by ${actor}: ${reason}`].filter(Boolean).join(' | ');
+  223:     await record.save();
+  224:     await this.appendVersion(record, actor, 'reopened', reason);
+  225:     await this.audit.record(actor, 'monthly_financial_period_reopened', 'monthly_financial_close', String(record._id), `Reopened financial period ${record.month}`, { month: record.month, reason });
+  226:     return record.toObject();
+  227:   }
+  228: }
+
+========== CROSS-MODULE REFERENCES ==========
+
+--- Search: MonthlyFinancialClose ---
+apps\api\src\app.module.ts:13: import { MonthlyFinancialCloseModule } from './monthly-financial-close/monthly-financial-close.module';
+apps\api\src\app.module.ts:42: import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {HealthController} from './health.controller';import {PlantationsModule} from './plantations/plantations.module';import {HivesModule} from './hives/hives.module';import {AuthModule} from './auth/auth.module';import {InspectionsModule} from './inspections/inspections.module';import {EvidenceModule} from './evidence/evidence.module';import {AuditModule} from './audit/audit.module';import {DashboardModule} from './dashboard/dashboard.module';import {GrowthModule} from './growth/growth.module';import {HarvestModule} from './harvest/harvest.module';import {RegenerationModule} from './regeneration/regeneration.module';import {NurseryModule} from './nursery/nursery.module';import {WorkforceModule} from './workforce/workforce.module';import {CostIntelligenceModule} from './cost-intelligence/cost-intelligence.module';import {CashflowModule} from './cashflow/cashflow.module';import {InvestmentModule} from './investment/investment.module';import {RiskManagementModule} from './risk-management/risk-management.module';import {MaintenanceModule} from './maintenance/maintenance.module';import {ProcurementModule} from './procurement/procurement.module';import {InventoryControlModule} from './inventory-control/inventory-control.module';import {IntegrationWorkflowsModule} from './integration-workflows/integration-workflows.module';import {ManagementIntelligenceModule} from './management-intelligence/management-intelligence.module';import {DataIntegrityModule} from './data-integrity/data-integrity.module';import {BackupContinuityModule} from './backup-continuity/backup-continuity.module';import {PerformanceStrategyModule} from './performance-strategy/performance-strategy.module';import {PerformanceIntelligenceModule} from './performance-intelligence/performance-intelligence.module';import {AlertCenterModule} from './alert-center/alert-center.module';import {CommandCentreModule} from './command-centre/command-centre.module';import {StandardOperatingProceduresModule} from './standard-operating-procedures/standard-operating-procedures.module';@Module({imports:[CommonModule,SalesModule,InventoryModule,FieldCaptureModule,FieldWorkforceModule,ApiaryActionsModule,ApiaryIntelligenceModule,ApiaryOperationsModule,OrganizationsModule,NotificationPoliciesModule,CaseEvidenceModule, FinancialInvestigationCasesModule, MonthlyFinancialCloseModule, CapitalSpendVerificationModule, CapitalAllocationModule, ReinvestmentDecisionEngineModule, FinancialControlPerformanceModule, FinancialControlReportModule, FinancialEscalationsModule, FinancialAuditTrailModule, FinancialEvidenceModule, FinancialActionCentreModule, FinancialGovernanceModule, FinancialInvestigationModule, FinancialExceptionsModule, StatementMatchingModule, FinancialReconciliationModule,
+apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts:3: import { MonthlyFinancialCloseService } from './monthly-financial-close.service';
+apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts:10: export class MonthlyFinancialCloseController {
+apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts:11: constructor(private readonly service: MonthlyFinancialCloseService) {}
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:7: import { MonthlyFinancialClose, MonthlyFinancialCloseSchema } from './monthly-financial-close.schema';
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:8: import { MonthlyFinancialCloseController } from './monthly-financial-close.controller';
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:9: import { MonthlyFinancialCloseService } from './monthly-financial-close.service';
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:14: { name: MonthlyFinancialClose.name, schema: MonthlyFinancialCloseSchema },
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:20: controllers: [MonthlyFinancialCloseController],
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:21: providers: [MonthlyFinancialCloseService],
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:23: export class MonthlyFinancialCloseModule {}
+apps\api\src\monthly-financial-close\monthly-financial-close.schema.ts:5: export class MonthlyFinancialClose {
+apps\api\src\monthly-financial-close\monthly-financial-close.schema.ts:38: export type MonthlyFinancialCloseDocument = HydratedDocument<MonthlyFinancialClose>;
+apps\api\src\monthly-financial-close\monthly-financial-close.schema.ts:39: export const MonthlyFinancialCloseSchema = SchemaFactory.createForClass(MonthlyFinancialClose);
+apps\api\src\monthly-financial-close\monthly-financial-close.schema.ts:40: MonthlyFinancialCloseSchema.index({ month: -1, status: 1 });
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:9: import { MonthlyFinancialClose } from './monthly-financial-close.schema';
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:20: export class MonthlyFinancialCloseService {
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:22: @InjectModel(MonthlyFinancialClose.name) private closes: Model<MonthlyFinancialClose>,
+
+--- Search: MonthlyFinancialCloseModule ---
+apps\api\src\app.module.ts:13: import { MonthlyFinancialCloseModule } from './monthly-financial-close/monthly-financial-close.module';
+apps\api\src\app.module.ts:42: import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {HealthController} from './health.controller';import {PlantationsModule} from './plantations/plantations.module';import {HivesModule} from './hives/hives.module';import {AuthModule} from './auth/auth.module';import {InspectionsModule} from './inspections/inspections.module';import {EvidenceModule} from './evidence/evidence.module';import {AuditModule} from './audit/audit.module';import {DashboardModule} from './dashboard/dashboard.module';import {GrowthModule} from './growth/growth.module';import {HarvestModule} from './harvest/harvest.module';import {RegenerationModule} from './regeneration/regeneration.module';import {NurseryModule} from './nursery/nursery.module';import {WorkforceModule} from './workforce/workforce.module';import {CostIntelligenceModule} from './cost-intelligence/cost-intelligence.module';import {CashflowModule} from './cashflow/cashflow.module';import {InvestmentModule} from './investment/investment.module';import {RiskManagementModule} from './risk-management/risk-management.module';import {MaintenanceModule} from './maintenance/maintenance.module';import {ProcurementModule} from './procurement/procurement.module';import {InventoryControlModule} from './inventory-control/inventory-control.module';import {IntegrationWorkflowsModule} from './integration-workflows/integration-workflows.module';import {ManagementIntelligenceModule} from './management-intelligence/management-intelligence.module';import {DataIntegrityModule} from './data-integrity/data-integrity.module';import {BackupContinuityModule} from './backup-continuity/backup-continuity.module';import {PerformanceStrategyModule} from './performance-strategy/performance-strategy.module';import {PerformanceIntelligenceModule} from './performance-intelligence/performance-intelligence.module';import {AlertCenterModule} from './alert-center/alert-center.module';import {CommandCentreModule} from './command-centre/command-centre.module';import {StandardOperatingProceduresModule} from './standard-operating-procedures/standard-operating-procedures.module';@Module({imports:[CommonModule,SalesModule,InventoryModule,FieldCaptureModule,FieldWorkforceModule,ApiaryActionsModule,ApiaryIntelligenceModule,ApiaryOperationsModule,OrganizationsModule,NotificationPoliciesModule,CaseEvidenceModule, FinancialInvestigationCasesModule, MonthlyFinancialCloseModule, CapitalSpendVerificationModule, CapitalAllocationModule, ReinvestmentDecisionEngineModule, FinancialControlPerformanceModule, FinancialControlReportModule, FinancialEscalationsModule, FinancialAuditTrailModule, FinancialEvidenceModule, FinancialActionCentreModule, FinancialGovernanceModule, FinancialInvestigationModule, FinancialExceptionsModule, StatementMatchingModule, FinancialReconciliationModule,
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:23: export class MonthlyFinancialCloseModule {}
+
+--- Search: MonthlyClose ---
+apps\api\src\monthly-financial-close\monthly-close-version.schema.ts:5: export class MonthlyCloseVersion {
+apps\api\src\monthly-financial-close\monthly-close-version.schema.ts:15: export type MonthlyCloseVersionDocument = HydratedDocument<MonthlyCloseVersion>;
+apps\api\src\monthly-financial-close\monthly-close-version.schema.ts:16: export const MonthlyCloseVersionSchema = SchemaFactory.createForClass(MonthlyCloseVersion);
+apps\api\src\monthly-financial-close\monthly-close-version.schema.ts:17: MonthlyCloseVersionSchema.index({ closeId: 1, versionNumber: -1 });
+apps\api\src\monthly-financial-close\monthly-close-version.schema.ts:18: MonthlyCloseVersionSchema.index({ month: 1, createdAt: -1 });
+apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts:4: import { SaveMonthlyCloseDto } from './dto/save-monthly-close.dto';
+apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts:5: import { ReviewMonthlyCloseDto } from './dto/review-monthly-close.dto';
+apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts:6: import { ReopenMonthlyCloseDto } from './dto/reopen-monthly-close.dto';
+apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts:20: saveDraft(@Body() body: SaveMonthlyCloseDto, @Req() req: any) {
+apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts:25: review(@Param('id') id: string, @Body() body: ReviewMonthlyCloseDto, @Req() req: any) {
+apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts:30: reopen(@Param('id') id: string, @Body() body: ReopenMonthlyCloseDto, @Req() req: any) {
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:10: import { MonthlyCloseVersion, MonthlyCloseVersionSchema } from './monthly-close-version.schema';
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:15: { name: MonthlyCloseVersion.name, schema: MonthlyCloseVersionSchema },
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:10: import { MonthlyCloseVersion } from './monthly-close-version.schema';
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:23: @InjectModel(MonthlyCloseVersion.name) private versions: Model<MonthlyCloseVersion>,
+apps\api\src\monthly-financial-close\dto\reopen-monthly-close.dto.ts:2: export class ReopenMonthlyCloseDto {
+apps\api\src\monthly-financial-close\dto\review-monthly-close.dto.ts:2: export class ReviewMonthlyCloseDto {
+apps\api\src\monthly-financial-close\dto\save-monthly-close.dto.ts:4: export class SaveMonthlyCloseDto {
+
+--- Search: monthly-financial-close ---
+apps\api\src\app.module.ts:13: import { MonthlyFinancialCloseModule } from './monthly-financial-close/monthly-financial-close.module';
+apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts:3: import { MonthlyFinancialCloseService } from './monthly-financial-close.service';
+apps\api\src\monthly-financial-close\monthly-financial-close.controller.ts:8: @Controller('monthly-financial-close')
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:7: import { MonthlyFinancialClose, MonthlyFinancialCloseSchema } from './monthly-financial-close.schema';
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:8: import { MonthlyFinancialCloseController } from './monthly-financial-close.controller';
+apps\api\src\monthly-financial-close\monthly-financial-close.module.ts:9: import { MonthlyFinancialCloseService } from './monthly-financial-close.service';
+apps\api\src\monthly-financial-close\monthly-financial-close.service.ts:9: import { MonthlyFinancialClose } from './monthly-financial-close.schema';
+
+========== TENANT HELPER CONTRACT ==========
+
+--- apps/api/src/organizations/organization-context.ts ---
+SHA256: 61A7C8909445270D130112594C8128B583E9542BB2474F84F870D76B7BF82EA0
+    1: /**
+    2:  * Phase 86 â€” request-scoped organization context primitives.
+    3:  *
+    4:  * Security note:
+    5:  * These primitives do not themselves establish tenant isolation. They provide
+    6:  * a typed, fail-closed boundary for modules to adopt. Never trust an
+    7:  * organization ID supplied by a query string/body/header without resolving
+    8:  * the authenticated user's active membership server-side.
+    9:  */
+   10: export interface OrganizationContext {
+   11:   organizationId: string;
+   12:   userId: string;
+   13:   roles: string[];
+   14: }
+   15:
+   16: export const ORGANIZATION_CONTEXT_KEY = 'forestOS.organizationContext';
+   17:
+   18: export class OrganizationContextError extends Error {
+   19:   constructor(message = 'An active organization context is required') {
+   20:     super(message);
+   21:     this.name = 'OrganizationContextError';
+   22:   }
+   23: }
+   24:
+   25: export function requireOrganizationContext(
+   26:   context: OrganizationContext | undefined | null,
+   27: ): OrganizationContext {
+   28:   if (!context || !context.organizationId || !context.userId || !Array.isArray(context.roles)) {
+   29:     throw new OrganizationContextError();
+   30:   }
+   31:   return context;
+   32: }
+   33:
+   34: export function hasOrganizationRole(
+   35:   context: OrganizationContext,
+   36:   allowedRoles: string[],
+   37: ): boolean {
+   38:   return context.roles.some((role) => allowedRoles.includes(role));
+   39: }
+
+--- apps/api/src/organizations/organization-authorization.ts ---
+SHA256: D6B2B62EA9520E9D92834D46AD192865B72E46FAFD106C3D49AEAB7E54B9C3B3
+    1: import { ForbiddenException } from '@nestjs/common';
+    2: import {
+    3:   hasOrganizationRole,
+    4:   OrganizationContext,
+    5:   requireOrganizationContext,
+    6: } from './organization-context';
+    7:
+    8: export const FINANCE_ORGANIZATION_ROLES = [
+    9:   'owner',
+   10:   'admin',
+   11:   'finance',
+   12: ] as const;
+   13:
+   14: /**
+   15:  * Enforces finance access using the resolved active organization membership.
+   16:  * Global account roles must not be used as a substitute for tenant membership.
+   17:  */
+   18: export function requireFinanceOrganizationAccess(
+   19:   context: OrganizationContext,
+   20: ): OrganizationContext {
+   21:   const validContext = requireOrganizationContext(context);
+   22:
+   23:   if (!hasOrganizationRole(validContext, [...FINANCE_ORGANIZATION_ROLES])) {
+   24:     throw new ForbiddenException(
+   25:       'Your organization membership does not permit access to finance operations',
+   26:     );
+   27:   }
+   28:
+   29:   return validContext;
+   30: }
+
+--- apps/api/src/organizations/organization-access.service.ts ---
+SHA256: C9A6EF04370D74BC5F9E07367354D793CEBAC57FDCD895E9250718314E35488C
+    1: import {
+    2:   ForbiddenException,
+    3:   Injectable,
+    4:   NotFoundException,
+    5: } from '@nestjs/common';
+    6: import { InjectModel } from '@nestjs/mongoose';
+    7: import { Model, Types } from 'mongoose';
+    8: import { Organization, OrganizationDocument } from './organization.schema';
+    9: import {
+   10:   OrganizationMembership,
+   11:   OrganizationMembershipDocument,
+   12: } from './organization-membership.schema';
+   13: import { OrganizationContext } from './organization-context';
+   14:
+   15: @Injectable()
+   16: export class OrganizationAccessService {
+   17:   constructor(
+   18:     @InjectModel(Organization.name)
+   19:     private readonly organizations: Model<OrganizationDocument>,
+   20:     @InjectModel(OrganizationMembership.name)
+   21:     private readonly memberships: Model<OrganizationMembershipDocument>,
+   22:   ) {}
+   23:
+   24:   /**
+   25:    * Resolve a verified active organization context for a user.
+   26:    * The organization ID is only a selector: membership and organization status
+   27:    * are checked against the database on every call.
+   28:    */
+   29:   async resolveContext(userId: string, requestedOrganizationId: string): Promise<OrganizationContext> {
+   30:     if (!Types.ObjectId.isValid(userId) || !Types.ObjectId.isValid(requestedOrganizationId)) {
+   31:       throw new NotFoundException('Organization or membership not found');
+   32:     }
+   33:
+   34:     const organization = await this.organizations.findOne({
+   35:       _id: new Types.ObjectId(requestedOrganizationId),
+   36:       status: 'active',
+   37:     }).lean();
+   38:
+   39:     if (!organization) {
+   40:       throw new NotFoundException('Organization or membership not found');
+   41:     }
+   42:
+   43:     // Membership schema stores both references as strings, so query with the
+   44:     // canonical string IDs rather than BSON ObjectId values.
+   45:     const membership = await this.memberships.findOne({
+   46:       userId: String(userId),
+   47:       organizationId: String(requestedOrganizationId),
+   48:       status: 'active',
+   49:     }).lean();
+   50:
+   51:     if (!membership) {
+   52:       throw new ForbiddenException('No active membership for the selected organization');
+   53:     }
+   54:
+   55:     return {
+   56:       organizationId: String(organization._id),
+   57:       userId: String(userId),
+   58:       roles: Array.isArray((membership as any).roles)
+   59:         ? (membership as any).roles
+   60:         : (typeof (membership as any).role === 'string' && (membership as any).role
+   61:             ? [(membership as any).role]
+   62:             : []),
+   63:     };
+   64:   }
+   65:
+   66:   async listMyOrganizations(userId: string) {
+   67:     if (!Types.ObjectId.isValid(userId)) return [];
+   68:     const memberships = await this.memberships.find({
+   69:       userId: String(userId),
+   70:       status: 'active',
+   71:     }).lean();
+   72:
+   73:     const organizationIds = memberships
+   74:       .map((m: any) => String(m.organizationId))
+   75:       .filter((id: string) => Types.ObjectId.isValid(id));
+   76:     if (!organizationIds.length) return [];
+   77:
+   78:     const organizations = await this.organizations.find({
+   79:       _id: { $in: organizationIds.map((id: string) => new Types.ObjectId(id)) },
+   80:       status: 'active',
+   81:     }).lean();
+   82:
+   83:     const byId = new Map(organizations.map((o: any) => [String(o._id), o]));
+   84:     return memberships.flatMap((m: any) => {
+   85:       const org = byId.get(String(m.organizationId));
+   86:       return org ? [{
+   87:         organizationId: String(org._id),
+   88:         slug: org.slug,
+   89:         name: org.name,
+   90:         roles: Array.isArray(m.roles)
+   91:           ? m.roles
+   92:           : (typeof m.role === 'string' && m.role ? [m.role] : []),
+   93:       }] : [];
+   94:     });
+   95:   }
+   96: }
+
+========== AUDIT BOUNDARIES ==========
+No source files modified.
+No tests executed.
+No Git staging or commits.
+No database, migration or index operations.
+No unrelated working-tree files modified.
+
+[PASS] H12 source capture completed.
+Files captured: 8
+Branch: main
+HEAD: 4357f2e84a7d23c64a1adc8520c17846e05dd3b7
+Report: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\reports\ForestOS_Stage4BE-11F5-H12_MONTHLY_CLOSE_SOURCE_AUDIT_20261212_021752.txt
+**********************
+Windows PowerShell transcript end
+End time: 20261212021756
+**********************

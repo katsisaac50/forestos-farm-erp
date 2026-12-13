@@ -1,0 +1,354 @@
+﻿FORESTOS — H18-R6-R3
+INVESTMENT AND TENANT INDEX READINESS AUDIT
+Generated: 2026-12-12T03:13:38.5059642+01:00
+Repository: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity
+READ-ONLY: no source, database, index, or migration changes.
+
+==========================================================================================
+SOURCE CONTRACT INSPECTION
+==========================================================================================
+
+SOURCE: apps\api\src\investment\investment.schema.ts
+LINE COUNT: 40
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    4: @Schema({ timestamps: true })
+    6:   @Prop({ required: true, trim: true }) scenarioCode!: string;
+    7:   @Prop({ required: true, trim: true }) name!: string;
+    8:   @Prop({ required: true, enum: ['eucalyptus','beekeeping','infrastructure','working_capital','other'] }) businessLine!: string;
+    9:   @Prop({ required: true }) startDate!: string;
+   10:   @Prop({ required: true, min: 1, max: 40 }) horizonYears!: number;
+   11:   @Prop({ required: true, min: 0 }) initialInvestmentUgx!: number;
+   12:   @Prop({ required: true, min: 0 }) annualOperatingCostUgx!: number;
+   13:   @Prop({ required: true, min: 0 }) annualRevenueUgx!: number;
+   14:   @Prop({ required: true, min: 0, max: 100 }) annualRevenueGrowthPct!: number;
+   15:   @Prop({ required: true, min: 0, max: 100 }) annualCostGrowthPct!: number;
+   16:   @Prop({ required: true, min: 0, max: 100 }) discountRatePct!: number;
+   17:   @Prop({ required: true, min: 0, max: 100 }) contingencyPct!: number;
+   18:   @Prop() residualValueUgx?: number;
+   19:   @Prop() assumptions?: string;
+   20:   @Prop({ enum: ['draft','reviewed','approved','rejected'], default: 'draft' }) status!: string;
+   21:   @Prop({ required: true }) createdBy!: string;
+   24: export const InvestmentScenarioSchema = SchemaFactory.createForClass(InvestmentScenario);
+   25: InvestmentScenarioSchema.index({ scenarioCode: 1 }, { unique: true });
+   26: InvestmentScenarioSchema.index({ businessLine: 1, status: 1 });
+   28: @Schema({ timestamps: true })
+   30:   @Prop({ required: true, trim: true }) decisionCode!: string;
+   31:   @Prop({ required: true }) scenarioId!: string;
+   32:   @Prop({ required: true }) decisionDate!: string;
+   33:   @Prop({ required: true, enum: ['approved','rejected','deferred','needs_more_evidence'] }) decision!: string;
+   34:   @Prop({ required: true }) rationale!: string;
+   35:   @Prop() conditions?: string;
+   36:   @Prop({ required: true }) recordedBy!: string;
+   39: export const InvestmentDecisionSchema = SchemaFactory.createForClass(InvestmentDecision);
+   40: InvestmentDecisionSchema.index({ decisionCode: 1 }, { unique: true });
+
+SOURCE: apps\api\src\investment\investment.service.ts
+LINE COUNT: 98
+   52:     const rows: any[] = await this.scenarios.find().sort({ createdAt: -1 }).lean();
+   53:     const decisions: any[] = await this.decisions.find().sort({ decisionDate: -1 }).lean();
+   63:     const rows: any[] = await this.scenarios.find().sort({ createdAt: -1 }).lean();
+   78:     if (await this.scenarios.findOne({scenarioCode:dto.scenarioCode.trim()}).lean()) throw new BadRequestException('Scenario code already exists.');
+   79:     const row: any=await this.scenarios.create({...dto,...numeric,scenarioCode:dto.scenarioCode.trim(),residualValueUgx:dto.residualValueUgx===''||dto.residualValueUgx==null?undefined:Number(dto.residualValueUgx),createdBy:user.email});
+   85:     const row: any=await this.scenarios.findByIdAndUpdate(id,{status:dto.status},{new:true,runValidators:true}).lean();
+   91:     if (!dto.decisionCode?.trim() || !dto.scenarioId || !dto.decisionDate || !dto.decision || !dto.rationale?.trim()) throw new BadRequestException('Decision code, scenario, date, decision and rationale are required.');
+   92:     if (!await this.scenarios.findById(dto.scenarioId).lean()) throw new BadRequestException('Scenario not found.');
+   93:     if (await this.decisions.findOne({decisionCode:dto.decisionCode.trim()}).lean()) throw new BadRequestException('Decision code already exists.');
+   94:     const row: any=await this.decisions.create({...dto,decisionCode:dto.decisionCode.trim(),recordedBy:user.email});
+   95:     await this.audit.record(user.email,'created','investment_decision',String(row._id),`Recorded investment decision ${row.decisionCode}`,{scenarioId:row.scenarioId,decision:row.decision});
+
+SOURCE: apps\api\src\investment\investment.controller.ts
+LINE COUNT: 14
+
+SOURCE: apps\api\src\investment\investment.module.ts
+LINE COUNT: 16
+
+SOURCE: apps\api\src\financial-investigation-cases\financial-investigation-case.schema.ts
+LINE COUNT: 44
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    7: @Schema({ timestamps: true, versionKey: false })
+    9:   @Prop({ required: true, index: true }) organizationId!: string;
+   10:   @Prop({ required: true, unique: true, trim: true }) caseCode!: string;
+   11:   @Prop({ required: true, trim: true }) title!: string;
+   12:   @Prop({ required: true, enum: ['critical','high','review','medium','low'], default: 'review' }) severity!: string;
+   13:   @Prop({ required: true, enum: ['open','under_investigation','awaiting_evidence','resolved','closed'], default: 'open', index: true }) status!: string;
+   14:   @Prop({ required: true, trim: true }) description!: string;
+   15:   @Prop({ required: true, trim: true }) sourceType!: string;
+   16:   @Prop({ required: true, trim: true }) sourceReference!: string;
+   17:   @Prop({ required: true, trim: true }) createdBy!: string;
+   18:   @Prop({ trim: true }) assignedTo?: string;
+   19:   @Prop({ trim: true }) evidenceReference?: string;
+   20:   @Prop({ trim: true }) resolutionSummary?: string;
+   21:   @Prop({ trim: true }) closeReason?: string;
+   22:   @Prop({ required: true, default: 1, min: 1 }) recordVersion!: number;
+   23:   @Prop({ required: true, default: false }) secondReviewRequired!: boolean;
+   24:   @Prop({ trim: true }) secondReviewedBy?: string;
+   25:   @Prop() secondReviewedAt?: Date;
+   26:   @Prop({ trim: true }) lastUpdatedBy?: string;
+   30:   SchemaFactory.createForClass(FinancialInvestigationCase);
+   32: // Retain the existing global unique caseCode index pending a separately
+   34: FinancialInvestigationCaseSchema.index({
+   35:   organizationId: 1,
+   40: FinancialInvestigationCaseSchema.index({
+   41:   organizationId: 1,
+
+SOURCE: apps\api\src\financial-investigation-cases\financial-investigation-cases.service.ts
+LINE COUNT: 423
+   13:   requireOrganizationContext,
+   15: import { organizationFilter } from '../organizations/organization-scope';
+   42:     const caseQuery = this.cases.findOne(
+   43:       organizationFilter(context, { _id: id }),
+   51:     const eventQuery = this.events.find(
+   52:       organizationFilter(context, { caseId: String(record._id) }),
+   71:       { tenantId: context.organizationId, actorEmail },
+   76:       { organizationId: context.organizationId, ...metadata },
+   86:     const context = requireOrganizationContext(rawContext);
+  100:     return this.cases.find(organizationFilter(context, filter))
+  107:     const context = requireOrganizationContext(rawContext);
+  111:   async create(
+  116:     const context = requireOrganizationContext(rawContext);
+  119:     // Explicit allowlist: never accept organizationId or createdBy from the payload.
+  121:       caseCode: dto.caseCode.trim(),
+  133:       const [record] = await this.cases.create([{
+  135:         organizationId: context.organizationId,
+  145:         organizationId: context.organizationId,
+  147:         caseCode: record.caseCode,
+  156:           organizationId: context.organizationId,
+  158:           caseCode: record.caseCode,
+  166:       await this.events.create(eventRows, { session });
+  173:         `Created investigation case ${record.caseCode}`,
+  174:         { caseCode: record.caseCode, severity: record.severity },
+  188:     const context = requireOrganizationContext(rawContext);
+  192:       const record = await this.cases.findOne(
+  193:         organizationFilter(context, { _id: id }),
+  283:         await this.events.create(
+  286:             organizationId: context.organizationId,
+  288:             caseCode: record.caseCode,
+  300:         `Updated investigation case ${record.caseCode}`,
+  318:     const context = requireOrganizationContext(rawContext);
+  326:       const record = await this.cases.findOne(
+  327:         organizationFilter(context, { _id: id }),
+  344:       await this.events.create([{
+  345:         organizationId: context.organizationId,
+  347:         caseCode: record.caseCode,
+  358:         `Second review completed for case ${record.caseCode}`,
+  373:     const context = requireOrganizationContext(rawContext);
+  381:       const record = await this.cases.findOne(
+  382:         organizationFilter(context, { _id: id }),
+  399:       await this.events.create([{
+  400:         organizationId: context.organizationId,
+  402:         caseCode: record.caseCode,
+  415:         `Reopened investigation case ${record.caseCode}`,
+
+SOURCE: apps\api\src\cashflow\cashflow.schema.ts
+LINE COUNT: 118
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    4: @Schema({ timestamps: true })
+    6:   @Prop({ required: true, index: true, trim: true })
+    7:   organizationId!: string;
+    9:   @Prop({ required: true })
+   12:   @Prop({ required: true, min: 0 })
+   15:   @Prop({ required: true })
+   18:   @Prop({ required: true })
+   22: export const CashPositionSchema = SchemaFactory.createForClass(CashPosition);
+   23: CashPositionSchema.index({ organizationId: 1, asOfDate: -1, createdAt: -1 });
+   25: @Schema({ timestamps: true })
+   27:   @Prop({ required: true, index: true, trim: true })
+   28:   organizationId!: string;
+   30:   @Prop({ required: true, trim: true })
+   31:   planCode!: string;
+   33:   @Prop({ required: true, trim: true })
+   36:   @Prop({ required: true })
+   39:   @Prop({ required: true })
+   42:   @Prop({ required: true, enum: ['inflow', 'outflow', 'reserve', 'investment'] })
+   45:   @Prop({ required: true, min: 0 })
+   48:   @Prop({ required: true })
+   51:   @Prop()
+   54:   @Prop()
+   57:   @Prop({ enum: ['planned', 'committed', 'completed', 'cancelled'], default: 'planned' })
+   60:   @Prop({ required: true })
+   64: export const CashflowPlanSchema = SchemaFactory.createForClass(CashflowPlan);
+   67: CashflowPlanSchema.index({ planCode: 1 }, { unique: true });
+   68: CashflowPlanSchema.index({ organizationId: 1, planCode: 1 }, { unique: true });
+   69: CashflowPlanSchema.index({ organizationId: 1, periodStart: 1, periodEnd: 1, status: 1 });
+   71: @Schema({ timestamps: true })
+   73:   @Prop({ required: true, index: true, trim: true })
+   74:   organizationId!: string;
+   76:   @Prop({ required: true, trim: true })
+   77:   decisionCode!: string;
+   79:   @Prop({ required: true })
+   82:   @Prop({ required: true })
+   85:   @Prop({
+   91:   @Prop({ required: true, min: 0 })
+   94:   @Prop({ required: true, min: 0 })
+   97:   @Prop({ required: true, min: 0 })
+  100:   @Prop({ required: true, min: 0 })
+  103:   @Prop({ required: true })
+  106:   @Prop({ enum: ['draft', 'approved', 'rejected', 'executed'], default: 'draft' })
+  109:   @Prop({ required: true })
+  113: export const CapitalDecisionSchema = SchemaFactory.createForClass(CapitalDecision);
+  116: CapitalDecisionSchema.index({ decisionCode: 1 }, { unique: true });
+  117: CapitalDecisionSchema.index({ organizationId: 1, decisionCode: 1 }, { unique: true });
+  118: CapitalDecisionSchema.index({ organizationId: 1, decisionDate: -1, createdAt: -1 });
+
+SOURCE: apps\api\src\financial-reconciliation\financial-reconciliation.schema.ts
+LINE COUNT: 40
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    3: @Schema({ timestamps: true })
+    5:   @Prop({ required: true, index: true, trim: true }) organizationId!: string;
+    6:   @Prop({ required: true, trim: true }) accountName!: string;
+    7:   @Prop({ required: true, enum: ['Cash', 'Bank', 'Mobile money', 'Other'] }) accountType!: string;
+    8:   @Prop({ required: true, match: /^\d{4}-(0[1-9]|1[0-2])$/ }) month!: string;
+    9:   @Prop({ required: true, min: 0 }) openingBalanceUgx!: number;
+   10:   @Prop({ required: true, min: 0 }) statementClosingBalanceUgx!: number;
+   11:   @Prop({ required: true, min: 0 }) statementIncomeUgx!: number;
+   12:   @Prop({ required: true, min: 0 }) statementExpenseUgx!: number;
+   13:   @Prop({ required: true, min: 0 }) ledgerIncomeUgx!: number;
+   14:   @Prop({ required: true, min: 0 }) ledgerExpenseUgx!: number;
+   15:   @Prop({ required: true }) expectedClosingBalanceUgx!: number;
+   16:   @Prop({ required: true }) closingDifferenceUgx!: number;
+   17:   @Prop({ required: true, enum: ['Matched', 'Difference found', 'Needs review'] }) status!: string;
+   18:   @Prop({ required: true }) preparedBy!: string;
+   19:   @Prop() notes?: string;
+   20:   @Prop({ default: false }) reviewed!: boolean;
+   21:   @Prop() reviewedBy?: string;
+   22:   @Prop() reviewedAt?: Date;
+   26:   SchemaFactory.createForClass(FinancialReconciliation);
+   29: FinancialReconciliationSchema.index(
+   30:   { accountName: 1, month: 1 },
+   31:   { unique: true },
+   35: FinancialReconciliationSchema.index({
+   36:   organizationId: 1,
+   37:   month: -1,
+   38:   accountName: 1,
+   40: FinancialReconciliationSchema.index({ month: -1, createdAt: -1 });
+
+SOURCE: apps\api\src\finance\finance.schema.ts
+LINE COUNT: 25
+    1: import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+    3: @Schema({ timestamps: true })
+    5:   @Prop({ required: true, trim: true }) transactionId!: string;
+    6:   @Prop({ required: true, index: true }) organizationId!: string;
+    7:   @Prop({ required: true }) createdBy!: string;
+    8:   @Prop({ required: true }) date!: Date;
+    9:   @Prop({ required: true, enum: ['Income', 'Expense', 'Transfer'] }) direction!: string;
+   10:   @Prop({ required: true, enum: ['Forestry', 'Beekeeping', 'Shared/Admin'] }) businessLine!: string;
+   11:   @Prop({ required: true, trim: true }) category!: string;
+   12:   @Prop({ required: true, trim: true }) description!: string;
+   13:   @Prop({ required: true, min: 0 }) amountUgx!: number;
+   14:   @Prop({ enum: ['Cash', 'Mobile money', 'Bank', 'Other'], default: 'Cash' }) paymentMethod!: string;
+   15:   @Prop() counterparty?: string;
+   16:   @Prop() receiptReference?: string;
+   17:   @Prop({ default: false }) reconciled!: boolean;
+   18:   @Prop() notes?: string;
+   21: export const FinanceTransactionSchema = SchemaFactory.createForClass(FinanceTransaction);
+   23: FinanceTransactionSchema.index({ organizationId: 1, transactionId: 1 }, { unique: true });
+   25: FinanceTransactionSchema.index({ organizationId: 1, date: -1 });
+
+==========================================================================================
+DATABASE AUDIT OUTPUT
+==========================================================================================
+DATABASE CONNECTION: SUCCESS
+DATABASE NAME: forestos
+No insert, update, delete, drop, createIndex, or migration command is used.
+
+================================================================================
+COLLECTION: cashflowplans
+================================================================================
+DOCUMENT COUNT: 0
+INDEX COUNT: 6
+DEPLOYED INDEXES:
+{"name":"_id_","key":{"_id":1},"unique":false,"sparse":false,"partialFilterExpression":null}
+{"name":"planCode_1","key":{"planCode":1},"unique":true,"sparse":false,"partialFilterExpression":null}
+{"name":"periodStart_1_periodEnd_1_status_1","key":{"periodStart":1,"periodEnd":1,"status":1},"unique":false,"sparse":false,"partialFilterExpression":null}
+{"name":"organizationId_1","key":{"organizationId":1},"unique":false,"sparse":false,"partialFilterExpression":null}
+{"name":"organizationId_1_planCode_1","key":{"organizationId":1,"planCode":1},"unique":true,"sparse":false,"partialFilterExpression":null}
+{"name":"organizationId_1_periodStart_1_periodEnd_1_status_1","key":{"organizationId":1,"periodStart":1,"periodEnd":1,"status":1},"unique":false,"sparse":false,"partialFilterExpression":null}
+ORGANIZATION DISTRIBUTION: no documents to inspect.
+
+================================================================================
+COLLECTION: capitaldecisions
+================================================================================
+DOCUMENT COUNT: 0
+INDEX COUNT: 5
+DEPLOYED INDEXES:
+{"name":"_id_","key":{"_id":1},"unique":false,"sparse":false,"partialFilterExpression":null}
+{"name":"decisionCode_1","key":{"decisionCode":1},"unique":true,"sparse":false,"partialFilterExpression":null}
+{"name":"organizationId_1","key":{"organizationId":1},"unique":false,"sparse":false,"partialFilterExpression":null}
+{"name":"organizationId_1_decisionCode_1","key":{"organizationId":1,"decisionCode":1},"unique":true,"sparse":false,"partialFilterExpression":null}
+{"name":"organizationId_1_decisionDate_-1_createdAt_-1","key":{"organizationId":1,"decisionDate":-1,"createdAt":-1},"unique":false,"sparse":false,"partialFilterExpression":null}
+ORGANIZATION DISTRIBUTION: no documents to inspect.
+
+================================================================================
+COLLECTION: financialreconciliations
+================================================================================
+DOCUMENT COUNT: 0
+INDEX COUNT: 5
+DEPLOYED INDEXES:
+{"name":"_id_","key":{"_id":1},"unique":false,"sparse":false,"partialFilterExpression":null}
+{"name":"accountName_1_month_1","key":{"accountName":1,"month":1},"unique":true,"sparse":false,"partialFilterExpression":null}
+{"name":"month_-1_createdAt_-1","key":{"month":-1,"createdAt":-1},"unique":false,"sparse":false,"partialFilterExpression":null}
+{"name":"organizationId_1","key":{"organizationId":1},"unique":false,"sparse":false,"partialFilterExpression":null}
+{"name":"organizationId_1_month_-1_accountName_1","key":{"organizationId":1,"month":-1,"accountName":1},"unique":false,"sparse":false,"partialFilterExpression":null}
+ORGANIZATION DISTRIBUTION: no documents to inspect.
+
+================================================================================
+COLLECTION: financialinvestigationcases
+================================================================================
+DOCUMENT COUNT: 0
+INDEX COUNT: 8
+DEPLOYED INDEXES:
+{"name":"_id_","key":{"_id":1},"unique":false,"sparse":false,"partialFilterExpression":null}
+{"name":"caseCode_1","key":{"caseCode":1},"unique":true,"sparse":false,"partialFilterExpression":null}
+{"name":"status_1","key":{"status":1},"unique":false,"sparse":false,"partialFilterExpression":null}
+{"name":"status_1_severity_1_updatedAt_-1","key":{"status":1,"severity":1,"updatedAt":-1},"unique":false,"sparse":false,"partialFilterExpression":null}
+{"name":"sourceType_1_sourceReference_1","key":{"sourceType":1,"sourceReference":1},"unique":false,"sparse":false,"partialFilterExpression":null}
+{"name":"organizationId_1","key":{"organizationId":1},"unique":false,"sparse":false,"partialFilterExpression":null}
+{"name":"organizationId_1_status_1_severity_1_updatedAt_-1","key":{"organizationId":1,"status":1,"severity":1,"updatedAt":-1},"unique":false,"sparse":false,"partialFilterExpression":null}
+{"name":"organizationId_1_sourceType_1_sourceReference_1","key":{"organizationId":1,"sourceType":1,"sourceReference":1},"unique":false,"sparse":false,"partialFilterExpression":null}
+ORGANIZATION DISTRIBUTION: no documents to inspect.
+
+================================================================================
+COLLECTION: investmentdecisions
+================================================================================
+DOCUMENT COUNT: 0
+INDEX COUNT: 2
+DEPLOYED INDEXES:
+{"name":"_id_","key":{"_id":1},"unique":false,"sparse":false,"partialFilterExpression":null}
+{"name":"decisionCode_1","key":{"decisionCode":1},"unique":true,"sparse":false,"partialFilterExpression":null}
+ORGANIZATION DISTRIBUTION: no documents to inspect.
+
+================================================================================
+COLLECTION: investmentscenarios
+================================================================================
+DOCUMENT COUNT: 0
+INDEX COUNT: 3
+DEPLOYED INDEXES:
+{"name":"_id_","key":{"_id":1},"unique":false,"sparse":false,"partialFilterExpression":null}
+{"name":"scenarioCode_1","key":{"scenarioCode":1},"unique":true,"sparse":false,"partialFilterExpression":null}
+{"name":"businessLine_1_status_1","key":{"businessLine":1,"status":1},"unique":false,"sparse":false,"partialFilterExpression":null}
+ORGANIZATION DISTRIBUTION: no documents to inspect.
+
+================================================================================
+COLLECTION: financetransactions
+================================================================================
+DOCUMENT COUNT: 3
+INDEX COUNT: 5
+DEPLOYED INDEXES:
+{"name":"_id_","key":{"_id":1},"unique":false,"sparse":false,"partialFilterExpression":null}
+{"name":"transactionId_1","key":{"transactionId":1},"unique":true,"sparse":false,"partialFilterExpression":null}
+{"name":"organizationId_1","key":{"organizationId":1},"unique":false,"sparse":false,"partialFilterExpression":null}
+{"name":"organizationId_1_transactionId_1","key":{"organizationId":1,"transactionId":1},"unique":true,"sparse":false,"partialFilterExpression":null}
+{"name":"organizationId_1_date_-1","key":{"organizationId":1,"date":-1},"unique":false,"sparse":false,"partialFilterExpression":null}
+ORGANIZATION DISTRIBUTION (maximum 100 groups):
+{"organizationId":"6aec29f09b731c98872ca3d6","count":3}
+MISSING / NULL / EMPTY organizationId COUNT: 0
+
+DATABASE AUDIT COMPLETE.
+No database writes or index changes performed.
+
+FINAL SAFETY STATEMENT
+Source files modified: NONE
+Database documents modified: NONE
+Database indexes modified: NONE
+Migrations executed: NONE
+Connection string written to report: NO

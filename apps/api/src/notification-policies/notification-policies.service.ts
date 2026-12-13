@@ -1,6 +1,8 @@
 import {BadRequestException,ConflictException,Injectable,NotFoundException} from '@nestjs/common';
 import {InjectModel} from '@nestjs/mongoose';
 import {Model} from 'mongoose';
+import {OrganizationContext,requireOrganizationContext} from '../organizations/organization-context';
+import {organizationFilter} from '../organizations/organization-scope';
 import {NotificationPolicy} from './notification-policy.schema';
 import {NotificationPolicyEvent} from './notification-policy-event.schema';
 import {EvidenceRecoveryIncident} from '../case-evidence/evidence-recovery-incident.schema';
@@ -69,10 +71,11 @@ export class NotificationPoliciesService {
   return this.events.find({policyKey:key}).sort({createdAt:-1}).limit(n).lean();
  }
 
- async evaluate(actor='system:policy-evaluator',dryRun=true){
+ async evaluate(rawContext:OrganizationContext,actor='system:policy-evaluator',dryRun=true){
+   const context=requireOrganizationContext(rawContext);
   const policies:any[]=await this.policies.find({enabled:true}).sort({severity:1,policyKey:1}).lean();
   const now=new Date();
-  const openIncidents:any[]=await this.incidents.find({status:{$ne:'closed'}}).sort({dueDate:1,updatedAt:1}).limit(2000).lean();
+  const openIncidents:any[]=await this.incidents.find(organizationFilter(context,{status:{$ne:'closed'}})).sort({dueDate:1,updatedAt:1}).limit(2000).lean();
   const results:any[]=[];
   for(const incident of openIncidents){
    const due=incident.dueDate?new Date(incident.dueDate):null;

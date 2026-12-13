@@ -1,0 +1,336 @@
+WAVE 1 - STAGE 17 UPSTREAM DEPENDENCY REVIEW
+Generated: 2026-12-04T18:15:34.2746626+01:00
+
+
+====================================================================================================
+FILE: src\cashflow\cashflow.controller.ts
+SHA256: 173EF8B8DE7ED886318F5690A3D408B63A524DF7D7B89E54F408958C9DD7962C
+====================================================================================================
+import { Body, Controller, Get, Post, Req } from '@nestjs/common';
+import { Roles } from '../auth/roles.decorator';
+import { CashflowService } from './cashflow.service';
+
+@Roles('owner')
+@Controller('cashflow')
+export class CashflowController {
+  constructor(private service: CashflowService) {}
+  @Get('dashboard') dashboard() { return this.service.dashboard(); }
+  @Get('positions') positions() { return this.service.listPositions(); }
+  @Post('positions') createPosition(@Body() body: any, @Req() req: any) { return this.service.createPosition(body, req.user); }
+  @Get('plans') plans() { return this.service.listPlans(); }
+  @Post('plans') createPlan(@Body() body: any, @Req() req: any) { return this.service.createPlan(body, req.user); }
+  @Get('decisions') decisions() { return this.service.listDecisions(); }
+  @Post('decisions') createDecision(@Body() body: any, @Req() req: any) { return this.service.createDecision(body, req.user); }
+}
+
+
+====================================================================================================
+FILE: src\cashflow\cashflow.module.ts
+SHA256: 3B3CD6A38E6D57AC07F6E9968703D5E972501334A74B108BF283B64F7FE7ADD5
+====================================================================================================
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { AuditModule } from '../audit/audit.module';
+import { CashflowController } from './cashflow.controller';
+import { CashflowService } from './cashflow.service';
+import { CashPosition, CashPositionSchema, CashflowPlan, CashflowPlanSchema, CapitalDecision, CapitalDecisionSchema } from './cashflow.schema';
+
+@Module({
+  imports: [MongooseModule.forFeature([
+    { name: CashPosition.name, schema: CashPositionSchema },
+    { name: CashflowPlan.name, schema: CashflowPlanSchema },
+    { name: CapitalDecision.name, schema: CapitalDecisionSchema },
+  ]), AuditModule],
+  controllers: [CashflowController],
+  providers: [CashflowService],
+})
+export class CashflowModule {}
+
+
+====================================================================================================
+FILE: src\cashflow\cashflow.schema.ts
+SHA256: 354284F2395B8C3B3C9AB1F971A3725C969ED92F5AB54BE5EFB7A2BCA106C3E2
+====================================================================================================
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
+
+@Schema({ timestamps: true })
+export class CashPosition {
+  @Prop({ required: true }) asOfDate!: string;
+  @Prop({ required: true, min: 0 }) openingCashUgx!: number;
+  @Prop({ required: true }) note!: string;
+  @Prop({ required: true }) recordedBy!: string;
+}
+export type CashPositionDocument = HydratedDocument<CashPosition>;
+export const CashPositionSchema = SchemaFactory.createForClass(CashPosition);
+CashPositionSchema.index({ asOfDate: -1 });
+
+@Schema({ timestamps: true })
+export class CashflowPlan {
+  @Prop({ required: true, trim: true }) planCode!: string;
+  @Prop({ required: true, trim: true }) title!: string;
+  @Prop({ required: true }) periodStart!: string;
+  @Prop({ required: true }) periodEnd!: string;
+  @Prop({ required: true, enum: ['inflow','outflow','reserve','investment'] }) category!: string;
+  @Prop({ required: true, min: 0 }) plannedAmountUgx!: number;
+  @Prop({ required: true }) confidence!: string;
+  @Prop() relatedBusinessLine?: string;
+  @Prop() note?: string;
+  @Prop({ enum: ['planned','committed','completed','cancelled'], default: 'planned' }) status!: string;
+  @Prop({ required: true }) createdBy!: string;
+}
+export type CashflowPlanDocument = HydratedDocument<CashflowPlan>;
+export const CashflowPlanSchema = SchemaFactory.createForClass(CashflowPlan);
+CashflowPlanSchema.index({ planCode: 1 }, { unique: true });
+CashflowPlanSchema.index({ periodStart: 1, periodEnd: 1, status: 1 });
+
+@Schema({ timestamps: true })
+export class CapitalDecision {
+  @Prop({ required: true, trim: true }) decisionCode!: string;
+  @Prop({ required: true }) decisionDate!: string;
+  @Prop({ required: true }) purpose!: string;
+  @Prop({ required: true, enum: ['eucalyptus','beekeeping','infrastructure','working_capital','reserve','other'] }) destination!: string;
+  @Prop({ required: true, min: 0 }) proposedAmountUgx!: number;
+  @Prop({ required: true, min: 0 }) protectedReserveUgx!: number;
+  @Prop({ required: true, min: 0 }) cashAvailableUgx!: number;
+  @Prop({ required: true, min: 0 }) otherCommittedUgx!: number;
+  @Prop({ required: true }) rationale!: string;
+  @Prop({ enum: ['draft','approved','rejected','executed'], default: 'draft' }) status!: string;
+  @Prop({ required: true }) recordedBy!: string;
+}
+export type CapitalDecisionDocument = HydratedDocument<CapitalDecision>;
+export const CapitalDecisionSchema = SchemaFactory.createForClass(CapitalDecision);
+CapitalDecisionSchema.index({ decisionCode: 1 }, { unique: true });
+
+
+====================================================================================================
+FILE: src\cashflow\cashflow.service.ts
+SHA256: B3BFAAEFA883CB0B5D1FF0E4C119FDAD267D3E548EE9584CCF8AADE3B108752D
+====================================================================================================
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { AuditService } from '../audit/audit.service';
+import { CashPosition, CashflowPlan, CapitalDecision } from './cashflow.schema';
+
+@Injectable()
+export class CashflowService {
+  constructor(
+    @InjectModel(CashPosition.name) private positions: Model<CashPosition>,
+    @InjectModel(CashflowPlan.name) private plans: Model<CashflowPlan>,
+    @InjectModel(CapitalDecision.name) private decisions: Model<CapitalDecision>,
+    private audit: AuditService,
+  ) {}
+
+  async dashboard() {
+    const [positions, plans, decisions] = await Promise.all([
+      this.positions.find().sort({ asOfDate: -1, createdAt: -1 }).limit(1).lean(),
+      this.plans.find().sort({ periodStart: 1 }).lean(),
+      this.decisions.find().sort({ decisionDate: -1 }).lean(),
+    ]);
+    const latest = positions[0] as any;
+    const plannedInflowsUgx = (plans as any[]).filter(p => p.category === 'inflow' && !['cancelled','completed'].includes(p.status)).reduce((s,p)=>s+Number(p.plannedAmountUgx||0),0);
+    const plannedOutflowsUgx = (plans as any[]).filter(p => p.category === 'outflow' && !['cancelled','completed'].includes(p.status)).reduce((s,p)=>s+Number(p.plannedAmountUgx||0),0);
+    const plannedReservesUgx = (plans as any[]).filter(p => p.category === 'reserve' && !['cancelled','completed'].includes(p.status)).reduce((s,p)=>s+Number(p.plannedAmountUgx||0),0);
+    const plannedInvestmentsUgx = (plans as any[]).filter(p => p.category === 'investment' && !['cancelled','completed'].includes(p.status)).reduce((s,p)=>s+Number(p.plannedAmountUgx||0),0);
+    const netPlannedMovementUgx = plannedInflowsUgx - plannedOutflowsUgx - plannedReservesUgx - plannedInvestmentsUgx;
+    const draftDecisions = (decisions as any[]).filter(d => ['draft','approved'].includes(d.status));
+    return {
+      latestCashPosition: latest || null,
+      plans,
+      decisions,
+      totals: { plannedInflowsUgx, plannedOutflowsUgx, plannedReservesUgx, plannedInvestmentsUgx, netPlannedMovementUgx },
+      capitalDecisionSummary: {
+        draftOrApprovedCount: draftDecisions.length,
+        proposedAmountUgx: draftDecisions.reduce((s,d)=>s+Number(d.proposedAmountUgx||0),0),
+      },
+      warning: latest ? 'The cash position is a manually entered snapshot, not a live bank balance. Reconcile all accounts and pending transactions before relying on it.' : 'No opening cash position recorded. Forecasts are planning scenarios only and must not be treated as available cash.',
+    };
+  }
+
+  async listPositions() { return this.positions.find().sort({ asOfDate: -1, createdAt: -1 }).lean(); }
+  async createPosition(dto: any, user: any) {
+    if (!dto.asOfDate || !dto.note?.trim()) throw new BadRequestException('As-of date and reconciliation note are required.');
+    const amount = Number(dto.openingCashUgx);
+    if (!Number.isFinite(amount) || amount < 0) throw new BadRequestException('Cash position must be a valid non-negative amount.');
+    const row: any = await this.positions.create({ ...dto, openingCashUgx: amount, recordedBy: user.email });
+    await this.audit.record(user.email, 'created', 'cash_position', String(row._id), `Recorded cash position as of ${row.asOfDate}: UGX ${amount}`);
+    return row;
+  }
+  async listPlans() { return this.plans.find().sort({ periodStart: 1 }).lean(); }
+  async createPlan(dto: any, user: any) {
+    if (!dto.planCode?.trim() || !dto.title?.trim() || !dto.periodStart || !dto.periodEnd || !dto.category) throw new BadRequestException('Plan code, title, dates and category are required.');
+    if (dto.periodEnd < dto.periodStart) throw new BadRequestException('Period end must be on or after period start.');
+    const amount = Number(dto.plannedAmountUgx);
+    if (!Number.isFinite(amount) || amount < 0) throw new BadRequestException('Planned amount must be a valid non-negative UGX amount.');
+    if (await this.plans.findOne({ planCode: dto.planCode.trim() }).lean()) throw new BadRequestException('Plan code already exists.');
+    const row: any = await this.plans.create({ ...dto, planCode: dto.planCode.trim(), plannedAmountUgx: amount, createdBy: user.email });
+    await this.audit.record(user.email, 'created', 'cashflow_plan', String(row._id), `Created cash flow plan ${row.planCode}`);
+    return row;
+  }
+  async listDecisions() { return this.decisions.find().sort({ decisionDate: -1 }).lean(); }
+  async createDecision(dto: any, user: any) {
+    if (!dto.decisionCode?.trim() || !dto.decisionDate || !dto.purpose?.trim() || !dto.destination || !dto.rationale?.trim()) throw new BadRequestException('Decision code, date, purpose, destination and rationale are required.');
+    const fields = ['proposedAmountUgx','protectedReserveUgx','cashAvailableUgx','otherCommittedUgx'];
+    const amounts: any = {};
+    for (const f of fields) {
+      const n = Number(dto[f]);
+      if (!Number.isFinite(n) || n < 0) throw new BadRequestException(`${f} must be a valid non-negative amount.`);
+      amounts[f] = n;
+    }
+    if (await this.decisions.findOne({ decisionCode: dto.decisionCode.trim() }).lean()) throw new BadRequestException('Decision code already exists.');
+    const investable = Math.max(0, amounts.cashAvailableUgx - amounts.protectedReserveUgx - amounts.otherCommittedUgx);
+    const row: any = await this.decisions.create({ ...dto, ...amounts, decisionCode: dto.decisionCode.trim(), status: dto.status || 'draft', recordedBy: user.email });
+    await this.audit.record(user.email, 'created', 'capital_decision', String(row._id), `Created capital allocation decision ${row.decisionCode}`, { investableCashAtEntryUgx: investable, proposedAmountUgx: amounts.proposedAmountUgx });
+    return { ...row.toObject(), investableCashAtEntryUgx: investable, withinEnteredCashLimit: amounts.proposedAmountUgx <= investable };
+  }
+}
+
+
+====================================================================================================
+FILE: src\financial-evidence\create-evidence.dto.ts
+SHA256: 6BBDE90C0DA7FF245A6A82919B8DB63B73B074C212BBE0D7D549F8FC65279332
+====================================================================================================
+import { IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+export class CreateEvidenceDto {
+ @IsString() @MinLength(7) @MaxLength(7) month: string;
+ @IsIn(['Receipt','Invoice','Bank statement','Photo','Email','Approval','Reconciliation','Other']) evidenceType: string;
+ @IsString() @MinLength(2) @MaxLength(160) title: string;
+ @IsString() @MinLength(2) @MaxLength(2000) description: string;
+ @IsString() @MinLength(2) @MaxLength(500) reference: string;
+ @IsOptional() @IsString() @MaxLength(80) sourceActionId?: string;
+}
+
+
+====================================================================================================
+FILE: src\financial-evidence\financial-evidence.controller.ts
+SHA256: DE9C7E7BCFB712D3D2AFA9AD9986CC7187FDF9870F48965AC41AECF39F18EFA0
+====================================================================================================
+import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { Roles } from '../auth/roles.decorator';
+import { FinancialEvidenceService } from './financial-evidence.service';
+import { CreateEvidenceDto } from './create-evidence.dto';
+import { ReviewEvidenceDto } from './review-evidence.dto';
+@Controller('financial-evidence')
+@Roles('owner')
+export class FinancialEvidenceController {
+ constructor(private readonly service: FinancialEvidenceService) {}
+ @Get() list(@Query('month') month?: string, @Query('status') status?: string) { return this.service.list(month, status); }
+ @Post() create(@Body() dto: CreateEvidenceDto) { return this.service.create(dto); }
+ @Patch(':evidenceId/review') review(@Param('evidenceId') id: string, @Body() dto: ReviewEvidenceDto) { return this.service.review(id, dto); }
+}
+
+
+====================================================================================================
+FILE: src\financial-evidence\financial-evidence.module.ts
+SHA256: 0BB510B2188AF69D38361C69F888CB03EC44E64FC37DEE9165CE7EDD99A11792
+====================================================================================================
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { FinancialEvidenceController } from './financial-evidence.controller';
+import { FinancialEvidenceService } from './financial-evidence.service';
+import { FinancialEvidence, FinancialEvidenceSchema } from './financial-evidence.schema';
+import { FinancialAction, FinancialActionSchema } from '../financial-action-centre/financial-action.schema';
+@Module({ imports: [MongooseModule.forFeature([
+ { name: FinancialEvidence.name, schema: FinancialEvidenceSchema },
+ { name: FinancialAction.name, schema: FinancialActionSchema },
+])], controllers: [FinancialEvidenceController], providers: [FinancialEvidenceService] })
+export class FinancialEvidenceModule {}
+
+
+====================================================================================================
+FILE: src\financial-evidence\financial-evidence.schema.ts
+SHA256: B1F8FF5A6FFAD3D285A0FE0E20341C59D4145ACD8F170F87AD226E51247C2217
+====================================================================================================
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
+export type FinancialEvidenceDocument = HydratedDocument<FinancialEvidence>;
+@Schema({ timestamps: true })
+export class FinancialEvidence {
+ @Prop({ required: true, unique: true, index: true }) evidenceId: string;
+ @Prop({ required: true, index: true }) month: string;
+ @Prop({ required: true, enum: ['Receipt','Invoice','Bank statement','Photo','Email','Approval','Reconciliation','Other'] }) evidenceType: string;
+ @Prop({ required: true }) title: string;
+ @Prop({ required: true }) description: string;
+ @Prop({ required: true }) reference: string;
+ @Prop() sourceActionId?: string;
+ @Prop({ required: true, enum: ['Pending review','Accepted','Rejected','Needs more information'], default: 'Pending review', index: true }) reviewStatus: string;
+ @Prop() reviewNote?: string;
+ @Prop() reviewedBy?: string;
+ @Prop() reviewedAt?: Date;
+ @Prop({ type: [Object], default: [] }) history: Array<Record<string, unknown>>;
+}
+export const FinancialEvidenceSchema = SchemaFactory.createForClass(FinancialEvidence);
+
+
+====================================================================================================
+FILE: src\financial-evidence\financial-evidence.service.ts
+SHA256: A2B4EA29A316C415F43D9B0D7A60B5906525C410ABB3B20C42C016FEF17FE17D
+====================================================================================================
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { randomUUID } from 'crypto';
+import { Model } from 'mongoose';
+import { FinancialAction } from '../financial-action-centre/financial-action.schema';
+import { FinancialEvidence } from './financial-evidence.schema';
+import { CreateEvidenceDto } from './create-evidence.dto';
+import { ReviewEvidenceDto } from './review-evidence.dto';
+@Injectable()
+export class FinancialEvidenceService {
+ constructor(
+  @InjectModel(FinancialEvidence.name) private readonly evidence: Model<FinancialEvidence>,
+  @InjectModel(FinancialAction.name) private readonly actions: Model<FinancialAction>,
+ ) {}
+ async list(requestedMonth?: string, status?: string) {
+  const month = requestedMonth || new Date().toISOString().slice(0,7);
+  this.validateMonth(month);
+  const query: Record<string, any> = { month };
+  if (status) {
+   if (!['Pending review','Accepted','Rejected','Needs more information'].includes(status)) throw new BadRequestException('Invalid evidence review status');
+   query.reviewStatus = status;
+  }
+  return this.evidence.find(query).sort({ reviewStatus: 1, createdAt: -1 }).limit(1000).lean();
+ }
+ async create(dto: CreateEvidenceDto) {
+  this.validateMonth(dto.month);
+  if (dto.sourceActionId && !(await this.actions.exists({ actionId: dto.sourceActionId }))) throw new BadRequestException('sourceActionId must refer to an existing corrective action');
+  const evidenceId = `EVD-${randomUUID()}`;
+  const doc = new this.evidence({ ...dto, evidenceId, reviewStatus: 'Pending review',
+   history: [{ at: new Date(), event: 'Evidence reference registered', status: 'Pending review' }] });
+  await doc.save();
+  return doc;
+ }
+ async review(evidenceId: string, dto: ReviewEvidenceDto) {
+  const doc = await this.evidence.findOne({ evidenceId });
+  if (!doc) throw new NotFoundException('Evidence record not found');
+  const previous = doc.reviewStatus;
+  doc.reviewStatus = dto.reviewStatus;
+  doc.reviewNote = dto.reviewNote.trim();
+  doc.reviewedBy = 'owner';
+  doc.reviewedAt = new Date();
+  doc.history.push({ at: new Date(), event: 'Evidence reviewed', from: previous, to: dto.reviewStatus, note: dto.reviewNote.trim() });
+  await doc.save();
+  return doc;
+ }
+ private validateMonth(month: string) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new BadRequestException('month must use YYYY-MM format');
+ }
+}
+
+
+====================================================================================================
+FILE: src\financial-evidence\review-evidence.dto.ts
+SHA256: E3CFAA0B5DEEA06169D18CF5BDBF8AFA306C8E8A95846F163E05332ABEC700C9
+====================================================================================================
+import { IsIn, IsString, MaxLength, MinLength } from 'class-validator';
+export class ReviewEvidenceDto {
+ @IsIn(['Accepted','Rejected','Needs more information']) reviewStatus: string;
+ @IsString() @MinLength(1) @MaxLength(2000) reviewNote: string;
+}
+
+
+========== INTEGRITY SUMMARY ==========
+Files verified: 10
+All SHA256 checks passed: TRUE
+Source modifications: NONE
+Database/index modifications: NONE

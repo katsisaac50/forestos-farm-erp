@@ -1,0 +1,133 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261211033054
+Username: DESKTOP-I8RDD9B\katon
+RunAs User: DESKTOP-I8RDD9B\katon
+Configuration Name: 
+Machine: DESKTOP-I8RDD9B (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\katon\AppData\Local\Programs\Microsoft VS Code\fd90a6deb0\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 12800
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+
+========== STAGE 4M: DATABASE VERIFICATION ==========
+Repository: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity
+API root:   C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api
+
+--- 1. Runtime dependencies ---
+
+
+--- 2. Database connection and collection audit ---
+
+
+Database audit process exit code: 1
+
+--- 3. Management and operational schema definitions ---
+
+### src\tasks\tasks.schema.ts
+6: @Schema({ timestamps: true })
+7: export class FieldTask {
+9: organizationId!: string;
+12: taskId!: string;
+24: responsiblePerson!: string;
+58: { organizationId: 1, taskId: 1 },
+62: FieldTaskSchema.index({ organizationId: 1, status: 1 });
+63: FieldTaskSchema.index({ organizationId: 1, dueDate: 1 });
+69: // @Schema({timestamps:true}) export class FieldTask {
+70: //  @Prop({required:true,unique:true,trim:true}) taskId!:string; @Prop({required:true,trim:true}) title!:string;
+72: //  @Prop({required:true,trim:true}) responsiblePerson!:string; @Prop({required:true}) dueDate!:Date;
+
+### src\tasks\tasks.module.ts
+10: MongooseModule.forFeature([{ name: FieldTask.name, schema: FieldTaskSchema }]),
+16: export class TasksModule {}
+19: // @Module({imports:[MongooseModule.forFeature([{name:FieldTask.name,schema:FieldTaskSchema}])],controllers:[TasksController],providers:[TasksService]}) export class TasksModule{}
+
+### src\tasks\tasks.service.ts
+2: import { InjectModel } from '@nestjs/mongoose';
+18: @InjectModel(FieldTask.name) private model: Model<FieldTask>,
+45: delete (safeUpdate as any).organizationId;
+59: // import {Injectable,NotFoundException} from '@nestjs/common';import {InjectModel} from '@nestjs/mongoose';import {Model} from 'mongoose';import {FieldTask} from './tasks.schema';import {CreateTaskDto} from './dto';
+60: // @Injectable() export class TasksService {constructor(@InjectModel(FieldTask.name) private model:Model<FieldTask>){} findAll(){return this.model.find().sort({dueDate:1}).limit(500).lean();} create(dto:CreateTaskDto){return this.model.create(dto);} async update(id:string,dto:Partial<CreateTaskDto>){const x=await this.model.findByIdAndUpdate(id,dto,{new:true,runValidators:true}).lean();if(!x)throw new NotFoundException('Task not found');return x;}}
+
+### src\field-workforce\field-workforce.schema.ts
+3: @Schema({ timestamps: true })
+5: @Prop({ required: true, index: true }) organizationId!: string;
+6: @Prop({ required: true, trim: true }) workerId!: string;
+16: FieldWorkerSchema.index({ organizationId: 1, workerId: 1 }, { unique: true });
+17: FieldWorkerSchema.index({ organizationId: 1, status: 1, displayName: 1 });
+19: @Schema({ timestamps: true })
+20: export class FieldTask {
+21: @Prop({ required: true, index: true }) organizationId!: string;
+22: @Prop({ required: true, trim: true }) taskId!: string;
+27: @Prop({ required: true, index: true }) workerId!: string;
+40: FieldTaskSchema.index({ organizationId: 1, taskId: 1 }, { unique: true });
+41: FieldTaskSchema.index({ organizationId: 1, workerId: 1, status: 1, dueDate: 1 });
+42: FieldTaskSchema.index({ organizationId: 1, apiaryActionId: 1 });
+44: @Schema({ timestamps: true })
+45: export class FieldTaskEvent {
+46: @Prop({ required: true, index: true }) organizationId!: string;
+47: @Prop({ required: true, index: true }) taskId!: string;
+54: FieldTaskEventSchema.index({ organizationId: 1, taskId: 1, createdAt: -1 });
+
+### src\field-workforce\field-workforce.module.ts
+10: imports: [MongooseModule.forFeature([
+19: export class FieldWorkforceModule {}
+
+### src\field-workforce\field-workforce.service.ts
+2: import { InjectModel } from '@nestjs/mongoose';
+16: @InjectModel(FieldWorker.name) private readonly workers: Model<FieldWorker>,
+17: @InjectModel(FieldTask.name) private readonly tasks: Model<FieldTask>,
+18: @InjectModel(FieldTaskEvent.name) private readonly events: Model<FieldTaskEvent>,
+19: @InjectModel(ApiaryAction.name) private readonly actions: Model<ApiaryAction>,
+25: private async worker(context: OrganizationContext, workerId: string) {
+26: const worker = await this.workers.findOne(organizationFilter(context, { workerId, status: 'Active' })).lean();
+30: private async log(context: OrganizationContext, taskId: string, actorId: string, eventType: string, details?: any, note?: string) {
+31: await this.events.create({ organizationId: context.organizationId, taskId, actorId, eventType, details, note });
+41: const workerId = String(dto.workerId || `FW-${new Types.ObjectId().toHexString()}`);
+43: organizationId: c.organizationId, workerId, displayName: dto.displayName.trim(),
+56: if (filters.workerId) query.workerId = filters.workerId;
+67: if (!dto?.title?.trim() || !dto?.workerId) throw new BadRequestException('title and workerId are required');
+70: await this.worker(c, dto.workerId);
+75: const taskId = `FT-${new Types.ObjectId().toHexString()}`;
+77: organizationId: c.organizationId, taskId, title: dto.title.trim(), description: dto.description,
+78: priority: dto.priority || 'Medium', status: 'Assigned', workerId: dto.workerId,
+82: await this.log(c, taskId, actorId, 'assigned', { workerId: dto.workerId, priority: task.priority });
+91: const ownWorker = task.workerId === actorId;
+131: await this.log(c, task.taskId, actorId, 'status_changed', { before, after: status }, dto.note);
+149: const task = await this.tasks.findOne(organizationFilter(c, { _id: id })).select('taskId').lean();
+151: return this.events.find({ organizationId: c.organizationId, taskId: task.taskId }).sort({ createdAt: -1 }).limit(500).lean();
+
+### src\field-capture\field-capture.module.ts
+12: imports: [MongooseModule.forFeature([
+20: export class FieldCaptureModule {}
+
+### src\dashboard\dashboard.module.ts
+15: MongooseModule.forFeature([
+28: export class DashboardModule {}
+42: //   imports: [MongooseModule.forFeature([
+53: // export class DashboardModule {}
+
+### src\app.module.ts
+4: import { FieldCaptureModule } from './field-capture/field-capture.module';
+5: import { FieldWorkforceModule } from './field-workforce/field-workforce.module';
+37: import { TasksModule } from './tasks/tasks.module';
+42: import {Module} from '@nestjs/common';import {MongooseModule} from '@nestjs/mongoose';import {HealthController} from './health.controller';import {PlantationsModule} from './plantations/plantations.module';import {HivesModule} from './hives/hives.module';import {AuthModule} from './auth/auth.module';import {InspectionsModule} from './inspections/inspections.module';import {EvidenceModule} from './evidence/evidence.module';import {AuditModule} from './audit/audit.module';import {DashboardModule} from './dashboard/dashboard.module';import {GrowthModule} from './growth/growth.module';import {HarvestModule} from './harvest/harvest.module';import {RegenerationModule} from './regeneration/regeneration.module';import {NurseryModule} from './nursery/nursery.module';import {WorkforceModule} from './workforce/workforce.module';import {CostIntelligenceModule} from './cost-intelligence/cost-intelligence.module';import {CashflowModule} from './cashflow/cashflow.module';import {InvestmentModule} from './investment/investment.module';import {RiskManagementModule} from './risk-management/risk-management.module';import {MaintenanceModule} from './maintenance/maintenance.module';import {ProcurementModule} from './procurement/procurement.module';import {InventoryControlModule} from './inventory-control/inventory-control.module';import {IntegrationWorkflowsModule} from './integration-workflows/integration-workflows.module';import {ManagementIntelligenceModule} from './management-intelligence/management-intelligence.module';import {DataIntegrityModule} from './data-integrity/data-integrity.module';import {BackupContinuityModule} from './backup-continuity/backup-continuity.module';import {PerformanceStrategyModule} from './performance-strategy/performance-strategy.module';import {PerformanceIntelligenceModule} from './performance-intelligence/performance-intelligence.module';import {AlertCenterModule} from './alert-center/alert-center.module';import {CommandCentreModule} from './command-centre/command-centre.module';import {StandardOperatingProceduresModule} from './standard-operating-procedures/standard-operating-procedures.module';@Module({imports:[CommonModule,SalesModule,InventoryModule,FieldCaptureModule,FieldWorkforceModule,ApiaryActionsModule,ApiaryIntelligenceModule,ApiaryOperationsModule,OrganizationsModule,NotificationPoliciesModule,CaseEvidenceModule, FinancialInvestigationCasesModule, MonthlyFinancialCloseModule, CapitalSpendVerificationModule, CapitalAllocationModule, ReinvestmentDecisionEngineModule, FinancialControlPerformanceModule, FinancialControlReportModule, FinancialEscalationsModule, FinancialAuditTrailModule, FinancialEvidenceModule, FinancialActionCentreModule, FinancialGovernanceModule, FinancialInvestigationModule, FinancialExceptionsModule, StatementMatchingModule, FinancialReconciliationModule,
+46: TasksModule,
+49: FarmMapModule,MongooseModule.forRoot(process.env.MONGODB_URI||'mongodb://127.0.0.1:27017/forestos'),AuthModule,PlantationsModule,HivesModule,InspectionsModule,EvidenceModule,AuditModule,DashboardModule,GrowthModule,HarvestModule, HarvestIntakeModule, RegenerationModule,NurseryModule,WorkforceModule,CostIntelligenceModule,CashflowModule,InvestmentModule,RiskManagementModule,MaintenanceModule,ProcurementModule,BiologicalAssetsModule,InventoryControlModule,IntegrationWorkflowsModule,ManagementIntelligenceModule,DataIntegrityModule,BackupContinuityModule,PerformanceStrategyModule,PerformanceIntelligenceModule,AlertCenterModule,CommandCentreModule,StandardOperatingProceduresModule, RegistryPersistenceModule, FinancialReportsModule, FieldVerificationModule, PhotoEvidenceModule, FinanceModule],controllers:[HealthController]}) export class AppModule{}
+
+--- 4. Git working-tree status (read-only) ---
+
+Git status exit code: 0
+
+========== STAGE 4M COMPLETE ==========
+**********************
+Windows PowerShell transcript end
+End time: 20261211033054
+**********************

@@ -1,0 +1,159 @@
+STAGE 28A - FINANCIAL RECONCILIATION SOURCE INSPECTION
+Generated: 2026-12-04T21:52:08.6759903+01:00
+Working directory: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api
+Backup directory: C:\Users\katon\Downloads\ForestOS_Phase13_Workforce_Labour_Productivity\apps\api\backups\wave1_financial_reconciliation_20261204_215117
+
+BACKUP HASH VERIFICATION
+src/financial-reconciliation/financial-reconciliation.controller.ts | DC5476F3B5A7F9132F8D8A51607D90C10780374B14ACCA37265A8D094B79E0DF | VERIFIED
+src/financial-reconciliation/financial-reconciliation.module.ts | 445338F280E88D5C649FF93BEFB0EA10463D5A3C303B4972538B759193E9C34A | VERIFIED
+src/financial-reconciliation/financial-reconciliation.schema.ts | 20191E04A4692CA34822AB65C98FC80D3B20D286D5386B8E9303F473517B288C | VERIFIED
+src/financial-reconciliation/financial-reconciliation.service.ts | A3AB8CE9CE2E66C822DE6D39FFCB94F84C6A7B6BD7CA24CD0716750F7D214692 | VERIFIED
+
+GIT STATUS - TARGET FILES ONLY
+No Git status entries for the four target files.
+
+RELATED TEST FILE CHECK
+src/financial-reconciliation/financial-reconciliation.controller.spec.ts : False
+src/financial-reconciliation/financial-reconciliation.service.spec.ts : False
+
+==========================================================================================
+SOURCE: src/financial-reconciliation/financial-reconciliation.controller.ts
+==========================================================================================
+import { Body, Controller, Get, Post, Query, Param, Patch, Req } from '@nestjs/common';
+import { Roles } from '../auth/roles.decorator';
+import { FinancialReconciliationService } from './financial-reconciliation.service';
+import { CreateReconciliationDto } from './dto';
+
+@Controller('financial-reconciliation')
+@Roles('owner')
+export class FinancialReconciliationController {
+  constructor(private readonly service: FinancialReconciliationService) {}
+
+  @Get()
+  list(@Query('month') month?: string) { return this.service.list(month); }
+
+  @Post()
+  create(@Body() dto: CreateReconciliationDto, @Req() req: any) {
+    return this.service.create(dto, this.actor(req));
+  }
+
+  @Patch(':id/review')
+  review(@Param('id') id: string, @Body('notes') notes: string, @Req() req: any) {
+    return this.service.review(id, this.actor(req), notes);
+  }
+
+  private actor(req: any): string {
+    const user = req.user || {};
+    return String(user.email || user.username || user.sub || 'unknown').toLowerCase();
+  }
+}
+
+
+==========================================================================================
+SOURCE: src/financial-reconciliation/financial-reconciliation.module.ts
+==========================================================================================
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { FinancialReconciliation, FinancialReconciliationSchema } from './financial-reconciliation.schema';
+import { FinancialReconciliationController } from './financial-reconciliation.controller';
+import { FinancialReconciliationService } from './financial-reconciliation.service';
+import { FinanceTransaction, FinanceTransactionSchema } from '../finance/finance.schema';
+
+@Module({
+  imports: [MongooseModule.forFeature([
+    { name: FinancialReconciliation.name, schema: FinancialReconciliationSchema },
+    { name: FinanceTransaction.name, schema: FinanceTransactionSchema },
+  ])],
+  controllers: [FinancialReconciliationController],
+  providers: [FinancialReconciliationService],
+})
+export class FinancialReconciliationModule {}
+
+
+==========================================================================================
+SOURCE: src/financial-reconciliation/financial-reconciliation.schema.ts
+==========================================================================================
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+
+@Schema({ timestamps: true })
+export class FinancialReconciliation {
+  @Prop({ required: true, trim: true }) accountName!: string;
+  @Prop({ required: true, enum: ['Cash', 'Bank', 'Mobile money', 'Other'] }) accountType!: string;
+  @Prop({ required: true, match: /^\\d{4}-(0[1-9]|1[0-2])$/ }) month!: string;
+  @Prop({ required: true, min: 0 }) openingBalanceUgx!: number;
+  @Prop({ required: true, min: 0 }) statementClosingBalanceUgx!: number;
+  @Prop({ required: true, min: 0 }) statementIncomeUgx!: number;
+  @Prop({ required: true, min: 0 }) statementExpenseUgx!: number;
+  @Prop({ required: true, min: 0 }) ledgerIncomeUgx!: number;
+  @Prop({ required: true, min: 0 }) ledgerExpenseUgx!: number;
+  @Prop({ required: true }) expectedClosingBalanceUgx!: number;
+  @Prop({ required: true }) closingDifferenceUgx!: number;
+  @Prop({ required: true, enum: ['Matched', 'Difference found', 'Needs review'] }) status!: string;
+  @Prop({ required: true }) preparedBy!: string;
+  @Prop() notes?: string;
+  @Prop({ default: false }) reviewed!: boolean;
+  @Prop() reviewedBy?: string;
+  @Prop() reviewedAt?: Date;
+}
+export const FinancialReconciliationSchema = SchemaFactory.createForClass(FinancialReconciliation);
+FinancialReconciliationSchema.index({ accountName: 1, month: 1 }, { unique: true });
+FinancialReconciliationSchema.index({ month: -1, createdAt: -1 });
+
+
+==========================================================================================
+SOURCE: src/financial-reconciliation/financial-reconciliation.service.ts
+==========================================================================================
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { FinancialReconciliation } from './financial-reconciliation.schema';
+import { CreateReconciliationDto } from './dto';
+import { FinanceTransaction } from '../finance/finance.schema';
+
+@Injectable()
+export class FinancialReconciliationService {
+  constructor(
+    @InjectModel(FinancialReconciliation.name) private reconciliations: Model<FinancialReconciliation>,
+    @InjectModel(FinanceTransaction.name) private transactions: Model<FinanceTransaction>,
+  ) {}
+
+  list(month?: string) {
+    if (month && !/^\\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new BadRequestException('month must use YYYY-MM format');
+    return this.reconciliations.find(month ? { month } : {}).sort({ month: -1, accountName: 1 }).limit(300).lean();
+  }
+
+  async create(dto: CreateReconciliationDto, actor: string) {
+    const [year, monthNumber] = dto.month.split('-').map(Number);
+    const start = new Date(Date.UTC(year, monthNumber - 1, 1));
+    const end = new Date(Date.UTC(year, monthNumber, 1));
+    const rows = await this.transactions.find({ date: { $gte: start, $lt: end } }).lean();
+    const ledgerIncomeUgx = rows.filter((r: any) => r.direction === 'Income').reduce((s: number, r: any) => s + (Number(r.amountUgx) || 0), 0);
+    const ledgerExpenseUgx = rows.filter((r: any) => r.direction === 'Expense').reduce((s: number, r: any) => s + (Number(r.amountUgx) || 0), 0);
+    const expectedClosingBalanceUgx = dto.openingBalanceUgx + dto.statementIncomeUgx - dto.statementExpenseUgx;
+    const closingDifferenceUgx = dto.statementClosingBalanceUgx - expectedClosingBalanceUgx;
+    const difference = Math.abs(closingDifferenceUgx) > 1;
+    return this.reconciliations.create({
+      ...dto,
+      ledgerIncomeUgx,
+      ledgerExpenseUgx,
+      expectedClosingBalanceUgx,
+      closingDifferenceUgx,
+      status: difference ? 'Difference found' : 'Matched',
+      preparedBy: actor,
+      reviewed: false,
+    });
+  }
+
+  async review(id: string, actor: string, notes?: string) {
+    const record = await this.reconciliations.findById(id);
+    if (!record) throw new NotFoundException('Reconciliation record not found');
+    record.reviewed = true;
+    record.reviewedBy = actor;
+    record.reviewedAt = new Date();
+    if (notes?.trim()) record.notes = [record.notes, `Review: ${notes.trim()}`].filter(Boolean).join(' | ');
+    if (record.status === 'Difference found') record.status = 'Needs review';
+    await record.save();
+    return record.toObject();
+  }
+}
+

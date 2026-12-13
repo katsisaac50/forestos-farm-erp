@@ -1,0 +1,25 @@
+﻿DATABASE: forestos
+MODE: READ ONLY; BSON TYPE COUNTS AND NORMALIZED MATCH COUNTS ONLY
+
+1. BSON TYPE DISTRIBUTIONS:
+organizationmemberships.userId BSON types:
+  string | 5
+users._id BSON types:
+  objectId | 2
+organizationmemberships.organizationId BSON types:
+  string | 5
+organizations._id BSON types:
+  objectId | 2
+
+2. NORMALIZED REFERENCE MATCH COUNTS (IDs converted to strings for comparison):
+Membership -> user: total=5 | matched=3 | unmatched=2
+Membership -> organization: total=5 | matched=5 | unmatched=0
+
+3. NORMALIZED DISTINCT REFERENCE COUNTS:
+Distinct normalized membership user references: 4
+Distinct normalized user document IDs: 2
+Distinct normalized membership organization references: 2
+Distinct normalized organization document IDs: 2
+
+AUDIT COMPLETE. No identifier values or personal data were output.
+No database writes were performed.
