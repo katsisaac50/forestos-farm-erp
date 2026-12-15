@@ -1,8 +1,18 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+
 import { AccountingModule } from '../accounting/accounting.module';
 import { OrganizationsModule } from '../organizations/organizations.module';
-import { GrowerContract, GrowerContractSchema, HarvestLot, HarvestLotSchema, LotSale, LotSaleSchema } from './harvest-intake.schema';
+import { IntegrationOutboxModule } from '../integration-outbox/integration-outbox.module';
+
+import {
+  GrowerContract,
+  GrowerContractSchema,
+  HarvestLot,
+  HarvestLotSchema,
+  LotSale,
+  LotSaleSchema,
+} from './harvest-intake.schema';
 import { HarvestGlService } from './harvest-intake-gl.service';
 import { HarvestService } from './harvest-intake.service';
 import { HarvestIntakeController } from './harvest-intake.controller';
@@ -16,6 +26,7 @@ import { HarvestIntakeController } from './harvest-intake.controller';
     ]),
     AccountingModule,
     OrganizationsModule,
+    IntegrationOutboxModule,
   ],
   controllers: [HarvestIntakeController],
   providers: [HarvestGlService, HarvestService],

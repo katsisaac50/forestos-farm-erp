@@ -63,7 +63,7 @@ export class LotSale {
   @Prop({ required: true, min: 0 }) unitPriceUgx!: number;
   @Prop({ required: true, min: 0 }) totalRevenueUgx!: number;
   @Prop({ required: true, min: 0 }) costBasisUgx!: number;      // quantity × unit cost at sale time
-  @Prop({ required: true, min: 0 }) grossMarginUgx!: number;    // revenue − cost
+  @Prop({ required: true }) grossMarginUgx!: number;    // revenue − cost
   @Prop() buyerName?: string;
   @Prop() paymentStatus!: string;                                // 'paid', 'pending', 'partial'
   @Prop() journalEntryId?: Types.ObjectId;
