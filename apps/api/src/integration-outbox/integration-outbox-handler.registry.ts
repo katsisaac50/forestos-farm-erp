@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import type { OutboxEventContract } from './integration-outbox-delivery.service';
+import type { ClientSession } from 'mongoose';
 
 export type IntegrationOutboxEnvelope<
   TPayload extends Record<string, unknown> = Record<string, unknown>,
@@ -22,9 +23,32 @@ export type IntegrationOutboxEnvelope<
 export interface IntegrationOutboxHandler<
   TPayload extends Record<string, unknown> = Record<string, unknown>,
 > {
+  readonly consumerName: string;
   readonly eventType: string;
   readonly schemaVersion: number;
-  handle(event: IntegrationOutboxEnvelope<TPayload>): Promise<void>;
+
+  handle(
+    event: IntegrationOutboxEnvelope<TPayload>,
+    session: ClientSession,
+  ): Promise<void>;
+}
+
+function normalizeConsumerName(value: unknown): string {
+  if (typeof value !== 'string') {
+    throw new BadRequestException(
+      'Outbox handler consumerName must be a string.',
+    );
+  }
+
+  const normalized = value.trim();
+
+  if (!normalized || normalized.length > 120) {
+    throw new BadRequestException(
+      'Outbox handler consumerName is invalid.',
+    );
+  }
+
+  return normalized;
 }
 
 type RegisteredHandler = {
@@ -66,11 +90,12 @@ function contractKey(eventType: string, schemaVersion: number): string {
 @Injectable()
 export class IntegrationOutboxHandlerRegistry {
   private readonly handlers = new Map<string, RegisteredHandler>();
-
   register(handler: IntegrationOutboxHandler): void {
     if (!handler || typeof handler !== 'object') {
       throw new BadRequestException('A valid outbox handler is required.');
     }
+
+    normalizeConsumerName(handler.consumerName);
 
     const eventType = normalizeEventType(handler.eventType);
     const schemaVersion = normalizeSchemaVersion(handler.schemaVersion);

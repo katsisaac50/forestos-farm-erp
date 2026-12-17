@@ -1,3 +1,7 @@
+﻿import type { ClientSession } from 'mongoose';
+
+import { UnitOfWork } from '../common/unit-of-work';
+import { IntegrationInboxService } from './integration-inbox.service';
 import { IntegrationOutboxDeliveryService } from './integration-outbox-delivery.service';
 import { IntegrationOutboxHandlerRegistry } from './integration-outbox-handler.registry';
 import { IntegrationOutboxWorkerService } from './integration-outbox-worker.service';
@@ -6,6 +10,9 @@ describe('IntegrationOutboxWorkerService', () => {
   let delivery: any;
   let registry: any;
   let worker: IntegrationOutboxWorkerService;
+  let unitOfWork: any;
+  let inbox: any;
+  let session: ClientSession;
 
   const envKeys = [
     'INTEGRATION_OUTBOX_WORKER_ENABLED',
@@ -45,6 +52,17 @@ describe('IntegrationOutboxWorkerService', () => {
     schemaVersion: 1,
   };
 
+  function createHandler(
+    handle: jest.Mock = jest.fn().mockResolvedValue(undefined),
+  ) {
+    return {
+      consumerName: 'harvest-analytics',
+      eventType: contract.eventType,
+      schemaVersion: contract.schemaVersion,
+      handle,
+    };
+  }
+
   function configureWorker(): void {
     process.env.INTEGRATION_OUTBOX_WORKER_BATCH_SIZE = '1';
     process.env.INTEGRATION_OUTBOX_WORKER_CONCURRENCY = '1';
@@ -64,6 +82,30 @@ describe('IntegrationOutboxWorkerService', () => {
 
     configureWorker();
 
+    session = {} as ClientSession;
+
+    inbox = {
+      executeOnce: jest.fn(
+        async (
+          _event: any,
+          _consumerName: string,
+          suppliedSession: ClientSession,
+          handler: (session: ClientSession) => Promise<void>,
+        ) => {
+          await handler(suppliedSession);
+          return { status: 'processed' as const };
+        },
+      ),
+    };
+
+    unitOfWork = {
+      run: jest.fn(
+        async (
+          work: (session: ClientSession) => Promise<unknown>,
+        ) => work(session),
+      ),
+    };
+
     delivery = {
       claimNext: jest.fn().mockResolvedValue(null),
       acknowledge: jest.fn().mockResolvedValue(true),
@@ -80,6 +122,8 @@ describe('IntegrationOutboxWorkerService', () => {
     worker = new IntegrationOutboxWorkerService(
       delivery as IntegrationOutboxDeliveryService,
       registry as IntegrationOutboxHandlerRegistry,
+      unitOfWork as UnitOfWork,
+      inbox as IntegrationInboxService,
     );
   });
 
@@ -113,16 +157,11 @@ describe('IntegrationOutboxWorkerService', () => {
     ).rejects.toThrow('no event handlers are registered');
   });
 
-  it('dispatches a registered event and acknowledges the claim', async () => {
-    const handler = {
-      eventType: contract.eventType,
-      schemaVersion: contract.schemaVersion,
-      handle: jest.fn().mockResolvedValue(undefined),
-    };
+  it('dispatches a registered event transactionally and acknowledges after execution', async () => {
+    const handler = createHandler();
 
     registry.getHandler.mockReturnValue(handler);
-    delivery.claimNext
-      .mockResolvedValueOnce(event);
+    delivery.claimNext.mockResolvedValueOnce(event);
 
     const processed = await worker.runOnce();
 
@@ -130,21 +169,26 @@ describe('IntegrationOutboxWorkerService', () => {
     expect(delivery.claimNext).toHaveBeenCalledTimes(1);
 
     const [, options] = delivery.claimNext.mock.calls[0];
-
     expect(options.supportedContracts).toEqual([contract]);
-    expect(handler.handle).toHaveBeenCalledWith(event);
+
+    expect(unitOfWork.run).toHaveBeenCalledTimes(1);
+    expect(inbox.executeOnce).toHaveBeenCalledWith(
+      event,
+      'harvest-analytics',
+      session,
+      expect.any(Function),
+    );
+
+    expect(handler.handle).toHaveBeenCalledWith(event, session);
     expect(delivery.acknowledge).toHaveBeenCalledWith(event);
     expect(delivery.recordFailure).not.toHaveBeenCalled();
   });
 
-  it('records a handler failure instead of acknowledging it', async () => {
+  it('records a consumer failure instead of acknowledging it', async () => {
     const handlerError = new Error('Temporary downstream failure');
-
-    const handler = {
-      eventType: contract.eventType,
-      schemaVersion: contract.schemaVersion,
-      handle: jest.fn().mockRejectedValue(handlerError),
-    };
+    const handler = createHandler(
+      jest.fn().mockRejectedValue(handlerError),
+    );
 
     registry.getHandler.mockReturnValue(handler);
     delivery.claimNext.mockResolvedValueOnce(event);
@@ -163,20 +207,65 @@ describe('IntegrationOutboxWorkerService', () => {
     expect(delivery.acknowledge).not.toHaveBeenCalled();
   });
 
+  it('acknowledges an already-processed event without rerunning the consumer', async () => {
+    const handler = createHandler();
+
+    registry.getHandler.mockReturnValue(handler);
+    delivery.claimNext.mockResolvedValueOnce(event);
+
+    inbox.executeOnce.mockResolvedValueOnce({
+      status: 'already_processed',
+    });
+
+    const processed = await worker.runOnce();
+
+    expect(processed).toBe(1);
+    expect(unitOfWork.run).toHaveBeenCalledTimes(1);
+    expect(inbox.executeOnce).toHaveBeenCalledWith(
+      event,
+      'harvest-analytics',
+      session,
+      expect.any(Function),
+    );
+    expect(handler.handle).not.toHaveBeenCalled();
+    expect(delivery.acknowledge).toHaveBeenCalledWith(event);
+    expect(delivery.recordFailure).not.toHaveBeenCalled();
+  });
+
+  it('records failure when the consumer transaction fails', async () => {
+    const transactionError = new Error('Transaction commit failed');
+    const handler = createHandler();
+
+    registry.getHandler.mockReturnValue(handler);
+    delivery.claimNext.mockResolvedValueOnce(event);
+    unitOfWork.run.mockRejectedValueOnce(transactionError);
+
+    await worker.runOnce();
+
+    expect(unitOfWork.run).toHaveBeenCalledTimes(1);
+    expect(delivery.recordFailure).toHaveBeenCalledWith(
+      event,
+      transactionError,
+      expect.objectContaining({
+        maxAttempts: 5,
+        retryBaseMs: 1000,
+      }),
+    );
+    expect(delivery.acknowledge).not.toHaveBeenCalled();
+  });
+
   it('does not acknowledge when lease renewal reports lost ownership', async () => {
     jest.useFakeTimers();
 
     let releaseHandler!: () => void;
 
-    const handler = {
-      eventType: contract.eventType,
-      schemaVersion: contract.schemaVersion,
-      handle: jest.fn().mockImplementation(
+    const handler = createHandler(
+      jest.fn().mockImplementation(
         () => new Promise<void>((resolve) => {
           releaseHandler = resolve;
         }),
       ),
-    };
+    );
 
     registry.getHandler.mockReturnValue(handler);
     delivery.claimNext.mockResolvedValueOnce(event);
@@ -187,7 +276,7 @@ describe('IntegrationOutboxWorkerService', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(handler.handle).toHaveBeenCalled();
+    expect(handler.handle).toHaveBeenCalledWith(event, session);
 
     await jest.advanceTimersByTimeAsync(1000);
 
@@ -223,15 +312,13 @@ describe('IntegrationOutboxWorkerService', () => {
   it('waits for the active batch during graceful shutdown', async () => {
     let releaseHandler!: () => void;
 
-    const handler = {
-      eventType: contract.eventType,
-      schemaVersion: contract.schemaVersion,
-      handle: jest.fn().mockImplementation(
+    const handler = createHandler(
+      jest.fn().mockImplementation(
         () => new Promise<void>((resolve) => {
           releaseHandler = resolve;
         }),
       ),
-    };
+    );
 
     registry.getHandler.mockReturnValue(handler);
     delivery.claimNext.mockResolvedValueOnce(event);

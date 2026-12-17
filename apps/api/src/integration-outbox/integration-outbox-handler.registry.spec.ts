@@ -8,13 +8,14 @@ describe('IntegrationOutboxHandlerRegistry', () => {
   let registry: IntegrationOutboxHandlerRegistry;
 
   const createHandler = (
-    eventType = 'harvest.lot.created',
-    schemaVersion = 1,
-  ): IntegrationOutboxHandler => ({
-    eventType,
-    schemaVersion,
-    handle: jest.fn().mockResolvedValue(undefined),
-  });
+  eventType = 'harvest.lot.created',
+  schemaVersion = 1,
+): IntegrationOutboxHandler => ({
+  consumerName: 'harvest-analytics',
+  eventType,
+  schemaVersion,
+  handle: jest.fn().mockResolvedValue(undefined),
+});
 
   beforeEach(() => {
     registry = new IntegrationOutboxHandlerRegistry();

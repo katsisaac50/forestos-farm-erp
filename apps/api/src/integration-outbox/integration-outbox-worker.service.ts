@@ -4,6 +4,9 @@ import {
   OnApplicationBootstrap,
   OnModuleDestroy,
 } from '@nestjs/common';
+import type { ClientSession } from 'mongoose';
+import { UnitOfWork } from '../common/unit-of-work';
+import { IntegrationInboxService } from './integration-inbox.service';
 import { hostname } from 'os';
 import { randomUUID } from 'crypto';
 
@@ -140,6 +143,8 @@ export class IntegrationOutboxWorkerService
   constructor(
     private readonly delivery: IntegrationOutboxDeliveryService,
     private readonly registry: IntegrationOutboxHandlerRegistry,
+    private readonly unitOfWork: UnitOfWork,
+    private readonly inbox: IntegrationInboxService,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -379,7 +384,15 @@ export class IntegrationOutboxWorkerService
     heartbeatTimer.unref?.();
 
     try {
-      await handler.handle(claim);
+      await this.unitOfWork.run((session: ClientSession) =>
+        this.inbox.executeOnce(
+          claim,
+          handler.consumerName,
+          session,
+          (transactionSession) =>
+            handler.handle(claim, transactionSession),
+        ),
+      );
     } catch (error) {
       handlerFailed = true;
       handlerError = error;

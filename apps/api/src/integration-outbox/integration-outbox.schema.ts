@@ -1,4 +1,4 @@
-﻿import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Schema as MongooseSchema } from 'mongoose';
 
 export type IntegrationOutboxDocument =
@@ -66,6 +66,7 @@ export class IntegrationOutboxEvent {
   payload!: Record<string, unknown>;
 
   @Prop({
+    type: String,
     required: true,
     enum: INTEGRATION_OUTBOX_STATUSES,
     default: 'pending',
