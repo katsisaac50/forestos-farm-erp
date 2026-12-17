@@ -5,6 +5,7 @@ import { FarmWorker, FarmWorkerDocument, LabourTask, LabourTaskDocument, LabourE
 import { WorkforceGlService } from './workforce-gl.service';
 import { AuditService } from '../audit/audit.service';
 import { OrganizationContext } from '../organizations/organization-context';
+import { ReferenceNumberService } from '../common/reference-numbers/reference-number.service';
 
 @Injectable()
 export class WorkforceService {
@@ -16,19 +17,22 @@ export class WorkforceService {
     @InjectModel(LabourEntry.name) private entries: Model<LabourEntryDocument>,
     private readonly gl: WorkforceGlService,
     private readonly audit: AuditService,
+    private readonly references: ReferenceNumberService,
   ) {}
 
   async createWorker(dto: any, user: any, organizationId: string) {
     if (!organizationId) throw new BadRequestException('X-Organization-Id required');
-    if (!dto.workerCode || !dto.displayName || !dto.workerType)
-      throw new BadRequestException('Worker code, display name and worker type are required.');
+    if (!dto.displayName || !dto.workerType)
+      throw new BadRequestException('Worker name and worker type are required.');
     if (dto.defaultDailyRateUgx !== undefined && Number(dto.defaultDailyRateUgx) < 0)
       throw new BadRequestException('Daily rate cannot be negative.');
-    if (await this.workers.findOne({ organizationId, workerCode: dto.workerCode }).lean())
-      throw new BadRequestException('Worker code already exists.');
+    const workerCode = await this.nextAvailableCode(
+      organizationId, 'workforce-worker', 'WRK', this.workers, 'workerCode',
+    );
 
     const row: any = await this.workers.create({
       ...dto,
+      workerCode,
       organizationId,
       defaultDailyRateUgx:
         dto.defaultDailyRateUgx === '' || dto.defaultDailyRateUgx == null
@@ -57,13 +61,15 @@ export class WorkforceService {
 
   async createTask(dto: any, user: any, organizationId: string) {
     if (!organizationId) throw new BadRequestException('X-Organization-Id required');
-    if (!dto.taskCode || !dto.title || !dto.activity || !dto.plannedDate)
-      throw new BadRequestException('Task code, title, activity and planned date are required.');
-    if (await this.tasks.findOne({ organizationId, taskCode: dto.taskCode }).lean())
-      throw new BadRequestException('Task code already exists.');
+    if (!dto.title || !dto.activity || !dto.plannedDate)
+      throw new BadRequestException('Task title, activity and planned date are required.');
+    const taskCode = await this.nextAvailableCode(
+      organizationId, 'workforce-task', 'WFT', this.tasks, 'taskCode',
+    );
 
     const row: any = await this.tasks.create({
       ...dto,
+      taskCode,
       organizationId,
       targetQuantity:
         dto.targetQuantity === '' || dto.targetQuantity == null
@@ -83,9 +89,11 @@ export class WorkforceService {
   }
 
   async updateTask(id: string, dto: any, user: any, organizationId: string) {
+    // Business references and tenant/audit ownership are immutable from clients.
+    const { taskCode: _taskCode, organizationId: _organizationId, createdBy: _createdBy, ...safeDto } = dto;
     const row: any = await this.tasks.findOneAndUpdate(
       { _id: id, organizationId },
-      dto,
+      safeDto,
       { new: true, runValidators: true },
     ).lean();
     if (!row) throw new NotFoundException('Labour task not found.');
@@ -96,7 +104,7 @@ export class WorkforceService {
       'labour_task',
       String(row._id),
       `Updated labour task ${row.taskCode}`,
-      { fields: Object.keys(dto) },
+      { fields: Object.keys(safeDto) },
     );
     return row;
   }
@@ -123,8 +131,13 @@ export class WorkforceService {
     if (![hours, output, cost].every(Number.isFinite) || hours < 0 || output < 0 || cost < 0)
       throw new BadRequestException('Hours, output and labour cost must be non-negative numbers.');
 
+    const entryCode = await this.nextAvailableCode(
+      organizationId, 'workforce-labour-entry', 'LAB', this.entries, 'entryCode',
+    );
+
     const row: any = await this.entries.create({
       ...dto,
+      entryCode,
       organizationId,
       hoursWorked: hours,
       outputQuantity: output,
@@ -150,10 +163,32 @@ export class WorkforceService {
       'created',
       'labour_entry',
       String(row._id),
-      `Recorded labour output for ${dto.workerCode}`,
-      { taskId: dto.taskId, hoursWorked: hours, outputQuantity: output, labourCostUgx: cost },
+      `Recorded labour entry ${row.entryCode} for ${dto.workerCode}`,
+      { entryCode: row.entryCode, taskId: dto.taskId, hoursWorked: hours, outputQuantity: output, labourCostUgx: cost },
     );
     return row;
+  }
+
+  /**
+   * Skip references already present in legacy records before using the next
+   * atomic sequence value. The database unique index remains the final guard.
+   */
+  private async nextAvailableCode(
+    organizationId: string,
+    documentType: 'workforce-worker' | 'workforce-task' | 'workforce-labour-entry',
+    prefix: 'WRK' | 'WFT' | 'LAB',
+    model: Model<any>,
+    field: string,
+  ): Promise<string> {
+    for (let attempt = 0; attempt < 1000; attempt += 1) {
+      const candidate = await this.references.next(organizationId, documentType, prefix);
+      const existing = await model.exists({ organizationId, [field]: candidate });
+      if (!existing) return candidate;
+    }
+
+    throw new BadRequestException(
+      `Unable to allocate an unused ${prefix} reference. Contact an administrator.`,
+    );
   }
 
   async dashboard(organizationId: string) {

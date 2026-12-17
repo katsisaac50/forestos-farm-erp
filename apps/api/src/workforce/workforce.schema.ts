@@ -44,6 +44,7 @@ LabourTaskSchema.index({ organizationId: 1, plannedDate: 1, status: 1 });
 @Schema({ timestamps: true })
 export class LabourEntry {
   @Prop({ required: true, index: true }) organizationId!: string;
+  @Prop({ trim: true }) entryCode?: string;
   @Prop({ required: true }) taskId!: string;
   @Prop({ required: true }) workerCode!: string;
   @Prop({ required: true }) workDate!: string;
@@ -57,3 +58,12 @@ export class LabourEntry {
 export type LabourEntryDocument = HydratedDocument<LabourEntry>;
 export const LabourEntrySchema = SchemaFactory.createForClass(LabourEntry);
 LabourEntrySchema.index({ organizationId: 1, taskId: 1, workDate: 1 });
+// Legacy labour entries may not have a reference. New entries always do.
+LabourEntrySchema.index(
+  { organizationId: 1, entryCode: 1 },
+  {
+    unique: true,
+    name: 'uniq_workforce_labour_entry_reference_per_org',
+    partialFilterExpression: { entryCode: { $type: 'string' } },
+  },
+);

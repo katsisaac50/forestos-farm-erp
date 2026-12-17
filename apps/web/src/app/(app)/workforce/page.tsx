@@ -36,6 +36,7 @@ type Task = {
 
 type Entry = {
   _id: string;
+  entryCode?: string;
   taskId: string;
   workerCode: string;
   workDate: string;
@@ -49,7 +50,6 @@ type Entry = {
 type Block = { blockId: string };
 
 type WorkerForm = {
-  workerCode: string;
   displayName: string;
   contactDetails: string;
   workerType: string;
@@ -59,7 +59,6 @@ type WorkerForm = {
 };
 
 type TaskForm = {
-  taskCode: string;
   title: string;
   activity: string;
   plantationBlockId: string;
@@ -90,7 +89,6 @@ const localDate = () => {
 };
 
 const emptyWorker = (): WorkerForm => ({
-  workerCode: '',
   displayName: '',
   contactDetails: '',
   workerType: 'field_worker',
@@ -100,7 +98,6 @@ const emptyWorker = (): WorkerForm => ({
 });
 
 const emptyTask = (): TaskForm => ({
-  taskCode: '',
   title: '',
   activity: 'Planting',
   plantationBlockId: '',
@@ -511,13 +508,14 @@ export default function Workforce() {
           {activeView === 'entries' && (
             <div className="wfTableWrap">
               <table className="wfTable">
-                <thead><tr><th>Work date</th><th>Task</th><th>Worker</th><th>Time</th><th>Output</th><th>Labour cost</th><th>Notes</th></tr></thead>
+                <thead><tr><th>Entry reference</th><th>Work date</th><th>Task</th><th>Worker</th><th>Time</th><th>Output</th><th>Labour cost</th><th>Notes</th></tr></thead>
                 <tbody>
                   {[...entries].sort((a, b) => b.workDate.localeCompare(a.workDate)).map((entry) => {
                     const task = taskById.get(entry.taskId);
                     const worker = workerByCode.get(entry.workerCode);
                     return (
                       <tr key={entry._id}>
+                        <td><strong>{entry.entryCode || 'Legacy entry'}</strong></td>
                         <td>{dateLabel(entry.workDate)}</td>
                         <td><strong>{task?.taskCode || entry.taskId}</strong><small>{task?.title || 'Task details unavailable'}</small></td>
                         <td>{worker?.displayName || entry.workerCode}</td>
@@ -528,7 +526,7 @@ export default function Workforce() {
                       </tr>
                     );
                   })}
-                  {!loading && entries.length === 0 && <tr><td colSpan={7}><div className="wfEmpty"><strong>No labour entries yet</strong><span>Record completed work to build the labour history.</span></div></td></tr>}
+                  {!loading && entries.length === 0 && <tr><td colSpan={8}><div className="wfEmpty"><strong>No labour entries yet</strong><span>Record completed work to build the labour history.</span></div></td></tr>}
                 </tbody>
               </table>
             </div>
@@ -542,7 +540,7 @@ export default function Workforce() {
           <details className="wfFormCard" open>
             <summary><span className="wfFormIcon">＋</span><span><strong>Register a worker</strong><small>Add a person to the workforce register</small></span><span className="wfSummaryChevron">⌄</span></summary>
             <form onSubmit={saveWorker} className="wfForm">
-              <label>Worker code<input value={workerForm.workerCode} onChange={(event) => setWorkerForm({ ...workerForm, workerCode: event.target.value })} placeholder="e.g. WRK-001" required /></label>
+              <div className="wfFormHint">Worker reference is generated automatically when this record is saved.</div>
               <label>Full name<input value={workerForm.displayName} onChange={(event) => setWorkerForm({ ...workerForm, displayName: event.target.value })} placeholder="Worker's full name" required /></label>
               <label>Contact details<input value={workerForm.contactDetails} onChange={(event) => setWorkerForm({ ...workerForm, contactDetails: event.target.value })} placeholder="Phone or other contact" /></label>
               <div className="wfFormGrid">
@@ -558,7 +556,7 @@ export default function Workforce() {
           <details className="wfFormCard">
             <summary><span className="wfFormIcon">▤</span><span><strong>Create assignment</strong><small>Set a measurable field task</small></span><span className="wfSummaryChevron">⌄</span></summary>
             <form onSubmit={saveTask} className="wfForm">
-              <label>Task code<input value={taskForm.taskCode} onChange={(event) => setTaskForm({ ...taskForm, taskCode: event.target.value })} placeholder="e.g. TASK-001" required /></label>
+              <div className="wfFormHint">Assignment reference is generated automatically when this record is saved.</div>
               <label>Assignment title<input value={taskForm.title} onChange={(event) => setTaskForm({ ...taskForm, title: event.target.value })} placeholder="e.g. Weed Block A north section" required /></label>
               <label>Activity<select value={taskForm.activity} onChange={(event) => setTaskForm({ ...taskForm, activity: event.target.value })}>{activities.map((activity) => <option key={activity}>{activity}</option>)}</select></label>
               <div className="wfFormGrid">

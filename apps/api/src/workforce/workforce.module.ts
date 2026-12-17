@@ -7,6 +7,7 @@ import { FarmWorker, FarmWorkerSchema, LabourTask, LabourTaskSchema, LabourEntry
 import { WorkforceService } from './workforce.service';
 import { WorkforceGlService } from './workforce-gl.service';
 import { WorkforceController } from './workforce.controller';
+import { ReferenceNumbersModule } from '../common/reference-numbers/reference-numbers.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { WorkforceController } from './workforce.controller';
     AccountingModule,
     AuditModule,
     OrganizationsModule,
+    ReferenceNumbersModule,
   ],
   controllers: [WorkforceController],
   providers: [WorkforceService, WorkforceGlService],
