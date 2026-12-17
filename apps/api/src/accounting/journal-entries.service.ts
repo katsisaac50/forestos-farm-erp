@@ -1,10 +1,21 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
 import { ChartOfAccount, JournalEntry, JournalLine } from './accounting.schema';
 import { PostingService } from './posting.service';
 import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
 import { organizationFilter } from '../organizations/organization-scope';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  InjectConnection,
+  InjectModel,
+} from '@nestjs/mongoose';
+import {
+  Connection,
+  Model,
+  Types,
+} from 'mongoose';
 
 export type JournalListItem = {
   _id: string;
@@ -50,9 +61,11 @@ export type ManualEntryInput = {
 @Injectable()
 export class JournalEntriesService {
   constructor(
+
     @InjectModel(JournalEntry.name) private entries: Model<JournalEntry>,
-    @InjectModel(JournalLine.name) private lines: Model<JournalLine>,
-    @InjectModel(ChartOfAccount.name) private accounts: Model<ChartOfAccount>,
+  @InjectModel(JournalLine.name) private lines: Model<JournalLine>,
+  @InjectModel(ChartOfAccount.name) private accounts: Model<ChartOfAccount>,
+  @InjectConnection() private readonly connection: Connection,
     private readonly posting: PostingService,
   ) {}
 
@@ -218,6 +231,7 @@ export class JournalEntriesService {
     return this.detail(rawContext, String(entry._id));
   }
 
+
   async reverse(
     rawContext: OrganizationContext,
     id: string,
@@ -225,58 +239,161 @@ export class JournalEntriesService {
     actor: string,
   ): Promise<JournalDetail> {
     const context = requireOrganizationContext(rawContext);
-    if (!reason || reason.trim().length < 10) {
-      throw new BadRequestException('Reversal reason must be at least 10 characters');
-    }
 
-    const original = await this.entries.findOne(
-      organizationFilter(context, { _id: id }),
-    ).lean();
-    if (!original) throw new NotFoundException('Journal entry not found');
-    if (original.voided) throw new BadRequestException('Entry is already voided');
-    if (original.reversedBy) {
+    if (!reason || reason.trim().length < 10) {
       throw new BadRequestException(
-        `Entry already reversed by ${original.reversedBy}`,
+        'Reversal reason must be at least 10 characters',
       );
     }
-    if (!original.posted) throw new BadRequestException('Cannot reverse an unposted entry');
 
-    const originalLines = await this.lines.find(
-      organizationFilter(context, { journalEntryId: original._id }),
-    ).lean();
-    if (originalLines.length === 0) throw new BadRequestException('Original entry has no lines');
+    // A unique temporary claim prevents concurrent reversal requests.
+    // It is visible only inside the transaction until committed.
+    const claimToken = `REVERSAL_PENDING:${new Types.ObjectId().toString()}`;
 
-    // Build reversal lines: swap debit ↔ credit
-    const reversalLines = originalLines.map(l => ({
-      accountCode: l.accountCode,
-      debit: l.credit,
-      credit: l.debit,
-      memo: `Reversal: ${l.memo ?? original.description}`,
-      businessLine: l.businessLine,
-      counterparty: l.counterparty,
-    }));
+    const session = await this.connection.startSession();
+    let reversalEntryId: string | undefined;
 
-    const sourceId = `${original._id}:reversal:${Date.now()}`;
+    try {
+      await session.withTransaction(async () => {
+        const original = await this.entries
+          .findOne(organizationFilter(context, { _id: id }))
+          .session(session)
+          .lean();
 
-    const reversalEntry = await this.posting.post(context, {
-      date: new Date(),
-      description: `Reversal of ${original.journalNumber} — ${reason.trim()}`,
-      sourceType: 'ManualJournal',
-      sourceId,
-      createdBy: actor,
-      lines: reversalLines,
-    });
+        if (!original) {
+          throw new NotFoundException('Journal entry not found');
+        }
 
-    // Link both directions
-    await this.entries.updateOne(
-      { _id: original._id },
-      { $set: { reversedBy: reversalEntry.journalNumber } },
-    );
-    await this.entries.updateOne(
-      { _id: reversalEntry._id },
-      { $set: { reversalOf: original.journalNumber } },
-    );
+        if (original.voided) {
+          throw new BadRequestException('Entry is already voided');
+        }
 
-    return this.detail(rawContext, String(reversalEntry._id));
+        if (original.reversedBy) {
+          throw new BadRequestException(
+            `Entry already reversed by ${original.reversedBy}`,
+          );
+        }
+
+        if (!original.posted) {
+          throw new BadRequestException(
+            'Cannot reverse an unposted entry',
+          );
+        }
+
+        const originalLines = await this.lines
+          .find(
+            organizationFilter(context, {
+              journalEntryId: original._id,
+            }),
+          )
+          .session(session)
+          .lean();
+
+        if (originalLines.length === 0) {
+          throw new BadRequestException(
+            'Original entry has no lines',
+          );
+        }
+
+        // Atomic, tenant-scoped claim. Only one transaction can claim
+        // an original journal for reversal.
+        const claim = await this.entries.updateOne(
+          organizationFilter(context, {
+            _id: original._id,
+            $or: [
+              { reversedBy: { $exists: false } },
+              { reversedBy: null },
+            ],
+          }),
+          {
+            $set: { reversedBy: claimToken },
+          },
+          { session },
+        );
+
+        if (claim.matchedCount !== 1) {
+          throw new BadRequestException(
+            'This journal entry has already been reversed or another reversal is in progress.',
+          );
+        }
+
+        // Deterministic source ID provides an additional uniqueness
+        // safeguard for this original journal.
+        const reversalLines = originalLines.map((line) => ({
+          accountCode: line.accountCode,
+          debit: line.credit,
+          credit: line.debit,
+          memo: `Reversal: ${line.memo ?? original.description}`,
+          businessLine: line.businessLine,
+          counterparty: line.counterparty,
+        }));
+
+        const reversalEntry = await this.posting.postInTransaction(
+          context,
+          {
+            date: new Date(),
+            description:
+              `Reversal of ${original.journalNumber} - ${reason.trim()}`,
+            sourceType: 'ManualJournal',
+            sourceId: `journal-reversal:${original._id}`,
+            createdBy: actor,
+            lines: reversalLines,
+          },
+          session,
+        );
+
+        // Complete the original-to-reversal relationship.
+        const originalLink = await this.entries.updateOne(
+          organizationFilter(context, {
+            _id: original._id,
+            reversedBy: claimToken,
+          }),
+          {
+            $set: {
+              reversedBy: reversalEntry.journalNumber,
+            },
+          },
+          { session },
+        );
+
+        if (originalLink.matchedCount !== 1) {
+          throw new Error(
+            'Failed to complete the original journal reversal link.',
+          );
+        }
+
+        // Complete the reversal-to-original relationship.
+        const reversalLink = await this.entries.updateOne(
+          organizationFilter(context, {
+            _id: reversalEntry._id,
+          }),
+          {
+            $set: {
+              reversalOf: original.journalNumber,
+            },
+          },
+          { session },
+        );
+
+        if (reversalLink.matchedCount !== 1) {
+          throw new Error(
+            'Failed to complete the reversal journal relationship.',
+          );
+        }
+
+        reversalEntryId = String(reversalEntry._id);
+      });
+    } finally {
+      await session.endSession();
+    }
+
+    if (!reversalEntryId) {
+      throw new Error(
+        'Reversal transaction completed without returning a journal entry.',
+      );
+    }
+
+    // Read the committed result outside the transaction.
+    return this.detail(rawContext, reversalEntryId);
   }
 }
