@@ -3,7 +3,7 @@ import { Test } from '@nestjs/testing';
 import { MongooseModule, getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { Connection, Model, Types } from 'mongoose';
-
+import { PostingService } from './posting.service';
 import { PeriodsService } from './periods.service';
 import { TrialBalanceService } from './trial-balance.service';
 import {
@@ -23,6 +23,7 @@ describe('PeriodsService', () => {
   let accounts: Model<any>;
   let entries: Model<any>;
   let lines: Model<any>;
+  let postingService: PostingService;
 
   const orgId = new Types.ObjectId().toHexString();
   const ctx = { organizationId: orgId, userId: 't@t', roles: ['owner'] } as OrganizationContext;
@@ -40,9 +41,10 @@ describe('PeriodsService', () => {
           { name: JournalSequence.name, schema: JournalSequenceSchema },
         ]),
       ],
-      providers: [TrialBalanceService, PeriodsService],
+      providers: [TrialBalanceService, PeriodsService, PostingService],
     }).compile();
     service = mod.get(PeriodsService);
+    postingService = mod.get(PostingService);
     conn = mod.get<Connection>(getConnectionToken());
     periods = mod.get(getModelToken(AccountingPeriod.name));
     accounts = mod.get(getModelToken(ChartOfAccount.name));
@@ -111,4 +113,79 @@ describe('PeriodsService', () => {
     const after: any = await periods.findById(p._id).lean();
     expect(after.lockedAt).toBeTruthy();
   });
+
+  it('coordinates concurrent journal posting and period locking', async () => {
+  const start = new Date(Date.UTC(2026, 0, 1));
+  const end = new Date(Date.UTC(2026, 0, 31, 23, 59, 59, 999));
+
+  // Ensure both operations coordinate against the same existing period.
+  await periods.create({
+    organizationId: orgId,
+    periodStart: start,
+    periodEnd: end,
+    status: 'open',
+    locked: false,
+  });
+
+  const postPromise = postingService.post(ctx, {
+    date: new Date('2026-01-15T12:00:00.000Z'),
+    description: 'Concurrent period-lock integration test',
+    sourceType: 'HoneyHarvest',
+    sourceId: 'concurrent-period-lock-test',
+    createdBy: 'owner@test',
+    lines: [
+      { accountCode: '1000', debit: 500 },
+      { accountCode: '2000', credit: 500 },
+    ],
+  });
+
+  const lockPromise = service.lockPeriod(
+    ctx,
+    2026,
+    1,
+    'owner@test',
+  );
+
+  const [postResult, lockResult] = await Promise.allSettled([
+    postPromise,
+    lockPromise,
+  ]);
+
+  const finalPeriod: any = await periods.findOne({
+    organizationId: orgId,
+    periodStart: start,
+    periodEnd: end,
+  }).lean();
+
+  const postedEntries = await entries.find({
+    organizationId: orgId,
+    date: { $gte: start, $lte: end },
+    posted: true,
+  }).lean();
+
+  expect(finalPeriod).toBeTruthy();
+
+  if (lockResult.status === 'fulfilled') {
+    // A committed lock must remain closed.
+    expect(finalPeriod.locked).toBe(true);
+    expect(finalPeriod.status).toBe('closed');
+
+    if (postResult.status === 'fulfilled') {
+      // Posting won first: the lock must include that journal.
+      expect(postedEntries).toHaveLength(1);
+    } else {
+      // Lock won first: posting must not have entered the period.
+      expect(postedEntries).toHaveLength(0);
+    }
+  } else {
+    // If locking did not commit, the period must remain open.
+    expect(finalPeriod.locked).toBe(false);
+    expect(finalPeriod.status).toBe('open');
+
+    // With no other validation failures, posting should complete.
+    expect(postResult.status).toBe('fulfilled');
+    expect(postedEntries).toHaveLength(1);
+  }
+});
+
 });

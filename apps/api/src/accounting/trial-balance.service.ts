@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { ClientSession, Model } from 'mongoose';
 import { ChartOfAccount, JournalEntry, JournalLine } from './accounting.schema';
 import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
 import { organizationFilter } from '../organizations/organization-scope';
+
 
 export type TrialBalanceRow = {
   accountId: string;
@@ -54,11 +55,12 @@ export class TrialBalanceService {
   ) {}
 
   async generate(
-    rawContext: OrganizationContext,
-    from?: Date,
-    to?: Date,
-    businessLine?: string,
-  ): Promise<TrialBalanceReport> {
+  rawContext: OrganizationContext,
+  from?: Date,
+  to?: Date,
+  businessLine?: string,
+  session?: ClientSession,
+): Promise<TrialBalanceReport> {
     const context = requireOrganizationContext(rawContext);
 
     const baseEntryFilter: Record<string, unknown> = {
@@ -68,20 +70,45 @@ export class TrialBalanceService {
     };
 
     const openingEntryIds: any[] = from
-      ? ((await this.entries.find({ ...baseEntryFilter, date: { $lt: from } }).distinct('_id')) as any[])
-      : [];
+  ? ((await this.entries
+      .find({ ...baseEntryFilter, date: { $lt: from } })
+      .session(session ?? null)
+      .distinct('_id')) as any[])
+  : [];
 
     const dateFilter: Record<string, Date> = {};
     if (from) dateFilter.$gte = from;
     if (to) dateFilter.$lte = to;
     const periodEntryIds: any[] = (await this.entries
-      .find({ ...baseEntryFilter, ...(from || to ? { date: dateFilter } : {}) })
-      .distinct('_id')) as any[];
+  .find({ ...baseEntryFilter, ...(from || to ? { date: dateFilter } : {}) })
+  .session(session ?? null)
+  .distinct('_id')) as any[];
 
-    const [openingAgg, periodAgg] = await Promise.all([
-      this.aggregateLines(context, openingEntryIds, businessLine),
-      this.aggregateLines(context, periodEntryIds, businessLine),
-    ]);
+    let openingAgg: any[];
+let periodAgg: any[];
+
+if (session) {
+  // MongoDB transactions do not support parallel operations
+  // on the same session.
+  openingAgg = await this.aggregateLines(
+    context,
+    openingEntryIds,
+    businessLine,
+    session,
+  );
+
+  periodAgg = await this.aggregateLines(
+    context,
+    periodEntryIds,
+    businessLine,
+    session,
+  );
+} else {
+  [openingAgg, periodAgg] = await Promise.all([
+    this.aggregateLines(context, openingEntryIds, businessLine),
+    this.aggregateLines(context, periodEntryIds, businessLine),
+  ]);
+}
 
     const openingByAccount = new Map((openingAgg as any[]).map((a) => [String(a._id), a]));
     const periodByAccount = new Map((periodAgg as any[]).map((a) => [String(a._id), a]));
@@ -158,28 +185,38 @@ export class TrialBalanceService {
   }
 
   private async aggregateLines(
-    context: OrganizationContext,
-    entryIds: any[],
-    businessLine?: string,
-  ): Promise<any[]> {
-    if (entryIds.length === 0) return [];
-    const match: Record<string, unknown> = {
-      organizationId: context.organizationId,
-      journalEntryId: { $in: entryIds },
-    };
-    if (businessLine) match.businessLine = businessLine;
-    return this.lines.aggregate([
-      { $match: match },
-      {
-        $group: {
-          _id: '$accountId',
-          accountCode: { $first: '$accountCode' },
-          debit: { $sum: '$debit' },
-          credit: { $sum: '$credit' },
-        },
+  context: OrganizationContext,
+  entryIds: any[],
+  businessLine?: string,
+  session?: ClientSession,
+): Promise<any[]> {
+  if (entryIds.length === 0) return [];
+
+  const match: Record<string, unknown> = {
+    organizationId: context.organizationId,
+    journalEntryId: { $in: entryIds },
+  };
+
+  if (businessLine) match.businessLine = businessLine;
+
+  const aggregation = this.lines.aggregate([
+    { $match: match },
+    {
+      $group: {
+        _id: '$accountId',
+        accountCode: { $first: '$accountCode' },
+        debit: { $sum: '$debit' },
+        credit: { $sum: '$credit' },
       },
-    ]);
+    },
+  ]);
+
+  if (session) {
+    aggregation.session(session);
   }
+
+  return aggregation;
+}
 }
 
 function round2(n: number): number {

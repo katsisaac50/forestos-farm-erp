@@ -174,25 +174,60 @@ export class PostingService {
     return existing;
   }
 
-  async ensurePeriod(context: OrganizationContext, date: Date) {
-    const ctx = requireOrganizationContext(context);
-    const start = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1));
-    const end = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0, 23, 59, 59, 999));
-    const existing = await this.periods.findOne(
-      organizationFilter(ctx, { periodStart: start, periodEnd: end }),
-    );
-    if (existing) return existing.toObject();
+  async ensurePeriod(
+  context: OrganizationContext,
+  date: Date,
+  session?: ClientSession,
+) {
+  const ctx = requireOrganizationContext(context);
 
-    const created = await this.periods.create(
-      organizationDocument(ctx, {
+  const start = new Date(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1),
+  );
+
+  const end = new Date(
+    Date.UTC(
+      date.getUTCFullYear(),
+      date.getUTCMonth() + 1,
+      0,
+      23,
+      59,
+      59,
+      999,
+    ),
+  );
+
+  const period = await this.periods
+    .findOneAndUpdate(
+      organizationFilter(ctx, {
         periodStart: start,
         periodEnd: end,
-        status: 'open',
-        locked: false,
       }),
+      {
+        $setOnInsert: organizationDocument(ctx, {
+          periodStart: start,
+          periodEnd: end,
+          status: 'open',
+          locked: false,
+        }),
+      },
+      {
+        new: true,
+        upsert: true,
+        setDefaultsOnInsert: true,
+        session,
+      },
+    )
+    .lean();
+
+  if (!period) {
+    throw new BadRequestException(
+      'Unable to resolve the accounting period for this journal date.',
     );
-    return created.toObject();
   }
+
+  return period;
+}
 
   private validateInput(input: PostEntryInput): void {
     if (!input || !(input.date instanceof Date) || Number.isNaN(input.date.getTime())) {
@@ -260,24 +295,33 @@ export class PostingService {
   }
 
   private async assertPeriodOpen(
-    context: OrganizationContext,
-    date: Date,
-    session: ClientSession,
-  ): Promise<void> {
-    const period = await this.periods
-      .findOne(
-        organizationFilter(context, {
-          periodStart: { $lte: date },
-          periodEnd: { $gte: date },
-        }),
-      )
-      .session(session)
-      .lean();
+  context: OrganizationContext,
+  date: Date,
+  session: ClientSession,
+): Promise<void> {
+  const period = await this.ensurePeriod(context, date, session);
 
-    if (period?.locked) {
-      throw new LockedPeriodError(period.periodStart, period.periodEnd);
-    }
+  const result = await this.periods.updateOne(
+    organizationFilter(context, {
+      _id: period._id,
+      locked: { $ne: true },
+      status: { $in: ['open', null] },
+    }),
+    {
+      $currentDate: {
+        updatedAt: true,
+      },
+    },
+    { session },
+  );
+
+  if (result.matchedCount !== 1) {
+    throw new LockedPeriodError(
+      period.periodStart,
+      period.periodEnd,
+    );
   }
+}
 
   private async nextJournalNumber(
     context: OrganizationContext,
