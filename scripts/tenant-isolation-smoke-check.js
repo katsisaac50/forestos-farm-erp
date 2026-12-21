@@ -20,8 +20,28 @@ const checks = [
   },
   {
     file: 'apps/api/src/field-capture/field-capture.controller.ts',
-    label: 'field capture controller requires JWT and organization header resolution',
-    test: s => /@UseGuards\(JwtAuthGuard\)/.test(s) && /x-organization-id/.test(s) && /resolveContext/.test(s),
+    label: 'field capture requires global JWT authentication and organization header resolution',
+    test: s => {
+      const authGuardPath = path.join(base, 'apps/api/src/auth/roles.guard.ts');
+      let authGuard = '';
+      try {
+        authGuard = fs.readFileSync(authGuardPath, 'utf8');
+      } catch {
+        return false;
+      }
+
+      return /x-organization-id/.test(s)
+        && /resolveContext/.test(s)
+        && /req\.user\s*=/.test(authGuard)
+        && /verifyAsync/.test(authGuard)
+        && /Bearer\\s/.test(authGuard)
+        && /APP_GUARD/.test(
+          fs.readFileSync(
+            path.join(base, 'apps/api/src/auth/auth.module.ts'),
+            'utf8'
+          )
+        );
+    },
   },
   {
     file: 'apps/api/src/field-capture/evidence-storage.service.ts',
@@ -49,7 +69,7 @@ for (const check of checks) {
   const filePath = path.join(base, check.file);
   let source = '';
   try { source = fs.readFileSync(filePath, 'utf8'); }
-  catch { console.error(`FAIL  ${check.label} — missing file ${check.file}`); failed = true; continue; }
+  catch { console.error(`FAIL  ${check.label} â€” missing file ${check.file}`); failed = true; continue; }
   const pass = check.test(source);
   console.log(`${pass ? 'PASS' : 'FAIL'}  ${check.label}`);
   if (!pass) failed = true;
