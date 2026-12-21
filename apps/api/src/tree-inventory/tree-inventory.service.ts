@@ -1,0 +1,729 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { ClientSession, Model } from 'mongoose';
+
+import { AuditService } from '../audit/audit.service';
+import { UnitOfWork } from '../common/unit-of-work';
+import {
+  OrganizationContext,
+  requireOrganizationContext,
+} from '../organizations/organization-context';
+import {
+  organizationFilter,
+} from '../organizations/organization-scope';
+import { Plantation } from '../plantations/plantation.schema';
+
+import {
+  PlantingCohort,
+  CensusCampaign,
+  CensusRow,
+  SamplePlot,
+  PlotMeasurement,
+} from './tree-inventory.schema';
+
+import {
+  CreatePlantingCohortDto,
+  CreateCensusCampaignDto,
+  CreateCensusRowDto,
+  CreateSamplePlotDto,
+  CreatePlotMeasurementDto,
+} from './tree-inventory.dto';
+
+@Injectable()
+export class TreeInventoryService {
+  constructor(
+    @InjectModel(Plantation.name)
+    private readonly plantations: Model<Plantation>,
+
+    @InjectModel(PlantingCohort.name)
+    private readonly cohorts: Model<PlantingCohort>,
+
+    @InjectModel(CensusCampaign.name)
+    private readonly campaigns: Model<CensusCampaign>,
+
+    @InjectModel(CensusRow.name)
+    private readonly censusRows: Model<CensusRow>,
+
+    @InjectModel(SamplePlot.name)
+    private readonly samplePlots: Model<SamplePlot>,
+
+    @InjectModel(PlotMeasurement.name)
+    private readonly plotMeasurements: Model<PlotMeasurement>,
+
+    private readonly audit: AuditService,
+    private readonly uow: UnitOfWork,
+  ) {}
+
+  private actorEmail(user: any): string {
+    const email =
+      typeof user?.email === 'string'
+        ? user.email.trim().toLowerCase()
+        : '';
+
+    if (!email) {
+      throw new BadRequestException(
+        'Authenticated actor email is required',
+      );
+    }
+
+    return email;
+  }
+
+  private cleanText(value: string, field: string): string {
+    const cleaned = typeof value === 'string' ? value.trim() : '';
+
+    if (!cleaned) {
+      throw new BadRequestException(`${field} is required`);
+    }
+
+    return cleaned;
+  }
+
+  private async assertBlockExists(
+    context: OrganizationContext,
+    blockId: string,
+    session?: ClientSession,
+  ): Promise<void> {
+    const safeBlockId = this.cleanText(blockId, 'Block ID');
+
+    let query = this.plantations.exists(
+      organizationFilter(context, { blockId: safeBlockId }),
+    );
+
+    if (session) query = query.session(session);
+
+    const exists = await query;
+
+    if (!exists) {
+      throw new NotFoundException(
+        `Plantation block "${safeBlockId}" was not found in this organisation`,
+      );
+    }
+  }
+
+  private async assertBlocksExist(
+    context: OrganizationContext,
+    blockIds: string[],
+    session: ClientSession,
+  ): Promise<void> {
+    const ids = [...new Set(
+      blockIds.map((id) => this.cleanText(id, 'Block ID')),
+    )];
+
+    if (ids.length !== blockIds.length) {
+      throw new BadRequestException(
+        'Campaign contains duplicate or invalid block IDs',
+      );
+    }
+
+    const found = await this.plantations
+      .find(organizationFilter(context, { blockId: { $in: ids } }))
+      .select({ blockId: 1 })
+      .session(session)
+      .lean();
+
+    const foundIds = new Set(found.map((item: any) => item.blockId));
+    const missing = ids.filter((id) => !foundIds.has(id));
+
+    if (missing.length) {
+      throw new NotFoundException(
+        `These plantation blocks do not exist in this organisation: ${missing.join(', ')}`,
+      );
+    }
+  }
+
+  private async writeAudit(
+    context: OrganizationContext,
+    actorEmail: string,
+    action: string,
+    entityType: string,
+    entityId: string,
+    summary: string,
+    metadata: Record<string, unknown>,
+    session: ClientSession,
+  ): Promise<void> {
+    await this.audit.recordForTenant(
+      {
+        tenantId: context.organizationId,
+        actorEmail,
+      },
+      action,
+      entityType,
+      entityId,
+      summary,
+      metadata,
+      session,
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // PLANTING COHORTS
+  // ---------------------------------------------------------------------------
+
+  listCohorts(rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext);
+
+    return this.cohorts
+      .find(organizationFilter(context))
+      .sort({ plantingDate: -1, cohortCode: 1 })
+      .lean();
+  }
+
+  async createCohort(
+    dto: CreatePlantingCohortDto,
+    user: any,
+    rawContext: OrganizationContext,
+  ) {
+    const context = requireOrganizationContext(rawContext);
+    const actorEmail = this.actorEmail(user);
+
+    const blockId = this.cleanText(dto.blockId, 'Block ID');
+    const cohortCode = this.cleanText(dto.cohortCode, 'Cohort code');
+    const species = this.cleanText(dto.species, 'Species');
+    const cloneOrProvenance = this.cleanText(
+      dto.cloneOrProvenance,
+      'Clone or provenance',
+    );
+
+    if (
+      dto.plannedTrees !== undefined &&
+      dto.plannedTrees < dto.plantedTrees
+    ) {
+      throw new BadRequestException(
+        'Planned trees cannot be fewer than the actual planted trees',
+      );
+    }
+
+    return this.uow.run(async (session) => {
+      await this.assertBlockExists(context, blockId, session);
+
+      const [row] = await this.cohorts.create(
+        [{
+          organizationId: context.organizationId,
+          blockId,
+          cohortCode,
+          plantingDate: new Date(dto.plantingDate),
+          species,
+          cloneOrProvenance,
+          plantedTrees: dto.plantedTrees,
+          plannedTrees: dto.plannedTrees,
+          rowSpacingM: dto.rowSpacingM,
+          treeSpacingM: dto.treeSpacingM,
+          status: 'active',
+          notes: dto.notes?.trim() || undefined,
+          createdBy: context.userId,
+        }],
+        { session },
+      );
+
+      await this.writeAudit(
+        context,
+        actorEmail,
+        'created',
+        'planting_cohort',
+        String(row._id),
+        `Created planting cohort ${cohortCode}`,
+        { blockId, plantedTrees: dto.plantedTrees },
+        session,
+      );
+
+      return row;
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // CENSUS CAMPAIGNS
+  // ---------------------------------------------------------------------------
+
+  listCampaigns(rawContext: OrganizationContext) {
+    const context = requireOrganizationContext(rawContext);
+
+    return this.campaigns
+      .find(organizationFilter(context))
+      .sort({ censusDate: -1, campaignCode: 1 })
+      .lean();
+  }
+
+  async createCampaign(
+    dto: CreateCensusCampaignDto,
+    user: any,
+    rawContext: OrganizationContext,
+  ) {
+    const context = requireOrganizationContext(rawContext);
+    const actorEmail = this.actorEmail(user);
+
+    const campaignCode = this.cleanText(
+      dto.campaignCode,
+      'Campaign code',
+    );
+    const campaignName = this.cleanText(
+      dto.campaignName,
+      'Campaign name',
+    );
+
+    if (
+      dto.plannedStartDate &&
+      dto.plannedEndDate &&
+      new Date(dto.plannedEndDate) < new Date(dto.plannedStartDate)
+    ) {
+      throw new BadRequestException(
+        'Planned end date cannot be earlier than planned start date',
+      );
+    }
+
+    return this.uow.run(async (session) => {
+      await this.assertBlocksExist(context, dto.blockIds, session);
+
+      const [row] = await this.campaigns.create(
+        [{
+          organizationId: context.organizationId,
+          campaignCode,
+          campaignName,
+          blockIds: dto.blockIds.map((id) => id.trim()),
+          censusDate: new Date(dto.censusDate),
+          plannedStartDate: dto.plannedStartDate
+            ? new Date(dto.plannedStartDate)
+            : undefined,
+          plannedEndDate: dto.plannedEndDate
+            ? new Date(dto.plannedEndDate)
+            : undefined,
+          methodology: dto.methodology,
+          status: 'planned',
+          notes: dto.notes?.trim() || undefined,
+          createdBy: context.userId,
+        }],
+        { session },
+      );
+
+      await this.writeAudit(
+        context,
+        actorEmail,
+        'created',
+        'census_campaign',
+        String(row._id),
+        `Created census campaign ${campaignCode}`,
+        {
+          methodology: dto.methodology,
+          blockCount: dto.blockIds.length,
+        },
+        session,
+      );
+
+      return row;
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // ROW-LEVEL CENSUS
+  // ---------------------------------------------------------------------------
+
+  listCensusRows(
+    rawContext: OrganizationContext,
+    campaignId?: string,
+  ) {
+    const context = requireOrganizationContext(rawContext);
+    const filters: Record<string, unknown> = {};
+
+    if (campaignId) filters.campaignId = campaignId;
+
+    return this.censusRows
+      .find(organizationFilter(context, filters))
+      .sort({ surveyDate: -1, blockId: 1, rowCode: 1 })
+      .lean();
+  }
+
+  private isSameCensusSubmission(existing: any, expected: any): boolean {
+    const existingDate = new Date(existing.surveyDate).getTime();
+
+    return (
+      existing.blockId === expected.blockId &&
+      existing.rowCode === expected.rowCode &&
+      existing.originalPositions === expected.originalPositions &&
+      existing.livingHealthy === expected.livingHealthy &&
+      existing.livingDamaged === expected.livingDamaged &&
+      existing.deadStanding === expected.deadStanding &&
+      existing.deadFallen === expected.deadFallen &&
+      existing.missingPositions === expected.missingPositions &&
+      existing.harvestedPositions === expected.harvestedPositions &&
+      existing.otherRemovedPositions === expected.otherRemovedPositions &&
+      existingDate === expected.surveyDate.getTime() &&
+      (existing.notes?.trim() || undefined) === expected.notes
+    );
+  }
+
+  private isClientSubmissionDuplicate(error: any): boolean {
+    if (error?.code !== 11000) return false;
+
+    const expectedKeys = [
+      'organizationId',
+      'campaignId',
+      'clientSubmissionId',
+    ];
+
+    const keyPattern = error?.keyPattern;
+
+    if (keyPattern) {
+      const actualKeys = Object.keys(keyPattern).sort();
+      return (
+        actualKeys.length === expectedKeys.length &&
+        actualKeys.every((key, index) => key === [...expectedKeys].sort()[index])
+      );
+    }
+
+    return String(error?.message || '').includes(
+      'uniq_census_row_offline_submission_per_campaign',
+    );
+  }
+
+  async createCensusRow(
+    dto: CreateCensusRowDto,
+    user: any,
+    rawContext: OrganizationContext,
+  ) {
+    const context = requireOrganizationContext(rawContext);
+    const actorEmail = this.actorEmail(user);
+
+    const blockId = this.cleanText(dto.blockId, 'Block ID');
+    const rowCode = this.cleanText(dto.rowCode, 'Row code');
+    const clientSubmissionId = dto.clientSubmissionId?.trim() || undefined;
+
+    const counts = {
+      originalPositions: dto.originalPositions,
+      livingHealthy: dto.livingHealthy ?? 0,
+      livingDamaged: dto.livingDamaged ?? 0,
+      deadStanding: dto.deadStanding ?? 0,
+      deadFallen: dto.deadFallen ?? 0,
+      missingPositions: dto.missingPositions ?? 0,
+      harvestedPositions: dto.harvestedPositions ?? 0,
+      otherRemovedPositions: dto.otherRemovedPositions ?? 0,
+    };
+
+    const livingTrees = counts.livingHealthy + counts.livingDamaged;
+
+    const reconciledTotal =
+      livingTrees +
+      counts.deadStanding +
+      counts.deadFallen +
+      counts.missingPositions +
+      counts.harvestedPositions +
+      counts.otherRemovedPositions;
+
+    if (reconciledTotal !== counts.originalPositions) {
+      throw new BadRequestException(
+        `Census counts do not reconcile. Original positions: ${counts.originalPositions}; classified positions: ${reconciledTotal}.`,
+      );
+    }
+
+    const expectedSubmission = {
+      blockId,
+      rowCode,
+      ...counts,
+      surveyDate: new Date(dto.surveyDate),
+      notes: dto.notes?.trim() || undefined,
+    };
+
+    try {
+      return await this.uow.run(async (session) => {
+        const campaign = await this.campaigns
+          .findOne(
+            organizationFilter(context, {
+              _id: dto.campaignId,
+            }),
+          )
+          .session(session)
+          .lean();
+
+        if (!campaign) {
+          throw new NotFoundException(
+            'Census campaign not found in this organisation',
+          );
+        }
+
+        if (!['planned', 'in_progress'].includes(campaign.status)) {
+          throw new ConflictException(
+            'Census rows can only be added to planned or in-progress campaigns',
+          );
+        }
+
+        if (!campaign.blockIds.includes(blockId)) {
+          throw new BadRequestException(
+            'The selected block is not part of this census campaign',
+          );
+        }
+
+        await this.assertBlockExists(context, blockId, session);
+
+        if (clientSubmissionId) {
+          const existing = await this.censusRows
+            .findOne(
+              organizationFilter(context, {
+                campaignId: dto.campaignId,
+                clientSubmissionId,
+              }),
+            )
+            .session(session)
+            .lean();
+
+          if (existing) {
+            if (!this.isSameCensusSubmission(existing, expectedSubmission)) {
+              throw new ConflictException(
+                'This offline submission ID has already been used with different census data',
+              );
+            }
+
+            return existing;
+          }
+        }
+
+        const [row] = await this.censusRows.create(
+          [{
+            organizationId: context.organizationId,
+            campaignId: dto.campaignId,
+            ...expectedSubmission,
+            surveyorId: context.userId,
+            verificationStatus: 'pending',
+            clientSubmissionId,
+            createdBy: context.userId,
+          }],
+          { session },
+        );
+
+        await this.writeAudit(
+          context,
+          actorEmail,
+          'created',
+          'census_row',
+          String(row._id),
+          `Recorded census row ${rowCode} for block ${blockId}`,
+          {
+            campaignId: dto.campaignId,
+            originalPositions: counts.originalPositions,
+            livingTrees,
+            verificationStatus: 'pending',
+          },
+          session,
+        );
+
+        return row;
+      });
+    } catch (error) {
+      if (
+        !clientSubmissionId ||
+        !this.isClientSubmissionDuplicate(error)
+      ) {
+        throw error;
+      }
+
+      // The failed transaction has ended. Re-read outside that transaction.
+      const existing = await this.censusRows
+        .findOne(
+          organizationFilter(context, {
+            campaignId: dto.campaignId,
+            clientSubmissionId,
+          }),
+        )
+        .lean();
+
+      if (!existing) throw error;
+
+      if (!this.isSameCensusSubmission(existing, expectedSubmission)) {
+        throw new ConflictException(
+          'This offline submission ID has already been used with different census data',
+        );
+      }
+
+      return existing;
+    }
+  }
+  // PERMANENT SAMPLE PLOTS
+  // ---------------------------------------------------------------------------
+
+  listSamplePlots(
+    rawContext: OrganizationContext,
+    blockId?: string,
+  ) {
+    const context = requireOrganizationContext(rawContext);
+    const filters: Record<string, unknown> = {};
+
+    if (blockId) filters.blockId = blockId;
+
+    return this.samplePlots
+      .find(organizationFilter(context, filters))
+      .sort({ blockId: 1, plotCode: 1 })
+      .lean();
+  }
+
+  async createSamplePlot(
+    dto: CreateSamplePlotDto,
+    user: any,
+    rawContext: OrganizationContext,
+  ) {
+    const context = requireOrganizationContext(rawContext);
+    const actorEmail = this.actorEmail(user);
+
+    const blockId = this.cleanText(dto.blockId, 'Block ID');
+    const plotCode = this.cleanText(dto.plotCode, 'Plot code');
+
+    const hasLatitude = dto.latitude !== undefined;
+    const hasLongitude = dto.longitude !== undefined;
+
+    if (hasLatitude !== hasLongitude) {
+      throw new BadRequestException(
+        'Latitude and longitude must be supplied together',
+      );
+    }
+
+    if (
+      hasLatitude &&
+      (dto.latitude! < -90 || dto.latitude! > 90)
+    ) {
+      throw new BadRequestException('Latitude must be between -90 and 90');
+    }
+
+    if (
+      hasLongitude &&
+      (dto.longitude! < -180 || dto.longitude! > 180)
+    ) {
+      throw new BadRequestException(
+        'Longitude must be between -180 and 180',
+      );
+    }
+
+    return this.uow.run(async (session) => {
+      await this.assertBlockExists(context, blockId, session);
+
+      const [row] = await this.samplePlots.create(
+        [{
+          organizationId: context.organizationId,
+          blockId,
+          plotCode,
+          areaM2: dto.areaM2,
+          radiusM: dto.radiusM,
+          latitude: dto.latitude,
+          longitude: dto.longitude,
+          establishedDate: new Date(dto.establishedDate),
+          active: true,
+          notes: dto.notes?.trim() || undefined,
+          createdBy: context.userId,
+        }],
+        { session },
+      );
+
+      await this.writeAudit(
+        context,
+        actorEmail,
+        'created',
+        'sample_plot',
+        String(row._id),
+        `Established sample plot ${plotCode} in block ${blockId}`,
+        {
+          areaM2: dto.areaM2,
+          hasCoordinates: hasLatitude,
+        },
+        session,
+      );
+
+      return row;
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // HISTORICAL PLOT MEASUREMENTS
+  // ---------------------------------------------------------------------------
+
+  listPlotMeasurements(
+    rawContext: OrganizationContext,
+    plotId?: string,
+  ) {
+    const context = requireOrganizationContext(rawContext);
+    const filters: Record<string, unknown> = {};
+
+    if (plotId) filters.plotId = plotId;
+
+    return this.plotMeasurements
+      .find(organizationFilter(context, filters))
+      .sort({ measurementDate: -1 })
+      .lean();
+  }
+
+  async createPlotMeasurement(
+    dto: CreatePlotMeasurementDto,
+    user: any,
+    rawContext: OrganizationContext,
+  ) {
+    const context = requireOrganizationContext(rawContext);
+    const actorEmail = this.actorEmail(user);
+
+    if (dto.livingTrees > dto.treesAssessed) {
+      throw new BadRequestException(
+        'Living trees cannot exceed the number of trees assessed',
+      );
+    }
+
+    return this.uow.run(async (session) => {
+      const plot = await this.samplePlots
+        .findOne(
+          organizationFilter(context, {
+            _id: dto.plotId,
+            active: true,
+          }),
+        )
+        .session(session)
+        .lean();
+
+      if (!plot) {
+        throw new NotFoundException(
+          'Active sample plot not found in this organisation',
+        );
+      }
+
+      const measurementDate = new Date(dto.measurementDate);
+
+      if (measurementDate < new Date(plot.establishedDate)) {
+        throw new BadRequestException(
+          'Measurement date cannot be earlier than plot establishment',
+        );
+      }
+
+      const [row] = await this.plotMeasurements.create(
+        [{
+          organizationId: context.organizationId,
+          plotId: plot._id,
+          blockId: plot.blockId,
+          measurementDate,
+          treesAssessed: dto.treesAssessed,
+          livingTrees: dto.livingTrees,
+          averageHeightM: dto.averageHeightM,
+          averageDbhCm: dto.averageDbhCm,
+          healthNotes: dto.healthNotes?.trim() || undefined,
+          notes: dto.notes?.trim() || undefined,
+          recordedBy: context.userId,
+        }],
+        { session },
+      );
+
+      await this.writeAudit(
+        context,
+        actorEmail,
+        'created',
+        'plot_measurement',
+        String(row._id),
+        `Recorded measurement for sample plot ${plot.plotCode}`,
+        {
+          plotId: String(plot._id),
+          blockId: plot.blockId,
+          treesAssessed: dto.treesAssessed,
+          livingTrees: dto.livingTrees,
+        },
+        session,
+      );
+
+      return row;
+    });
+  }
+}
