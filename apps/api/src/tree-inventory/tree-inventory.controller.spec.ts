@@ -1,0 +1,269 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+} from '@nestjs/common';
+
+import { TreeInventoryController } from './tree-inventory.controller';
+
+describe('TreeInventoryController tenant boundary and authorization', () => {
+  const organizationId = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+  const userId = '111111111111111111111111';
+
+  const managerContext = {
+    organizationId,
+    userId,
+    roles: ['manager'],
+  };
+
+  const request = {
+    user: {
+      sub: userId,
+      email: 'manager@example.test',
+      roles: ['owner'],
+    },
+  };
+
+  let controller: TreeInventoryController;
+  let service: any;
+  let organizationAccess: any;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+
+    service = {
+      listCohorts: jest.fn().mockResolvedValue([]),
+      createCohort: jest.fn().mockResolvedValue({ created: true }),
+      listCampaigns: jest.fn().mockResolvedValue([]),
+      createCampaign: jest.fn().mockResolvedValue({ created: true }),
+      listCensusRows: jest.fn().mockResolvedValue([]),
+      createCensusRow: jest.fn().mockResolvedValue({ created: true }),
+      listSamplePlots: jest.fn().mockResolvedValue([]),
+      createSamplePlot: jest.fn().mockResolvedValue({ created: true }),
+      listPlotMeasurements: jest.fn().mockResolvedValue([]),
+      createPlotMeasurement: jest.fn().mockResolvedValue({ created: true }),
+    };
+
+    organizationAccess = {
+      resolveContext: jest.fn().mockResolvedValue(managerContext),
+    };
+
+    controller = new TreeInventoryController(
+      service,
+      organizationAccess,
+    );
+  });
+
+  it('rejects requests without X-Organization-Id', async () => {
+    await expect(
+      controller.listCohorts(request, undefined),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(organizationAccess.resolveContext).not.toHaveBeenCalled();
+    expect(service.listCohorts).not.toHaveBeenCalled();
+  });
+
+  it('rejects requests without an authenticated user ID', async () => {
+    await expect(
+      controller.listCohorts({ user: {} }, organizationId),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(organizationAccess.resolveContext).not.toHaveBeenCalled();
+    expect(service.listCohorts).not.toHaveBeenCalled();
+  });
+
+  it('resolves trusted organization membership before listing cohorts', async () => {
+    await controller.listCohorts(request, organizationId);
+
+    expect(organizationAccess.resolveContext).toHaveBeenCalledWith(
+      userId,
+      organizationId,
+    );
+
+    expect(service.listCohorts).toHaveBeenCalledWith(managerContext);
+  });
+
+  it('allows a viewer to read inventory records', async () => {
+    const viewerContext = {
+      ...managerContext,
+      roles: ['viewer'],
+    };
+
+    organizationAccess.resolveContext.mockResolvedValue(viewerContext);
+
+    await controller.listCampaigns(request, organizationId);
+
+    expect(service.listCampaigns).toHaveBeenCalledWith(viewerContext);
+  });
+
+  it('does not trust JWT owner claims when membership is viewer-only', async () => {
+    organizationAccess.resolveContext.mockResolvedValue({
+      ...managerContext,
+      roles: ['viewer'],
+    });
+
+    await expect(
+      controller.createCampaign(
+        {} as any,
+        request,
+        organizationId,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    expect(service.createCampaign).not.toHaveBeenCalled();
+  });
+
+  it('denies viewers permission to create planting cohorts', async () => {
+    organizationAccess.resolveContext.mockResolvedValue({
+      ...managerContext,
+      roles: ['viewer'],
+    });
+
+    await expect(
+      controller.createCohort(
+        {} as any,
+        request,
+        organizationId,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    expect(service.createCohort).not.toHaveBeenCalled();
+  });
+
+  it('allows a field worker to submit census rows', async () => {
+    const fieldContext = {
+      ...managerContext,
+      roles: ['field_worker'],
+    };
+
+    organizationAccess.resolveContext.mockResolvedValue(fieldContext);
+
+    const dto = {
+      campaignId: '222222222222222222222222',
+      blockId: 'BLOCK-01',
+    };
+
+    await controller.createCensusRow(
+      dto as any,
+      request,
+      organizationId,
+    );
+
+    expect(service.createCensusRow).toHaveBeenCalledWith(
+      dto,
+      request.user,
+      fieldContext,
+    );
+  });
+
+  it('denies a field worker permission to create campaigns', async () => {
+    organizationAccess.resolveContext.mockResolvedValue({
+      ...managerContext,
+      roles: ['field_worker'],
+    });
+
+    await expect(
+      controller.createCampaign(
+        {} as any,
+        request,
+        organizationId,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    expect(service.createCampaign).not.toHaveBeenCalled();
+  });
+
+  it('allows a manager to create campaigns', async () => {
+    const dto = {
+      campaignCode: 'CENSUS-2026-01',
+    };
+
+    await controller.createCampaign(
+      dto as any,
+      request,
+      organizationId,
+    );
+
+    expect(service.createCampaign).toHaveBeenCalledWith(
+      dto,
+      request.user,
+      managerContext,
+    );
+  });
+
+  it('passes campaign filters to the census row listing service', async () => {
+    const campaignId = '222222222222222222222222';
+
+    await controller.listCensusRows(
+      request,
+      organizationId,
+      campaignId,
+    );
+
+    expect(service.listCensusRows).toHaveBeenCalledWith(
+      managerContext,
+      campaignId,
+    );
+  });
+
+  it('allows a manager to create a sample plot', async () => {
+    const dto = {
+      blockId: 'BLOCK-01',
+      plotCode: 'PLOT-001',
+    };
+
+    await controller.createSamplePlot(
+      dto as any,
+      request,
+      organizationId,
+    );
+
+    expect(service.createSamplePlot).toHaveBeenCalledWith(
+      dto,
+      request.user,
+      managerContext,
+    );
+  });
+
+  it('allows a field worker to record plot measurements', async () => {
+    const fieldContext = {
+      ...managerContext,
+      roles: ['field_worker'],
+    };
+
+    organizationAccess.resolveContext.mockResolvedValue(fieldContext);
+
+    const dto = {
+      plotId: '333333333333333333333333',
+      treesAssessed: 20,
+      livingTrees: 18,
+    };
+
+    await controller.createPlotMeasurement(
+      dto as any,
+      request,
+      organizationId,
+    );
+
+    expect(service.createPlotMeasurement).toHaveBeenCalledWith(
+      dto,
+      request.user,
+      fieldContext,
+    );
+  });
+
+  it('allows finance membership to read plot measurements', async () => {
+    const financeContext = {
+      ...managerContext,
+      roles: ['finance'],
+    };
+
+    organizationAccess.resolveContext.mockResolvedValue(financeContext);
+
+    await controller.listPlotMeasurements(request, organizationId);
+
+    expect(service.listPlotMeasurements).toHaveBeenCalledWith(
+      financeContext,
+      undefined,
+    );
+  });
+});

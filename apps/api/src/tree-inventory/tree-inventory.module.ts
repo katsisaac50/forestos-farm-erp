@@ -4,6 +4,7 @@ import { AuditModule } from '../audit/audit.module';
 import { OrganizationsModule } from '../organizations/organizations.module';
 import { Plantation, PlantationSchema } from '../plantations/plantation.schema';
 import { TreeInventoryService } from './tree-inventory.service';
+import { TreeInventoryController } from './tree-inventory.controller';
 import {
   PlantingCohort,
   PlantingCohortSchema,
@@ -33,7 +34,7 @@ import {
     AuditModule,
     OrganizationsModule,
   ],
-  controllers: [],
+  controllers: [TreeInventoryController],
   providers: [TreeInventoryService],
   exports: [TreeInventoryService],
 })
