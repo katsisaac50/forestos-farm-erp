@@ -413,4 +413,3 @@ InventorySnapshotSchema.index(
 InventorySnapshotSchema.index(
   { organizationId: 1, blockId: 1, asOfDate: -1 },
 );
-
