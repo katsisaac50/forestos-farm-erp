@@ -8,6 +8,7 @@ import { FinancialAction, FinancialActionSchema } from '../financial-action-cent
 import { FinancialInvestigation, FinancialInvestigationSchema } from '../financial-investigations/financial-investigation.schema';
 import { FinancialReconciliation, FinancialReconciliationSchema } from '../financial-reconciliation/financial-reconciliation.schema';
 import { FinanceTransaction, FinanceTransactionSchema } from '../finance/finance.schema';
+import { OrganizationsModule } from '../organizations/organizations.module';
 
 @Module({
  imports: [MongooseModule.forFeature([
@@ -17,7 +18,9 @@ import { FinanceTransaction, FinanceTransactionSchema } from '../finance/finance
   { name: FinancialInvestigation.name, schema: FinancialInvestigationSchema },
   { name: FinancialReconciliation.name, schema: FinancialReconciliationSchema },
   { name: FinanceTransaction.name, schema: FinanceTransactionSchema },
- ])],
+ ]),
+  OrganizationsModule,
+],
  controllers: [FinancialAuditTrailController],
  providers: [FinancialAuditTrailService],
 })
