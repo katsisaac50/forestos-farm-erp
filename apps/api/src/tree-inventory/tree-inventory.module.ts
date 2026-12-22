@@ -18,6 +18,10 @@ import {
   PlotMeasurementSchema,
   InventorySnapshot,
   InventorySnapshotSchema,
+  MortalityObservation,
+  MortalityObservationSchema,
+  ReplantingEvent,
+  ReplantingEventSchema,
 } from './tree-inventory.schema';
 
 @Module({
@@ -30,6 +34,8 @@ import {
       { name: SamplePlot.name, schema: SamplePlotSchema },
       { name: PlotMeasurement.name, schema: PlotMeasurementSchema },
       { name: InventorySnapshot.name, schema: InventorySnapshotSchema },
+      { name: MortalityObservation.name, schema: MortalityObservationSchema },
+      { name: ReplantingEvent.name, schema: ReplantingEventSchema },
     ]),
     AuditModule,
     OrganizationsModule,

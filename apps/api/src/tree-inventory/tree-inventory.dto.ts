@@ -1,4 +1,6 @@
+import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   ArrayNotEmpty,
   ArrayUnique,
   IsArray,
@@ -12,6 +14,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
 
 export const CENSUS_METHODOLOGIES = [
@@ -239,6 +242,91 @@ export class CreatePlotMeasurementDto {
   @IsString()
   @MaxLength(2000)
   healthNotes?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  notes?: string;
+}
+
+import {
+  MORTALITY_CONDITIONS,
+  MORTALITY_CAUSES,
+  REPLANTING_REASONS,
+} from './tree-inventory.schema';
+
+export class CreateMortalityObservationDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  blockId!: string;
+
+  @IsOptional()
+  @IsMongoId()
+  cohortId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  rowCode?: string;
+
+  @IsDateString()
+  observedDate!: string;
+
+  @IsInt()
+  @Min(1)
+  treesAffected!: number;
+
+  @IsIn(MORTALITY_CONDITIONS)
+  condition!: (typeof MORTALITY_CONDITIONS)[number];
+
+  @IsOptional()
+  @IsIn(MORTALITY_CAUSES)
+  suspectedCause?: (typeof MORTALITY_CAUSES)[number];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  @MaxLength(500, { each: true })
+  evidenceRefs?: string[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  clientSubmissionId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  notes?: string;
+}
+
+export class CreateReplantingEventDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(80)
+  eventCode!: string;
+
+  @IsOptional()
+  @IsMongoId()
+  sourceCohortId?: string;
+
+  @IsOptional()
+  @IsMongoId()
+  mortalityObservationId?: string;
+
+  @IsIn(REPLANTING_REASONS)
+  reason!: (typeof REPLANTING_REASONS)[number];
+
+  @ValidateNested()
+  @Type(() => CreatePlantingCohortDto)
+  newCohort!: CreatePlantingCohortDto;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  clientSubmissionId?: string;
 
   @IsOptional()
   @IsString()

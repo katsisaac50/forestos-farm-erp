@@ -413,3 +413,237 @@ InventorySnapshotSchema.index(
 InventorySnapshotSchema.index(
   { organizationId: 1, blockId: 1, asOfDate: -1 },
 );
+
+
+export const MORTALITY_CONDITIONS = [
+  'dead_standing',
+  'dead_fallen',
+] as const;
+
+export const MORTALITY_CAUSES = [
+  'drought',
+  'fire',
+  'pest_disease',
+  'waterlogging',
+  'mechanical_damage',
+  'competition',
+  'unknown',
+  'other',
+] as const;
+
+export const MORTALITY_VERIFICATION_STATUSES = [
+  'pending',
+  'verified',
+  'rejected',
+] as const;
+
+export const REPLANTING_REASONS = [
+  'mortality_replacement',
+  'gap_filling',
+  'expansion',
+  'other',
+] as const;
+
+export const REPLANTING_STATUSES = [
+  'draft',
+  'submitted',
+  'approved',
+  'rejected',
+  'cancelled',
+] as const;
+
+/**
+ * An aggregate mortality observation for a block, cohort or row segment.
+ * Observations are historical records and do not directly change approved
+ * inventory snapshots.
+ */
+@Schema({
+  timestamps: true,
+  collection: 'plantation_mortality_observations',
+})
+export class MortalityObservation {
+  @Prop({ required: true, trim: true, index: true })
+  organizationId!: string;
+
+  @Prop({ required: true, trim: true, index: true })
+  blockId!: string;
+
+  @Prop({ type: Types.ObjectId, index: true })
+  cohortId?: Types.ObjectId;
+
+  @Prop({ trim: true })
+  rowCode?: string;
+
+  @Prop({ required: true })
+  observedDate!: Date;
+
+  @Prop({ required: true, min: 1 })
+  treesAffected!: number;
+
+  @Prop({
+    type: String,
+    enum: MORTALITY_CONDITIONS,
+    required: true,
+  })
+  condition!: (typeof MORTALITY_CONDITIONS)[number];
+
+  @Prop({
+    type: String,
+    enum: MORTALITY_CAUSES,
+    default: 'unknown',
+  })
+  suspectedCause!: (typeof MORTALITY_CAUSES)[number];
+
+  @Prop({ type: [String], default: [] })
+  evidenceRefs!: string[];
+
+  @Prop({
+    type: String,
+    enum: MORTALITY_VERIFICATION_STATUSES,
+    default: 'pending',
+    index: true,
+  })
+  verificationStatus!: (typeof MORTALITY_VERIFICATION_STATUSES)[number];
+
+  @Prop()
+  verifiedBy?: string;
+
+  @Prop()
+  verifiedAt?: Date;
+
+  @Prop()
+  clientSubmissionId?: string;
+
+  @Prop()
+  notes?: string;
+
+  @Prop({ required: true, trim: true })
+  recordedBy!: string;
+
+  @Prop({ required: true, trim: true })
+  createdBy!: string;
+}
+
+export type MortalityObservationDocument =
+  HydratedDocument<MortalityObservation>;
+
+export const MortalityObservationSchema =
+  SchemaFactory.createForClass(MortalityObservation);
+
+MortalityObservationSchema.index(
+  { organizationId: 1, blockId: 1, observedDate: -1 },
+);
+
+MortalityObservationSchema.index(
+  { organizationId: 1, cohortId: 1, observedDate: -1 },
+);
+
+MortalityObservationSchema.index(
+  { organizationId: 1, blockId: 1, clientSubmissionId: 1 },
+  {
+    unique: true,
+    name: 'uniq_mortality_offline_submission',
+    partialFilterExpression: {
+      clientSubmissionId: { $type: 'string' },
+    },
+  },
+);
+
+/**
+ * A replanting event links an operational replanting decision to the
+ * newly created planting cohort. The cohort remains the source of truth
+ * for planting date, species and planted-tree quantity.
+ */
+@Schema({
+  timestamps: true,
+  collection: 'plantation_replanting_events',
+})
+export class ReplantingEvent {
+  @Prop({ required: true, trim: true, index: true })
+  organizationId!: string;
+
+  @Prop({ required: true, trim: true, index: true })
+  blockId!: string;
+
+  @Prop({ required: true, trim: true })
+  eventCode!: string;
+
+  @Prop({ type: Types.ObjectId, index: true })
+  sourceCohortId?: Types.ObjectId;
+
+  @Prop({ type: Types.ObjectId, required: true, index: true })
+  newCohortId!: Types.ObjectId;
+
+  @Prop({ type: Types.ObjectId, index: true })
+  mortalityObservationId?: Types.ObjectId;
+
+  @Prop({ required: true })
+  plantingDate!: Date;
+
+  @Prop({
+    type: String,
+    enum: REPLANTING_REASONS,
+    required: true,
+  })
+  reason!: (typeof REPLANTING_REASONS)[number];
+
+  @Prop({
+    type: String,
+    enum: REPLANTING_STATUSES,
+    default: 'draft',
+    index: true,
+  })
+  status!: (typeof REPLANTING_STATUSES)[number];
+
+  @Prop()
+  submittedAt?: Date;
+
+  @Prop()
+  approvedAt?: Date;
+
+  @Prop()
+  approvedBy?: string;
+
+  @Prop()
+  clientSubmissionId?: string;
+
+  @Prop()
+  notes?: string;
+
+  @Prop({ required: true, trim: true })
+  recordedBy!: string;
+
+  @Prop({ required: true, trim: true })
+  createdBy!: string;
+}
+
+export type ReplantingEventDocument =
+  HydratedDocument<ReplantingEvent>;
+
+export const ReplantingEventSchema =
+  SchemaFactory.createForClass(ReplantingEvent);
+
+ReplantingEventSchema.index(
+  { organizationId: 1, eventCode: 1 },
+  { unique: true },
+);
+
+ReplantingEventSchema.index(
+  { organizationId: 1, newCohortId: 1 },
+  { unique: true },
+);
+
+ReplantingEventSchema.index(
+  { organizationId: 1, blockId: 1, plantingDate: -1 },
+);
+
+ReplantingEventSchema.index(
+  { organizationId: 1, blockId: 1, clientSubmissionId: 1 },
+  {
+    unique: true,
+    name: 'uniq_replanting_offline_submission',
+    partialFilterExpression: {
+      clientSubmissionId: { $type: 'string' },
+    },
+  },
+);
