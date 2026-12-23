@@ -24,6 +24,8 @@ describe('TreeInventoryService', () => {
   let censusRows: any;
   let samplePlots: any;
   let plotMeasurements: any;
+  let mortalityObservations: any;
+  let replantingEvents: any;
   let audit: any;
   let uow: any;
   let service: TreeInventoryService;
@@ -54,6 +56,7 @@ describe('TreeInventoryService', () => {
 
     cohorts = {
       find: jest.fn(),
+      findOne: jest.fn(),
       create: jest.fn(),
     };
 
@@ -80,6 +83,18 @@ describe('TreeInventoryService', () => {
       create: jest.fn(),
     };
 
+    mortalityObservations = {
+      find: jest.fn(),
+      findOne: jest.fn(),
+      create: jest.fn(),
+    };
+
+    replantingEvents = {
+      find: jest.fn(),
+      findOne: jest.fn(),
+      create: jest.fn(),
+    };
+
     audit = {
       recordForTenant: jest.fn().mockResolvedValue(undefined),
     };
@@ -95,6 +110,8 @@ describe('TreeInventoryService', () => {
       censusRows,
       samplePlots,
       plotMeasurements,
+      mortalityObservations,
+      replantingEvents,
       audit,
       uow,
     );
@@ -686,6 +703,383 @@ describe('TreeInventoryService', () => {
       'created',
       'planting_cohort',
       'cohort-1',
+      expect.any(String),
+      expect.any(Object),
+      session,
+    );
+  });
+  it('scopes mortality listing to the resolved organisation', async () => {
+    const rows = [{ _id: 'mortality-1' }];
+    const q = query(rows);
+    mortalityObservations.find.mockReturnValue(q);
+
+    await expect(
+      service.listMortalityObservations(ctx, {
+        blockId: 'BLOCK-001',
+        cohortId: 'cohort-1',
+      }),
+    ).resolves.toBe(rows);
+
+    expect(mortalityObservations.find).toHaveBeenCalledWith({
+      organizationId: orgA,
+      blockId: 'BLOCK-001',
+      cohortId: 'cohort-1',
+    });
+    expect(q.sort).toHaveBeenCalledWith({ observedDate: -1 });
+  });
+
+  it('rejects mortality observations for blocks outside the organisation', async () => {
+    plantations.exists.mockReturnValue({
+      session: jest.fn().mockResolvedValue(null),
+    });
+
+    await expect(
+      service.createMortalityObservation(
+        {
+          blockId: 'FOREIGN-BLOCK',
+          observedDate: '2026-12-20',
+          treesAffected: 3,
+          condition: 'dead_standing',
+        } as any,
+        user,
+        ctx,
+      ),
+    ).rejects.toThrow(NotFoundException);
+
+    expect(mortalityObservations.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects a cohort that does not belong to the selected block', async () => {
+    plantations.exists.mockReturnValue({
+      session: jest.fn().mockResolvedValue({ _id: 'block-1' }),
+    });
+    cohorts.findOne.mockReturnValue(sessionQuery(null));
+
+    await expect(
+      service.createMortalityObservation(
+        {
+          blockId: 'BLOCK-001',
+          cohortId: 'foreign-cohort',
+          observedDate: '2026-12-20',
+          treesAffected: 3,
+          condition: 'dead_standing',
+        } as any,
+        user,
+        ctx,
+      ),
+    ).rejects.toThrow(NotFoundException);
+
+    expect(cohorts.findOne).toHaveBeenCalledWith({
+      organizationId: orgA,
+      _id: 'foreign-cohort',
+      blockId: 'BLOCK-001',
+    });
+    expect(mortalityObservations.create).not.toHaveBeenCalled();
+  });
+
+  it('creates a mortality observation with trusted tenant and actor fields', async () => {
+    plantations.exists.mockReturnValue({
+      session: jest.fn().mockResolvedValue({ _id: 'block-1' }),
+    });
+
+    const created = {
+      _id: 'mortality-1',
+      blockId: 'BLOCK-001',
+      treesAffected: 4,
+    };
+    mortalityObservations.create.mockResolvedValue([created]);
+
+    const result = await service.createMortalityObservation(
+      {
+        blockId: 'BLOCK-001',
+        observedDate: '2026-12-20',
+        treesAffected: 4,
+        condition: 'dead_standing',
+        organizationId: 'untrusted-org',
+        createdBy: 'untrusted-user',
+        recordedBy: 'untrusted-user',
+      } as any,
+      user,
+      ctx,
+    );
+
+    expect(result).toBe(created);
+    expect(mortalityObservations.create).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({
+          organizationId: orgA,
+          blockId: 'BLOCK-001',
+          treesAffected: 4,
+          condition: 'dead_standing',
+          suspectedCause: 'unknown',
+          verificationStatus: 'pending',
+          recordedBy: ctx.userId,
+          createdBy: ctx.userId,
+        }),
+      ],
+      { session },
+    );
+
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: orgA,
+        actorEmail: 'owner@example.com',
+      }),
+      'created',
+      'mortality_observation',
+      'mortality-1',
+      expect.any(String),
+      expect.any(Object),
+      session,
+    );
+  });
+
+  it('returns an existing identical offline mortality submission', async () => {
+    plantations.exists.mockReturnValue({
+      session: jest.fn().mockResolvedValue({ _id: 'block-1' }),
+    });
+
+    const existing = {
+      _id: 'mortality-existing',
+      blockId: 'BLOCK-001',
+      cohortId: undefined,
+      rowCode: 'ROW-001',
+      observedDate: new Date('2026-12-20'),
+      treesAffected: 3,
+      condition: 'dead_fallen',
+      suspectedCause: 'fire',
+      evidenceRefs: ['photo-1'],
+      notes: 'Observed during inspection',
+    };
+
+    mortalityObservations.findOne.mockReturnValue(
+      sessionQuery(existing),
+    );
+
+    const result = await service.createMortalityObservation(
+      {
+        blockId: 'BLOCK-001',
+        rowCode: 'ROW-001',
+        observedDate: '2026-12-20',
+        treesAffected: 3,
+        condition: 'dead_fallen',
+        suspectedCause: 'fire',
+        evidenceRefs: ['photo-1'],
+        notes: 'Observed during inspection',
+        clientSubmissionId: 'mortality-offline-001',
+      } as any,
+      user,
+      ctx,
+    );
+
+    expect(result).toBe(existing);
+    expect(mortalityObservations.create).not.toHaveBeenCalled();
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });
+
+  it('rejects reuse of a mortality submission ID with different data', async () => {
+    plantations.exists.mockReturnValue({
+      session: jest.fn().mockResolvedValue({ _id: 'block-1' }),
+    });
+
+    mortalityObservations.findOne.mockReturnValue(
+      sessionQuery({
+        _id: 'mortality-existing',
+        blockId: 'BLOCK-001',
+        observedDate: new Date('2026-12-20'),
+        treesAffected: 3,
+        condition: 'dead_standing',
+        suspectedCause: 'unknown',
+        evidenceRefs: [],
+      }),
+    );
+
+    await expect(
+      service.createMortalityObservation(
+        {
+          blockId: 'BLOCK-001',
+          observedDate: '2026-12-20',
+          treesAffected: 5,
+          condition: 'dead_standing',
+          clientSubmissionId: 'mortality-offline-002',
+        } as any,
+        user,
+        ctx,
+      ),
+    ).rejects.toThrow(ConflictException);
+
+    expect(mortalityObservations.create).not.toHaveBeenCalled();
+  });
+
+  it('returns the existing record after a concurrent identical offline mortality submission', async () => {
+    const existing = {
+      _id: 'existing-mortality',
+      blockId: 'BLOCK-001',
+      observedDate: new Date('2026-12-01'),
+      treesAffected: 2,
+      condition: 'dead_standing',
+      suspectedCause: 'unknown',
+      evidenceRefs: [],
+      notes: 'North row mortality',
+    };
+
+    plantations.exists.mockReturnValue({
+      session: jest.fn().mockResolvedValue({ _id: 'block-1' }),
+    });
+
+    mortalityObservations.findOne
+      .mockReturnValueOnce(sessionQuery(null))
+      .mockReturnValueOnce(query(existing));
+
+    const duplicateError: any = new Error(
+      'E11000 duplicate key error: uniq_mortality_offline_submission',
+    );
+    duplicateError.code = 11000;
+    duplicateError.keyPattern = {
+      organizationId: 1,
+      blockId: 1,
+      clientSubmissionId: 1,
+    };
+
+    mortalityObservations.create.mockRejectedValue(duplicateError);
+
+    const result = await service.createMortalityObservation(
+      {
+        blockId: 'BLOCK-001',
+        observedDate: '2026-12-01',
+        treesAffected: 2,
+        condition: 'dead_standing',
+        clientSubmissionId: 'mortality-offline-001',
+        notes: 'North row mortality',
+      } as any,
+      user,
+      ctx,
+    );
+
+    expect(result).toBe(existing);
+    expect(mortalityObservations.findOne).toHaveBeenCalledTimes(2);
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });
+  it('rejects a conflicting payload after a concurrent mortality submission', async () => {
+    const existing = {
+      _id: 'existing-mortality',
+      blockId: 'BLOCK-001',
+      observedDate: new Date('2026-12-01'),
+      treesAffected: 3,
+      condition: 'dead_standing',
+      suspectedCause: 'unknown',
+      evidenceRefs: [],
+      notes: 'North row mortality',
+    };
+
+    plantations.exists.mockReturnValue({
+      session: jest.fn().mockResolvedValue({ _id: 'block-1' }),
+    });
+
+    mortalityObservations.findOne
+      .mockReturnValueOnce(sessionQuery(null))
+      .mockReturnValueOnce(query(existing));
+
+    const duplicateError: any = new Error(
+      'E11000 duplicate key error: uniq_mortality_offline_submission',
+    );
+    duplicateError.code = 11000;
+    duplicateError.keyPattern = {
+      organizationId: 1,
+      blockId: 1,
+      clientSubmissionId: 1,
+    };
+
+    mortalityObservations.create.mockRejectedValue(duplicateError);
+
+    await expect(
+      service.createMortalityObservation(
+        {
+          blockId: 'BLOCK-001',
+          observedDate: '2026-12-01',
+          treesAffected: 2,
+          condition: 'dead_standing',
+          clientSubmissionId: 'mortality-offline-001',
+          notes: 'North row mortality',
+        } as any,
+        user,
+        ctx,
+      ),
+    ).rejects.toThrow(ConflictException);
+
+    expect(mortalityObservations.findOne).toHaveBeenCalledTimes(2);
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });
+
+  it('does not treat an unrelated unique-index error as a mortality offline retry', async () => {
+    plantations.exists.mockReturnValue({
+      session: jest.fn().mockResolvedValue({ _id: 'block-1' }),
+    });
+
+    mortalityObservations.findOne.mockReturnValue(sessionQuery(null));
+
+    const duplicateError: any = new Error(
+      'E11000 duplicate key error: unrelated mortality index',
+    );
+    duplicateError.code = 11000;
+    duplicateError.keyPattern = {
+      organizationId: 1,
+      blockId: 1,
+      rowCode: 1,
+    };
+
+    mortalityObservations.create.mockRejectedValue(duplicateError);
+
+    await expect(
+      service.createMortalityObservation(
+        {
+          blockId: 'BLOCK-001',
+          observedDate: '2026-12-01',
+          treesAffected: 2,
+          condition: 'dead_standing',
+          clientSubmissionId: 'mortality-offline-001',
+        } as any,
+        user,
+        ctx,
+      ),
+    ).rejects.toBe(duplicateError);
+
+    expect(mortalityObservations.findOne).toHaveBeenCalledTimes(1);
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });
+  it('propagates mortality audit failures so the transaction can roll back', async () => {
+    plantations.exists.mockReturnValue({
+      session: jest.fn().mockResolvedValue({ _id: 'block-1' }),
+    });
+
+    mortalityObservations.create.mockResolvedValue([
+      { _id: 'mortality-audit-failure' },
+    ]);
+    audit.recordForTenant.mockRejectedValue(
+      new Error('Audit unavailable'),
+    );
+
+    await expect(
+      service.createMortalityObservation(
+        {
+          blockId: 'BLOCK-001',
+          observedDate: '2026-12-20',
+          treesAffected: 2,
+          condition: 'dead_fallen',
+        } as any,
+        user,
+        ctx,
+      ),
+    ).rejects.toThrow('Audit unavailable');
+
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: orgA,
+        actorEmail: 'owner@example.com',
+      }),
+      'created',
+      'mortality_observation',
+      'mortality-audit-failure',
       expect.any(String),
       expect.any(Object),
       session,

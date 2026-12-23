@@ -24,6 +24,8 @@ import {
   CensusRow,
   SamplePlot,
   PlotMeasurement,
+  MortalityObservation,
+  ReplantingEvent,
 } from './tree-inventory.schema';
 
 import {
@@ -32,6 +34,8 @@ import {
   CreateCensusRowDto,
   CreateSamplePlotDto,
   CreatePlotMeasurementDto,
+  CreateMortalityObservationDto,
+  CreateReplantingEventDto,
 } from './tree-inventory.dto';
 
 @Injectable()
@@ -54,6 +58,12 @@ export class TreeInventoryService {
 
     @InjectModel(PlotMeasurement.name)
     private readonly plotMeasurements: Model<PlotMeasurement>,
+
+    @InjectModel(MortalityObservation.name)
+    private readonly mortalityObservations: Model<MortalityObservation>,
+
+    @InjectModel(ReplantingEvent.name)
+    private readonly replantingEvents: Model<ReplantingEvent>,
 
     private readonly audit: AuditService,
     private readonly uow: UnitOfWork,
@@ -537,6 +547,196 @@ export class TreeInventoryService {
         );
       }
 
+      return existing;
+    }
+  }
+  // ---------------------------------------------------------------------------
+  // MORTALITY OBSERVATIONS
+  // ---------------------------------------------------------------------------
+
+  listMortalityObservations(
+    rawContext: OrganizationContext,
+    filters?: { blockId?: string; cohortId?: string },
+  ) {
+    const context = requireOrganizationContext(rawContext);
+    const safeFilters: Record<string, unknown> = {};
+
+    if (filters?.blockId) {
+      safeFilters.blockId = this.cleanText(filters.blockId, 'Block ID');
+    }
+    if (filters?.cohortId) safeFilters.cohortId = filters.cohortId;
+
+    return this.mortalityObservations
+      .find(organizationFilter(context, safeFilters))
+      .sort({ observedDate: -1 })
+      .lean();
+  }
+
+  private sameMortalitySubmission(existing: any, expected: {
+    blockId: string;
+    cohortId?: string;
+    rowCode?: string;
+    observedDate: Date;
+    treesAffected: number;
+    condition: string;
+    suspectedCause: string;
+    evidenceRefs: string[];
+    notes?: string;
+  }): boolean {
+    return (
+      String(existing.blockId) === expected.blockId &&
+      String(existing.cohortId ?? '') === String(expected.cohortId ?? '') &&
+      String(existing.rowCode ?? '') === String(expected.rowCode ?? '') &&
+      new Date(existing.observedDate).getTime() === expected.observedDate.getTime() &&
+      Number(existing.treesAffected) === expected.treesAffected &&
+      existing.condition === expected.condition &&
+      (existing.suspectedCause || 'unknown') === expected.suspectedCause &&
+      JSON.stringify(existing.evidenceRefs ?? []) === JSON.stringify(expected.evidenceRefs) &&
+      String(existing.notes ?? '').trim() === String(expected.notes ?? '').trim()
+    );
+  }
+
+  private isMortalitySubmissionDuplicate(error: any): boolean {
+    if (error?.code !== 11000) return false;
+
+    const keys = Object.keys(error?.keyPattern ?? {}).sort();
+    const expectedKeys = ['blockId', 'clientSubmissionId', 'organizationId'];
+
+    return (
+      (keys.length === expectedKeys.length &&
+        keys.every((key, index) => key === expectedKeys[index])) ||
+      String(error?.message ?? '').includes('uniq_mortality_offline_submission')
+    );
+  }
+
+  async createMortalityObservation(
+    dto: CreateMortalityObservationDto,
+    user: any,
+    rawContext: OrganizationContext,
+  ) {
+    const context = requireOrganizationContext(rawContext);
+    const actorEmail = this.actorEmail(user);
+
+    const blockId = this.cleanText(dto.blockId, 'Block ID');
+    const rowCode = dto.rowCode?.trim() || undefined;
+    const cohortId = dto.cohortId?.trim() || undefined;
+    const clientSubmissionId = dto.clientSubmissionId?.trim() || undefined;
+    const observedDate = new Date(dto.observedDate);
+    const suspectedCause = dto.suspectedCause || 'unknown';
+    const evidenceRefs = (dto.evidenceRefs ?? [])
+      .map((item) => item.trim())
+      .filter(Boolean);
+    const notes = dto.notes?.trim() || undefined;
+
+    if (Number.isNaN(observedDate.getTime())) {
+      throw new BadRequestException('Observed date is invalid');
+    }
+    if (!Number.isInteger(dto.treesAffected) || dto.treesAffected < 1) {
+      throw new BadRequestException('Trees affected must be a positive whole number');
+    }
+
+    const expected = {
+      blockId,
+      cohortId,
+      rowCode,
+      observedDate,
+      treesAffected: dto.treesAffected,
+      condition: dto.condition,
+      suspectedCause,
+      evidenceRefs,
+      notes,
+    };
+
+    try {
+      return await this.uow.run(async (session) => {
+        await this.assertBlockExists(context, blockId, session);
+
+        if (cohortId) {
+          const cohort = await this.cohorts
+            .findOne(organizationFilter(context, { _id: cohortId, blockId }))
+            .session(session)
+            .lean();
+
+          if (!cohort) {
+            throw new NotFoundException(
+              'Planting cohort was not found in this organisation and block',
+            );
+          }
+        }
+
+        if (clientSubmissionId) {
+          const existing = await this.mortalityObservations
+            .findOne(organizationFilter(context, { blockId, clientSubmissionId }))
+            .session(session)
+            .lean();
+
+          if (existing) {
+            if (!this.sameMortalitySubmission(existing, expected)) {
+              throw new ConflictException(
+                'This mortality submission ID has already been used with different data',
+              );
+            }
+            return existing;
+          }
+        }
+
+        const [row] = await this.mortalityObservations.create(
+          [{
+            organizationId: context.organizationId,
+            blockId,
+            cohortId,
+            rowCode,
+            observedDate,
+            treesAffected: dto.treesAffected,
+            condition: dto.condition,
+            suspectedCause,
+            evidenceRefs,
+            verificationStatus: 'pending',
+            clientSubmissionId,
+            notes,
+            recordedBy: context.userId,
+            createdBy: context.userId,
+          }],
+          { session },
+        );
+
+        await this.writeAudit(
+          context,
+          actorEmail,
+          'created',
+          'mortality_observation',
+          String(row._id),
+          'Recorded ' + dto.treesAffected + ' ' +
+            dto.condition.replace('_', ' ') + ' trees in block ' + blockId,
+          {
+            blockId,
+            cohortId,
+            treesAffected: dto.treesAffected,
+            condition: dto.condition,
+            suspectedCause,
+            clientSubmissionId,
+          },
+          session,
+        );
+
+        return row;
+      });
+    } catch (error) {
+      if (!clientSubmissionId || !this.isMortalitySubmissionDuplicate(error)) {
+        throw error;
+      }
+
+      const existing = await this.mortalityObservations
+        .findOne(organizationFilter(context, { blockId, clientSubmissionId }))
+        .lean();
+
+      if (!existing) throw error;
+
+      if (!this.sameMortalitySubmission(existing, expected)) {
+        throw new ConflictException(
+          'This mortality submission ID has already been used with different data',
+        );
+      }
       return existing;
     }
   }
