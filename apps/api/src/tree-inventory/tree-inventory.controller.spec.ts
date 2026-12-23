@@ -404,4 +404,20 @@ describe('TreeInventoryController tenant boundary and authorization', () => {
 
     expect(service.listReplantingEvents).not.toHaveBeenCalled();
   });
+
+  it('TI-06F: membership resolution failure prevents inventory service access', async () => {
+    organizationAccess.resolveContext.mockRejectedValue(
+      new ForbiddenException('Organisation membership is inactive'),
+    );
+
+    await expect(
+      controller.listCohorts(request, organizationId),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    expect(organizationAccess.resolveContext).toHaveBeenCalledWith(
+      userId,
+      organizationId,
+    );
+    expect(service.listCohorts).not.toHaveBeenCalled();
+  });
 });

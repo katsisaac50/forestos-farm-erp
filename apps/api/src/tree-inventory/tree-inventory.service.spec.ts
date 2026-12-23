@@ -1564,4 +1564,119 @@ describe('TreeInventoryService', () => {
     expect(replantingEvents.create).not.toHaveBeenCalled();
     expect(audit.recordForTenant).not.toHaveBeenCalled();
   });
+
+  // TI-06F: tenant-scoped list regression tests
+
+  it('scopes campaign listing to the resolved organisation', async () => {
+    const rows = [{ _id: 'campaign-1' }];
+    const q = query(rows);
+    campaigns.find.mockReturnValue(q);
+
+    await expect(service.listCampaigns(ctx)).resolves.toBe(rows);
+
+    expect(campaigns.find).toHaveBeenCalledWith({
+      organizationId: orgA,
+    });
+    expect(q.sort).toHaveBeenCalledWith({
+      censusDate: -1,
+      campaignCode: 1,
+    });
+  });
+
+  it('combines census campaign filtering with the tenant boundary', async () => {
+    const rows = [{ _id: 'census-row-1' }];
+    const q = query(rows);
+    censusRows.find.mockReturnValue(q);
+
+    await expect(
+      service.listCensusRows(ctx, 'campaign-1'),
+    ).resolves.toBe(rows);
+
+    expect(censusRows.find).toHaveBeenCalledWith({
+      organizationId: orgA,
+      campaignId: 'campaign-1',
+    });
+  });
+
+  it('combines sample plot block filtering with the tenant boundary', async () => {
+    const rows = [{ _id: 'plot-1' }];
+    const q = query(rows);
+    samplePlots.find.mockReturnValue(q);
+
+    await expect(
+      service.listSamplePlots(ctx, 'BLOCK-001'),
+    ).resolves.toBe(rows);
+
+    expect(samplePlots.find).toHaveBeenCalledWith({
+      organizationId: orgA,
+      blockId: 'BLOCK-001',
+    });
+  });
+
+  it('combines plot measurement filtering with the tenant boundary', async () => {
+    const rows = [{ _id: 'measurement-1' }];
+    const q = query(rows);
+    plotMeasurements.find.mockReturnValue(q);
+
+    await expect(
+      service.listPlotMeasurements(ctx, 'plot-1'),
+    ).resolves.toBe(rows);
+
+    expect(plotMeasurements.find).toHaveBeenCalledWith({
+      organizationId: orgA,
+      plotId: 'plot-1',
+    });
+  });
+
+  it('rejects census rows referencing a campaign outside the organisation', async () => {
+    campaigns.findOne.mockReturnValue(sessionQuery(null));
+
+    await expect(
+      service.createCensusRow(
+        {
+          campaignId: 'foreign-campaign',
+          blockId: 'BLOCK-001',
+          rowCode: 'ROW-FOREIGN-001',
+          originalPositions: 10,
+          livingHealthy: 8,
+          deadStanding: 2,
+          surveyDate: '2026-12-01',
+        } as any,
+        user,
+        ctx,
+      ),
+    ).rejects.toThrow(NotFoundException);
+
+    expect(campaigns.findOne).toHaveBeenCalledWith({
+      organizationId: orgA,
+      _id: 'foreign-campaign',
+    });
+    expect(censusRows.create).not.toHaveBeenCalled();
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });
+
+  it('rejects plot measurements referencing a sample plot outside the organisation', async () => {
+    samplePlots.findOne.mockReturnValue(sessionQuery(null));
+
+    await expect(
+      service.createPlotMeasurement(
+        {
+          plotId: 'foreign-plot',
+          measurementDate: '2026-12-01',
+          treesAssessed: 20,
+          livingTrees: 18,
+        } as any,
+        user,
+        ctx,
+      ),
+    ).rejects.toThrow(NotFoundException);
+
+    expect(samplePlots.findOne).toHaveBeenCalledWith({
+      organizationId: orgA,
+      _id: 'foreign-plot',
+      active: true,
+    });
+    expect(plotMeasurements.create).not.toHaveBeenCalled();
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });
 });
