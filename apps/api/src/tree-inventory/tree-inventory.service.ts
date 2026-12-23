@@ -740,6 +740,419 @@ export class TreeInventoryService {
       return existing;
     }
   }
+  // ---------------------------------------------------------------------------
+  // REPLANTING EVENTS
+  // ---------------------------------------------------------------------------
+
+  listReplantingEvents(
+    rawContext: OrganizationContext,
+    filters?: { blockId?: string; status?: string },
+  ) {
+    const context = requireOrganizationContext(rawContext);
+    const safeFilters: Record<string, unknown> = {};
+
+    if (filters?.blockId) {
+      safeFilters.blockId = this.cleanText(filters.blockId, 'Block ID');
+    }
+
+    if (filters?.status) {
+      const allowedStatuses = [
+        'draft', 'submitted', 'approved', 'rejected', 'cancelled',
+      ];
+
+      if (!allowedStatuses.includes(filters.status)) {
+        throw new BadRequestException('Invalid replanting status filter');
+      }
+
+      safeFilters.status = filters.status;
+    }
+
+    return this.replantingEvents
+      .find(organizationFilter(context, safeFilters))
+      .sort({ plantingDate: -1, createdAt: -1 })
+      .lean();
+  }
+
+  private sameReplantingSubmission(
+    existingEvent: any,
+    existingCohort: any,
+    expected: any,
+  ): boolean {
+    const sameDate = (left: any, right: Date) =>
+      new Date(left).getTime() === right.getTime();
+
+    return (
+      String(existingEvent.blockId) === expected.blockId &&
+      String(existingEvent.eventCode) === expected.eventCode &&
+      String(existingEvent.sourceCohortId ?? '') ===
+        String(expected.sourceCohortId ?? '') &&
+      String(existingEvent.mortalityObservationId ?? '') ===
+        String(expected.mortalityObservationId ?? '') &&
+      existingEvent.reason === expected.reason &&
+      sameDate(existingEvent.plantingDate, expected.plantingDate) &&
+      String(existingEvent.notes ?? '').trim() ===
+        String(expected.eventNotes ?? '').trim() &&
+      String(existingCohort.blockId) === expected.blockId &&
+      String(existingCohort.cohortCode) === expected.cohort.cohortCode &&
+      sameDate(existingCohort.plantingDate, expected.cohort.plantingDate) &&
+      String(existingCohort.species) === expected.cohort.species &&
+      String(existingCohort.cloneOrProvenance ?? '') ===
+        expected.cohort.cloneOrProvenance &&
+      Number(existingCohort.plantedTrees) ===
+        expected.cohort.plantedTrees &&
+      (existingCohort.plannedTrees ?? undefined) ===
+        expected.cohort.plannedTrees &&
+      (existingCohort.rowSpacingM ?? undefined) ===
+        expected.cohort.rowSpacingM &&
+      (existingCohort.treeSpacingM ?? undefined) ===
+        expected.cohort.treeSpacingM &&
+      String(existingCohort.notes ?? '').trim() ===
+        String(expected.cohort.notes ?? '').trim()
+    );
+  }
+
+  private isReplantingSubmissionDuplicate(error: any): boolean {
+    if (error?.code !== 11000) return false;
+
+    const expectedKeys = [
+      'blockId',
+      'clientSubmissionId',
+      'organizationId',
+    ];
+
+    const actualKeys = Object.keys(error?.keyPattern ?? {}).sort();
+
+    if (actualKeys.length) {
+      return (
+        actualKeys.length === expectedKeys.length &&
+        actualKeys.every(
+          (key, index) => key === [...expectedKeys].sort()[index],
+        )
+      );
+    }
+
+    return String(error?.message ?? '').includes(
+      'uniq_replanting_offline_submission',
+    );
+  }
+
+  private async findReplantingResult(
+    context: OrganizationContext,
+    event: any,
+    session?: ClientSession,
+  ) {
+    const query = this.cohorts.findOne(
+      organizationFilter(context, {
+        _id: event.newCohortId,
+        blockId: event.blockId,
+      }),
+    );
+
+    const cohort = session
+      ? await query.session(session).lean()
+      : await query.lean();
+
+    return cohort ? { event, cohort } : null;
+  }
+
+  async createReplantingEvent(
+    dto: CreateReplantingEventDto,
+    user: any,
+    rawContext: OrganizationContext,
+  ) {
+    const context = requireOrganizationContext(rawContext);
+    const actorEmail = this.actorEmail(user);
+
+    const blockId = this.cleanText(dto.newCohort.blockId, 'Block ID');
+    const eventCode = this.cleanText(dto.eventCode, 'Event code');
+    const cohortCode = this.cleanText(
+      dto.newCohort.cohortCode,
+      'New cohort code',
+    );
+    const species = this.cleanText(dto.newCohort.species, 'Species');
+    const cloneOrProvenance = this.cleanText(
+      dto.newCohort.cloneOrProvenance,
+      'Clone or provenance',
+    );
+
+    const plantingDate = new Date(dto.newCohort.plantingDate);
+    const reason = dto.reason;
+    const allowedReasons = [
+      'mortality_replacement',
+      'gap_filling',
+      'expansion',
+      'other',
+    ];
+
+    if (!allowedReasons.includes(reason)) {
+      throw new BadRequestException('Invalid replanting reason');
+    }
+    const sourceCohortId = dto.sourceCohortId?.trim() || undefined;
+    const mortalityObservationId =
+      dto.mortalityObservationId?.trim() || undefined;
+    const clientSubmissionId =
+      dto.clientSubmissionId?.trim() || undefined;
+    const eventNotes = dto.notes?.trim() || undefined;
+
+    const cohortPayload = {
+      cohortCode,
+      plantingDate,
+      species,
+      cloneOrProvenance,
+      plantedTrees: dto.newCohort.plantedTrees,
+      plannedTrees: dto.newCohort.plannedTrees,
+      rowSpacingM: dto.newCohort.rowSpacingM,
+      treeSpacingM: dto.newCohort.treeSpacingM,
+      notes: dto.newCohort.notes?.trim() || undefined,
+    };
+
+    const expected = {
+      blockId,
+      eventCode,
+      sourceCohortId,
+      mortalityObservationId,
+      reason,
+      plantingDate,
+      eventNotes,
+      cohort: cohortPayload,
+    };
+
+    if (Number.isNaN(plantingDate.getTime())) {
+      throw new BadRequestException('Invalid replanting date');
+    }
+
+    if (
+      !Number.isInteger(cohortPayload.plantedTrees) ||
+      cohortPayload.plantedTrees < 0
+    ) {
+      throw new BadRequestException(
+        'Planted trees must be a non-negative integer',
+      );
+    }
+
+    if (
+      cohortPayload.plannedTrees !== undefined &&
+      (!Number.isInteger(cohortPayload.plannedTrees) ||
+        cohortPayload.plannedTrees < cohortPayload.plantedTrees)
+    ) {
+      throw new BadRequestException(
+        'Planned trees cannot be fewer than actual planted trees',
+      );
+    }
+
+    for (const [field, value] of [
+      ['Row spacing', cohortPayload.rowSpacingM],
+      ['Tree spacing', cohortPayload.treeSpacingM],
+    ] as const) {
+      if (
+        value !== undefined &&
+        (!Number.isFinite(value) || value < 0.01)
+      ) {
+        throw new BadRequestException(
+          `${field} must be at least 0.01 metres`,
+        );
+      }
+    }
+
+    if (reason === 'mortality_replacement' && !mortalityObservationId) {
+      throw new BadRequestException(
+        'A mortality observation is required for mortality replacement',
+      );
+    }
+
+    try {
+      return await this.uow.run(async (session) => {
+        await this.assertBlockExists(context, blockId, session);
+
+        if (sourceCohortId) {
+          const sourceCohort = await this.cohorts
+            .findOne(
+              organizationFilter(context, {
+                _id: sourceCohortId,
+                blockId,
+              }),
+            )
+            .session(session)
+            .lean();
+
+          if (!sourceCohort) {
+            throw new NotFoundException(
+              'Source cohort was not found in this organisation and block',
+            );
+          }
+        }
+
+        if (mortalityObservationId) {
+          const observation = await this.mortalityObservations
+            .findOne(
+              organizationFilter(context, {
+                _id: mortalityObservationId,
+                blockId,
+              }),
+            )
+            .session(session)
+            .lean();
+
+          if (!observation) {
+            throw new NotFoundException(
+              'Mortality observation was not found in this organisation and block',
+            );
+          }
+        }
+
+        if (clientSubmissionId) {
+          const existing = await this.replantingEvents
+            .findOne(
+              organizationFilter(context, {
+                blockId,
+                clientSubmissionId,
+              }),
+            )
+            .session(session)
+            .lean();
+
+          if (existing) {
+            const result = await this.findReplantingResult(
+              context,
+              existing,
+              session,
+            );
+
+            if (
+              !result ||
+              !this.sameReplantingSubmission(
+                result.event,
+                result.cohort,
+                expected,
+              )
+            ) {
+              throw new ConflictException(
+                'This offline replanting submission ID has already been used with different data',
+              );
+            }
+
+            return result;
+          }
+        }
+
+        const [cohort] = await this.cohorts.create(
+          [{
+            organizationId: context.organizationId,
+            blockId,
+            ...cohortPayload,
+            status: 'active',
+            createdBy: context.userId,
+          }],
+          { session },
+        );
+
+        const submittedAt = new Date();
+
+        const [event] = await this.replantingEvents.create(
+          [{
+            organizationId: context.organizationId,
+            blockId,
+            eventCode,
+            sourceCohortId,
+            newCohortId: cohort._id,
+            mortalityObservationId,
+            plantingDate,
+            reason,
+            status: 'submitted',
+            submittedAt,
+            clientSubmissionId,
+            notes: eventNotes,
+            recordedBy: context.userId,
+            createdBy: context.userId,
+          }],
+          { session },
+        );
+
+        await this.writeAudit(
+          context,
+          actorEmail,
+          'created',
+          'planting_cohort',
+          String(cohort._id),
+          `Created replanting cohort ${cohortCode}`,
+          {
+            blockId,
+            plantedTrees: cohortPayload.plantedTrees,
+            replantingEventCode: eventCode,
+          },
+          session,
+        );
+
+        await this.writeAudit(
+          context,
+          actorEmail,
+          'created',
+          'replanting_event',
+          String(event._id),
+          `Recorded replanting event ${eventCode}`,
+          {
+            blockId,
+            newCohortId: String(cohort._id),
+            reason,
+            status: 'submitted',
+          },
+          session,
+        );
+
+        return { event, cohort };
+      });
+    } catch (error: any) {
+      if (error?.code === 11000) {
+        const duplicateKeys = Object.keys(error?.keyPattern ?? {})
+          .sort()
+          .join(',');
+
+        if (duplicateKeys === 'eventCode,organizationId') {
+          throw new ConflictException(
+            'A replanting event with this event code already exists',
+          );
+        }
+
+        if (duplicateKeys === 'blockId,cohortCode,organizationId') {
+          throw new ConflictException(
+            'A planting cohort with this code already exists in the block',
+          );
+        }
+      }
+
+      if (!this.isReplantingSubmissionDuplicate(error)) {
+        throw error;
+      }
+
+      const existing = await this.replantingEvents
+        .findOne(
+          organizationFilter(context, {
+            blockId,
+            clientSubmissionId,
+          }),
+        )
+        .lean();
+
+      if (!existing) throw error;
+
+      const result = await this.findReplantingResult(context, existing);
+
+      if (
+        !result ||
+        !this.sameReplantingSubmission(
+          result.event,
+          result.cohort,
+          expected,
+        )
+      ) {
+        throw new ConflictException(
+          'This offline replanting submission ID has already been used with different data',
+        );
+      }
+
+      return result;
+    }
+  }
   // PERMANENT SAMPLE PLOTS
   // ---------------------------------------------------------------------------
 

@@ -40,7 +40,22 @@ describe('TreeInventoryService', () => {
     return q;
   };
 
+  const makeReplantingDto = (overrides: any = {}) => ({
+    eventCode: 'REPLANT-001',
+    reason: 'gap_filling',
+    ...overrides,
+    newCohort: {
+      blockId: 'BLOCK-001',
+      cohortCode: 'COHORT-REPLANT-001',
+      plantingDate: '2026-12-20',
+      species: 'Eucalyptus',
+      cloneOrProvenance: 'GU7',
+      plantedTrees: 100,
+      ...(overrides.newCohort ?? {}),
+    },
+  });
   const sessionQuery = (value: any) => {
+
     const q: any = {
       session: jest.fn(() => q),
       lean: jest.fn().mockResolvedValue(value),
@@ -1084,5 +1099,469 @@ describe('TreeInventoryService', () => {
       expect.any(Object),
       session,
     );
+  });
+  describe('replanting event workflows', () => {
+    it('lists replanting events within the tenant and applies filters', async () => {
+      const rows = [{ _id: 'event-1' }];
+      const q = query(rows);
+      replantingEvents.find.mockReturnValue(q);
+
+      await expect(
+        service.listReplantingEvents(ctx, {
+          blockId: 'BLOCK-001',
+          status: 'submitted',
+        }),
+      ).resolves.toBe(rows);
+
+      expect(replantingEvents.find).toHaveBeenCalledWith({
+        organizationId: orgA,
+        blockId: 'BLOCK-001',
+        status: 'submitted',
+      });
+      expect(q.sort).toHaveBeenCalledWith({
+        plantingDate: -1,
+        createdAt: -1,
+      });
+    });
+
+    it('rejects an invalid replanting status filter', () => {
+      expect(() =>
+        service.listReplantingEvents(ctx, { status: 'unknown' }),
+      ).toThrow(BadRequestException);
+
+      expect(replantingEvents.find).not.toHaveBeenCalled();
+    });
+
+    it('requires a mortality observation for mortality replacement', async () => {
+      await expect(
+        service.createReplantingEvent(
+          makeReplantingDto({ reason: 'mortality_replacement' }),
+          user,
+          ctx,
+        ),
+      ).rejects.toThrow(
+        'A mortality observation is required for mortality replacement',
+      );
+
+      expect(uow.run).not.toHaveBeenCalled();
+      expect(cohorts.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects a source cohort outside the selected organisation and block', async () => {
+      plantations.exists.mockReturnValue({
+        session: jest.fn().mockResolvedValue({ _id: 'block-1' }),
+      });
+      cohorts.findOne.mockReturnValue(sessionQuery(null));
+
+      await expect(
+        service.createReplantingEvent(
+          makeReplantingDto({
+            sourceCohortId: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+          }),
+          user,
+          ctx,
+        ),
+      ).rejects.toThrow(NotFoundException);
+
+      expect(cohorts.create).not.toHaveBeenCalled();
+      expect(replantingEvents.create).not.toHaveBeenCalled();
+      expect(audit.recordForTenant).not.toHaveBeenCalled();
+    });
+
+    it('rejects a mortality observation outside the selected organisation and block', async () => {
+      plantations.exists.mockReturnValue({
+        session: jest.fn().mockResolvedValue({ _id: 'block-1' }),
+      });
+      mortalityObservations.findOne.mockReturnValue(sessionQuery(null));
+
+      await expect(
+        service.createReplantingEvent(
+          makeReplantingDto({
+            reason: 'mortality_replacement',
+            mortalityObservationId: 'bbbbbbbbbbbbbbbbbbbbbbbb',
+          }),
+          user,
+          ctx,
+        ),
+      ).rejects.toThrow(NotFoundException);
+
+      expect(cohorts.create).not.toHaveBeenCalled();
+      expect(replantingEvents.create).not.toHaveBeenCalled();
+      expect(audit.recordForTenant).not.toHaveBeenCalled();
+    });
+
+    it('creates a new cohort and submitted replanting event with two audit records', async () => {
+      plantations.exists.mockReturnValue({
+        session: jest.fn().mockResolvedValue({ _id: 'block-1' }),
+      });
+
+      const cohort = {
+        _id: 'new-cohort-1',
+        blockId: 'BLOCK-001',
+        cohortCode: 'COHORT-REPLANT-001',
+      };
+      const event = {
+        _id: 'replant-event-1',
+        newCohortId: cohort._id,
+        status: 'submitted',
+      };
+
+      cohorts.create.mockResolvedValue([cohort]);
+      replantingEvents.create.mockResolvedValue([event]);
+
+      const result = await service.createReplantingEvent(
+        makeReplantingDto(),
+        user,
+        ctx,
+      );
+
+      expect(result).toEqual({ event, cohort });
+
+      expect(cohorts.create).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({
+            organizationId: orgA,
+            blockId: 'BLOCK-001',
+            cohortCode: 'COHORT-REPLANT-001',
+            plantedTrees: 100,
+            status: 'active',
+            createdBy: ctx.userId,
+          }),
+        ],
+        { session },
+      );
+
+      expect(replantingEvents.create).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({
+            organizationId: orgA,
+            blockId: 'BLOCK-001',
+            eventCode: 'REPLANT-001',
+            newCohortId: cohort._id,
+            reason: 'gap_filling',
+            status: 'submitted',
+            recordedBy: ctx.userId,
+            createdBy: ctx.userId,
+          }),
+        ],
+        { session },
+      );
+
+      expect(audit.recordForTenant).toHaveBeenCalledTimes(2);
+      expect(audit.recordForTenant).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          tenantId: orgA,
+          actorEmail: 'owner@example.com',
+        }),
+        'created',
+        'planting_cohort',
+        cohort._id,
+        expect.any(String),
+        expect.any(Object),
+        session,
+      );
+      expect(audit.recordForTenant).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          tenantId: orgA,
+          actorEmail: 'owner@example.com',
+        }),
+        'created',
+        'replanting_event',
+        event._id,
+        expect.any(String),
+        expect.any(Object),
+        session,
+      );
+    });
+
+    it('returns an existing identical offline replanting submission without creating duplicates', async () => {
+      const dto = makeReplantingDto({
+        clientSubmissionId: 'replant-offline-001',
+      });
+
+      const event = {
+        _id: 'existing-event',
+        blockId: 'BLOCK-001',
+        eventCode: 'REPLANT-001',
+        newCohortId: 'existing-cohort',
+        reason: 'gap_filling',
+        plantingDate: new Date('2026-12-20'),
+      };
+
+      const cohort = {
+        _id: 'existing-cohort',
+        blockId: 'BLOCK-001',
+        cohortCode: 'COHORT-REPLANT-001',
+        plantingDate: new Date('2026-12-20'),
+        species: 'Eucalyptus',
+        cloneOrProvenance: 'GU7',
+        plantedTrees: 100,
+      };
+
+      plantations.exists.mockReturnValue({
+        session: jest.fn().mockResolvedValue({ _id: 'block-1' }),
+      });
+      replantingEvents.findOne.mockReturnValue(sessionQuery(event));
+      cohorts.findOne.mockReturnValue(sessionQuery(cohort));
+
+      await expect(
+        service.createReplantingEvent(dto, user, ctx),
+      ).resolves.toEqual({ event, cohort });
+
+      expect(cohorts.create).not.toHaveBeenCalled();
+      expect(replantingEvents.create).not.toHaveBeenCalled();
+      expect(audit.recordForTenant).not.toHaveBeenCalled();
+    });
+
+    it('rejects reuse of an offline replanting ID with changed cohort data', async () => {
+      const dto = makeReplantingDto({
+        clientSubmissionId: 'replant-offline-002',
+      });
+
+      const event = {
+        _id: 'existing-event',
+        blockId: 'BLOCK-001',
+        eventCode: 'REPLANT-001',
+        newCohortId: 'existing-cohort',
+        reason: 'gap_filling',
+        plantingDate: new Date('2026-12-20'),
+      };
+
+      const cohort = {
+        _id: 'existing-cohort',
+        blockId: 'BLOCK-001',
+        cohortCode: 'COHORT-REPLANT-001',
+        plantingDate: new Date('2026-12-20'),
+        species: 'Eucalyptus',
+        cloneOrProvenance: 'GU7',
+        plantedTrees: 99,
+      };
+
+      plantations.exists.mockReturnValue({
+        session: jest.fn().mockResolvedValue({ _id: 'block-1' }),
+      });
+      replantingEvents.findOne.mockReturnValue(sessionQuery(event));
+      cohorts.findOne.mockReturnValue(sessionQuery(cohort));
+
+      await expect(
+        service.createReplantingEvent(dto, user, ctx),
+      ).rejects.toThrow(ConflictException);
+
+      expect(cohorts.create).not.toHaveBeenCalled();
+      expect(replantingEvents.create).not.toHaveBeenCalled();
+      expect(audit.recordForTenant).not.toHaveBeenCalled();
+    });
+
+    it('converts a duplicate replanting event code into a conflict', async () => {
+      plantations.exists.mockReturnValue({
+        session: jest.fn().mockResolvedValue({ _id: 'block-1' }),
+      });
+
+      cohorts.create.mockResolvedValue([{ _id: 'new-cohort-2' }]);
+
+      const duplicateError: any = new Error('Duplicate event code');
+      duplicateError.code = 11000;
+      duplicateError.keyPattern = {
+        organizationId: 1,
+        eventCode: 1,
+      };
+
+      replantingEvents.create.mockRejectedValue(duplicateError);
+
+      await expect(
+        service.createReplantingEvent(makeReplantingDto(), user, ctx),
+      ).rejects.toThrow(ConflictException);
+
+      expect(audit.recordForTenant).not.toHaveBeenCalled();
+    });
+
+    it('propagates audit failure so cohort and event creation can roll back together', async () => {
+      plantations.exists.mockReturnValue({
+        session: jest.fn().mockResolvedValue({ _id: 'block-1' }),
+      });
+
+      cohorts.create.mockResolvedValue([{ _id: 'new-cohort-3' }]);
+      replantingEvents.create.mockResolvedValue([{ _id: 'event-3' }]);
+
+      audit.recordForTenant
+        .mockResolvedValueOnce(undefined)
+        .mockRejectedValueOnce(new Error('Audit unavailable'));
+
+      await expect(
+        service.createReplantingEvent(makeReplantingDto(), user, ctx),
+      ).rejects.toThrow('Audit unavailable');
+
+      expect(cohorts.create).toHaveBeenCalledTimes(1);
+      expect(replantingEvents.create).toHaveBeenCalledTimes(1);
+      expect(audit.recordForTenant).toHaveBeenCalledTimes(2);
+    });
+  });
+  it('handles a concurrent identical offline replanting submission without duplicating records', async () => {
+    const event = {
+      _id: 'concurrent-event',
+      blockId: 'BLOCK-001',
+      eventCode: 'REPLANT-001',
+      newCohortId: 'concurrent-cohort',
+      reason: 'gap_filling',
+      plantingDate: new Date('2026-12-20'),
+    };
+
+    const cohort = {
+      _id: 'concurrent-cohort',
+      blockId: 'BLOCK-001',
+      cohortCode: 'COHORT-REPLANT-001',
+      plantingDate: new Date('2026-12-20'),
+      species: 'Eucalyptus',
+      cloneOrProvenance: 'GU7',
+      plantedTrees: 100,
+    };
+
+    plantations.exists.mockReturnValue({
+      session: jest.fn().mockResolvedValue({ _id: 'block-1' }),
+    });
+
+    replantingEvents.findOne
+      .mockReturnValueOnce(sessionQuery(null))
+      .mockReturnValueOnce(query(event));
+
+    cohorts.findOne.mockReturnValue(query(cohort));
+    cohorts.create.mockResolvedValue([{ _id: 'temporary-cohort' }]);
+
+    const duplicateError: any = new Error('Concurrent offline submission');
+    duplicateError.code = 11000;
+    duplicateError.keyPattern = {
+      organizationId: 1,
+      blockId: 1,
+      clientSubmissionId: 1,
+    };
+
+    replantingEvents.create.mockRejectedValue(duplicateError);
+
+    await expect(
+      service.createReplantingEvent(
+        makeReplantingDto({
+          clientSubmissionId: 'replant-concurrent-001',
+        }),
+        user,
+        ctx,
+      ),
+    ).resolves.toEqual({ event, cohort });
+
+    expect(replantingEvents.findOne).toHaveBeenCalledTimes(2);
+    expect(cohorts.create).toHaveBeenCalledTimes(1);
+    expect(replantingEvents.create).toHaveBeenCalledTimes(1);
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });
+
+  it('rejects a conflicting concurrent offline replanting submission', async () => {
+    const event = {
+      _id: 'concurrent-event',
+      blockId: 'BLOCK-001',
+      eventCode: 'REPLANT-001',
+      newCohortId: 'concurrent-cohort',
+      reason: 'gap_filling',
+      plantingDate: new Date('2026-12-20'),
+    };
+
+    const cohort = {
+      _id: 'concurrent-cohort',
+      blockId: 'BLOCK-001',
+      cohortCode: 'COHORT-REPLANT-001',
+      plantingDate: new Date('2026-12-20'),
+      species: 'Eucalyptus',
+      cloneOrProvenance: 'GU7',
+      plantedTrees: 99,
+    };
+
+    plantations.exists.mockReturnValue({
+      session: jest.fn().mockResolvedValue({ _id: 'block-1' }),
+    });
+
+    replantingEvents.findOne
+      .mockReturnValueOnce(sessionQuery(null))
+      .mockReturnValueOnce(query(event));
+
+    cohorts.findOne.mockReturnValue(query(cohort));
+    cohorts.create.mockResolvedValue([{ _id: 'temporary-cohort' }]);
+
+    const duplicateError: any = new Error('Concurrent offline submission');
+    duplicateError.code = 11000;
+    duplicateError.keyPattern = {
+      organizationId: 1,
+      blockId: 1,
+      clientSubmissionId: 1,
+    };
+
+    replantingEvents.create.mockRejectedValue(duplicateError);
+
+    await expect(
+      service.createReplantingEvent(
+        makeReplantingDto({
+          clientSubmissionId: 'replant-concurrent-002',
+        }),
+        user,
+        ctx,
+      ),
+    ).rejects.toThrow(ConflictException);
+
+    expect(replantingEvents.findOne).toHaveBeenCalledTimes(2);
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });
+
+  it('does not treat an unrelated unique-index error as an offline replanting retry', async () => {
+    plantations.exists.mockReturnValue({
+      session: jest.fn().mockResolvedValue({ _id: 'block-1' }),
+    });
+
+    replantingEvents.findOne.mockReturnValue(sessionQuery(null));
+    cohorts.create.mockResolvedValue([{ _id: 'new-cohort' }]);
+
+    const duplicateError: any = new Error('Unrelated unique-index collision');
+    duplicateError.code = 11000;
+    duplicateError.keyPattern = {
+      organizationId: 1,
+      blockId: 1,
+      plantingDate: 1,
+    };
+
+    replantingEvents.create.mockRejectedValue(duplicateError);
+
+    await expect(
+      service.createReplantingEvent(
+        makeReplantingDto({
+          clientSubmissionId: 'replant-offline-003',
+        }),
+        user,
+        ctx,
+      ),
+    ).rejects.toBe(duplicateError);
+
+    expect(replantingEvents.findOne).toHaveBeenCalledTimes(1);
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });
+
+  it('converts a duplicate planting cohort code into a conflict', async () => {
+    plantations.exists.mockReturnValue({
+      session: jest.fn().mockResolvedValue({ _id: 'block-1' }),
+    });
+
+    const duplicateError: any = new Error('Duplicate cohort code');
+    duplicateError.code = 11000;
+    duplicateError.keyPattern = {
+      organizationId: 1,
+      blockId: 1,
+      cohortCode: 1,
+    };
+
+    cohorts.create.mockRejectedValue(duplicateError);
+
+    await expect(
+      service.createReplantingEvent(makeReplantingDto(), user, ctx),
+    ).rejects.toThrow(ConflictException);
+
+    expect(replantingEvents.create).not.toHaveBeenCalled();
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
   });
 });
