@@ -43,6 +43,8 @@ describe('TreeInventoryController tenant boundary and authorization', () => {
       createPlotMeasurement: jest.fn().mockResolvedValue({ created: true }),
       listMortalityObservations: jest.fn().mockResolvedValue([]),
       createMortalityObservation: jest.fn().mockResolvedValue({ created: true }),
+      listReplantingEvents: jest.fn().mockResolvedValue([]),
+      createReplantingEvent: jest.fn().mockResolvedValue({ created: true }),
     };
 
     organizationAccess = {
@@ -329,5 +331,77 @@ describe('TreeInventoryController tenant boundary and authorization', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
 
     expect(service.createMortalityObservation).not.toHaveBeenCalled();
+  });
+
+  it('allows authorised readers to list replanting events with filters', async () => {
+    const blockId = 'BLOCK-01';
+    const status = 'submitted';
+
+    await controller.listReplantingEvents(
+      request,
+      organizationId,
+      blockId,
+      status,
+    );
+
+    expect(service.listReplantingEvents).toHaveBeenCalledWith(
+      managerContext,
+      { blockId, status },
+    );
+  });
+
+  it('allows field workers to submit replanting events', async () => {
+    const fieldContext = {
+      ...managerContext,
+      roles: ['field_worker'],
+    };
+
+    organizationAccess.resolveContext.mockResolvedValue(fieldContext);
+
+    const dto = {
+      eventCode: 'REPLANT-001',
+      reason: 'mortality_replacement',
+      newCohort: {
+        blockId: 'BLOCK-01',
+        cohortCode: 'COHORT-REPLANT-001',
+      },
+    };
+
+    await controller.createReplantingEvent(
+      dto as any,
+      request,
+      organizationId,
+    );
+
+    expect(service.createReplantingEvent).toHaveBeenCalledWith(
+      dto,
+      request.user,
+      fieldContext,
+    );
+  });
+
+  it('denies viewers permission to submit replanting events', async () => {
+    organizationAccess.resolveContext.mockResolvedValue({
+      ...managerContext,
+      roles: ['viewer'],
+    });
+
+    await expect(
+      controller.createReplantingEvent(
+        {} as any,
+        request,
+        organizationId,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    expect(service.createReplantingEvent).not.toHaveBeenCalled();
+  });
+
+  it('rejects replanting-event listing without X-Organization-Id', async () => {
+    await expect(
+      controller.listReplantingEvents(request, undefined),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(service.listReplantingEvents).not.toHaveBeenCalled();
   });
 });

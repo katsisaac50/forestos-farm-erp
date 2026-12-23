@@ -23,6 +23,7 @@ import {
   CreateSamplePlotDto,
   CreatePlotMeasurementDto,
   CreateMortalityObservationDto,
+  CreateReplantingEventDto,
 } from './tree-inventory.dto';
 
 import { TreeInventoryService } from './tree-inventory.service';
@@ -247,5 +248,35 @@ export class TreeInventoryController {
       req.user,
       context,
     );
+  }
+
+  // Replanting events
+
+  @Get('replanting-events')
+  async listReplantingEvents(
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+    @Query('blockId') blockId?: string,
+    @Query('status') status?: string,
+  ) {
+    const context = await this.context(req, organizationId);
+    this.authorize(context, this.readRoles);
+
+    return this.service.listReplantingEvents(context, {
+      blockId,
+      status,
+    });
+  }
+
+  @Post('replanting-events')
+  async createReplantingEvent(
+    @Body() dto: CreateReplantingEventDto,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    const context = await this.context(req, organizationId);
+    this.authorize(context, this.fieldEntryRoles);
+
+    return this.service.createReplantingEvent(dto, req.user, context);
   }
 }
