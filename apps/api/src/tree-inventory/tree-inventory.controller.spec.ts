@@ -41,6 +41,8 @@ describe('TreeInventoryController tenant boundary and authorization', () => {
       createSamplePlot: jest.fn().mockResolvedValue({ created: true }),
       listPlotMeasurements: jest.fn().mockResolvedValue([]),
       createPlotMeasurement: jest.fn().mockResolvedValue({ created: true }),
+      listMortalityObservations: jest.fn().mockResolvedValue([]),
+      createMortalityObservation: jest.fn().mockResolvedValue({ created: true }),
     };
 
     organizationAccess = {
@@ -265,5 +267,67 @@ describe('TreeInventoryController tenant boundary and authorization', () => {
       financeContext,
       undefined,
     );
+  });
+
+    it('allows authorised readers to list mortality observations with filters', async () => {
+    const blockId = 'BLOCK-01';
+    const cohortId = '222222222222222222222222';
+
+    await controller.listMortalityObservations(
+      request,
+      organizationId,
+      blockId,
+      cohortId,
+    );
+
+    expect(service.listMortalityObservations).toHaveBeenCalledWith(
+      managerContext,
+      { blockId, cohortId },
+    );
+  });
+
+  it('allows field workers to record mortality observations', async () => {
+    const fieldContext = {
+      ...managerContext,
+      roles: ['field_worker'],
+    };
+
+    organizationAccess.resolveContext.mockResolvedValue(fieldContext);
+
+    const dto = {
+      blockId: 'BLOCK-01',
+      observedDate: '2026-12-23',
+      treesAffected: 3,
+      condition: 'dead_standing',
+    };
+
+    await controller.createMortalityObservation(
+      dto as any,
+      request,
+      organizationId,
+    );
+
+    expect(service.createMortalityObservation).toHaveBeenCalledWith(
+      dto,
+      request.user,
+      fieldContext,
+    );
+  });
+
+  it('denies viewers permission to record mortality observations', async () => {
+    organizationAccess.resolveContext.mockResolvedValue({
+      ...managerContext,
+      roles: ['viewer'],
+    });
+
+    await expect(
+      controller.createMortalityObservation(
+        {} as any,
+        request,
+        organizationId,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    expect(service.createMortalityObservation).not.toHaveBeenCalled();
   });
 });

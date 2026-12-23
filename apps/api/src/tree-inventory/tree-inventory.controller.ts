@@ -22,6 +22,7 @@ import {
   CreateCensusRowDto,
   CreateSamplePlotDto,
   CreatePlotMeasurementDto,
+  CreateMortalityObservationDto,
 } from './tree-inventory.dto';
 
 import { TreeInventoryService } from './tree-inventory.service';
@@ -212,5 +213,39 @@ export class TreeInventoryController {
     this.authorize(context, this.fieldEntryRoles);
 
     return this.service.createPlotMeasurement(dto, req.user, context);
+  }
+
+    // Mortality observations
+
+  @Get('mortality-observations')
+  async listMortalityObservations(
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+    @Query('blockId') blockId?: string,
+    @Query('cohortId') cohortId?: string,
+  ) {
+    const context = await this.context(req, organizationId);
+    this.authorize(context, this.readRoles);
+
+    return this.service.listMortalityObservations(context, {
+      blockId,
+      cohortId,
+    });
+  }
+
+  @Post('mortality-observations')
+  async createMortalityObservation(
+    @Body() dto: CreateMortalityObservationDto,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    const context = await this.context(req, organizationId);
+    this.authorize(context, this.fieldEntryRoles);
+
+    return this.service.createMortalityObservation(
+      dto,
+      req.user,
+      context,
+    );
   }
 }
