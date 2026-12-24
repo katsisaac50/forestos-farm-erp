@@ -32,6 +32,7 @@ import {
 import {
   CreatePlantingCohortDto,
   CreateCensusCampaignDto,
+  RejectCensusCampaignDto,
   CreateCensusRowDto,
   CreateSamplePlotDto,
   CreatePlotMeasurementDto,
@@ -326,6 +327,362 @@ export class TreeInventoryService {
       );
 
       return row;
+    });
+  }
+
+    async submitCampaign(
+    id: string,
+    user: any,
+    rawContext: OrganizationContext,
+  ) {
+    const context = requireOrganizationContext(rawContext);
+    const actorEmail = this.actorEmail(user);
+
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException('Invalid campaign ID');
+    }
+
+    return this.uow.run(async (session) => {
+      const campaign = await this.campaigns
+        .findOne(organizationFilter(context, { _id: id }))
+        .session(session)
+        .lean();
+
+      if (!campaign) {
+        throw new NotFoundException('Census campaign not found');
+      }
+
+      if (!['planned', 'in_progress'].includes(campaign.status)) {
+        throw new ConflictException(
+          'Only planned or in-progress campaigns can be submitted',
+        );
+      }
+
+      const rows = await this.censusRows
+        .find(organizationFilter(context, { campaignId: id }))
+        .session(session)
+        .lean();
+
+      if (!rows.length) {
+        throw new BadRequestException(
+          'A campaign must contain census rows before submission',
+        );
+      }
+
+      const coveredBlocks = new Set(
+        rows.map((row) => String(row.blockId)),
+      );
+
+      const missingBlocks = campaign.blockIds.filter(
+        (blockId) => !coveredBlocks.has(String(blockId)),
+      );
+
+      if (missingBlocks.length) {
+        throw new BadRequestException(
+          'Every campaign block must have at least one census row before submission',
+        );
+      }
+
+      const updated = await this.campaigns
+        .findOneAndUpdate(
+          organizationFilter(context, {
+            _id: id,
+            status: { $in: ['planned', 'in_progress'] },
+          }),
+          {
+            $set: {
+              status: 'submitted',
+              submittedAt: new Date(),
+              submittedBy: context.userId,
+            },
+          },
+          { new: true, runValidators: true },
+        )
+        .session(session)
+        .lean();
+
+      if (!updated) {
+        throw new ConflictException(
+          'Campaign status changed before submission could complete',
+        );
+      }
+
+      await this.writeAudit(
+        context,
+        actorEmail,
+        'submitted',
+        'census_campaign',
+        id,
+        `Submitted census campaign ${campaign.campaignCode}`,
+        { rowCount: rows.length },
+        session,
+      );
+
+      return updated;
+    });
+  }
+
+  async startCampaignReview(
+    id: string,
+    user: any,
+    rawContext: OrganizationContext,
+  ) {
+    const context = requireOrganizationContext(rawContext);
+    const actorEmail = this.actorEmail(user);
+
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException('Invalid campaign ID');
+    }
+
+    return this.uow.run(async (session) => {
+      const campaign = await this.campaigns
+        .findOne(organizationFilter(context, { _id: id }))
+        .session(session)
+        .lean();
+
+      if (!campaign) {
+        throw new NotFoundException('Census campaign not found');
+      }
+
+      if (campaign.status !== 'submitted') {
+        throw new ConflictException(
+          'Only submitted campaigns can enter review',
+        );
+      }
+
+      if (String(campaign.submittedBy) === context.userId) {
+        throw new ForbiddenException(
+          'The campaign submitter cannot review their own campaign',
+        );
+      }
+
+      const updated = await this.campaigns
+        .findOneAndUpdate(
+          organizationFilter(context, {
+            _id: id,
+            status: 'submitted',
+          }),
+          {
+            $set: {
+              status: 'under_review',
+              reviewStartedAt: new Date(),
+              reviewStartedBy: context.userId,
+            },
+          },
+          { new: true, runValidators: true },
+        )
+        .session(session)
+        .lean();
+
+      if (!updated) {
+        throw new ConflictException(
+          'Campaign status changed before review could start',
+        );
+      }
+
+      await this.writeAudit(
+        context,
+        actorEmail,
+        'review_started',
+        'census_campaign',
+        id,
+        `Started review of census campaign ${campaign.campaignCode}`,
+        {},
+        session,
+      );
+
+      return updated;
+    });
+  }
+
+  async approveCampaign(
+    id: string,
+    user: any,
+    rawContext: OrganizationContext,
+  ) {
+    const context = requireOrganizationContext(rawContext);
+    const actorEmail = this.actorEmail(user);
+
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException('Invalid campaign ID');
+    }
+
+    return this.uow.run(async (session) => {
+      const campaign = await this.campaigns
+        .findOne(organizationFilter(context, { _id: id }))
+        .session(session)
+        .lean();
+
+      if (!campaign) {
+        throw new NotFoundException('Census campaign not found');
+      }
+
+      if (!['submitted', 'under_review'].includes(campaign.status)) {
+        throw new ConflictException(
+          'Only submitted or under-review campaigns can be approved',
+        );
+      }
+
+      if (String(campaign.submittedBy) === context.userId) {
+        throw new ForbiddenException(
+          'The campaign submitter cannot approve their own campaign',
+        );
+      }
+
+      const rows = await this.censusRows
+        .find(organizationFilter(context, { campaignId: id }))
+        .session(session)
+        .lean();
+
+      if (!rows.length) {
+        throw new BadRequestException(
+          'A campaign without census rows cannot be approved',
+        );
+      }
+
+      const pendingRows = rows.filter(
+        (row) => row.verificationStatus === 'pending',
+      );
+
+      if (pendingRows.length) {
+        throw new BadRequestException(
+          'All census rows must be reviewed before campaign approval',
+        );
+      }
+
+      const verifiedBlocks = new Set(
+        rows
+          .filter((row) => row.verificationStatus === 'verified')
+          .map((row) => String(row.blockId)),
+      );
+
+      const blocksWithoutVerifiedRows = campaign.blockIds.filter(
+        (blockId) => !verifiedBlocks.has(String(blockId)),
+      );
+
+      if (blocksWithoutVerifiedRows.length) {
+        throw new BadRequestException(
+          'Every campaign block must have at least one verified census row',
+        );
+      }
+
+      const updated = await this.campaigns
+        .findOneAndUpdate(
+          organizationFilter(context, {
+            _id: id,
+            status: { $in: ['submitted', 'under_review'] },
+          }),
+          {
+            $set: {
+              status: 'approved',
+              approvedAt: new Date(),
+              approvedBy: context.userId,
+            },
+          },
+          { new: true, runValidators: true },
+        )
+        .session(session)
+        .lean();
+
+      if (!updated) {
+        throw new ConflictException(
+          'Campaign status changed before approval could complete',
+        );
+      }
+
+      await this.writeAudit(
+        context,
+        actorEmail,
+        'approved',
+        'census_campaign',
+        id,
+        `Approved census campaign ${campaign.campaignCode}`,
+        {
+          rowCount: rows.length,
+          verifiedRowCount: rows.filter(
+            (row) => row.verificationStatus === 'verified',
+          ).length,
+        },
+        session,
+      );
+
+      return updated;
+    });
+  }
+
+  async rejectCampaign(
+    id: string,
+    dto: RejectCensusCampaignDto,
+    user: any,
+    rawContext: OrganizationContext,
+  ) {
+    const context = requireOrganizationContext(rawContext);
+    const actorEmail = this.actorEmail(user);
+    const reason = this.cleanText(dto.reason, 'Rejection reason');
+
+    if (reason.length > 2000) {
+      throw new BadRequestException(
+        'Rejection reason cannot exceed 2000 characters',
+      );
+    }
+
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException('Invalid campaign ID');
+    }
+
+    return this.uow.run(async (session) => {
+      const campaign = await this.campaigns
+        .findOne(organizationFilter(context, { _id: id }))
+        .session(session)
+        .lean();
+
+      if (!campaign) {
+        throw new NotFoundException('Census campaign not found');
+      }
+
+      if (!['submitted', 'under_review'].includes(campaign.status)) {
+        throw new ConflictException(
+          'Only submitted or under-review campaigns can be rejected',
+        );
+      }
+
+      const updated = await this.campaigns
+        .findOneAndUpdate(
+          organizationFilter(context, {
+            _id: id,
+            status: { $in: ['submitted', 'under_review'] },
+          }),
+          {
+            $set: {
+              status: 'rejected',
+              rejectedAt: new Date(),
+              rejectedBy: context.userId,
+              rejectionReason: reason,
+            },
+          },
+          { new: true, runValidators: true },
+        )
+        .session(session)
+        .lean();
+
+      if (!updated) {
+        throw new ConflictException(
+          'Campaign status changed before rejection could complete',
+        );
+      }
+
+      await this.writeAudit(
+        context,
+        actorEmail,
+        'rejected',
+        'census_campaign',
+        id,
+        `Rejected census campaign ${campaign.campaignCode}`,
+        { reason },
+        session,
+      );
+
+      return updated;
     });
   }
 

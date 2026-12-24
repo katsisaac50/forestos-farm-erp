@@ -20,6 +20,7 @@ import { OrganizationAccessService } from '../organizations/organization-access.
 import {
   CreatePlantingCohortDto,
   CreateCensusCampaignDto,
+  RejectCensusCampaignDto,
   CreateCensusRowDto,
   CreateSamplePlotDto,
   CreatePlotMeasurementDto,
@@ -138,6 +139,55 @@ export class TreeInventoryController {
     this.authorize(context, this.managementRoles);
 
     return this.service.createCampaign(dto, req.user, context);
+  }
+
+  @Post('campaigns/:id/submit')
+  async submitCampaign(
+    @Param('id') id: string,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    const context = await this.context(req, organizationId);
+    this.authorize(context, this.managementRoles);
+
+    return this.service.submitCampaign(id, req.user, context);
+  }
+
+  @Post('campaigns/:id/start-review')
+  async startCampaignReview(
+    @Param('id') id: string,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    const context = await this.context(req, organizationId);
+    this.authorize(context, this.managementRoles);
+
+    return this.service.startCampaignReview(id, req.user, context);
+  }
+
+  @Post('campaigns/:id/approve')
+  async approveCampaign(
+    @Param('id') id: string,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    const context = await this.context(req, organizationId);
+    this.authorize(context, this.managementRoles);
+
+    return this.service.approveCampaign(id, req.user, context);
+  }
+
+  @Post('campaigns/:id/reject')
+  async rejectCampaign(
+    @Param('id') id: string,
+    @Body() dto: RejectCensusCampaignDto,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    const context = await this.context(req, organizationId);
+    this.authorize(context, this.managementRoles);
+
+    return this.service.rejectCampaign(id, dto, req.user, context);
   }
 
   // Row-level census

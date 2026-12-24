@@ -127,11 +127,29 @@ export class CensusCampaign {
   @Prop()
   submittedAt?: Date;
 
+  @Prop({ trim: true })
+  submittedBy?: string;
+
+  @Prop()
+  reviewStartedAt?: Date;
+
+  @Prop({ trim: true })
+  reviewStartedBy?: string;
+
   @Prop()
   approvedAt?: Date;
 
-  @Prop()
+  @Prop({ trim: true })
   approvedBy?: string;
+
+  @Prop()
+  rejectedAt?: Date;
+
+  @Prop({ trim: true })
+  rejectedBy?: string;
+
+  @Prop({ trim: true, maxlength: 2000 })
+  rejectionReason?: string;
 
   @Prop()
   notes?: string;

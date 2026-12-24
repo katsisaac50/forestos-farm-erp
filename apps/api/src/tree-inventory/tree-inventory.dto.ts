@@ -340,3 +340,10 @@ export class RejectCensusRowDto {
   @MaxLength(2000)
   reason!: string;
 }
+
+export class RejectCensusCampaignDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(2000)
+  reason!: string;
+}

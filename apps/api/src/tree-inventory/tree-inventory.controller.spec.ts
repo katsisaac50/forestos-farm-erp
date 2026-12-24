@@ -35,6 +35,10 @@ describe('TreeInventoryController tenant boundary and authorization', () => {
       createCohort: jest.fn().mockResolvedValue({ created: true }),
       listCampaigns: jest.fn().mockResolvedValue([]),
       createCampaign: jest.fn().mockResolvedValue({ created: true }),
+      submitCampaign: jest.fn().mockResolvedValue({ submitted: true }),
+      startCampaignReview: jest.fn().mockResolvedValue({ underReview: true }),
+      approveCampaign: jest.fn().mockResolvedValue({ approved: true }),
+      rejectCampaign: jest.fn().mockResolvedValue({ rejected: true }),
       listCensusRows: jest.fn().mockResolvedValue([]),
       createCensusRow: jest.fn().mockResolvedValue({ created: true }),
       verifyCensusRow: jest.fn().mockResolvedValue({ verified: true }),
@@ -493,5 +497,103 @@ describe('TreeInventoryController tenant boundary and authorization', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
 
     expect(service.rejectCensusRow).not.toHaveBeenCalled();
+  });
+
+    describe('census campaign lifecycle authorization', () => {
+    const campaignId = 'cccccccccccccccccccccccc';
+
+    it('allows a manager to submit a campaign', async () => {
+      await controller.submitCampaign(
+        campaignId,
+        request,
+        organizationId,
+      );
+
+      expect(service.submitCampaign).toHaveBeenCalledWith(
+        campaignId,
+        request.user,
+        managerContext,
+      );
+    });
+
+    it('allows a manager to start an independent campaign review', async () => {
+      await controller.startCampaignReview(
+        campaignId,
+        request,
+        organizationId,
+      );
+
+      expect(service.startCampaignReview).toHaveBeenCalledWith(
+        campaignId,
+        request.user,
+        managerContext,
+      );
+    });
+
+    it('allows a manager to approve a campaign', async () => {
+      await controller.approveCampaign(
+        campaignId,
+        request,
+        organizationId,
+      );
+
+      expect(service.approveCampaign).toHaveBeenCalledWith(
+        campaignId,
+        request.user,
+        managerContext,
+      );
+    });
+
+    it('allows a manager to reject a campaign with a reason', async () => {
+      const dto = { reason: 'Campaign evidence is incomplete' };
+
+      await controller.rejectCampaign(
+        campaignId,
+        dto as any,
+        request,
+        organizationId,
+      );
+
+      expect(service.rejectCampaign).toHaveBeenCalledWith(
+        campaignId,
+        dto,
+        request.user,
+        managerContext,
+      );
+    });
+
+    it('denies field workers campaign submission', async () => {
+      organizationAccess.resolveContext.mockResolvedValue({
+        ...managerContext,
+        roles: ['field_worker'],
+      });
+
+      await expect(
+        controller.submitCampaign(
+          campaignId,
+          request,
+          organizationId,
+        ),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+
+      expect(service.submitCampaign).not.toHaveBeenCalled();
+    });
+
+    it('denies viewers campaign approval', async () => {
+      organizationAccess.resolveContext.mockResolvedValue({
+        ...managerContext,
+        roles: ['viewer'],
+      });
+
+      await expect(
+        controller.approveCampaign(
+          campaignId,
+          request,
+          organizationId,
+        ),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+
+      expect(service.approveCampaign).not.toHaveBeenCalled();
+    });
   });
 });

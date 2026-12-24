@@ -79,6 +79,7 @@ describe('TreeInventoryService', () => {
     campaigns = {
       find: jest.fn(),
       findOne: jest.fn(),
+      findOneAndUpdate: jest.fn(),
       create: jest.fn(),
     };
 
@@ -1942,5 +1943,267 @@ describe('TreeInventoryService', () => {
 
     expect(uow.run).not.toHaveBeenCalled();
   });
+    describe('census campaign lifecycle', () => {
+    const campaignId = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+    const submitterId = '222222222222222222222222';
+    const reviewerContext = {
+      ...ctx,
+      userId: '333333333333333333333333',
+    };
 
+    const campaign = {
+      _id: campaignId,
+      organizationId: orgA,
+      campaignCode: 'CAMP-001',
+      campaignName: 'December census',
+      blockIds: ['BLOCK-001', 'BLOCK-002'],
+      status: 'planned',
+      submittedBy: submitterId,
+    };
+
+    it('submits a campaign when every block has census row coverage', async () => {
+      const updatedCampaign = {
+        ...campaign,
+        status: 'submitted',
+        submittedBy: ctx.userId,
+      };
+
+      campaigns.findOne.mockReturnValue(
+        sessionQuery(campaign),
+      );
+
+      censusRows.find.mockReturnValue(
+        sessionQuery([
+          { blockId: 'BLOCK-001' },
+          { blockId: 'BLOCK-002' },
+        ]),
+      );
+
+      campaigns.findOneAndUpdate.mockReturnValue(
+        sessionQuery(updatedCampaign),
+      );
+
+      const result = await service.submitCampaign(
+        campaignId,
+        user,
+        ctx,
+      );
+
+      expect(result).toBe(updatedCampaign);
+      expect(campaigns.findOneAndUpdate).toHaveBeenCalled();
+      expect(audit.recordForTenant).toHaveBeenCalled();
+
+      expect(audit.recordForTenant.mock.calls[0][1]).toBe(
+        'submitted',
+      );
+    });
+
+    it('prevents submission when a campaign block has no census rows', async () => {
+      campaigns.findOne.mockReturnValue(
+        sessionQuery(campaign),
+      );
+
+      censusRows.find.mockReturnValue(
+        sessionQuery([
+          { blockId: 'BLOCK-001' },
+        ]),
+      );
+
+      await expect(
+        service.submitCampaign(campaignId, user, ctx),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(campaigns.findOneAndUpdate).not.toHaveBeenCalled();
+      expect(audit.recordForTenant).not.toHaveBeenCalled();
+    });
+
+    it('starts independent campaign review', async () => {
+      const submittedCampaign = {
+        ...campaign,
+        status: 'submitted',
+        submittedBy: submitterId,
+      };
+
+      const updatedCampaign = {
+        ...submittedCampaign,
+        status: 'under_review',
+        reviewStartedBy: reviewerContext.userId,
+      };
+
+      campaigns.findOne.mockReturnValue(
+        sessionQuery(submittedCampaign),
+      );
+
+      campaigns.findOneAndUpdate.mockReturnValue(
+        sessionQuery(updatedCampaign),
+      );
+
+      const result = await service.startCampaignReview(
+        campaignId,
+        user,
+        reviewerContext,
+      );
+
+      expect(result).toBe(updatedCampaign);
+      expect(campaigns.findOneAndUpdate).toHaveBeenCalled();
+      expect(audit.recordForTenant.mock.calls[0][1]).toBe(
+        'review_started',
+      );
+    });
+
+    it('prevents the campaign submitter from reviewing their own campaign', async () => {
+      campaigns.findOne.mockReturnValue(
+        sessionQuery({
+          ...campaign,
+          status: 'submitted',
+          submittedBy: reviewerContext.userId,
+        }),
+      );
+
+      await expect(
+        service.startCampaignReview(
+          campaignId,
+          user,
+          reviewerContext,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+
+      expect(campaigns.findOneAndUpdate).not.toHaveBeenCalled();
+      expect(audit.recordForTenant).not.toHaveBeenCalled();
+    });
+
+    it('blocks campaign approval while census rows remain pending', async () => {
+      campaigns.findOne.mockReturnValue(
+        sessionQuery({
+          ...campaign,
+          status: 'under_review',
+        }),
+      );
+
+      censusRows.find.mockReturnValue(
+        sessionQuery([
+          {
+            blockId: 'BLOCK-001',
+            verificationStatus: 'verified',
+          },
+          {
+            blockId: 'BLOCK-002',
+            verificationStatus: 'pending',
+          },
+        ]),
+      );
+
+      await expect(
+        service.approveCampaign(
+          campaignId,
+          user,
+          reviewerContext,
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(campaigns.findOneAndUpdate).not.toHaveBeenCalled();
+      expect(audit.recordForTenant).not.toHaveBeenCalled();
+    });
+
+    it('approves a campaign when all rows are reviewed and every block has verified coverage', async () => {
+      const updatedCampaign = {
+        ...campaign,
+        status: 'approved',
+        approvedBy: reviewerContext.userId,
+        approvedAt: new Date(),
+      };
+
+      campaigns.findOne.mockReturnValue(
+        sessionQuery({
+          ...campaign,
+          status: 'under_review',
+        }),
+      );
+
+      censusRows.find.mockReturnValue(
+        sessionQuery([
+          {
+            blockId: 'BLOCK-001',
+            verificationStatus: 'verified',
+          },
+          {
+            blockId: 'BLOCK-002',
+            verificationStatus: 'verified',
+          },
+        ]),
+      );
+
+      campaigns.findOneAndUpdate.mockReturnValue(
+        sessionQuery(updatedCampaign),
+      );
+
+      const result = await service.approveCampaign(
+        campaignId,
+        user,
+        reviewerContext,
+      );
+
+      expect(result).toBe(updatedCampaign);
+      expect(campaigns.findOneAndUpdate).toHaveBeenCalled();
+      expect(audit.recordForTenant.mock.calls[0][1]).toBe(
+        'approved',
+      );
+    });
+
+    it('rejects a submitted campaign and records a trimmed reason', async () => {
+      const updatedCampaign = {
+        ...campaign,
+        status: 'rejected',
+        rejectedBy: reviewerContext.userId,
+        rejectionReason: 'Incorrect census figures',
+      };
+
+      campaigns.findOne.mockReturnValue(
+        sessionQuery({
+          ...campaign,
+          status: 'submitted',
+        }),
+      );
+
+      campaigns.findOneAndUpdate.mockReturnValue(
+        sessionQuery(updatedCampaign),
+      );
+
+      const result = await service.rejectCampaign(
+        campaignId,
+        { reason: '  Incorrect census figures  ' },
+        user,
+        reviewerContext,
+      );
+
+      expect(result).toBe(updatedCampaign);
+      expect(campaigns.findOneAndUpdate).toHaveBeenCalled();
+      expect(audit.recordForTenant.mock.calls[0][1]).toBe(
+        'rejected',
+      );
+    });
+
+    it('handles a concurrent campaign transition conflict', async () => {
+      campaigns.findOne.mockReturnValue(
+        sessionQuery(campaign),
+      );
+
+      censusRows.find.mockReturnValue(
+        sessionQuery([
+          { blockId: 'BLOCK-001' },
+          { blockId: 'BLOCK-002' },
+        ]),
+      );
+
+      campaigns.findOneAndUpdate.mockReturnValue(
+        sessionQuery(null),
+      );
+
+      await expect(
+        service.submitCampaign(campaignId, user, ctx),
+      ).rejects.toThrow(ConflictException);
+
+      expect(audit.recordForTenant).not.toHaveBeenCalled();
+    });
+  });
 });
