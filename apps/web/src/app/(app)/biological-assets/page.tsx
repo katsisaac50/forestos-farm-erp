@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
 import { getData, postData } from '@/lib/api';
 
 type Asset = {
@@ -40,6 +41,9 @@ export default function BiologicalAssetsPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<'register' | 'revalue'>('register');
+  const [openForm, setOpenForm] = useState<'create' | 'revalue' | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState('');
 
   const [createForm, setCreateForm] = useState({
     blockId: '',
@@ -78,8 +82,23 @@ export default function BiologicalAssetsPage() {
 
   useEffect(() => { void load(); }, []);
 
-  async function createAsset(e: React.FormEvent) {
-    e.preventDefault(); setError('');
+  async function createAsset(e: FormEvent) {
+    e.preventDefault();
+    setError(''); setNotice('');
+    const area = Number(createForm.areaAcres);
+    const cost = Number(createForm.costBasisUgx);
+    const volume = Number(createForm.estimatedVolume);
+    const unitValue = Number(createForm.fairValuePerUnitUgx);
+    if (!createForm.blockId.trim() || !createForm.plantedDate || !createForm.species.trim()) {
+      setError('Complete the block, planting date and species fields.');
+      return;
+    }
+    if (![area, cost, volume, unitValue].every(Number.isFinite) ||
+        area <= 0 || cost < 0 || volume < 0 || unitValue < 0) {
+      setError('Enter valid numbers. Area must be greater than zero; costs, volume and unit value cannot be negative.');
+      return;
+    }
+    setSaving(true);
     try {
       await postData('/biological-assets', {
         ...createForm,
@@ -89,12 +108,27 @@ export default function BiologicalAssetsPage() {
         fairValuePerUnitUgx: Number(createForm.fairValuePerUnitUgx),
       });
       setCreateForm({ ...createForm, blockId: '', areaAcres: '', costBasisUgx: '', estimatedVolume: '', fairValuePerUnitUgx: '' });
+      setOpenForm(null);
+      setNotice('Biological asset registered successfully.');
       await load();
     } catch (e: any) { setError(e?.message || 'Could not create asset'); }
+    finally { setSaving(false); }
   }
 
-  async function revalue(e: React.FormEvent) {
-    e.preventDefault(); setError('');
+  async function revalue(e: FormEvent) {
+    e.preventDefault();
+    setError(''); setNotice('');
+    const volume = Number(revalForm.estimatedVolume);
+    const unitValue = Number(revalForm.fairValuePerUnitUgx);
+    if (!revalForm.blockId || !revalForm.valuationDate) {
+      setError('Select an asset block and valuation date.');
+      return;
+    }
+    if (![volume, unitValue].every(Number.isFinite) || volume < 0 || unitValue < 0) {
+      setError('Estimated volume and fair value per unit must be valid non-negative numbers.');
+      return;
+    }
+    setSaving(true);
     try {
       await postData('/biological-assets/revalue', {
         ...revalForm,
@@ -102,8 +136,11 @@ export default function BiologicalAssetsPage() {
         fairValuePerUnitUgx: Number(revalForm.fairValuePerUnitUgx),
       });
       setRevalForm({ ...revalForm, blockId: '', estimatedVolume: '', fairValuePerUnitUgx: '', notes: '' });
+      setOpenForm(null);
+      setNotice('Revaluation submitted successfully.');
       await load();
     } catch (e: any) { setError(e?.message || 'Could not post revaluation'); }
+    finally { setSaving(false); }
   }
 
   const totalFairValue = assets.reduce((s, a) => s + a.fairValueUgx, 0);
@@ -134,37 +171,59 @@ export default function BiologicalAssetsPage() {
         </div>
       </div>
 
-      <nav className="flex gap-1 border-b">
-        <button onClick={() => setTab('register')} className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px ${tab === 'register' ? 'border-emerald-600 text-emerald-700' : 'border-transparent text-gray-600'}`}>
-          Register
-        </button>
-        <button onClick={() => setTab('revalue')} className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px ${tab === 'revalue' ? 'border-emerald-600 text-emerald-700' : 'border-transparent text-gray-600'}`}>
-          Revalue
+      
+      {notice && <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-800">{notice}</div>}
+
+      <nav className="flex flex-wrap items-center justify-between gap-2 border-b">
+        <div className="flex gap-1">
+          <button type="button" onClick={() => { setTab('register'); setOpenForm(null); setError(''); setNotice(''); }}
+            className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px ${tab === 'register' ? 'border-emerald-600 text-emerald-700' : 'border-transparent text-gray-600'}`}>
+            Register
+          </button>
+          <button type="button" onClick={() => { setTab('revalue'); setOpenForm(null); setError(''); setNotice(''); }}
+            className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px ${tab === 'revalue' ? 'border-emerald-600 text-emerald-700' : 'border-transparent text-gray-600'}`}>
+            Revalue
+          </button>
+        </div>
+        <button type="button"
+          onClick={() => { setError(''); setNotice(''); setOpenForm(openForm === (tab === 'register' ? 'create' : 'revalue') ? null : (tab === 'register' ? 'create' : 'revalue')); }}
+          disabled={saving || (tab === 'revalue' && assets.length === 0)}
+          aria-expanded={openForm === (tab === 'register' ? 'create' : 'revalue')}
+          className="mb-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
+          {openForm === (tab === 'register' ? 'create' : 'revalue')
+            ? 'Close form'
+            : tab === 'register' ? '+ Add biological asset' : '+ New revaluation'}
         </button>
       </nav>
 
-      {tab === 'register' && (
+      {tab === 'register' && openForm === 'create' && (
         <form onSubmit={createAsset} className="rounded-xl border bg-white p-5 space-y-3">
-          <h2 className="text-lg font-bold">Add biological asset</h2>
+          <div className="flex items-start justify-between gap-3">
+            <div><h2 className="text-lg font-bold">Add biological asset</h2><p className="text-sm text-gray-500">Register the block-level asset and its opening valuation inputs.</p></div>
+          </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="text-sm">Block ID<input value={createForm.blockId} onChange={e => setCreateForm({ ...createForm, blockId: e.target.value })} required placeholder="BLK-002" className="mt-1 w-full rounded border p-2" /></label>
             <label className="text-sm">Planted date<input type="date" value={createForm.plantedDate} onChange={e => setCreateForm({ ...createForm, plantedDate: e.target.value })} required className="mt-1 w-full rounded border p-2" /></label>
-            <label className="text-sm">Area (acres)<input type="number" min="0" step="any" value={createForm.areaAcres} onChange={e => setCreateForm({ ...createForm, areaAcres: e.target.value })} required className="mt-1 w-full rounded border p-2" /></label>
-            <label className="text-sm">Species<input value={createForm.species} onChange={e => setCreateForm({ ...createForm, species: e.target.value })} className="mt-1 w-full rounded border p-2" /></label>
+            <label className="text-sm">Area (acres)<input type="number" min="0.01" step="any" value={createForm.areaAcres} onChange={e => setCreateForm({ ...createForm, areaAcres: e.target.value })} required className="mt-1 w-full rounded border p-2" /></label>
+            <label className="text-sm">Species<input value={createForm.species} onChange={e => setCreateForm({ ...createForm, species: e.target.value })} required className="mt-1 w-full rounded border p-2" /></label>
             <label className="text-sm">Cost basis (UGX)<input type="number" min="0" step="any" value={createForm.costBasisUgx} onChange={e => setCreateForm({ ...createForm, costBasisUgx: e.target.value })} required placeholder="Establishment costs" className="mt-1 w-full rounded border p-2" /></label>
             <label className="text-sm">Estimated volume<input type="number" min="0" step="any" value={createForm.estimatedVolume} onChange={e => setCreateForm({ ...createForm, estimatedVolume: e.target.value })} required className="mt-1 w-full rounded border p-2" /></label>
-            <label className="text-sm">Volume unit<input value={createForm.volumeUnit} onChange={e => setCreateForm({ ...createForm, volumeUnit: e.target.value })} className="mt-1 w-full rounded border p-2" /></label>
+            <label className="text-sm">Volume unit<input value={createForm.volumeUnit} onChange={e => setCreateForm({ ...createForm, volumeUnit: e.target.value })} required className="mt-1 w-full rounded border p-2" /></label>
             <label className="text-sm">Fair value per unit (UGX)<input type="number" min="0" step="any" value={createForm.fairValuePerUnitUgx} onChange={e => setCreateForm({ ...createForm, fairValuePerUnitUgx: e.target.value })} required className="mt-1 w-full rounded border p-2" /></label>
           </div>
-          <button className="rounded-lg bg-emerald-700 px-4 py-2 font-semibold text-white">Capitalise + post to GL</button>
+          <p className="text-xs text-gray-500">Use a documented volume estimate and valuation basis. Do not treat this screen as a substitute for supporting measurements or valuation evidence.</p>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setOpenForm(null)} disabled={saving} className="rounded-lg border px-4 py-2 text-sm font-semibold">Cancel</button>
+            <button disabled={saving} className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? 'Saving…' : 'Capitalise + post to GL'}</button>
+          </div>
         </form>
       )}
 
-      {tab === 'revalue' && (
+      {tab === 'revalue' && openForm === 'revalue' && (
         <form onSubmit={revalue} className="rounded-xl border bg-white p-5 space-y-3">
-          <h2 className="text-lg font-bold">Post revaluation</h2>
+          <div><h2 className="text-lg font-bold">Post revaluation</h2><p className="text-sm text-gray-500">Record the updated valuation inputs for an existing biological asset.</p></div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="text-sm col-span-2">Block<select value={revalForm.blockId} onChange={e => setRevalForm({ ...revalForm, blockId: e.target.value })} required className="mt-1 w-full rounded border p-2">
+            <label className="text-sm sm:col-span-2">Block<select value={revalForm.blockId} onChange={e => setRevalForm({ ...revalForm, blockId: e.target.value })} required className="mt-1 w-full rounded border p-2">
               <option value="">Select block</option>
               {assets.map(a => <option key={a._id} value={a.blockId}>{a.blockId} — {a.species} — current {money(a.fairValueUgx)}</option>)}
             </select></label>
@@ -172,18 +231,23 @@ export default function BiologicalAssetsPage() {
             <label className="text-sm">New estimated volume<input type="number" min="0" step="any" value={revalForm.estimatedVolume} onChange={e => setRevalForm({ ...revalForm, estimatedVolume: e.target.value })} required className="mt-1 w-full rounded border p-2" /></label>
             <label className="text-sm">New fair value per unit (UGX)<input type="number" min="0" step="any" value={revalForm.fairValuePerUnitUgx} onChange={e => setRevalForm({ ...revalForm, fairValuePerUnitUgx: e.target.value })} required className="mt-1 w-full rounded border p-2" /></label>
             <label className="text-sm">Method<select value={revalForm.valuationMethod} onChange={e => setRevalForm({ ...revalForm, valuationMethod: e.target.value })} className="mt-1 w-full rounded border p-2">
-              <option value="market">Market comparison</option>
-              <option value="cost">Cost</option>
-              <option value="income">Income (DCF)</option>
+              <option value="market">Market comparison</option><option value="cost">Cost</option><option value="income">Income (DCF)</option>
             </select></label>
-            <label className="text-sm col-span-2">Notes<textarea value={revalForm.notes} onChange={e => setRevalForm({ ...revalForm, notes: e.target.value })} placeholder="Assumptions, market source, measurement basis" className="mt-1 w-full rounded border p-2" /></label>
+            <label className="text-sm sm:col-span-2">Notes<textarea value={revalForm.notes} onChange={e => setRevalForm({ ...revalForm, notes: e.target.value })} placeholder="Assumptions, market source, measurement basis" className="mt-1 w-full rounded border p-2" /></label>
           </div>
-          <button className="rounded-lg bg-emerald-700 px-4 py-2 font-semibold text-white">Post revaluation to GL</button>
+          <p className="text-xs text-gray-500">Retain supporting market evidence, measurement records and assumptions for the valuation.</p>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setOpenForm(null)} disabled={saving} className="rounded-lg border px-4 py-2 text-sm font-semibold">Cancel</button>
+            <button disabled={saving} className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? 'Posting…' : 'Post revaluation to GL'}</button>
+          </div>
         </form>
       )}
 
       <section className="rounded-xl border bg-white">
-        <h2 className="border-b p-4 text-lg font-bold">Assets</h2>
+        <div className="flex items-center justify-between gap-3 border-b p-4">
+          <h2 className="text-lg font-bold">Assets</h2>
+          <button type="button" onClick={() => void load()} disabled={loading || saving} className="rounded-lg border px-3 py-1.5 text-xs font-semibold disabled:opacity-50">{loading ? 'Refreshing…' : 'Refresh'}</button>
+        </div>
         {loading ? <p className="p-6 text-center text-gray-500">Loading…</p> :
          assets.length === 0 ? <p className="p-6 text-center text-gray-500">No biological assets yet.</p> : (
           <table className="w-full text-sm">
@@ -216,7 +280,8 @@ export default function BiologicalAssetsPage() {
 
       <section className="rounded-xl border bg-white">
         <h2 className="border-b p-4 text-lg font-bold">Valuation history</h2>
-        {valuations.length === 0 ? <p className="p-6 text-center text-gray-500">No valuations yet.</p> : (
+        {loading ? <p className="p-6 text-center text-gray-500">Loading valuation history…</p> :
+         valuations.length === 0 ? <p className="p-6 text-center text-gray-500">No valuations yet.</p> : (
           <table className="w-full text-sm">
             <thead className="border-b bg-gray-50"><tr>
               <th className="p-3 text-left">Date</th>
