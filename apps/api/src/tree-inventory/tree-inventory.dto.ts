@@ -333,3 +333,10 @@ export class CreateReplantingEventDto {
   @MaxLength(2000)
   notes?: string;
 }
+
+export class RejectCensusRowDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(2000)
+  reason!: string;
+}

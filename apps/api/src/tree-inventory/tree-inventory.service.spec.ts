@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   NotFoundException,
+  ForbiddenException,
 } from '@nestjs/common';
 
 import { TreeInventoryService } from './tree-inventory.service';
@@ -84,6 +85,7 @@ describe('TreeInventoryService', () => {
     censusRows = {
       find: jest.fn(),
       findOne: jest.fn(),
+      findOneAndUpdate: jest.fn(),
       create: jest.fn(),
     };
 
@@ -1679,4 +1681,266 @@ describe('TreeInventoryService', () => {
     expect(plotMeasurements.create).not.toHaveBeenCalled();
     expect(audit.recordForTenant).not.toHaveBeenCalled();
   });
+
+    const rowId = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+  const surveyorId = '222222222222222222222222';
+  const reviewerContext = {
+    ...ctx,
+    userId: '333333333333333333333333',
+  };
+
+  const pendingRow = {
+    _id: rowId,
+    organizationId: orgA,
+    campaignId: '444444444444444444444444',
+    blockId: 'BLOCK-001',
+    rowCode: 'ROW-001',
+    surveyorId,
+    verificationStatus: 'pending',
+  };
+
+    it('verifies a pending census row and records an audit event', async () => {
+      const reviewedRow = {
+        ...pendingRow,
+        verificationStatus: 'verified',
+        verifiedBy: reviewerContext.userId,
+        verifiedAt: new Date(),
+      };
+
+      censusRows.findOne.mockReturnValue(
+        sessionQuery(pendingRow),
+      );
+
+      censusRows.findOneAndUpdate.mockReturnValue(
+        sessionQuery(reviewedRow),
+      );
+
+      const result = await service.verifyCensusRow(
+        rowId,
+        user,
+        reviewerContext,
+      );
+
+      expect(result).toBe(reviewedRow);
+
+      expect(censusRows.findOne).toHaveBeenCalledWith({
+        organizationId: orgA,
+        _id: rowId,
+      });
+
+      expect(censusRows.findOneAndUpdate).toHaveBeenCalledWith(
+        {
+          organizationId: orgA,
+          _id: rowId,
+          verificationStatus: 'pending',
+        },
+        {
+          $set: expect.objectContaining({
+            verificationStatus: 'verified',
+            verifiedBy: reviewerContext.userId,
+            verifiedAt: expect.any(Date),
+          }),
+        },
+        {
+          new: true,
+          runValidators: true,
+        },
+      );
+
+      expect(audit.recordForTenant).toHaveBeenCalledWith(
+        {
+          tenantId: orgA,
+          actorEmail: 'owner@example.com',
+        },
+        'verified',
+        'census_row',
+        rowId,
+        expect.stringContaining('Verified census row'),
+        expect.objectContaining({
+          verificationStatus: 'verified',
+        }),
+        session,
+      );
+    });
+
+    it('rejects a pending census row and records the reason', async () => {
+      const reviewedRow = {
+        ...pendingRow,
+        verificationStatus: 'rejected',
+        rejectedBy: reviewerContext.userId,
+        rejectedAt: new Date(),
+        rejectionReason: 'Incorrect tree count',
+      };
+
+      censusRows.findOne.mockReturnValue(
+        sessionQuery(pendingRow),
+      );
+
+      censusRows.findOneAndUpdate.mockReturnValue(
+        sessionQuery(reviewedRow),
+      );
+
+      const result = await service.rejectCensusRow(
+        rowId,
+        '  Incorrect tree count  ',
+        user,
+        reviewerContext,
+      );
+
+      expect(result).toBe(reviewedRow);
+
+      expect(censusRows.findOneAndUpdate).toHaveBeenCalledWith(
+        {
+          organizationId: orgA,
+          _id: rowId,
+          verificationStatus: 'pending',
+        },
+        {
+          $set: expect.objectContaining({
+            verificationStatus: 'rejected',
+            rejectedBy: reviewerContext.userId,
+            rejectionReason: 'Incorrect tree count',
+          }),
+        },
+        {
+          new: true,
+          runValidators: true,
+        },
+      );
+
+      expect(audit.recordForTenant).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tenantId: orgA,
+          actorEmail: 'owner@example.com',
+        }),
+        'rejected',
+        'census_row',
+        rowId,
+        expect.stringContaining('Rejected census row'),
+        expect.objectContaining({
+          verificationStatus: 'rejected',
+          rejectionReason: 'Incorrect tree count',
+        }),
+        session,
+      );
+    });
+
+    it('does not allow a surveyor to review their own census row', async () => {
+      censusRows.findOne.mockReturnValue(
+        sessionQuery({
+          ...pendingRow,
+          surveyorId: reviewerContext.userId,
+        }),
+      );
+
+      await expect(
+        service.verifyCensusRow(
+          rowId,
+          user,
+          reviewerContext,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+
+      expect(censusRows.findOneAndUpdate).not.toHaveBeenCalled();
+      expect(audit.recordForTenant).not.toHaveBeenCalled();
+    });
+
+    it('does not allow rejection without a reason', async () => {
+      await expect(
+        service.rejectCensusRow(
+          rowId,
+          '   ',
+          user,
+          reviewerContext,
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(uow.run).not.toHaveBeenCalled();
+    });
+
+    it('rejects invalid census row IDs', async () => {
+      await expect(
+        service.verifyCensusRow(
+          'invalid-id',
+          user,
+          reviewerContext,
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(uow.run).not.toHaveBeenCalled();
+    });
+
+    it('does not expose census rows outside the organisation', async () => {
+      censusRows.findOne.mockReturnValue(
+        sessionQuery(null),
+      );
+
+      await expect(
+        service.verifyCensusRow(
+          rowId,
+          user,
+          reviewerContext,
+        ),
+      ).rejects.toThrow(NotFoundException);
+
+      expect(censusRows.findOne).toHaveBeenCalledWith({
+        organizationId: orgA,
+        _id: rowId,
+      });
+
+      expect(censusRows.findOneAndUpdate).not.toHaveBeenCalled();
+    });
+
+    it('does not overwrite a row that has already been reviewed', async () => {
+      censusRows.findOne.mockReturnValue(
+        sessionQuery({
+          ...pendingRow,
+          verificationStatus: 'rejected',
+        }),
+      );
+
+      await expect(
+        service.verifyCensusRow(
+          rowId,
+          user,
+          reviewerContext,
+        ),
+      ).rejects.toThrow(ConflictException);
+
+      expect(censusRows.findOneAndUpdate).not.toHaveBeenCalled();
+    });
+
+    it('handles a concurrent review conflict', async () => {
+      censusRows.findOne.mockReturnValue(
+        sessionQuery(pendingRow),
+      );
+
+      censusRows.findOneAndUpdate.mockReturnValue(
+        sessionQuery(null),
+      );
+
+      await expect(
+        service.verifyCensusRow(
+          rowId,
+          user,
+          reviewerContext,
+        ),
+      ).rejects.toThrow(ConflictException);
+
+      expect(audit.recordForTenant).not.toHaveBeenCalled();
+    });
+
+    it('does not allow rejection reasons longer than 2000 characters', async () => {
+    await expect(
+      service.rejectCensusRow(
+        rowId,
+        'x'.repeat(2001),
+        user,
+        reviewerContext,
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    expect(uow.run).not.toHaveBeenCalled();
+  });
+
 });

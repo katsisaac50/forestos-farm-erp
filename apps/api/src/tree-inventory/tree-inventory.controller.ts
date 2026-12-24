@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   Get,
   Headers,
+  Param,
   Post,
   Query,
   Req,
@@ -23,6 +24,7 @@ import {
   CreateSamplePlotDto,
   CreatePlotMeasurementDto,
   CreateMortalityObservationDto,
+  RejectCensusRowDto,
   CreateReplantingEventDto,
 } from './tree-inventory.dto';
 
@@ -162,6 +164,40 @@ export class TreeInventoryController {
     this.authorize(context, this.fieldEntryRoles);
 
     return this.service.createCensusRow(dto, req.user, context);
+  }
+
+  @Post('census-rows/:id/verify')
+  async verifyCensusRow(
+    @Param('id') id: string,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    const context = await this.context(req, organizationId);
+    this.authorize(context, this.managementRoles);
+
+    return this.service.verifyCensusRow(
+      id,
+      req.user,
+      context,
+    );
+  }
+
+  @Post('census-rows/:id/reject')
+  async rejectCensusRow(
+    @Param('id') id: string,
+    @Body() dto: RejectCensusRowDto,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    const context = await this.context(req, organizationId);
+    this.authorize(context, this.managementRoles);
+
+    return this.service.rejectCensusRow(
+      id,
+      dto.reason,
+      req.user,
+      context,
+    );
   }
 
   // Permanent sample plots

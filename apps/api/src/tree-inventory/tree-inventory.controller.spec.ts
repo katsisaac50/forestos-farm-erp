@@ -37,6 +37,8 @@ describe('TreeInventoryController tenant boundary and authorization', () => {
       createCampaign: jest.fn().mockResolvedValue({ created: true }),
       listCensusRows: jest.fn().mockResolvedValue([]),
       createCensusRow: jest.fn().mockResolvedValue({ created: true }),
+      verifyCensusRow: jest.fn().mockResolvedValue({ verified: true }),
+      rejectCensusRow: jest.fn().mockResolvedValue({ rejected: true }),
       listSamplePlots: jest.fn().mockResolvedValue([]),
       createSamplePlot: jest.fn().mockResolvedValue({ created: true }),
       listPlotMeasurements: jest.fn().mockResolvedValue([]),
@@ -419,5 +421,77 @@ describe('TreeInventoryController tenant boundary and authorization', () => {
       organizationId,
     );
     expect(service.listCohorts).not.toHaveBeenCalled();
+  });
+
+  it('allows a manager to verify a census row', async () => {
+    const rowId = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+
+    await controller.verifyCensusRow(
+      rowId,
+      request,
+      organizationId,
+    );
+
+    expect(service.verifyCensusRow).toHaveBeenCalledWith(
+      rowId,
+      request.user,
+      managerContext,
+    );
+  });
+
+  it('allows a manager to reject a census row', async () => {
+    const rowId = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+    const dto = {
+      reason: 'Count does not reconcile with the field records',
+    };
+
+    await controller.rejectCensusRow(
+      rowId,
+      dto as any,
+      request,
+      organizationId,
+    );
+
+    expect(service.rejectCensusRow).toHaveBeenCalledWith(
+      rowId,
+      dto.reason,
+      request.user,
+      managerContext,
+    );
+  });
+
+  it('denies a field worker permission to verify a census row', async () => {
+    organizationAccess.resolveContext.mockResolvedValue({
+      ...managerContext,
+      roles: ['field_worker'],
+    });
+
+    await expect(
+      controller.verifyCensusRow(
+        'bbbbbbbbbbbbbbbbbbbbbbbb',
+        request,
+        organizationId,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    expect(service.verifyCensusRow).not.toHaveBeenCalled();
+  });
+
+  it('denies a viewer permission to reject a census row', async () => {
+    organizationAccess.resolveContext.mockResolvedValue({
+      ...managerContext,
+      roles: ['viewer'],
+    });
+
+    await expect(
+      controller.rejectCensusRow(
+        'bbbbbbbbbbbbbbbbbbbbbbbb',
+        { reason: 'Incorrect count' } as any,
+        request,
+        organizationId,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    expect(service.rejectCensusRow).not.toHaveBeenCalled();
   });
 });

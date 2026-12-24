@@ -1,11 +1,12 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { ClientSession, Model, Types } from 'mongoose';
 import { InjectModel } from '@nestjs/mongoose';
-import { ClientSession, Model } from 'mongoose';
 
 import { AuditService } from '../audit/audit.service';
 import { UnitOfWork } from '../common/unit-of-work';
@@ -550,6 +551,148 @@ export class TreeInventoryService {
       return existing;
     }
   }
+
+  async verifyCensusRow(
+    id: string,
+    user: any,
+    rawContext: OrganizationContext,
+  ) {
+    return this.reviewCensusRow(
+      id,
+      user,
+      rawContext,
+      'verified',
+    );
+  }
+
+  async rejectCensusRow(
+    id: string,
+    reason: string,
+    user: any,
+    rawContext: OrganizationContext,
+  ) {
+    const rejectionReason = this.cleanText(reason, 'Rejection reason');
+
+    if (rejectionReason.length > 2000) {
+      throw new BadRequestException(
+        'Rejection reason cannot exceed 2000 characters',
+      );
+    }
+
+    return this.reviewCensusRow(
+      id,
+      user,
+      rawContext,
+      'rejected',
+      rejectionReason,
+    );
+  }
+
+  private async reviewCensusRow(
+    id: string,
+    user: any,
+    rawContext: OrganizationContext,
+    decision: 'verified' | 'rejected',
+    rejectionReason?: string,
+  ) {
+    const context = requireOrganizationContext(rawContext);
+    const actorEmail = this.actorEmail(user);
+
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException('Invalid census row ID');
+    }
+
+    return this.uow.run(async (session) => {
+      const filter = organizationFilter(context, {
+        _id: id,
+      });
+
+      const existing = await this.censusRows
+        .findOne(filter)
+        .session(session)
+        .lean();
+
+      if (!existing) {
+        throw new NotFoundException(
+          'Census row not found in this organisation',
+        );
+      }
+
+      if (String(existing.surveyorId) === context.userId) {
+        throw new ForbiddenException(
+          'A user cannot review their own census submission',
+        );
+      }
+
+      if (existing.verificationStatus !== 'pending') {
+        throw new ConflictException(
+          'Only pending census rows can be reviewed',
+        );
+      }
+
+      const reviewedAt = new Date();
+
+      const update =
+        decision === 'verified'
+          ? {
+              verificationStatus: 'verified',
+              verifiedBy: context.userId,
+              verifiedAt: reviewedAt,
+            }
+          : {
+              verificationStatus: 'rejected',
+              rejectedBy: context.userId,
+              rejectedAt: reviewedAt,
+              rejectionReason,
+            };
+
+      const reviewedRow = await this.censusRows
+        .findOneAndUpdate(
+          organizationFilter(context, {
+            _id: id,
+            verificationStatus: 'pending',
+          }),
+          { $set: update },
+          {
+            new: true,
+            runValidators: true,
+          },
+        )
+        .session(session)
+        .lean();
+
+      if (!reviewedRow) {
+        throw new ConflictException(
+          'This census row has already been reviewed',
+        );
+      }
+
+      await this.writeAudit(
+        context,
+        actorEmail,
+        decision,
+        'census_row',
+        String(existing._id),
+        decision === 'verified'
+          ? `Verified census row ${existing.rowCode}`
+          : `Rejected census row ${existing.rowCode}`,
+        {
+          campaignId: String(existing.campaignId),
+          blockId: existing.blockId,
+          rowCode: existing.rowCode,
+          previousStatus: 'pending',
+          verificationStatus: decision,
+          ...(decision === 'rejected'
+            ? { rejectionReason }
+            : {}),
+        },
+        session,
+      );
+
+      return reviewedRow;
+    });
+  }
+
   // ---------------------------------------------------------------------------
   // MORTALITY OBSERVATIONS
   // ---------------------------------------------------------------------------

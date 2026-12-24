@@ -216,6 +216,15 @@ export class CensusRow {
   @Prop()
   verifiedAt?: Date;
 
+  @Prop({ trim: true })
+  rejectedBy?: string;
+
+  @Prop()
+  rejectedAt?: Date;
+
+  @Prop({ trim: true, maxlength: 2000 })
+  rejectionReason?: string;
+
   @Prop()
   clientSubmissionId?: string;
 
