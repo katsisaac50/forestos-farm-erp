@@ -313,4 +313,73 @@ describe('FarmMapService', () => {
     expect(mapModel.findOne).not.toHaveBeenCalled();
   });
 
+  it('rejects boundary restoration when reason is null', async () => {
+  await expect(
+    service.restoreBoundary(
+      FEATURE_ID,
+      1,
+      {
+        reason: null,
+        expectedRevision: 2,
+      } as any,
+      ownerContext as any,
+      'test@example.com',
+    ),
+  ).rejects.toThrow(
+    'Provide a reason for restoring this boundary revision.',
+  );
+
+  expect(mapModel.findOne).not.toHaveBeenCalled();
+  expect(mapModel.findOneAndUpdate).not.toHaveBeenCalled();
+  expect(audit.recordForTenant).not.toHaveBeenCalled();
+});
+it('restores historical boundaries safely when historical notes are null', async () => {
+  const historical = {
+    revision: 1,
+    geometry: polygon,
+    areaAcres: 4.25,
+    notes: null,
+  };
+
+  const current = {
+    _id: FEATURE_ID,
+    featureType: 'block',
+    geometryType: 'Polygon',
+    geometry: polygon,
+    status: 'active',
+    revision: 2,
+    coverageStatus: 'partial',
+    boundaryHistory: [historical],
+  };
+
+  mapModel.findOne.mockReturnValue(chain(current));
+
+  const updateSpy = jest
+    .spyOn(service, 'updateBoundary')
+    .mockResolvedValue({} as any);
+
+  await service.restoreBoundary(
+    FEATURE_ID,
+    1,
+    {
+      reason: 'Restore verified earlier boundary',
+      expectedRevision: 2,
+    } as any,
+    ownerContext as any,
+    'owner@example.test',
+  );
+
+  expect(updateSpy).toHaveBeenCalledWith(
+    FEATURE_ID,
+    expect.objectContaining({
+      geometry: polygon,
+      areaAcres: 4.25,
+      notes: undefined,
+      reason: 'Restore revision 1: Restore verified earlier boundary',
+      expectedRevision: 2,
+    }),
+    ownerContext,
+    'owner@example.test',
+  );
+});
 });

@@ -348,7 +348,9 @@ export class FarmMapService {
     {
       geometry: historic.geometry,
       areaAcres: historic.areaAcres,
-      notes: historic.notes,
+      notes: typeof historic.notes === 'string'
+      ? historic.notes
+      : undefined,
       reason: `Restore revision ${revision}: ${restoreReason}`,
       expectedRevision: Number(dto.expectedRevision),
       completeBoundary: feature.coverageStatus === 'complete',
