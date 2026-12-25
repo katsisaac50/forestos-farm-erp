@@ -267,35 +267,96 @@ export class FarmMapService {
 
 
   async restoreBoundary(
-    id: string,
-    revision: number,
-    dto: RestoreFarmMapBoundaryDto,
-    rawContext: OrganizationContext,
-    actorEmail?: string,
+  id: string,
+  revision: number,
+  dto: RestoreFarmMapBoundaryDto,
+  rawContext: OrganizationContext,
+  actorEmail?: string,
+) {
+  const context = requireOrganizationContext(rawContext);
+
+  this.assertRole(
+    context,
+    BLOCK_WRITE_ROLES,
+    'Only organisation owners, admins or managers may restore plantation boundaries.',
+  );
+
+  if (!Types.ObjectId.isValid(id)) {
+    throw new BadRequestException('Invalid map feature ID.');
+  }
+
+  if (!Number.isInteger(revision) || revision < 1) {
+    throw new BadRequestException('Invalid boundary revision.');
+  }
+
+  // Validate restore reason before accessing it.
+  const restoreReason =
+    typeof dto?.reason === 'string' ? dto.reason.trim() : '';
+
+  if (!restoreReason) {
+    throw new BadRequestException(
+      'Provide a reason for restoring this boundary revision.',
+    );
+  }
+
+  if (
+    !dto ||
+    !Number.isInteger(Number(dto.expectedRevision)) ||
+    Number(dto.expectedRevision) < 1
   ) {
-    const context = requireOrganizationContext(rawContext);
-    this.assertRole(context, BLOCK_WRITE_ROLES, 'Only organisation owners, admins or managers may restore plantation boundaries.');
-    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid map feature ID.');
-    if (!Number.isInteger(revision) || revision < 1) throw new BadRequestException('Invalid boundary revision.');
+    throw new BadRequestException(
+      'A valid expected boundary revision is required.',
+    );
+  }
 
-    const feature: any = await this.model.findOne(organizationFilter(context, {
-      _id: new Types.ObjectId(id),
-      featureType: 'block',
-      status: 'active',
-    })).lean();
-    if (!feature) throw new NotFoundException('Active plantation boundary not found in this organisation.');
+  const feature: any = await this.model
+    .findOne(
+      organizationFilter(context, {
+        _id: new Types.ObjectId(id),
+        featureType: 'block',
+        status: 'active',
+      }),
+    )
+    .lean();
 
-    const historic = (feature.boundaryHistory || []).find((item: any) => item.revision === revision);
-    if (!historic) throw new NotFoundException('The requested boundary revision is not available.');
-    return this.updateBoundary(id, {
+  if (!feature) {
+    throw new NotFoundException(
+      'Active plantation boundary not found in this organisation.',
+    );
+  }
+
+  const historic = (feature.boundaryHistory || []).find(
+    (item: any) => Number(item.revision) === revision,
+  );
+
+  if (!historic) {
+    throw new NotFoundException(
+      'The requested boundary revision is not available.',
+    );
+  }
+
+  if (!historic.geometry) {
+    throw new BadRequestException(
+      'The selected historical revision has no stored geometry.',
+    );
+  }
+
+  // Restore through the normal update workflow.
+  // This preserves the current version in history and creates a new revision.
+  return this.updateBoundary(
+    id,
+    {
       geometry: historic.geometry,
       areaAcres: historic.areaAcres,
       notes: historic.notes,
-      reason: `Restore revision ${revision}: ${dto.reason.trim()}`,
-      expectedRevision: dto.expectedRevision,
+      reason: `Restore revision ${revision}: ${restoreReason}`,
+      expectedRevision: Number(dto.expectedRevision),
       completeBoundary: feature.coverageStatus === 'complete',
-    } as UpdateFarmMapBoundaryDto, context, actorEmail);
-  }
+    } as UpdateFarmMapBoundaryDto,
+    context,
+    actorEmail,
+  );
+}
 
   async archive(id: string, rawContext: OrganizationContext, actorEmail?: string) {
     const context = requireOrganizationContext(rawContext);

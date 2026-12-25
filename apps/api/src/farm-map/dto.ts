@@ -6,6 +6,7 @@ import {
   IsObject,
   IsOptional,
   IsString,
+  IsNotEmpty,
   Max,
   MaxLength,
   Min,
@@ -87,6 +88,7 @@ export class UpdateFarmMapBoundaryDto {
 
 export class RestoreFarmMapBoundaryDto {
   @IsString()
+  @IsNotEmpty()
   @MaxLength(500)
   reason!: string;
 
