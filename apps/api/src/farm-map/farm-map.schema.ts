@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type FarmMapFeatureDocument = HydratedDocument<FarmMapFeature>;
 export type FarmMapFeatureType = 'block' | 'hive' | 'inspection_point' | 'access_point' | 'other';
@@ -43,6 +43,23 @@ export class FarmMapFeature {
 
   @Prop({ required: true })
   createdBy!: string;
+
+  @Prop({ type: String, enum: ['partial', 'complete'], default: 'partial', index: true })
+  coverageStatus!: 'partial' | 'complete';
+
+  @Prop({ default: 1, min: 1 })
+  revision!: number;
+
+  @Prop({ type: [MongooseSchema.Types.Mixed], default: [] })
+  boundaryHistory!: Array<{
+    revision: number;
+    geometry: { type: 'Polygon'; coordinates: any };
+    areaAcres?: number;
+    notes?: string;
+    changedBy: string;
+    changedAt: Date;
+    reason: string;
+  }>;
 
   @Prop({ default: 'active', enum: ['active', 'archived'], index: true })
   status!: 'active' | 'archived';

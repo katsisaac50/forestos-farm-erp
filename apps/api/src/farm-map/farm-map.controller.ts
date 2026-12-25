@@ -5,6 +5,7 @@ import {
   Get,
   Headers,
   Param,
+  Patch,
   Post,
   Query,
   Req,
@@ -12,7 +13,7 @@ import {
 import { OrganizationAccessService } from '../organizations/organization-access.service';
 import { OrganizationContext } from '../organizations/organization-context';
 import { FarmMapService } from './farm-map.service';
-import { CreateFarmMapFeatureDto } from './dto';
+import { CreateFarmMapFeatureDto, RestoreFarmMapBoundaryDto, UpdateFarmMapBoundaryDto } from './dto';
 
 @Controller('farm-map')
 export class FarmMapController {
@@ -46,6 +47,42 @@ export class FarmMapController {
   ) {
     const context = await this.context(req, organizationId);
     return this.service.create(
+      dto,
+      context,
+      req.user?.email || req.user?.username || String(context.userId),
+    );
+  }
+
+
+  @Patch(':id/boundary')
+  async updateBoundary(
+    @Param('id') id: string,
+    @Body() dto: UpdateFarmMapBoundaryDto,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    const context = await this.context(req, organizationId);
+    return this.service.updateBoundary(
+      id,
+      dto,
+      context,
+      req.user?.email || req.user?.username || String(context.userId),
+    );
+  }
+
+
+  @Post(':id/boundary/restore/:revision')
+  async restoreBoundary(
+    @Param('id') id: string,
+    @Param('revision') revision: string,
+    @Body() dto: RestoreFarmMapBoundaryDto,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    const context = await this.context(req, organizationId);
+    return this.service.restoreBoundary(
+      id,
+      Number(revision),
       dto,
       context,
       req.user?.email || req.user?.username || String(context.userId),

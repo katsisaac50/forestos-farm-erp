@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  CircleMarker,
   MapContainer,
   Marker,
   Polygon,
@@ -25,6 +24,9 @@ export type FarmMapFeatureView = {
   areaAcres?: number;
   notes?: string;
   source: 'manual' | 'gps' | 'imported';
+  revision?: number;
+  coverageStatus?: 'partial' | 'complete';
+  boundaryHistory?: Array<{ revision: number; geometry: any; areaAcres?: number; notes?: string; changedBy: string; changedAt: string; reason: string }>;
 };
 
 const icon = new L.Icon({
@@ -39,10 +41,12 @@ function MapInteraction({
   onMapPick,
   drawingEnabled,
   onDrawVertex,
+  onMoveDraftVertex,
 }: {
   onMapPick: (lat: number, lon: number) => void;
   drawingEnabled: boolean;
   onDrawVertex: (lat: number, lon: number) => void;
+  onMoveDraftVertex: (index: number, lat: number, lon: number) => void;
 }) {
   useMapEvents({
     click(event) {
@@ -72,6 +76,7 @@ export default function FarmMapClient({
   drawingEnabled = false,
   draftVertices = [],
   onDrawVertex,
+  onMoveDraftVertex,
 }: {
   features: FarmMapFeatureView[];
   onMapPick: (lat: number, lon: number) => void;
@@ -79,6 +84,7 @@ export default function FarmMapClient({
   drawingEnabled?: boolean;
   draftVertices?: [number, number][];
   onDrawVertex: (lat: number, lon: number) => void;
+  onMoveDraftVertex: (index: number, lat: number, lon: number) => void;
 }) {
   return (
     <MapContainer
@@ -95,6 +101,7 @@ export default function FarmMapClient({
         onMapPick={onMapPick}
         drawingEnabled={drawingEnabled}
         onDrawVertex={onDrawVertex}
+        onMoveDraftVertex={onMoveDraftVertex}
       />
 
       {features.map(feature => feature.geometryType === 'Point' ? (
@@ -131,14 +138,20 @@ export default function FarmMapClient({
         />
       ) : null}
       {draftVertices.map(([latitude, longitude], index) => (
-        <CircleMarker
-          key={`draft-${index}-${latitude}-${longitude}`}
-          center={[latitude, longitude]}
-          radius={6}
-          pathOptions={{ color: '#1d4ed8', fillColor: '#60a5fa', fillOpacity: 1, weight: 2 }}
+        <Marker
+          key={`draft-${index}`}
+          position={[latitude, longitude]}
+          icon={icon}
+          draggable
+          eventHandlers={{
+            dragend(event) {
+              const point = event.target.getLatLng();
+              onMoveDraftVertex(index, Number(point.lat.toFixed(6)), Number(point.lng.toFixed(6)));
+            },
+          }}
         >
-          <Popup>Boundary vertex {index + 1}</Popup>
-        </CircleMarker>
+          <Popup>Boundary vertex {index + 1} - drag to adjust</Popup>
+        </Marker>
       ))}
       {draftVertices.length >= 3 ? (
         <Polygon

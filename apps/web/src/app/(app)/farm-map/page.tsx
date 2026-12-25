@@ -2,10 +2,11 @@
 
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { getData, postData } from '@/lib/api';
+import { getData, patchData, postData } from '@/lib/api';
 import type { FarmMapFeatureView } from '@/components/farm-map/FarmMapClient';
 
 type PlantationOption = { _id: string; blockId: string; location?: string; areaAcres?: number };
+type BoundaryRevision = { revision: number; geometry: any; areaAcres?: number; notes?: string; changedBy: string; changedAt: string; reason: string };
 
 const FarmMapClient = dynamic(
   () => import('@/components/farm-map/FarmMapClient'),
@@ -96,6 +97,11 @@ export default function FarmMapPage() {
   const [saving, setSaving] = useState(false);
   const [gpsBusy, setGpsBusy] = useState(false);
   const [archivingId, setArchivingId] = useState<string | null>(null);
+  const [editingFeature, setEditingFeature] = useState<FarmMapFeatureView | null>(null);
+  const [editReason, setEditReason] = useState('');
+  const [completeBoundary, setCompleteBoundary] = useState(false);
+  const [historyFeature, setHistoryFeature] = useState<FarmMapFeatureView | null>(null);
+  const [restoringRevision, setRestoringRevision] = useState<number | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [message, setMessage] = useState('');
   const [messageTone, setMessageTone] = useState<'success' | 'error' | 'info'>('info');
@@ -161,7 +167,12 @@ export default function FarmMapPage() {
   }, [load]);
 
   function addBoundaryVertex(latitude: number, longitude: number) {
-    setDraftVertices(current => [...current, [latitude, longitude]]);
+    setDraftVertices(current => {
+      const next = [...current, [latitude, longitude] as [number, number]];
+      setRingText(next.map(([lat, lon]) => `${lat.toFixed(6)},${lon.toFixed(6)}`).join('\\n'));
+      if (next.length >= 3) setAreaAcres(calculateAreaAcres(next).toFixed(2));
+      return next;
+    });
   }
 
   function calculateAreaAcres(vertices: [number, number][]): number {
@@ -202,6 +213,80 @@ export default function FarmMapPage() {
     }
   }
 
+  function moveBoundaryVertex(index: number, lat: number, lon: number) {
+    setDraftVertices(current => {
+      const next = current.map((point, pointIndex) => pointIndex === index ? [lat, lon] as [number, number] : point);
+      setRingText(next.map(([y, x]) => `${y.toFixed(6)},${x.toFixed(6)}`).join('\\n'));
+      if (next.length >= 3) setAreaAcres(calculateAreaAcres(next).toFixed(2));
+      return next;
+    });
+  }
+
+  function removeBoundaryVertex(index: number) {
+    setDraftVertices(current => {
+      const next = current.filter((_, pointIndex) => pointIndex !== index);
+      setRingText(next.map(([y, x]) => `${y.toFixed(6)},${x.toFixed(6)}`).join('\\n'));
+      setAreaAcres(next.length >= 3 ? calculateAreaAcres(next).toFixed(2) : '');
+      return next;
+    });
+  }
+
+  function undoBoundaryVertex() {
+    setDraftVertices(current => {
+      const next = current.slice(0, -1);
+      setRingText(next.map(([lat, lon]) => `${lat.toFixed(6)},${lon.toFixed(6)}`).join('\\n'));
+      setAreaAcres(next.length >= 3 ? calculateAreaAcres(next).toFixed(2) : '');
+      return next;
+    });
+  }
+
+  function openEditBoundary(feature: FarmMapFeatureView) {
+    if (feature.featureType !== 'block' || feature.geometryType !== 'Polygon') return;
+    const ring = feature.geometry?.coordinates?.[0];
+    if (!Array.isArray(ring) || ring.length < 4) {
+      setMessage('This boundary geometry cannot be edited because its polygon ring is invalid.');
+      setMessageTone('error');
+      return;
+    }
+    const vertices = ring.slice(0, -1).map(([lon, lat]: number[]) => [lat, lon] as [number, number]);
+    setEditingFeature(feature);
+    setFeatureType('block');
+    setPlantationId(typeof feature.plantationId === 'object' ? feature.plantationId._id : '');
+    setLabel(feature.label);
+    setNotes(feature.notes || '');
+    setDraftVertices(vertices);
+    setRingText(vertices.map(([lat, lon]) => `${lat.toFixed(6)},${lon.toFixed(6)}`).join('\\n'));
+    setAreaAcres(typeof feature.areaAcres === 'number' ? String(feature.areaAcres) : '');
+    setCompleteBoundary(feature.coverageStatus === 'complete');
+    setEditReason('');
+    setDrawingEnabled(false);
+    setFormOpen(true);
+    setMessage(`Editing ${feature.blockCode || feature.label}. Drag map markers to move vertices, add points, or remove vertices below.`);
+    setMessageTone('info');
+  }
+
+  async function restoreBoundary(feature: FarmMapFeatureView, revision: number) {
+    const currentRevision = Number(feature.revision || 1);
+    const reason = window.prompt(`Restore boundary revision ${revision}. Enter a reason:`);
+    if (!reason?.trim()) return;
+    setRestoringRevision(revision);
+    try {
+      await postData(`/farm-map/${encodeURIComponent(feature._id)}/boundary/restore/${revision}`, {
+        reason: reason.trim(),
+        expectedRevision: currentRevision,
+      });
+      setMessage(`Boundary revision ${revision} restored as a new revision.`);
+      setMessageTone('success');
+      await load();
+      setHistoryFeature(null);
+    } catch (error: any) {
+      setMessage(error?.message || 'Could not restore the selected boundary revision.');
+      setMessageTone('error');
+    } finally {
+      setRestoringRevision(null);
+    }
+  }
+
   function selectFeatureType(nextType: FeatureType) {
     setFeatureType(nextType);
     setPlantationId('');
@@ -217,6 +302,9 @@ export default function FarmMapPage() {
   }
 
   function openCreateForm() {
+    setEditingFeature(null);
+    setEditReason('');
+    setCompleteBoundary(false);
     // Start every new feature with a clean form; never reuse browser-restored sample values.
     setFeatureType('block');
     setPlantationId('');
@@ -234,6 +322,7 @@ export default function FarmMapPage() {
   }
 
   function pickMapPoint(lat: number, lon: number) {
+    if (editingFeature) return;
     setLatitude(String(lat));
     setLongitude(String(lon));
     setSource('manual');
@@ -301,7 +390,9 @@ export default function FarmMapPage() {
         geometryType = 'Polygon';
         geometry = {
           type: 'Polygon',
-          coordinates: [parseRing(ringText)],
+          coordinates: [parseRing(editingFeature && draftVertices.length >= 3
+            ? draftVertices.map(([lat, lon]) => `${lat},${lon}`).join('\\n')
+            : ringText)],
         };
       } else {
         geometryType = 'Point';
@@ -340,10 +431,23 @@ export default function FarmMapPage() {
       if (notes.trim()) payload.notes = notes.trim();
 
       setSaving(true);
-      await postData('/farm-map', payload);
-      setMessage('Map feature saved successfully.');
+      if (editingFeature) {
+        if (!editReason.trim()) throw new Error('Enter a reason for this boundary adjustment.');
+        await patchData(`/farm-map/${encodeURIComponent(editingFeature._id)}/boundary`, {
+          geometry,
+          areaAcres: areaAcres.trim() ? Number(areaAcres) : undefined,
+          notes: notes.trim() || undefined,
+          reason: editReason.trim(),
+          expectedRevision: Number(editingFeature.revision || 1),
+          completeBoundary,
+        });
+      } else {
+        await postData('/farm-map', payload);
+      }
+      setMessage(editingFeature ? 'Plantation boundary updated. Previous geometry retained in version history.' : 'Map feature saved successfully.');
       setMessageTone('success');
       resetForm();
+      setEditingFeature(null);
       setFormOpen(false);
       await load();
     } catch (error: any) {
@@ -375,6 +479,11 @@ export default function FarmMapPage() {
 
   const pointCount = features.filter(feature => feature.geometryType === 'Point').length;
   const blockCount = features.filter(feature => feature.featureType === 'block').length;
+  const mappedPlantationIds = new Set(features
+    .filter(feature => feature.featureType === 'block')
+    .map(feature => typeof feature.plantationId === 'object' ? feature.plantationId?._id : feature.plantationId)
+    .filter(Boolean));
+  const unmappedPlantations = plantations.filter(plantation => !mappedPlantationIds.has(plantation._id));
 
   const filteredFeatures = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -439,6 +548,7 @@ export default function FarmMapPage() {
             <span>Active features: <strong>{features.length.toLocaleString()}</strong></span>
             <span>Block polygons: <strong>{blockCount.toLocaleString()}</strong></span>
             <span>Point features: <strong>{pointCount.toLocaleString()}</strong></span>
+            <span>Not mapped blocks: <strong>{unmappedPlantations.length.toLocaleString()}</strong></span>
           </div>
         </div>
 
@@ -452,6 +562,7 @@ export default function FarmMapPage() {
             drawingEnabled={drawingEnabled}
             draftVertices={draftVertices}
             onDrawVertex={addBoundaryVertex}
+            onMoveDraftVertex={moveBoundaryVertex}
           />
         )}
 
@@ -463,7 +574,7 @@ export default function FarmMapPage() {
               <div style={{ fontSize: 13, marginTop: 4 }}>Vertices added: <strong>{draftVertices.length}</strong></div>
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button className="fm-btn fm-btn--secondary" type="button" onClick={() => setDraftVertices(current => current.slice(0, -1))} disabled={draftVertices.length === 0}>Undo last point</button>
+              <button className="fm-btn fm-btn--secondary" type="button" onClick={undoBoundaryVertex} disabled={draftVertices.length === 0}>Undo last point</button>
               <button className="fm-btn fm-btn--success" type="button" onClick={finishBoundaryDrawing} disabled={draftVertices.length < 3}>Finish drawing</button>
               <button className="fm-btn fm-btn--danger" type="button" onClick={() => { setDrawingEnabled(false); setDraftVertices([]); }} >Cancel drawing</button>
             </div>
@@ -479,17 +590,17 @@ export default function FarmMapPage() {
         <section className="card" aria-labelledby="farm-map-form-title">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
             <div>
-              <h2 id="farm-map-form-title" style={{ marginBottom: 6 }}>Add a map feature</h2>
-              <p className="fm-form-hint">Start with a registered plantation block. Select its record, then draw the real perimeter directly on the map. The mapped area is an operational estimate and will not change registered acreage.</p>
+              <h2 id="farm-map-form-title" style={{ marginBottom: 6 }}>{editingFeature ? `Edit boundary - ${editingFeature.blockCode || editingFeature.label}` : "Add a map feature"}</h2>
+              <p className="fm-form-hint">{editingFeature ? 'Adjust the saved boundary. Drag existing map vertices, add points by clicking the map, or remove vertices. The previous geometry will be retained in version history.' : 'Start with a registered plantation block. Select its record, then draw the real perimeter directly on the map. The mapped area is an operational estimate and will not change registered acreage.'}</p>
               <p style={{ marginTop: 0, fontSize: 13, opacity: 0.75 }}>
                 Record a point or link a new block boundary to an existing Plantation Register record.
               </p>
             </div>
-            <button className="fm-btn fm-btn--danger" type="button" onClick={() => { setDrawingEnabled(false); setDraftVertices([]); setFormOpen(false); }} disabled={saving}>Close</button>
+            <button className="fm-btn fm-btn--danger" type="button" onClick={() => { setDrawingEnabled(false); setDraftVertices([]); setFormOpen(false); setEditingFeature(null); }} disabled={saving}>Close</button>
           </div>
 
           <form onSubmit={save} style={{ display: 'grid', gap: 12, maxWidth: 820 }}>
-            <fieldset className="fm-type-fieldset">
+            {!editingFeature ? <fieldset className="fm-type-fieldset">
               <legend>What would you like to map?</legend>
               <div className="fm-type-grid" role="group" aria-label="Choose a map feature type">
                 <button type="button" className={`fm-type-option ${featureType === 'block' ? 'is-selected' : ''}`} aria-pressed={featureType === 'block'} onClick={() => selectFeatureType('block')}>
@@ -518,11 +629,11 @@ export default function FarmMapPage() {
                   <span className="fm-type-check" aria-hidden="true">{featureType === 'other' ? '✓' : ''}</span>
                 </button>
               </div>
-            </fieldset>
+            </fieldset> : null}
 
             <label>
               Feature label
-              <input value={label} onChange={event => setLabel(event.target.value)} maxLength={100} required placeholder="e.g. Block A or Hive 01" />
+              <input value={label} onChange={event => setLabel(event.target.value)} maxLength={100} required disabled={!!editingFeature} placeholder="e.g. Block A or Hive 01" />
             </label>
 
             {featureType === 'block' ? (
@@ -540,7 +651,7 @@ export default function FarmMapPage() {
                     setDrawingEnabled(false);
                   }}
                   required
-                  disabled={plantationsLoading || plantations.length === 0}
+                  disabled={!!editingFeature || plantationsLoading || plantations.length === 0}
                 >
                   <option value="">Select a registered block…</option>
                   {plantations.map(row => (
@@ -581,7 +692,7 @@ export default function FarmMapPage() {
                         setMessageTone('error');
                         return;
                       }
-                      setDraftVertices([]);
+                      if (!editingFeature) setDraftVertices([]);
                       setRingText('');
                       setAreaAcres('');
                       setDrawingEnabled(true);
@@ -590,7 +701,7 @@ export default function FarmMapPage() {
                     }}
                     disabled={!plantationId || drawingEnabled || saving}
                   >
-                    ✚  DRAW BOUNDARY ON MAP
+                    {editingFeature ? 'ADD POINTS ON MAP' : 'DRAW BOUNDARY ON MAP'}
                   </button>
                   {ringText.trim() ? <span style={{ fontSize: 13, opacity: 0.75 }}>Boundary captured — review vertices below.</span> : null}
                 </div>
@@ -607,6 +718,28 @@ export default function FarmMapPage() {
                   Enter one vertex per line. The first point will be repeated automatically to close the polygon.
                 </span>
                 </label>
+                {editingFeature ? (
+                  <div style={{ display: 'grid', gap: 8, padding: 12, border: '1px solid #93c5fd', borderRadius: 10, background: '#eff6ff' }}>
+                    <strong>Adjust existing vertices</strong>
+                    <span style={{ fontSize: 12 }}>Drag numbered markers on the map to move them. Remove individual points here. Add points by activating Add points on map.</span>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                      {draftVertices.map((point, index) => (
+                        <button key={`vertex-${index}`} type="button" className="fm-btn fm-btn--quiet fm-btn--small" onClick={() => removeBoundaryVertex(index)} disabled={draftVertices.length <= 3}>
+                          Remove point {index + 1}
+                        </button>
+                      ))}
+                    </div>
+                    <label>
+                      Change reason (required for audit history)
+                      <input value={editReason} onChange={event => setEditReason(event.target.value)} maxLength={500} required placeholder="e.g. Corrected western edge after field verification" />
+                    </label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <input type="checkbox" checked={completeBoundary} onChange={event => setCompleteBoundary(event.target.checked)} />
+                      I confirm this polygon represents the complete intended plantation boundary.
+                    </label>
+                    <span style={{ fontSize: 12 }}>Revision {editingFeature.revision || 1} will be preserved before this change is saved.</span>
+                  </div>
+                ) : null}
               </div>
             ) : (
               <>
@@ -643,7 +776,7 @@ export default function FarmMapPage() {
               <button className="fm-btn fm-btn--secondary" type="button" onClick={() => { resetForm(); setMessage('Form cleared.'); setMessageTone('info'); }} disabled={saving}>
                 Clear form
               </button>
-              <button className="fm-btn fm-btn--danger" type="button" onClick={() => { setDrawingEnabled(false); setDraftVertices([]); setFormOpen(false); }} disabled={saving}>
+              <button className="fm-btn fm-btn--danger" type="button" onClick={() => { setDrawingEnabled(false); setDraftVertices([]); setFormOpen(false); setEditingFeature(null); }} disabled={saving}>
                 Cancel
               </button>
             </div>
@@ -698,7 +831,8 @@ export default function FarmMapPage() {
                   <th>Feature</th>
                   <th>Type</th>
                   <th>Plantation link</th>
-                  <th>Recorded acres</th>
+                  <th>Coverage</th>
+                  <th>Mapped acres</th>
                   <th>Source</th>
                   <th>Action</th>
                 </tr>
@@ -712,9 +846,16 @@ export default function FarmMapPage() {
                     </td>
                     <td>{featureTypeLabel(feature.featureType)}</td>
                     <td>{(typeof feature.plantationId === 'object' ? feature.plantationId.blockId : feature.blockCode) || 'Unlinked legacy feature'}</td>
+                    <td>{feature.featureType === 'block' ? (feature.coverageStatus === 'complete' ? 'Fully mapped' : 'Partially mapped') : '—'}</td>
                     <td>{typeof feature.areaAcres === 'number' ? feature.areaAcres.toLocaleString() : '—'}</td>
                     <td>{feature.source || '—'}</td>
                     <td>
+                      {feature.featureType === 'block' ? (
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          <button className="fm-btn fm-btn--secondary fm-btn--small" type="button" onClick={() => openEditBoundary(feature)}>Edit boundary</button>
+                          <button className="fm-btn fm-btn--quiet fm-btn--small" type="button" onClick={() => setHistoryFeature(feature)}>History ({feature.boundaryHistory?.length || 0})</button>
+                        </div>
+                      ) : null}
                       <button
                         className="fm-btn fm-btn--danger fm-btn--small"
                         type="button"
@@ -731,6 +872,32 @@ export default function FarmMapPage() {
           </div>
         )}
       </section>
+
+      {historyFeature ? (
+        <section className="card" aria-labelledby="boundary-history-title" style={{ display: 'grid', gap: 12 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center' }}>
+            <div>
+              <h2 id="boundary-history-title" style={{ margin: 0 }}>Boundary version history - {historyFeature.blockCode || historyFeature.label}</h2>
+              <p style={{ margin: '4px 0 0', fontSize: 13 }}>Current revision: {historyFeature.revision || 1}. Earlier geometries are retained for recovery.</p>
+            </div>
+            <button type="button" className="fm-btn fm-btn--secondary" onClick={() => setHistoryFeature(null)}>Close history</button>
+          </div>
+          {historyFeature.boundaryHistory?.length ? (
+            <ol style={{ display: 'grid', gap: 10, paddingLeft: 22 }}>
+              {[...historyFeature.boundaryHistory].sort((a, b) => b.revision - a.revision).map((revision: BoundaryRevision) => (
+                <li key={revision.revision} style={{ padding: 10, border: '1px solid #cbd5e1', borderRadius: 8 }}>
+                  <strong>Revision {revision.revision}</strong>
+                  <div style={{ fontSize: 13 }}>Area: {typeof revision.areaAcres === 'number' ? `${revision.areaAcres.toFixed(2)} acres` : 'Not recorded'} · {new Date(revision.changedAt).toLocaleString()}</div>
+                  <div style={{ fontSize: 13 }}>Changed by: {revision.changedBy} · {revision.reason}</div>
+                  <button type="button" className="fm-btn fm-btn--secondary fm-btn--small" onClick={() => void restoreBoundary(historyFeature, revision.revision)} disabled={restoringRevision !== null}>
+                    {restoringRevision === revision.revision ? 'Restoring…' : 'Restore this revision'}
+                  </button>
+                </li>
+              ))}
+            </ol>
+          ) : <p>No previous boundary revisions are recorded yet.</p>}
+        </section>
+      ) : null}
 
       <footer style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', fontSize: 12, opacity: 0.65 }}>
         <span>FORESTOS · FARM MAPPING</span>

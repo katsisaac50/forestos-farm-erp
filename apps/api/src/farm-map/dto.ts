@@ -1,5 +1,6 @@
 import {
   IsIn,
+  IsBoolean,
   IsMongoId,
   IsNumber,
   IsObject,
@@ -51,4 +52,46 @@ export class CreateFarmMapFeatureDto {
 
   @IsIn(['manual', 'gps', 'imported'])
   source!: 'manual' | 'gps' | 'imported';
+}
+
+
+export class UpdateFarmMapBoundaryDto {
+  @IsObject()
+  geometry!: { type: 'Polygon'; coordinates: any };
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  @Max(100000)
+  areaAcres?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  notes?: string;
+
+  @IsString()
+  @MaxLength(500)
+  reason!: string;
+
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  expectedRevision!: number;
+
+  @IsOptional()
+  @IsBoolean()
+  completeBoundary?: boolean;
+}
+
+export class RestoreFarmMapBoundaryDto {
+  @IsString()
+  @MaxLength(500)
+  reason!: string;
+
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  expectedRevision!: number;
 }

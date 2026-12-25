@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { CreateFarmMapFeatureDto } from './dto';
+import { CreateFarmMapFeatureDto, RestoreFarmMapBoundaryDto, UpdateFarmMapBoundaryDto } from './dto';
 import { FarmMapFeature, FarmMapFeatureDocument } from './farm-map.schema';
 import { Plantation } from '../plantations/plantation.schema';
 import { AuditService } from '../audit/audit.service';
@@ -174,6 +174,127 @@ export class FarmMapService {
     return this.model.findOne(organizationFilter(context, { _id: row._id }))
       .populate({ path: 'plantationId', select: 'blockId location areaAcres' })
       .lean();
+  }
+
+
+  async updateBoundary(
+    id: string,
+    dto: UpdateFarmMapBoundaryDto,
+    rawContext: OrganizationContext,
+    actorEmail?: string,
+  ) {
+    const context = requireOrganizationContext(rawContext);
+    this.assertRole(context, BLOCK_WRITE_ROLES, 'Only organisation owners, admins or managers may edit plantation boundaries.');
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid map feature ID.');
+    if (!dto.reason?.trim()) throw new BadRequestException('Provide a reason for changing this boundary.');
+
+    this.validateGeometry({ geometryType: 'Polygon', geometry: dto.geometry } as any);
+    if (dto.geometry?.type !== 'Polygon') {
+      throw new BadRequestException('Plantation boundaries must remain Polygon geometry.');
+    }
+
+    const filter = organizationFilter(context, {
+      _id: new Types.ObjectId(id),
+      featureType: 'block',
+      geometryType: 'Polygon',
+      status: 'active',
+    });
+    const current: any = await this.model.findOne(filter).lean();
+    if (!current) throw new NotFoundException('Active plantation boundary not found in this organisation.');
+
+    const currentRevision = Number(current.revision || 1);
+    if (dto.expectedRevision !== currentRevision) {
+      throw new ConflictException('This boundary changed after you opened it. Reload the latest version before editing.');
+    }
+
+    const now = new Date();
+    const previous = {
+      revision: currentRevision,
+      geometry: current.geometry,
+      areaAcres: current.areaAcres,
+      notes: current.notes,
+      changedBy: context.userId,
+      changedAt: now,
+      reason: dto.reason.trim(),
+    };
+
+    const update: any = {
+      $set: {
+        revision: currentRevision + 1,
+        geometry: dto.geometry,
+        ...(dto.areaAcres !== undefined ? { areaAcres: dto.areaAcres } : {}),
+        ...(dto.notes !== undefined ? { notes: dto.notes.trim() || undefined } : {}),
+        ...(dto.completeBoundary !== undefined ? { coverageStatus: dto.completeBoundary ? 'complete' : 'partial' } : {}),
+      },
+      $push: { boundaryHistory: previous },
+
+    };
+
+    const updated: any = await this.model.findOneAndUpdate(
+      { ...filter, ...(current.revision === undefined ? { revision: { $exists: false } } : { revision: currentRevision }) },
+      update,
+      { new: true, runValidators: true },
+    ).lean();
+
+    if (!updated) {
+      throw new ConflictException('This boundary was changed by another user. Reload it before trying again.');
+    }
+
+    if (actorEmail) {
+      await this.audit.recordForTenant(
+        { tenantId: context.organizationId, actorEmail },
+        'updated',
+        'farm_map_feature',
+        String(updated._id),
+        `Updated plantation boundary ${updated.blockCode || updated.label} to revision ${updated.revision}`,
+        {
+          organizationId: context.organizationId,
+          plantationId: updated.plantationId ? String(updated.plantationId) : undefined,
+          blockCode: updated.blockCode,
+          previousRevision: currentRevision,
+          newRevision: updated.revision,
+          previousAreaAcres: current.areaAcres,
+          newAreaAcres: updated.areaAcres,
+          reason: dto.reason.trim(),
+        },
+      );
+    }
+
+    return this.model.findOne(organizationFilter(context, { _id: updated._id }))
+      .populate({ path: 'plantationId', select: 'blockId location areaAcres' })
+      .lean();
+  }
+
+
+  async restoreBoundary(
+    id: string,
+    revision: number,
+    dto: RestoreFarmMapBoundaryDto,
+    rawContext: OrganizationContext,
+    actorEmail?: string,
+  ) {
+    const context = requireOrganizationContext(rawContext);
+    this.assertRole(context, BLOCK_WRITE_ROLES, 'Only organisation owners, admins or managers may restore plantation boundaries.');
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid map feature ID.');
+    if (!Number.isInteger(revision) || revision < 1) throw new BadRequestException('Invalid boundary revision.');
+
+    const feature: any = await this.model.findOne(organizationFilter(context, {
+      _id: new Types.ObjectId(id),
+      featureType: 'block',
+      status: 'active',
+    })).lean();
+    if (!feature) throw new NotFoundException('Active plantation boundary not found in this organisation.');
+
+    const historic = (feature.boundaryHistory || []).find((item: any) => item.revision === revision);
+    if (!historic) throw new NotFoundException('The requested boundary revision is not available.');
+    return this.updateBoundary(id, {
+      geometry: historic.geometry,
+      areaAcres: historic.areaAcres,
+      notes: historic.notes,
+      reason: `Restore revision ${revision}: ${dto.reason.trim()}`,
+      expectedRevision: dto.expectedRevision,
+      completeBoundary: feature.coverageStatus === 'complete',
+    } as UpdateFarmMapBoundaryDto, context, actorEmail);
   }
 
   async archive(id: string, rawContext: OrganizationContext, actorEmail?: string) {

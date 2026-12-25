@@ -229,4 +229,88 @@ describe('FarmMapService', () => {
     expect(mapModel.findOneAndUpdate).not.toHaveBeenCalled();
     expect(audit.recordForTenant).not.toHaveBeenCalled();
   });
+
+  it('updates a boundary only within the tenant, preserves the prior geometry and increments its revision', async () => {
+    const current = {
+      _id: FEATURE_ID,
+      featureType: 'block',
+      geometryType: 'Polygon',
+      geometry: polygon,
+      label: 'North Block',
+      blockCode: 'MAS-BLK-007',
+      plantationId: PLANTATION_ID,
+      organizationId: ORG_A,
+      status: 'active',
+      revision: 1,
+      areaAcres: 4.25,
+      coverageStatus: 'partial',
+    };
+    const nextGeometry = {
+      type: 'Polygon',
+      coordinates: [[[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]]],
+    };
+    const updated = { ...current, geometry: nextGeometry, revision: 2, areaAcres: 8.5 };
+    mapModel.findOne.mockReturnValueOnce(chain(current)).mockReturnValueOnce(chain(updated));
+    mapModel.findOneAndUpdate.mockReturnValue(chain(updated));
+
+    await service.updateBoundary(FEATURE_ID, {
+      geometry: nextGeometry,
+      areaAcres: 8.5,
+      reason: 'Corrected after field verification',
+      expectedRevision: 1,
+      completeBoundary: false,
+    } as any, ownerContext as any, 'owner@example.test');
+
+    expect(mapModel.findOneAndUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ organizationId: ORG_A, _id: new Types.ObjectId(FEATURE_ID), revision: 1 }),
+      expect.objectContaining({
+        $set: expect.objectContaining({ geometry: nextGeometry, revision: 2, areaAcres: 8.5 }),
+        $push: { boundaryHistory: expect.objectContaining({
+          revision: 1,
+          geometry: polygon,
+          areaAcres: 4.25,
+          reason: 'Corrected after field verification',
+        }) },
+      }),
+      { new: true, runValidators: true },
+    );
+    expect(audit.recordForTenant).toHaveBeenCalledWith(
+      { tenantId: ORG_A, actorEmail: 'owner@example.test' },
+      'updated',
+      'farm_map_feature',
+      FEATURE_ID,
+      expect.stringContaining('revision 2'),
+      expect.objectContaining({ previousRevision: 1, newRevision: 2, reason: 'Corrected after field verification' }),
+    );
+  });
+
+  it('rejects stale boundary revisions without writing', async () => {
+    mapModel.findOne.mockReturnValue(chain({
+      _id: FEATURE_ID,
+      featureType: 'block',
+      geometryType: 'Polygon',
+      geometry: polygon,
+      status: 'active',
+      revision: 3,
+    }));
+
+    await expect(service.updateBoundary(FEATURE_ID, {
+      geometry: polygon,
+      reason: 'stale edit',
+      expectedRevision: 2,
+    } as any, ownerContext as any)).rejects.toBeInstanceOf(ConflictException);
+
+    expect(mapModel.findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it('does not allow a viewer to edit plantation boundaries', async () => {
+    const viewerContext = { ...ownerContext, roles: ['viewer'] };
+    await expect(service.updateBoundary(FEATURE_ID, {
+      geometry: polygon,
+      reason: 'not allowed',
+      expectedRevision: 1,
+    } as any, viewerContext as any)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(mapModel.findOne).not.toHaveBeenCalled();
+  });
+
 });
