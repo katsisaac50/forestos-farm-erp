@@ -2,6 +2,7 @@ import {
   IsIn,
   IsMongoId,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   Max,
@@ -17,6 +18,7 @@ export class CreateFarmMapFeatureDto {
   @IsIn(['Point', 'Polygon'])
   geometryType!: 'Point' | 'Polygon';
 
+  @IsObject()
   geometry!: { type: 'Point' | 'Polygon'; coordinates: any };
 
   @IsString()

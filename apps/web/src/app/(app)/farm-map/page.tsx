@@ -102,13 +102,15 @@ export default function FarmMapPage() {
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | FeatureType>('all');
 
-  const [featureType, setFeatureType] = useState<FeatureType>('hive');
+  const [featureType, setFeatureType] = useState<FeatureType>('block');
   const [label, setLabel] = useState('');
   const [areaAcres, setAreaAcres] = useState('');
   const [notes, setNotes] = useState('');
   const [latitude, setLatitude] = useState('');
   const [longitude, setLongitude] = useState('');
   const [ringText, setRingText] = useState('');
+  const [drawingEnabled, setDrawingEnabled] = useState(false);
+  const [draftVertices, setDraftVertices] = useState<[number, number][]>([]);
   const [source, setSource] = useState<'manual' | 'gps'>('manual');
 
   const center = useMemo<[number, number]>(() => {
@@ -158,7 +160,75 @@ export default function FarmMapPage() {
     void load();
   }, [load]);
 
+  function addBoundaryVertex(latitude: number, longitude: number) {
+    setDraftVertices(current => [...current, [latitude, longitude]]);
+  }
+
+  function calculateAreaAcres(vertices: [number, number][]): number {
+    // Spherical polygon area estimate; operational reference only, not a survey.
+    const earthRadiusMetres = 6378137;
+    let sum = 0;
+    for (let index = 0; index < vertices.length; index += 1) {
+      const current = vertices[index];
+      const next = vertices[(index + 1) % vertices.length];
+      const latitude1 = current[0] * Math.PI / 180;
+      const latitude2 = next[0] * Math.PI / 180;
+      const longitudeDelta = (next[1] - current[1]) * Math.PI / 180;
+      sum += longitudeDelta * (2 + Math.sin(latitude1) + Math.sin(latitude2));
+    }
+    const squareMetres = Math.abs(sum * earthRadiusMetres * earthRadiusMetres / 2);
+    return squareMetres / 4046.8564224;
+  }
+
+  function finishBoundaryDrawing() {
+    try {
+      if (draftVertices.length < 3) {
+        throw new Error('Add at least three boundary points before finishing the polygon.');
+      }
+      const text = draftVertices.map(([lat, lon]) => `${lat.toFixed(6)},${lon.toFixed(6)}`).join('\n');
+      const ring = parseRing(text);
+      const acres = calculateAreaAcres(draftVertices);
+      if (!Number.isFinite(acres) || acres <= 0) {
+        throw new Error('The drawn boundary has no measurable area. Add points around the actual perimeter.');
+      }
+      setRingText(ring.slice(0, -1).map(([lon, lat]) => `${lat.toFixed(6)},${lon.toFixed(6)}`).join('\n'));
+      setAreaAcres(acres.toFixed(2));
+      setDrawingEnabled(false);
+      setMessage(`Boundary captured with ${draftVertices.length} vertices. Approximate mapped area: ${acres.toFixed(2)} acres. Review before saving.`);
+      setMessageTone('info');
+    } catch (error: any) {
+      setMessage(error?.message || 'Could not finish the boundary.');
+      setMessageTone('error');
+    }
+  }
+
+  function selectFeatureType(nextType: FeatureType) {
+    setFeatureType(nextType);
+    setPlantationId('');
+    setLabel('');
+    setAreaAcres('');
+    setRingText('');
+    setLatitude('');
+    setLongitude('');
+    setDraftVertices([]);
+    setDrawingEnabled(false);
+    setSource('manual');
+    setMessage('');
+  }
+
   function openCreateForm() {
+    // Start every new feature with a clean form; never reuse browser-restored sample values.
+    setFeatureType('block');
+    setPlantationId('');
+    setLabel('');
+    setAreaAcres('');
+    setNotes('');
+    setLatitude('');
+    setLongitude('');
+    setRingText('');
+    setDrawingEnabled(false);
+    setDraftVertices([]);
+    setSource('manual');
     setFormOpen(true);
     setMessage('');
   }
@@ -202,7 +272,7 @@ export default function FarmMapPage() {
   }
 
   function resetForm() {
-    setFeatureType('hive');
+    setFeatureType('block');
     setLabel('');
     setPlantationId('');
     setAreaAcres('');
@@ -210,6 +280,8 @@ export default function FarmMapPage() {
     setLatitude('');
     setLongitude('');
     setRingText('');
+    setDrawingEnabled(false);
+    setDraftVertices([]);
     setSource('manual');
   }
 
@@ -311,9 +383,7 @@ export default function FarmMapPage() {
       const matchesSearch = !query || [
         feature.label,
         feature.blockCode,
-        (typeof feature.plantationId === 'object'
-  ? feature.plantationId?.blockId
-  : feature.blockCode),
+        (typeof feature.plantationId === 'object' ? feature.plantationId?.blockId : feature.blockCode),
         feature.source,
         feature.notes,
       ].some(value => String(value || '').toLowerCase().includes(query));
@@ -322,7 +392,7 @@ export default function FarmMapPage() {
   }, [features, search, typeFilter]);
 
   return (
-    <main style={{ maxWidth: 1280, margin: '0 auto', display: 'grid', gap: 20 }}>
+    <main className="farm-map-page" style={{ maxWidth: 1280, margin: '0 auto', display: 'grid', gap: 20 }}>
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
         <div>
           <p style={{ margin: '0 0 6px', fontSize: 12, fontWeight: 700, letterSpacing: '0.08em', opacity: 0.65 }}>
@@ -337,10 +407,10 @@ export default function FarmMapPage() {
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" onClick={() => void load()} disabled={loading}>
+          <button className="fm-btn fm-btn--secondary" type="button" onClick={() => void load()} disabled={loading}>
             {loading ? 'Refreshing…' : 'Refresh map'}
           </button>
-          <button type="button" onClick={openCreateForm}>
+          <button className="fm-btn fm-btn--primary" type="button" onClick={openCreateForm}>
             + Add feature
           </button>
         </div>
@@ -375,8 +445,30 @@ export default function FarmMapPage() {
         {loading && features.length === 0 ? (
           <p>Loading mapped features…</p>
         ) : (
-          <FarmMapClient features={features} onMapPick={pickMapPoint} initialCenter={center} />
+          <FarmMapClient
+            features={features}
+            onMapPick={pickMapPoint}
+            initialCenter={center}
+            drawingEnabled={drawingEnabled}
+            draftVertices={draftVertices}
+            onDrawVertex={addBoundaryVertex}
+          />
         )}
+
+        {drawingEnabled ? (
+          <div className="card" role="status" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', borderLeft: '4px solid #2563eb' }}>
+            <div>
+              <strong>DRAWING MODE · {label || 'selected block'}</strong>
+              <div style={{ fontSize: 13, opacity: 0.75 }}>Click the map to add perimeter points. Use at least three points and trace the actual block edge.</div>
+              <div style={{ fontSize: 13, marginTop: 4 }}>Vertices added: <strong>{draftVertices.length}</strong></div>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button className="fm-btn fm-btn--secondary" type="button" onClick={() => setDraftVertices(current => current.slice(0, -1))} disabled={draftVertices.length === 0}>Undo last point</button>
+              <button className="fm-btn fm-btn--success" type="button" onClick={finishBoundaryDrawing} disabled={draftVertices.length < 3}>Finish drawing</button>
+              <button className="fm-btn fm-btn--danger" type="button" onClick={() => { setDrawingEnabled(false); setDraftVertices([]); }} >Cancel drawing</button>
+            </div>
+          </div>
+        ) : null}
 
         <p style={{ fontSize: 12, margin: 0, opacity: 0.7 }}>
           OpenStreetMap tiles require an internet connection. Offline map tiles are not included.
@@ -388,24 +480,45 @@ export default function FarmMapPage() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
             <div>
               <h2 id="farm-map-form-title" style={{ marginBottom: 6 }}>Add a map feature</h2>
+              <p className="fm-form-hint">Start with a registered plantation block. Select its record, then draw the real perimeter directly on the map. The mapped area is an operational estimate and will not change registered acreage.</p>
               <p style={{ marginTop: 0, fontSize: 13, opacity: 0.75 }}>
                 Record a point or link a new block boundary to an existing Plantation Register record.
               </p>
             </div>
-            <button type="button" onClick={() => setFormOpen(false)} disabled={saving}>Close</button>
+            <button className="fm-btn fm-btn--danger" type="button" onClick={() => { setDrawingEnabled(false); setDraftVertices([]); setFormOpen(false); }} disabled={saving}>Close</button>
           </div>
 
           <form onSubmit={save} style={{ display: 'grid', gap: 12, maxWidth: 820 }}>
-            <label>
-              Feature type
-              <select value={featureType} onChange={event => setFeatureType(event.target.value as FeatureType)}>
-                <option value="block">Farm block boundary</option>
-                <option value="hive">Hive / apiary point</option>
-                <option value="inspection_point">Inspection point</option>
-                <option value="access_point">Access point / gate</option>
-                <option value="other">Other point</option>
-              </select>
-            </label>
+            <fieldset className="fm-type-fieldset">
+              <legend>What would you like to map?</legend>
+              <div className="fm-type-grid" role="group" aria-label="Choose a map feature type">
+                <button type="button" className={`fm-type-option ${featureType === 'block' ? 'is-selected' : ''}`} aria-pressed={featureType === 'block'} onClick={() => selectFeatureType('block')}>
+                  <span className="fm-type-icon" aria-hidden="true">▱</span>
+                  <span className="fm-type-copy"><strong>Farm block boundary</strong><small>Draw a registered plantation perimeter</small></span>
+                  <span className="fm-type-check" aria-hidden="true">{featureType === 'block' ? '✓' : ''}</span>
+                </button>
+                <button type="button" className={`fm-type-option ${featureType === 'hive' ? 'is-selected' : ''}`} aria-pressed={featureType === 'hive'} onClick={() => selectFeatureType('hive')}>
+                  <span className="fm-type-icon" aria-hidden="true">♧</span>
+                  <span className="fm-type-copy"><strong>Hive / apiary</strong><small>Record a hive or apiary location</small></span>
+                  <span className="fm-type-check" aria-hidden="true">{featureType === 'hive' ? '✓' : ''}</span>
+                </button>
+                <button type="button" className={`fm-type-option ${featureType === 'inspection_point' ? 'is-selected' : ''}`} aria-pressed={featureType === 'inspection_point'} onClick={() => selectFeatureType('inspection_point')}>
+                  <span className="fm-type-icon" aria-hidden="true">⌖</span>
+                  <span className="fm-type-copy"><strong>Inspection point</strong><small>Mark a monitoring or inspection site</small></span>
+                  <span className="fm-type-check" aria-hidden="true">{featureType === 'inspection_point' ? '✓' : ''}</span>
+                </button>
+                <button type="button" className={`fm-type-option ${featureType === 'access_point' ? 'is-selected' : ''}`} aria-pressed={featureType === 'access_point'} onClick={() => selectFeatureType('access_point')}>
+                  <span className="fm-type-icon" aria-hidden="true">↗</span>
+                  <span className="fm-type-copy"><strong>Access point / gate</strong><small>Mark an entrance or track access</small></span>
+                  <span className="fm-type-check" aria-hidden="true">{featureType === 'access_point' ? '✓' : ''}</span>
+                </button>
+                <button type="button" className={`fm-type-option ${featureType === 'other' ? 'is-selected' : ''}`} aria-pressed={featureType === 'other'} onClick={() => selectFeatureType('other')}>
+                  <span className="fm-type-icon" aria-hidden="true">＋</span>
+                  <span className="fm-type-copy"><strong>Other point</strong><small>Record another operational location</small></span>
+                  <span className="fm-type-check" aria-hidden="true">{featureType === 'other' ? '✓' : ''}</span>
+                </button>
+              </div>
+            </fieldset>
 
             <label>
               Feature label
@@ -420,7 +533,11 @@ export default function FarmMapPage() {
                   onChange={event => {
                     const selected = plantations.find(row => row._id === event.target.value);
                     setPlantationId(event.target.value);
-                    if (selected) setLabel(selected.blockId);
+                    setLabel(selected ? selected.blockId : '');
+                    setRingText('');
+                    setAreaAcres('');
+                    setDraftVertices([]);
+                    setDrawingEnabled(false);
                   }}
                   required
                   disabled={plantationsLoading || plantations.length === 0}
@@ -444,28 +561,57 @@ export default function FarmMapPage() {
             ) : null}
 
             <label>
-              Mapped / field-recorded acres (optional; does not change registered acreage)
-              <input type="number" min="0" max="100000" step="0.01" value={areaAcres} onChange={event => setAreaAcres(event.target.value)} />
+              Calculated / field-recorded mapped acres (approximate; does not change registered acreage)
+              <input type="number" min="0" max="100000" step="0.01" value={areaAcres} onChange={event => setAreaAcres(event.target.value)} placeholder="Draw a boundary or enter a verified measurement" />
             </label>
 
             {featureType === 'block' ? (
-              <label>
-                Boundary vertices (latitude,longitude)
+              <div className="fm-boundary-panel" style={{ display: 'grid', gap: 10 }}>
+                <div className="fm-boundary-intro">
+                  <strong>Boundary drawing</strong>
+                  <span>Select a registered block above. Then start drawing and click around its actual perimeter on the map.</span>
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <button
+                    className="fm-btn fm-btn--draw"
+                    type="button"
+                    onClick={() => {
+                      if (!plantationId) {
+                        setMessage('Select a Plantation Register block before drawing its boundary.');
+                        setMessageTone('error');
+                        return;
+                      }
+                      setDraftVertices([]);
+                      setRingText('');
+                      setAreaAcres('');
+                      setDrawingEnabled(true);
+                      setMessage('Boundary drawing is active. Click the map above to add perimeter points.');
+                      setMessageTone('info');
+                    }}
+                    disabled={!plantationId || drawingEnabled || saving}
+                  >
+                    ✚  DRAW BOUNDARY ON MAP
+                  </button>
+                  {ringText.trim() ? <span style={{ fontSize: 13, opacity: 0.75 }}>Boundary captured — review vertices below.</span> : null}
+                </div>
+                <label>
+                  Boundary vertices (latitude,longitude)
                 <textarea
                   rows={6}
                   value={ringText}
                   onChange={event => setRingText(event.target.value)}
-                  placeholder={'0.123456,32.123456\n0.123500,32.123900\n0.123100,32.123800'}
+                  placeholder={'Enter one real boundary vertex per line, for example: latitude,longitude'}
                   required
                 />
                 <span style={{ display: 'block', fontSize: 12, opacity: 0.7 }}>
                   Enter one vertex per line. The first point will be repeated automatically to close the polygon.
                 </span>
-              </label>
+                </label>
+              </div>
             ) : (
               <>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                  <button type="button" onClick={useGps} disabled={gpsBusy}>
+                  <button className="fm-btn fm-btn--secondary" type="button" onClick={useGps} disabled={gpsBusy}>
                     {gpsBusy ? 'Reading GPS…' : 'Capture device GPS'}
                   </button>
                   <span style={{ fontSize: 13, opacity: 0.75 }}>
@@ -491,13 +637,13 @@ export default function FarmMapPage() {
             </label>
 
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button type="submit" disabled={saving || gpsBusy}>
+              <button className="fm-btn fm-btn--primary" type="submit" disabled={saving || gpsBusy}>
                 {saving ? 'Saving feature…' : 'Save map feature'}
               </button>
-              <button type="button" onClick={() => { resetForm(); setMessage('Form cleared.'); setMessageTone('info'); }} disabled={saving}>
+              <button className="fm-btn fm-btn--secondary" type="button" onClick={() => { resetForm(); setMessage('Form cleared.'); setMessageTone('info'); }} disabled={saving}>
                 Clear form
               </button>
-              <button type="button" onClick={() => setFormOpen(false)} disabled={saving}>
+              <button className="fm-btn fm-btn--danger" type="button" onClick={() => { setDrawingEnabled(false); setDraftVertices([]); setFormOpen(false); }} disabled={saving}>
                 Cancel
               </button>
             </div>
@@ -509,7 +655,7 @@ export default function FarmMapPage() {
             <h2 style={{ margin: 0 }}>Feature entry</h2>
             <p style={{ margin: '4px 0 0', fontSize: 13, opacity: 0.7 }}>The data-entry form is closed. Open it when you are ready to add a feature.</p>
           </div>
-          <button type="button" onClick={openCreateForm}>+ Add feature</button>
+          <button className="fm-btn fm-btn--primary" type="button" onClick={openCreateForm}>+ Add feature</button>
         </section>
       )}
 
@@ -570,6 +716,7 @@ export default function FarmMapPage() {
                     <td>{feature.source || '—'}</td>
                     <td>
                       <button
+                        className="fm-btn fm-btn--danger fm-btn--small"
                         type="button"
                         onClick={() => void archive(feature._id)}
                         disabled={!feature._id || archivingId !== null}
@@ -589,6 +736,212 @@ export default function FarmMapPage() {
         <span>FORESTOS · FARM MAPPING</span>
         <span>Geospatial records are subject to field verification.</span>
       </footer>
+
+      <style jsx global>{`
+        .farm-map-page .fm-btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+          min-height: 42px;
+          padding: 10px 16px;
+          border: 2px solid transparent;
+          border-radius: 9px;
+          font: inherit;
+          font-size: 14px;
+          font-weight: 750;
+          letter-spacing: 0.01em;
+          line-height: 1.2;
+          cursor: pointer;
+          box-shadow: 0 2px 4px rgba(15, 23, 42, 0.14);
+          transition: transform 120ms ease, box-shadow 120ms ease, background 120ms ease;
+        }
+        .farm-map-page .fm-btn:hover:not(:disabled) {
+          transform: translateY(-1px);
+          box-shadow: 0 4px 10px rgba(15, 23, 42, 0.2);
+        }
+        .farm-map-page .fm-btn:focus-visible {
+          outline: 3px solid #f59e0b;
+          outline-offset: 3px;
+        }
+        .farm-map-page .fm-btn:disabled {
+          cursor: not-allowed;
+          opacity: 0.48;
+          box-shadow: none;
+        }
+        .farm-map-page .fm-btn--primary {
+          color: #fff;
+          background: #14532d;
+          border-color: #14532d;
+        }
+        .farm-map-page .fm-btn--secondary {
+          color: #172554;
+          background: #fff;
+          border-color: #64748b;
+        }
+        .farm-map-page .fm-btn--success {
+          color: #fff;
+          background: #166534;
+          border-color: #14532d;
+        }
+        .farm-map-page .fm-btn--danger {
+          color: #991b1b;
+          background: #fff;
+          border-color: #b91c1c;
+        }
+        .farm-map-page .fm-btn--quiet {
+          color: #334155;
+          background: #f1f5f9;
+          border-color: #94a3b8;
+        }
+        .farm-map-page .fm-btn--draw {
+          min-height: 50px;
+          padding: 13px 20px;
+          color: #fff;
+          background: #1d4ed8;
+          border: 3px solid #1e3a8a;
+          border-radius: 11px;
+          font-size: 15px;
+          font-weight: 850;
+          letter-spacing: 0.035em;
+          box-shadow: 0 4px 0 #1e3a8a, 0 7px 14px rgba(30, 58, 138, 0.22);
+        }
+        .farm-map-page .fm-btn--draw:hover:not(:disabled) {
+          background: #1e40af;
+          transform: translateY(-2px);
+        }
+        .farm-map-page .fm-btn--small {
+          min-height: 34px;
+          padding: 6px 11px;
+          font-size: 12px;
+        }
+        .farm-map-page .fm-boundary-panel {
+          padding: 14px;
+          border: 1px solid #93c5fd;
+          border-radius: 12px;
+          background: linear-gradient(135deg, #eff6ff 0%, #f8fafc 100%);
+        }
+        .farm-map-page .fm-boundary-intro {
+          display: grid;
+          gap: 4px;
+          color: #1e3a8a;
+          font-size: 13px;
+        }
+        .farm-map-page .fm-boundary-intro strong {
+          font-size: 15px;
+          font-weight: 850;
+        }
+        .farm-map-page .fm-type-fieldset {
+          min-width: 0;
+          margin: 0;
+          padding: 14px;
+          border: 1px solid #cbd5e1;
+          border-radius: 12px;
+          background: #f8fafc;
+        }
+        .farm-map-page .fm-type-fieldset legend {
+          padding: 0 6px;
+          color: #0f172a;
+          font-size: 14px;
+          font-weight: 800;
+        }
+        .farm-map-page .fm-type-grid {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+          gap: 10px;
+        }
+        .farm-map-page .fm-type-option {
+          display: grid;
+          grid-template-columns: 38px minmax(0, 1fr) 20px;
+          align-items: center;
+          gap: 10px;
+          min-height: 76px;
+          padding: 12px;
+          text-align: left;
+          color: #1e293b;
+          background: #fff;
+          border: 2px solid #cbd5e1;
+          border-radius: 10px;
+          cursor: pointer;
+          transition: border-color 120ms ease, background 120ms ease, box-shadow 120ms ease;
+        }
+        .farm-map-page .fm-type-option:hover {
+          border-color: #64748b;
+          background: #f8fafc;
+        }
+        .farm-map-page .fm-type-option:focus-visible {
+          outline: 3px solid #f59e0b;
+          outline-offset: 2px;
+        }
+        .farm-map-page .fm-type-option.is-selected {
+          border-color: #1d4ed8;
+          background: #eff6ff;
+          box-shadow: inset 0 0 0 1px #1d4ed8, 0 2px 6px rgba(30, 64, 175, 0.1);
+        }
+        .farm-map-page .fm-type-icon {
+          display: grid;
+          place-items: center;
+          width: 38px;
+          height: 38px;
+          border-radius: 9px;
+          color: #1e40af;
+          background: #dbeafe;
+          font-size: 22px;
+          font-weight: 800;
+        }
+        .farm-map-page .fm-type-copy {
+          display: grid;
+          gap: 4px;
+          min-width: 0;
+        }
+        .farm-map-page .fm-type-copy strong {
+          color: #0f172a;
+          font-size: 13px;
+          line-height: 1.25;
+        }
+        .farm-map-page .fm-type-copy small {
+          color: #475569;
+          font-size: 11px;
+          line-height: 1.35;
+        }
+        .farm-map-page .fm-type-check {
+          display: grid;
+          place-items: center;
+          width: 20px;
+          height: 20px;
+          border-radius: 50%;
+          color: #fff;
+          background: #1d4ed8;
+          font-size: 12px;
+          font-weight: 900;
+        }
+        .farm-map-page .fm-form-hint {
+          margin: 8px 0 0;
+          padding: 10px 12px;
+          border-left: 4px solid #2563eb;
+          border-radius: 6px;
+          background: #eff6ff;
+          color: #1e3a8a;
+          font-size: 13px;
+        }
+        .farm-map-page select,
+        .farm-map-page input,
+        .farm-map-page textarea {
+          border: 1px solid #64748b;
+          border-radius: 7px;
+        }
+        .farm-map-page select:focus,
+        .farm-map-page input:focus,
+        .farm-map-page textarea:focus {
+          outline: 3px solid rgba(37, 99, 235, 0.25);
+          border-color: #1d4ed8;
+        }
+        @media (max-width: 640px) {
+          .farm-map-page .fm-btn { min-height: 46px; }
+          .farm-map-page .fm-btn--draw { width: 100%; }
+          .farm-map-page .fm-type-grid { grid-template-columns: 1fr; }
+        }
+      `}</style>
     </main>
   );
 }

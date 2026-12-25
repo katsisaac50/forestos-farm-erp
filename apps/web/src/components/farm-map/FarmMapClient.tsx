@@ -1,6 +1,15 @@
 'use client';
 
-import { MapContainer, TileLayer, Marker, Polygon, Popup, useMapEvents } from 'react-leaflet';
+import {
+  CircleMarker,
+  MapContainer,
+  Marker,
+  Polygon,
+  Polyline,
+  Popup,
+  TileLayer,
+  useMapEvents,
+} from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
@@ -26,17 +35,28 @@ const icon = new L.Icon({
   iconAnchor: [12, 41],
 });
 
-function ClickPicker({ onPick }: { onPick: (lat: number, lon: number) => void }) {
+function MapInteraction({
+  onMapPick,
+  drawingEnabled,
+  onDrawVertex,
+}: {
+  onMapPick: (lat: number, lon: number) => void;
+  drawingEnabled: boolean;
+  onDrawVertex: (lat: number, lon: number) => void;
+}) {
   useMapEvents({
     click(event) {
-      onPick(Number(event.latlng.lat.toFixed(6)), Number(event.latlng.lng.toFixed(6)));
+      const latitude = Number(event.latlng.lat.toFixed(6));
+      const longitude = Number(event.latlng.lng.toFixed(6));
+      if (drawingEnabled) onDrawVertex(latitude, longitude);
+      else onMapPick(latitude, longitude);
     },
   });
   return null;
 }
 
-function latlngs(coords: number[][][]) {
-  return coords[0].map(([lon, lat]) => [lat, lon] as [number, number]);
+function polygonLatLngs(coordinates: number[][][]) {
+  return coordinates[0].map(([longitude, latitude]) => [latitude, longitude] as [number, number]);
 }
 
 function linkedBlock(feature: FarmMapFeatureView) {
@@ -49,18 +69,34 @@ export default function FarmMapClient({
   features,
   onMapPick,
   initialCenter,
+  drawingEnabled = false,
+  draftVertices = [],
+  onDrawVertex,
 }: {
   features: FarmMapFeatureView[];
   onMapPick: (lat: number, lon: number) => void;
   initialCenter: [number, number];
+  drawingEnabled?: boolean;
+  draftVertices?: [number, number][];
+  onDrawVertex: (lat: number, lon: number) => void;
 }) {
   return (
-    <MapContainer center={initialCenter} zoom={14} scrollWheelZoom style={{ height: 520, width: '100%', borderRadius: 12 }}>
+    <MapContainer
+      center={initialCenter}
+      zoom={14}
+      scrollWheelZoom
+      style={{ height: 520, width: '100%', borderRadius: 12, cursor: drawingEnabled ? 'crosshair' : 'grab' }}
+    >
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
-      <ClickPicker onPick={onMapPick} />
+      <MapInteraction
+        onMapPick={onMapPick}
+        drawingEnabled={drawingEnabled}
+        onDrawVertex={onDrawVertex}
+      />
+
       {features.map(feature => feature.geometryType === 'Point' ? (
         <Marker
           key={feature._id}
@@ -71,22 +107,45 @@ export default function FarmMapClient({
             <strong>{feature.label}</strong><br />
             Type: {feature.featureType.replaceAll('_', ' ')}<br />
             {linkedBlock(feature) ? <>Plantation block: {linkedBlock(feature)}<br /></> : null}
-            {typeof feature.areaAcres === 'number' ? <>Mapped/recorded acres: {feature.areaAcres}<br /></> : null}
+            {typeof feature.areaAcres === 'number' ? <>Mapped / recorded acres: {feature.areaAcres}<br /></> : null}
             {feature.notes ? <>{feature.notes}<br /></> : null}
             Source: {feature.source}
           </Popup>
         </Marker>
       ) : (
-        <Polygon key={feature._id} positions={latlngs(feature.geometry.coordinates)}>
+        <Polygon key={feature._id} positions={polygonLatLngs(feature.geometry.coordinates)}>
           <Popup>
             <strong>{feature.label}</strong><br />
-            Farm block boundary (approximate)<br />
-            {linkedBlock(feature) ? <>Plantation block: {linkedBlock(feature)}<br /></> : <>Unlinked legacy boundary<br /></>}
-            {typeof feature.areaAcres === 'number' ? <>Mapped/recorded acres: {feature.areaAcres}<br /></> : null}
+            Farm block boundary (operational reference)<br />
+            {linkedBlock(feature) ? <>Plantation block: {linkedBlock(feature)}<br /></> : null}
+            {typeof feature.areaAcres === 'number' ? <>Mapped / recorded acres: {feature.areaAcres}<br /></> : null}
             {feature.notes ? <>{feature.notes}<br /></> : null}
           </Popup>
         </Polygon>
       ))}
+
+      {draftVertices.length >= 2 ? (
+        <Polyline
+          positions={draftVertices}
+          pathOptions={{ color: '#2563eb', weight: 3, dashArray: '7 6' }}
+        />
+      ) : null}
+      {draftVertices.map(([latitude, longitude], index) => (
+        <CircleMarker
+          key={`draft-${index}-${latitude}-${longitude}`}
+          center={[latitude, longitude]}
+          radius={6}
+          pathOptions={{ color: '#1d4ed8', fillColor: '#60a5fa', fillOpacity: 1, weight: 2 }}
+        >
+          <Popup>Boundary vertex {index + 1}</Popup>
+        </CircleMarker>
+      ))}
+      {draftVertices.length >= 3 ? (
+        <Polygon
+          positions={draftVertices}
+          pathOptions={{ color: '#1d4ed8', weight: 2, fillColor: '#60a5fa', fillOpacity: 0.18 }}
+        />
+      ) : null}
     </MapContainer>
   );
 }
