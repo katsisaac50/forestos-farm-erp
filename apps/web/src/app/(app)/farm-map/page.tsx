@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getData, postData } from '@/lib/api';
 import type { FarmMapFeatureView } from '@/components/farm-map/FarmMapClient';
 
+type PlantationOption = { _id: string; blockId: string; location?: string; areaAcres?: number };
+
 const FarmMapClient = dynamic(
   () => import('@/components/farm-map/FarmMapClient'),
   {
@@ -87,6 +89,9 @@ function featureTypeLabel(value: string): string {
 
 export default function FarmMapPage() {
   const [features, setFeatures] = useState<FarmMapFeatureView[]>([]);
+  const [plantations, setPlantations] = useState<PlantationOption[]>([]);
+  const [plantationsLoading, setPlantationsLoading] = useState(false);
+  const [plantationId, setPlantationId] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [gpsBusy, setGpsBusy] = useState(false);
@@ -99,7 +104,6 @@ export default function FarmMapPage() {
 
   const [featureType, setFeatureType] = useState<FeatureType>('hive');
   const [label, setLabel] = useState('');
-  const [blockCode, setBlockCode] = useState('');
   const [areaAcres, setAreaAcres] = useState('');
   const [notes, setNotes] = useState('');
   const [latitude, setLatitude] = useState('');
@@ -121,10 +125,27 @@ export default function FarmMapPage() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setMessage('');
     try {
       const response = await getData<any>('/farm-map');
       setFeatures(extractFeatures(response));
-      setMessage('');
+      setPlantationsLoading(true);
+      try {
+        const plantationResponse = await getData<any>('/plantations');
+        const plantationRows = Array.isArray(plantationResponse)
+          ? plantationResponse
+          : Array.isArray(plantationResponse?.items)
+            ? plantationResponse.items
+            : Array.isArray(plantationResponse?.data)
+              ? plantationResponse.data : [];
+        setPlantations(plantationRows.filter((row: any) => row?._id && row?.blockId));
+      } catch {
+        setPlantations([]);
+        setMessage('Map features loaded, but Plantation Register records could not be loaded. Check your organisation selection and permissions.');
+        setMessageTone('error');
+      } finally {
+        setPlantationsLoading(false);
+      }
     } catch (error: any) {
       setMessage(error?.message || 'Could not load map features. Check your connection and sign-in status.');
       setMessageTone('error');
@@ -183,7 +204,7 @@ export default function FarmMapPage() {
   function resetForm() {
     setFeatureType('hive');
     setLabel('');
-    setBlockCode('');
+    setPlantationId('');
     setAreaAcres('');
     setNotes('');
     setLatitude('');
@@ -204,6 +225,7 @@ export default function FarmMapPage() {
       let geometry: any;
 
       if (featureType === 'block') {
+        if (!plantationId) throw new Error('Select a Plantation Register block before saving its boundary.');
         geometryType = 'Polygon';
         geometry = {
           type: 'Polygon',
@@ -233,7 +255,7 @@ export default function FarmMapPage() {
         source,
       };
 
-      if (blockCode.trim()) payload.blockCode = blockCode.trim();
+      if (featureType === 'block') payload.plantationId = plantationId;
 
       if (areaAcres.trim()) {
         const acres = Number(areaAcres);
@@ -289,6 +311,9 @@ export default function FarmMapPage() {
       const matchesSearch = !query || [
         feature.label,
         feature.blockCode,
+        (typeof feature.plantationId === 'object'
+  ? feature.plantationId?.blockId
+  : feature.blockCode),
         feature.source,
         feature.notes,
       ].some(value => String(value || '').toLowerCase().includes(query));
@@ -364,7 +389,7 @@ export default function FarmMapPage() {
             <div>
               <h2 id="farm-map-form-title" style={{ marginBottom: 6 }}>Add a map feature</h2>
               <p style={{ marginTop: 0, fontSize: 13, opacity: 0.75 }}>
-                Record a point or enter the boundary vertices for a farm block.
+                Record a point or link a new block boundary to an existing Plantation Register record.
               </p>
             </div>
             <button type="button" onClick={() => setFormOpen(false)} disabled={saving}>Close</button>
@@ -387,13 +412,39 @@ export default function FarmMapPage() {
               <input value={label} onChange={event => setLabel(event.target.value)} maxLength={100} required placeholder="e.g. Block A or Hive 01" />
             </label>
 
-            <label>
-              Block code (optional)
-              <input value={blockCode} onChange={event => setBlockCode(event.target.value)} maxLength={40} />
-            </label>
+            {featureType === 'block' ? (
+              <label>
+                Plantation Register block <span aria-hidden="true">*</span>
+                <select
+                  value={plantationId}
+                  onChange={event => {
+                    const selected = plantations.find(row => row._id === event.target.value);
+                    setPlantationId(event.target.value);
+                    if (selected) setLabel(selected.blockId);
+                  }}
+                  required
+                  disabled={plantationsLoading || plantations.length === 0}
+                >
+                  <option value="">Select a registered block…</option>
+                  {plantations.map(row => (
+                    <option key={row._id} value={row._id}>
+                      {row.blockId} — {row.location || 'Location not set'} ({Number(row.areaAcres || 0).toLocaleString()} registered acres)
+                    </option>
+                  ))}
+                </select>
+                <span style={{ display: 'block', fontSize: 12, opacity: 0.7 }}>
+                  The block code is derived from Plantation Register; it cannot be entered independently.
+                </span>
+                {plantations.length === 0 && !plantationsLoading ? (
+                  <span style={{ display: 'block', fontSize: 12 }}>
+                    No plantation blocks are available in the active organisation. Create the block in Plantation Register first.
+                  </span>
+                ) : null}
+              </label>
+            ) : null}
 
             <label>
-              Recorded acres (optional; manually entered)
+              Mapped / field-recorded acres (optional; does not change registered acreage)
               <input type="number" min="0" max="100000" step="0.01" value={areaAcres} onChange={event => setAreaAcres(event.target.value)} />
             </label>
 
@@ -500,7 +551,7 @@ export default function FarmMapPage() {
                 <tr>
                   <th>Feature</th>
                   <th>Type</th>
-                  <th>Block</th>
+                  <th>Plantation link</th>
                   <th>Recorded acres</th>
                   <th>Source</th>
                   <th>Action</th>
@@ -514,7 +565,7 @@ export default function FarmMapPage() {
                       {feature.notes ? <span style={{ display: 'block', fontSize: 12, opacity: 0.7 }}>{feature.notes}</span> : null}
                     </td>
                     <td>{featureTypeLabel(feature.featureType)}</td>
-                    <td>{feature.blockCode || '—'}</td>
+                    <td>{(typeof feature.plantationId === 'object' ? feature.plantationId.blockId : feature.blockCode) || 'Unlinked legacy feature'}</td>
                     <td>{typeof feature.areaAcres === 'number' ? feature.areaAcres.toLocaleString() : '—'}</td>
                     <td>{feature.source || '—'}</td>
                     <td>

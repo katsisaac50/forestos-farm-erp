@@ -1,34 +1,209 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import { CreateFarmMapFeatureDto } from './dto';
 import { FarmMapFeature, FarmMapFeatureDocument } from './farm-map.schema';
+import { Plantation } from '../plantations/plantation.schema';
+import { AuditService } from '../audit/audit.service';
+import { OrganizationContext, hasOrganizationRole, requireOrganizationContext } from '../organizations/organization-context';
+import { organizationFilter } from '../organizations/organization-scope';
+
+const MAP_WRITE_ROLES = ['owner', 'admin', 'manager', 'field_worker'];
+const BLOCK_WRITE_ROLES = ['owner', 'admin', 'manager'];
+const ARCHIVE_ROLES = ['owner', 'admin', 'manager'];
+
 @Injectable()
 export class FarmMapService {
-  constructor(@InjectModel(FarmMapFeature.name) private readonly model: Model<FarmMapFeatureDocument>) {}
+  constructor(
+    @InjectModel(FarmMapFeature.name)
+    private readonly model: Model<FarmMapFeatureDocument>,
+    @InjectModel(Plantation.name)
+    private readonly plantations: Model<Plantation>,
+    private readonly audit: AuditService,
+  ) {}
+
+  private assertRole(context: OrganizationContext, allowed: string[], message: string) {
+    if (!hasOrganizationRole(context, allowed)) throw new ForbiddenException(message);
+  }
+
   private validateGeometry(dto: CreateFarmMapFeatureDto) {
-    const g: any = dto.geometry;
-    if (!g || g.type !== dto.geometryType || !['Point','Polygon'].includes(g.type)) throw new BadRequestException('Geometry type must match geometryType.');
-    const pair = (p:any) => Array.isArray(p) && p.length===2 && typeof p[0]==='number' && Number.isFinite(p[0]) && p[0]>=-180 && p[0]<=180 && typeof p[1]==='number' && Number.isFinite(p[1]) && p[1]>=-90 && p[1]<=90;
-    if (g.type==='Point') { if (!pair(g.coordinates)) throw new BadRequestException('Point coordinates must be [longitude, latitude] within valid ranges.'); return; }
-    const c=g.coordinates;
-    if (!Array.isArray(c) || c.length!==1 || !Array.isArray(c[0])) throw new BadRequestException('Polygon must contain one exterior ring.');
-    const ring=c[0];
-    if (ring.length<4 || ring.length>501 || !ring.every(pair)) throw new BadRequestException('Polygon ring needs 3–500 vertices plus closing coordinate.');
-    const a=ring[0], b=ring[ring.length-1];
-    if (a[0]!==b[0] || a[1]!==b[1]) throw new BadRequestException('Polygon ring must repeat the first coordinate at the end.');
-    if (new Set(ring.slice(0,-1).map((p:number[])=>p.join(','))).size<3) throw new BadRequestException('Polygon needs 3 unique vertices.');
+    const geometry: any = dto.geometry;
+    if (!geometry || geometry.type !== dto.geometryType || !['Point', 'Polygon'].includes(geometry.type)) {
+      throw new BadRequestException('Geometry type must match geometryType.');
+    }
+
+    const validPair = (point: any) =>
+      Array.isArray(point) &&
+      point.length === 2 &&
+      typeof point[0] === 'number' &&
+      Number.isFinite(point[0]) &&
+      point[0] >= -180 &&
+      point[0] <= 180 &&
+      typeof point[1] === 'number' &&
+      Number.isFinite(point[1]) &&
+      point[1] >= -90 &&
+      point[1] <= 90;
+
+    if (geometry.type === 'Point') {
+      if (!validPair(geometry.coordinates)) {
+        throw new BadRequestException('Point coordinates must be [longitude, latitude] within valid ranges.');
+      }
+      return;
+    }
+
+    const coordinates = geometry.coordinates;
+    if (!Array.isArray(coordinates) || coordinates.length !== 1 || !Array.isArray(coordinates[0])) {
+      throw new BadRequestException('Polygon must contain one exterior ring.');
+    }
+
+    const ring = coordinates[0];
+    if (ring.length < 4 || ring.length > 501 || !ring.every(validPair)) {
+      throw new BadRequestException('Polygon ring needs 3 to 500 valid vertices plus a closing coordinate.');
+    }
+
+    const first = ring[0];
+    const last = ring[ring.length - 1];
+    if (first[0] !== last[0] || first[1] !== last[1]) {
+      throw new BadRequestException('Polygon ring must repeat its first coordinate at the end.');
+    }
+
+    const unique = new Set(ring.slice(0, -1).map((point: number[]) => point.join(',')));
+    if (unique.size < 3) throw new BadRequestException('Polygon needs at least 3 unique vertices.');
+
+    let twiceArea = 0;
+    for (let index = 0; index < ring.length - 1; index += 1) {
+      const current = ring[index];
+      const next = ring[index + 1];
+      twiceArea += current[0] * next[1] - next[0] * current[1];
+    }
+    if (Math.abs(twiceArea) < 1e-12) {
+      throw new BadRequestException('Polygon has no measurable enclosed area.');
+    }
   }
-  async create(dto: CreateFarmMapFeatureDto, actor: string) {
+
+  async list(rawContext: OrganizationContext, includeArchived = false) {
+    const context = requireOrganizationContext(rawContext);
+    const status = includeArchived ? { $in: ['active', 'archived'] } : 'active';
+
+    return this.model
+      .find(organizationFilter(context, { status }))
+      .populate({ path: 'plantationId', select: 'blockId location areaAcres' })
+      .sort({ createdAt: -1 })
+      .limit(2000)
+      .lean();
+  }
+
+  async create(dto: CreateFarmMapFeatureDto, rawContext: OrganizationContext, actorEmail?: string) {
+    const context = requireOrganizationContext(rawContext);
+    this.assertRole(context, MAP_WRITE_ROLES, 'Your organisation role does not permit map feature creation.');
     this.validateGeometry(dto);
-    if (dto.featureType==='block' && dto.geometryType!=='Polygon') throw new BadRequestException('Farm blocks must use Polygon geometry.');
-    if (dto.featureType!=='block' && dto.geometryType!=='Point') throw new BadRequestException('Non-block features must use Point geometry.');
-    return this.model.create({...dto,label:dto.label.trim(),blockCode:dto.blockCode?.trim()||undefined,notes:dto.notes?.trim()||undefined,createdBy:actor,status:'active'});
+
+    if (dto.featureType === 'block' && dto.geometryType !== 'Polygon') {
+      throw new BadRequestException('Farm block boundaries must use Polygon geometry.');
+    }
+    if (dto.featureType !== 'block' && dto.geometryType !== 'Point') {
+      throw new BadRequestException('Non-block map features must use Point geometry.');
+    }
+
+    let plantationId: Types.ObjectId | undefined;
+    let blockCode: string | undefined;
+    if (dto.featureType === 'block') {
+      this.assertRole(context, BLOCK_WRITE_ROLES, 'Only organisation owners, admins or managers may register block boundaries.');
+      if (!dto.plantationId || !Types.ObjectId.isValid(dto.plantationId)) {
+        throw new BadRequestException('Select a valid Plantation Register block before saving its boundary.');
+      }
+
+      const plantation = await this.plantations
+        .findOne(organizationFilter(context, { _id: new Types.ObjectId(dto.plantationId) }))
+        .select('_id blockId')
+        .lean();
+
+      if (!plantation) throw new NotFoundException('The selected plantation block was not found in this organisation.');
+      plantationId = new Types.ObjectId(String(plantation._id));
+      blockCode = String(plantation.blockId);
+    } else if (dto.plantationId) {
+      throw new BadRequestException('Only block boundary features can be linked to a Plantation Register record.');
+    }
+
+    const payload = {
+      featureType: dto.featureType,
+      geometryType: dto.geometryType,
+      geometry: dto.geometry,
+      label: dto.label.trim(),
+      plantationId,
+      blockCode,
+      areaAcres: dto.areaAcres,
+      notes: dto.notes?.trim() || undefined,
+      source: dto.source,
+      organizationId: context.organizationId,
+      createdBy: context.userId,
+      status: 'active' as const,
+    };
+
+    let row: any;
+    try {
+      row = await this.model.create(payload);
+    } catch (error: any) {
+      if (error?.code === 11000) {
+        throw new ConflictException('This plantation block already has an active primary map boundary.');
+      }
+      throw error;
+    }
+
+    if (actorEmail) {
+      await this.audit.recordForTenant(
+        { tenantId: context.organizationId, actorEmail },
+        'created',
+        'farm_map_feature',
+        String(row._id),
+        `Created ${dto.featureType} map feature ${row.label}`,
+        {
+          organizationId: context.organizationId,
+          plantationId: plantationId ? String(plantationId) : undefined,
+          blockCode,
+        },
+      );
+    }
+
+    return this.model.findOne(organizationFilter(context, { _id: row._id }))
+      .populate({ path: 'plantationId', select: 'blockId location areaAcres' })
+      .lean();
   }
-  async list(includeArchived=false) { return this.model.find(includeArchived?{}:{status:'active'}).sort({createdAt:-1}).limit(2000).lean(); }
-  async archive(id:string) {
-    const f=await this.model.findByIdAndUpdate(id,{status:'archived'},{new:true}).lean();
-    if (!f) throw new NotFoundException('Map feature not found.');
-    return f;
+
+  async archive(id: string, rawContext: OrganizationContext, actorEmail?: string) {
+    const context = requireOrganizationContext(rawContext);
+    this.assertRole(context, ARCHIVE_ROLES, 'Your organisation role does not permit archiving map features.');
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid map feature ID.');
+
+    const feature: any = await this.model.findOneAndUpdate(
+      organizationFilter(context, { _id: new Types.ObjectId(id), status: 'active' }),
+      { $set: { status: 'archived' } },
+      { new: true, runValidators: true },
+    ).lean();
+
+    if (!feature) throw new NotFoundException('Active map feature not found in this organisation.');
+
+    if (actorEmail) {
+      await this.audit.recordForTenant(
+        { tenantId: context.organizationId, actorEmail },
+        'archived',
+        'farm_map_feature',
+        String(feature._id),
+        `Archived map feature ${feature.label}`,
+        {
+          organizationId: context.organizationId,
+          plantationId: feature.plantationId ? String(feature.plantationId) : undefined,
+          blockCode: feature.blockCode,
+        },
+      );
+    }
+
+    return feature;
   }
 }
