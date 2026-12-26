@@ -20,6 +20,8 @@ import {
 import { Plantation } from '../plantations/plantation.schema';
 
 import {
+  PlantationRow,
+  PlantationRowSequence,
   PlantingCohort,
   CensusCampaign,
   CensusRow,
@@ -31,6 +33,7 @@ import {
 } from './tree-inventory.schema';
 
 import {
+  CreatePlantationRowDto,
   CreatePlantingCohortDto,
   CreateCensusCampaignDto,
   RejectCensusCampaignDto,
@@ -44,6 +47,12 @@ import {
 @Injectable()
 export class TreeInventoryService {
   constructor(
+    @InjectModel(PlantationRow.name)
+    private readonly plantationRows: Model<PlantationRow>,
+
+    @InjectModel(PlantationRowSequence.name)
+    private readonly plantationRowSequences: Model<PlantationRowSequence>,
+
     @InjectModel(Plantation.name)
     private readonly plantations: Model<Plantation>,
 
@@ -248,6 +257,139 @@ export class TreeInventoryService {
         session,
       );
 
+      return row;
+    });
+  }
+
+
+  // ---------------------------------------------------------------------------
+  // PERMANENT PLANTATION ROW REGISTER
+  // ---------------------------------------------------------------------------
+
+  listPlantationRows(
+    rawContext: OrganizationContext,
+    blockId?: string,
+    status?: 'active' | 'retired',
+  ) {
+    const context = requireOrganizationContext(rawContext);
+    const filters: Record<string, unknown> = {};
+    if (blockId) filters.blockId = this.cleanText(blockId, 'Block ID');
+    if (status) filters.status = status;
+    return this.plantationRows
+      .find(organizationFilter(context, filters))
+      .sort({ blockId: 1, sequenceNumber: 1 })
+      .lean();
+  }
+
+  async createPlantationRow(
+    dto: CreatePlantationRowDto,
+    user: any,
+    rawContext: OrganizationContext,
+  ) {
+    const context = requireOrganizationContext(rawContext);
+    const actorEmail = this.actorEmail(user);
+    const blockId = this.cleanText(dto.blockId, 'Block ID');
+
+    // Confirm tenant ownership before touching the sequence.
+    await this.assertBlockExists(context, blockId);
+
+    // Recover the high-water mark if a counter document is missing, then initialise
+    // outside the transaction to handle simultaneous first use of a block.
+    const highestExistingRow = await this.plantationRows
+      .findOne(organizationFilter(context, { blockId }))
+      .sort({ sequenceNumber: -1 })
+      .select({ sequenceNumber: 1 })
+      .lean();
+    const initialLastNumber = Number(highestExistingRow?.sequenceNumber || 0);
+    try {
+      await this.plantationRowSequences.updateOne(
+        {
+          organizationId: context.organizationId,
+          blockId,
+        },
+        {
+          $max: {
+            lastNumber: initialLastNumber,
+          },
+          $setOnInsert: {
+            organizationId: context.organizationId,
+            blockId,
+          },
+        },
+        {
+          upsert: true,
+        },
+      );
+        } catch (error: any) {
+      if (error?.code !== 11000) {
+        throw error;
+      }
+
+      // Another request may have created the counter concurrently.
+      // Reconcile its high-water mark before allocating a row number.
+      const existing = await this.plantationRowSequences.updateOne(
+        {
+          organizationId: context.organizationId,
+          blockId,
+        },
+        {
+          $max: {
+            lastNumber: initialLastNumber,
+          },
+        },
+        {
+          upsert: false,
+        },
+      );
+
+      if (!existing.matchedCount) {
+        throw new ConflictException(
+          'Plantation row sequence could not be recovered. Please retry.',
+        );
+      }
+    }
+
+    return this.uow.run(async (session) => {
+      // Re-check inside the transaction so a stale block cannot be registered.
+      await this.assertBlockExists(context, blockId, session);
+      const sequence = await this.plantationRowSequences
+        .findOneAndUpdate(
+          { organizationId: context.organizationId, blockId },
+          { $inc: { lastNumber: 1 } },
+          { new: true, upsert: false },
+        )
+        .session(session)
+        .lean();
+
+      if (!sequence || !Number.isSafeInteger(sequence.lastNumber) || sequence.lastNumber < 1) {
+        throw new ConflictException('Unable to allocate a valid plantation row number. Please retry.');
+      }
+
+      const sequenceNumber = sequence.lastNumber;
+      const rowCode = `${blockId}-ROW-${String(sequenceNumber).padStart(4, '0')}`;
+      const [row] = await this.plantationRows.create(
+        [{
+          organizationId: context.organizationId,
+          blockId,
+          rowCode,
+          sequenceNumber,
+          status: 'active',
+          notes: dto.notes?.trim() || undefined,
+          createdBy: context.userId,
+        }],
+        { session },
+      );
+
+      await this.writeAudit(
+        context,
+        actorEmail,
+        'created',
+        'plantation_row',
+        String(row._id),
+        `Registered plantation row ${rowCode}`,
+        { blockId, rowCode, sequenceNumber },
+        session,
+      );
       return row;
     });
   }
@@ -844,6 +986,7 @@ export class TreeInventoryService {
     return (
       existing.blockId === expected.blockId &&
       existing.rowCode === expected.rowCode &&
+      (!expected.plantationRowId || String(existing.plantationRowId) === String(expected.plantationRowId)) &&
       existing.originalPositions === expected.originalPositions &&
       existing.livingHealthy === expected.livingHealthy &&
       existing.livingDamaged === expected.livingDamaged &&
@@ -890,7 +1033,12 @@ export class TreeInventoryService {
     const actorEmail = this.actorEmail(user);
 
     const blockId = this.cleanText(dto.blockId, 'Block ID');
-    const rowCode = this.cleanText(dto.rowCode, 'Row code');
+    const requestedRowCode = dto.rowCode?.trim();
+    const plantationRowId = dto.plantationRowId?.trim();
+    if (!plantationRowId && !requestedRowCode) {
+      throw new BadRequestException('Select a registered plantation row');
+    }
+    let rowCode = requestedRowCode || '';
     const clientSubmissionId = dto.clientSubmissionId?.trim() || undefined;
 
     const counts = {
@@ -923,6 +1071,7 @@ export class TreeInventoryService {
     const expectedSubmission = {
       blockId,
       rowCode,
+      plantationRowId,
       ...counts,
       surveyDate: new Date(dto.surveyDate),
       notes: dto.notes?.trim() || undefined,
@@ -959,6 +1108,33 @@ export class TreeInventoryService {
 
         await this.assertBlockExists(context, blockId, session);
 
+        let resolvedPlantationRowId: Types.ObjectId | undefined;
+        if (plantationRowId) {
+          if (!Types.ObjectId.isValid(plantationRowId)) {
+            throw new BadRequestException('Invalid plantation row ID');
+          }
+          const registeredRow = await this.plantationRows
+            .findOne(organizationFilter(context, {
+              _id: plantationRowId,
+              blockId,
+              status: 'active',
+            }))
+            .session(session)
+            .lean();
+          if (!registeredRow) {
+            throw new NotFoundException(
+              'Active plantation row was not found in this organisation and block',
+            );
+          }
+          if (requestedRowCode && requestedRowCode !== registeredRow.rowCode) {
+            throw new ConflictException('Supplied row code does not match the registered plantation row');
+          }
+          rowCode = registeredRow.rowCode;
+          resolvedPlantationRowId = new Types.ObjectId(plantationRowId);
+          expectedSubmission.rowCode = rowCode;
+          expectedSubmission.plantationRowId = String(resolvedPlantationRowId);
+        }
+
         if (clientSubmissionId) {
           const existing = await this.censusRows
             .findOne(
@@ -986,6 +1162,7 @@ export class TreeInventoryService {
             organizationId: context.organizationId,
             campaignId: dto.campaignId,
             ...expectedSubmission,
+            plantationRowId: resolvedPlantationRowId,
             surveyorId: context.userId,
             verificationStatus: 'pending',
             clientSubmissionId,

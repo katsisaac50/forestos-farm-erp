@@ -110,7 +110,22 @@ export class CreateCensusCampaignDto {
   notes?: string;
 }
 
+export class CreatePlantationRowDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  blockId!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  notes?: string;
+}
+
 export class CreateCensusRowDto {
+  @IsOptional()
+  @IsMongoId()
+  plantationRowId?: string;
   @IsMongoId()
   campaignId!: string;
 
@@ -119,10 +134,11 @@ export class CreateCensusRowDto {
   @MaxLength(100)
   blockId!: string;
 
+  @IsOptional()
   @IsString()
   @MinLength(1)
   @MaxLength(80)
-  rowCode!: string;
+  rowCode?: string;
 
   @IsInt()
   @Min(0)

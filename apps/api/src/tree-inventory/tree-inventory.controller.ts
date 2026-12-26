@@ -18,6 +18,7 @@ import {
 import { OrganizationAccessService } from '../organizations/organization-access.service';
 
 import {
+  CreatePlantationRowDto,
   CreatePlantingCohortDto,
   CreateCensusCampaignDto,
   RejectCensusCampaignDto,
@@ -89,6 +90,34 @@ export class TreeInventoryController {
       userId,
       organizationId,
     );
+  }
+
+  // Permanent plantation row register
+
+  @Get('plantation-rows')
+  async listPlantationRows(
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+    @Query('blockId') blockId?: string,
+    @Query('status') status?: 'active' | 'retired',
+  ) {
+    const context = await this.context(req, organizationId);
+    this.authorize(context, this.readRoles);
+    if (status && !['active', 'retired'].includes(status)) {
+      throw new BadRequestException('Invalid plantation row status');
+    }
+    return this.service.listPlantationRows(context, blockId, status);
+  }
+
+  @Post('plantation-rows')
+  async createPlantationRow(
+    @Body() dto: CreatePlantationRowDto,
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+  ) {
+    const context = await this.context(req, organizationId);
+    this.authorize(context, this.managementRoles);
+    return this.service.createPlantationRow(dto, req.user, context);
   }
 
   // Planting cohorts

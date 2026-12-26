@@ -20,6 +20,8 @@ describe('TreeInventoryService', () => {
   const session = {};
 
   let plantations: any;
+  let plantationRows: any;
+  let plantationRowSequences: any;
   let cohorts: any;
   let campaigns: any;
   let censusRows: any;
@@ -66,6 +68,18 @@ describe('TreeInventoryService', () => {
   };
 
   beforeEach(() => {
+    plantationRows = {
+      find: jest.fn(),
+      findOne: jest.fn(() => query(null)),
+      create: jest.fn(),
+    };
+
+    plantationRowSequences = {
+      updateOne: jest.fn().mockResolvedValue({ matchedCount: 1 }),
+      exists: jest.fn().mockResolvedValue({ _id: 'sequence' }),
+      findOneAndUpdate: jest.fn(),
+    };
+
     plantations = {
       exists: jest.fn(),
       find: jest.fn(),
@@ -128,6 +142,8 @@ describe('TreeInventoryService', () => {
     };
 
     service = new TreeInventoryService(
+      plantationRows,
+      plantationRowSequences,
       plantations,
       cohorts,
       campaigns,
@@ -2180,6 +2196,7 @@ describe('TreeInventoryService', () => {
       expect(audit.recordForTenant.mock.calls[0][1]).toBe(
         'approved',
       );
+
     });
 
     it('excludes rejected rows from full-census snapshots and records their count', async () => {
@@ -2326,4 +2343,281 @@ describe('TreeInventoryService', () => {
       .toThrow(BadRequestException);
   });
 
+
+  it('lists permanent plantation rows within the tenant and block', async () => {
+    const rows = [{ rowCode: 'BLOCK-001-ROW-0001' }];
+    const q: any = { sort: jest.fn(() => q), lean: jest.fn().mockResolvedValue(rows) };
+    plantationRows.find.mockReturnValue(q);
+    await expect(service.listPlantationRows(ctx, 'BLOCK-001', 'active')).resolves.toBe(rows);
+    expect(plantationRows.find).toHaveBeenCalledWith({
+      organizationId: orgA,
+      blockId: 'BLOCK-001',
+      status: 'active',
+    });
+  });
+
+
+it('allocates a stable block-scoped row code, repairs a stale counter and records an audit event', async () => {
+  const blockQuery: any = {
+    session: jest.fn().mockResolvedValue({ _id: 'plantation' }),
+  };
+  plantations.exists.mockReturnValue(blockQuery);
+
+  // Simulate an existing highest row at sequence 12.
+  const highestRowQuery: any = {
+    sort: jest.fn().mockReturnThis(),
+    select: jest.fn().mockReturnThis(),
+    lean: jest.fn().mockResolvedValue({ sequenceNumber: 12 }),
+  };
+  plantationRows.findOne.mockReturnValue(highestRowQuery);
+
+  // Simulate the atomic allocation returning sequence 13.
+  const sequenceQuery: any = {
+    session: jest.fn().mockReturnThis(),
+    lean: jest.fn().mockResolvedValue({ lastNumber: 13 }),
+  };
+  plantationRowSequences.findOneAndUpdate.mockReturnValue(sequenceQuery);
+
+  plantationRows.create.mockResolvedValue([{
+    _id: 'row-13',
+    blockId: 'BLOCK-001',
+    rowCode: 'BLOCK-001-ROW-0013',
+    sequenceNumber: 13,
+  }]);
+
+  const result = await service.createPlantationRow(
+    { blockId: 'BLOCK-001' } as any,
+    user,
+    ctx,
+  );
+
+  expect(result.rowCode).toBe('BLOCK-001-ROW-0013');
+
+  expect(plantationRows.findOne).toHaveBeenCalledWith(
+    expect.objectContaining({
+      organizationId: orgA,
+      blockId: 'BLOCK-001',
+    }),
+  );
+
+  expect(highestRowQuery.sort).toHaveBeenCalledWith({
+    sequenceNumber: -1,
+  });
+
+  expect(highestRowQuery.select).toHaveBeenCalledWith({
+    sequenceNumber: 1,
+  });
+
+  expect(plantationRowSequences.updateOne).toHaveBeenCalledWith(
+    {
+      organizationId: orgA,
+      blockId: 'BLOCK-001',
+    },
+    {
+      $max: {
+        lastNumber: 12,
+      },
+      $setOnInsert: {
+        organizationId: orgA,
+        blockId: 'BLOCK-001',
+      },
+    },
+    {
+      upsert: true,
+    },
+  );
+
+  expect(plantationRowSequences.findOneAndUpdate).toHaveBeenCalledWith(
+    {
+      organizationId: orgA,
+      blockId: 'BLOCK-001',
+    },
+    {
+      $inc: {
+        lastNumber: 1,
+      },
+    },
+    {
+      new: true,
+      upsert: false,
+    },
+  );
+
+  expect(plantationRows.create).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({
+          organizationId: orgA,
+          blockId: 'BLOCK-001',
+          rowCode: 'BLOCK-001-ROW-0013',
+          sequenceNumber: 13,
+        }),
+      ],
+      { session },
+    );
+
+    expect(audit.recordForTenant).toHaveBeenCalled();
+  });
+
+
+  it('rejects row registration for a block outside the tenant', async () => {
+    const blockQuery: any = { session: jest.fn().mockResolvedValue(null) };
+    plantations.exists.mockReturnValue(blockQuery);
+    await expect(
+      service.createPlantationRow({ blockId: 'FOREIGN-BLOCK' } as any, user, ctx),
+    ).rejects.toThrow(NotFoundException);
+    expect(plantationRows.create).not.toHaveBeenCalled();
+    expect(plantationRowSequences.findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it('recovers sequence initialization after a concurrent duplicate-key upsert', async () => {
+    const blockQuery: any = {
+      session: jest.fn().mockResolvedValue({ _id: 'plantation' }),
+    };
+    plantations.exists.mockReturnValue(blockQuery);
+
+    const highestRowQuery: any = {
+      sort: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      lean: jest.fn().mockResolvedValue({ sequenceNumber: 12 }),
+    };
+    plantationRows.findOne.mockReturnValue(highestRowQuery);
+
+    const duplicateError: any = new Error('Concurrent sequence creation');
+    duplicateError.code = 11000;
+
+    plantationRowSequences.updateOne
+      .mockRejectedValueOnce(duplicateError)
+      .mockResolvedValueOnce({ matchedCount: 1 });
+
+    plantationRowSequences.findOneAndUpdate.mockReturnValue({
+      session: jest.fn().mockReturnThis(),
+      lean: jest.fn().mockResolvedValue({ lastNumber: 13 }),
+    });
+
+    plantationRows.create.mockResolvedValue([{
+      _id: 'row-13',
+      blockId: 'BLOCK-001',
+      rowCode: 'BLOCK-001-ROW-0013',
+      sequenceNumber: 13,
+    }]);
+
+    const result = await service.createPlantationRow(
+      { blockId: 'BLOCK-001' } as any,
+      user,
+      ctx,
+    );
+
+    expect(result.rowCode).toBe('BLOCK-001-ROW-0013');
+    expect(plantationRowSequences.updateOne).toHaveBeenCalledTimes(2);
+
+    expect(plantationRowSequences.updateOne).toHaveBeenLastCalledWith(
+      {
+        organizationId: orgA,
+        blockId: 'BLOCK-001',
+      },
+      {
+        $max: {
+          lastNumber: 12,
+        },
+      },
+      {
+        upsert: false,
+      },
+    );
+  });
+
+  it('rejects a census entry when its registered plantation row is not accessible', async () => {
+    const campaignId = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+    const plantationRowId = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+
+    campaigns.findOne.mockReturnValue(sessionQuery({
+      _id: campaignId,
+      blockIds: ['BLOCK-001'],
+      status: 'in_progress',
+    }));
+
+    plantations.exists.mockReturnValue({
+      session: jest.fn().mockResolvedValue({ _id: 'plantation' }),
+    });
+
+    plantationRows.findOne.mockReturnValue(sessionQuery(null));
+
+    await expect(
+      service.createCensusRow(
+        {
+          campaignId,
+          plantationRowId,
+          blockId: 'BLOCK-001',
+          originalPositions: 10,
+          livingHealthy: 8,
+          livingDamaged: 0,
+          deadStanding: 1,
+          deadFallen: 0,
+          missingPositions: 1,
+          harvestedPositions: 0,
+          otherRemovedPositions: 0,
+          surveyDate: '2026-12-26',
+        } as any,
+        user,
+        ctx,
+      ),
+    ).rejects.toThrow(NotFoundException);
+
+    expect(plantationRows.findOne).toHaveBeenCalledWith({
+      organizationId: orgA,
+      _id: plantationRowId,
+      blockId: 'BLOCK-001',
+      status: 'active',
+    });
+
+    expect(censusRows.create).not.toHaveBeenCalled();
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });
+
+  it('rejects a supplied census row code that differs from the registered row code', async () => {
+    const campaignId = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+    const plantationRowId = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+
+    campaigns.findOne.mockReturnValue(sessionQuery({
+      _id: campaignId,
+      blockIds: ['BLOCK-001'],
+      status: 'in_progress',
+    }));
+
+    plantations.exists.mockReturnValue({
+      session: jest.fn().mockResolvedValue({ _id: 'plantation' }),
+    });
+
+    plantationRows.findOne.mockReturnValue(sessionQuery({
+      _id: plantationRowId,
+      blockId: 'BLOCK-001',
+      rowCode: 'BLOCK-001-ROW-0001',
+      status: 'active',
+    }));
+
+    await expect(
+      service.createCensusRow(
+        {
+          campaignId,
+          plantationRowId,
+          blockId: 'BLOCK-001',
+          rowCode: 'BLOCK-001-ROW-9999',
+          originalPositions: 10,
+          livingHealthy: 8,
+          livingDamaged: 0,
+          deadStanding: 1,
+          deadFallen: 0,
+          missingPositions: 1,
+          harvestedPositions: 0,
+          otherRemovedPositions: 0,
+          surveyDate: '2026-12-26',
+        } as any,
+        user,
+        ctx,
+      ),
+    ).rejects.toThrow(ConflictException);
+
+    expect(censusRows.create).not.toHaveBeenCalled();
+    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  });
 });

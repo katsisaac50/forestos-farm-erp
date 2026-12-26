@@ -6,6 +6,10 @@ import { Plantation, PlantationSchema } from '../plantations/plantation.schema';
 import { TreeInventoryService } from './tree-inventory.service';
 import { TreeInventoryController } from './tree-inventory.controller';
 import {
+  PlantationRow,
+  PlantationRowSchema,
+  PlantationRowSequence,
+  PlantationRowSequenceSchema,
   PlantingCohort,
   PlantingCohortSchema,
   CensusCampaign,

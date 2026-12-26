@@ -1,4 +1,4 @@
-﻿import { validate } from 'class-validator';
+import { validate } from 'class-validator';
 import { CreateSamplePlotDto } from './tree-inventory.dto';
 
 describe('CreateSamplePlotDto coordinate validation', () => {
@@ -9,7 +9,9 @@ describe('CreateSamplePlotDto coordinate validation', () => {
     establishedDate: '2026-12-26',
   };
 
-  async function validateCoordinates(coordinates: Record<string, number>) {
+  async function validateCoordinates(
+    coordinates: Record<string, number>,
+  ) {
     const dto = Object.assign(
       new CreateSamplePlotDto(),
       validPayload,
@@ -19,28 +21,34 @@ describe('CreateSamplePlotDto coordinate validation', () => {
     return validate(dto);
   }
 
-  it('accepts positive coordinates', async () => {
-    expect(await validateCoordinates({
+  it('accepts valid positive coordinates', async () => {
+    const errors = await validateCoordinates({
       latitude: 0.35,
       longitude: 32.58,
-    })).toHaveLength(0);
+    });
+
+    expect(errors).toHaveLength(0);
   });
 
   it('accepts negative coordinates and zero', async () => {
-    expect(await validateCoordinates({
+    const errors = await validateCoordinates({
       latitude: -1.25,
       longitude: 0,
-    })).toHaveLength(0);
+    });
+
+    expect(errors).toHaveLength(0);
   });
 
-  it('accepts geographic boundary values', async () => {
-    expect(await validateCoordinates({
+  it('accepts the geographic boundary values', async () => {
+    const errors = await validateCoordinates({
       latitude: -90,
       longitude: 180,
-    })).toHaveLength(0);
+    });
+
+    expect(errors).toHaveLength(0);
   });
 
-  it('rejects latitude outside its valid range', async () => {
+  it('rejects latitude outside -90 to 90', async () => {
     const errors = await validateCoordinates({
       latitude: 90.01,
       longitude: 32.58,
@@ -49,7 +57,7 @@ describe('CreateSamplePlotDto coordinate validation', () => {
     expect(errors.some((error) => error.property === 'latitude')).toBe(true);
   });
 
-  it('rejects longitude outside its valid range', async () => {
+  it('rejects longitude outside -180 to 180', async () => {
     const errors = await validateCoordinates({
       latitude: 0.35,
       longitude: -180.01,
@@ -58,7 +66,9 @@ describe('CreateSamplePlotDto coordinate validation', () => {
     expect(errors.some((error) => error.property === 'longitude')).toBe(true);
   });
 
-  it('allows omitted coordinates', async () => {
-    expect(await validateCoordinates({})).toHaveLength(0);
+  it('allows coordinates to be omitted', async () => {
+    const errors = await validateCoordinates({});
+
+    expect(errors).toHaveLength(0);
   });
 });

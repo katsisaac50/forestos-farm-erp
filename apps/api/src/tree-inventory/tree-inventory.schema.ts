@@ -176,6 +176,65 @@ CensusCampaignSchema.index(
  * A census row stores actual observations for one physical plantation row.
  * Living damaged trees remain part of the living tree count.
  */
+
+/**
+ * Permanent identity for a physical plantation row.
+ * Row codes are allocated by the API and remain stable across census campaigns.
+ */
+@Schema({ timestamps: true, collection: 'plantation_rows' })
+export class PlantationRow {
+  @Prop({ required: true, trim: true, index: true })
+  organizationId!: string;
+
+  @Prop({ required: true, trim: true, index: true })
+  blockId!: string;
+
+  @Prop({ required: true, trim: true })
+  rowCode!: string;
+
+  @Prop({ required: true, min: 1 })
+  sequenceNumber!: number;
+
+  @Prop({ type: String, enum: ['active', 'retired'], default: 'active', index: true })
+  status!: 'active' | 'retired';
+
+  @Prop()
+  notes?: string;
+
+  @Prop({ required: true })
+  createdBy!: string;
+}
+export type PlantationRowDocument = HydratedDocument<PlantationRow>;
+export const PlantationRowSchema = SchemaFactory.createForClass(PlantationRow);
+PlantationRowSchema.index(
+  { organizationId: 1, blockId: 1, rowCode: 1 },
+  { unique: true, name: 'uniq_plantation_row_code_per_block' },
+);
+PlantationRowSchema.index(
+  { organizationId: 1, blockId: 1, sequenceNumber: 1 },
+  { unique: true, name: 'uniq_plantation_row_sequence_per_block' },
+);
+PlantationRowSchema.index({ organizationId: 1, blockId: 1, status: 1 });
+
+/**
+ * Transactional counter: one monotonically increasing sequence per tenant/block.
+ */
+@Schema({ collection: 'plantation_row_sequences', timestamps: true, versionKey: false })
+export class PlantationRowSequence {
+  @Prop({ required: true, index: true })
+  organizationId!: string;
+  @Prop({ required: true, trim: true })
+  blockId!: string;
+  @Prop({ required: true, min: 0, default: 0 })
+  lastNumber!: number;
+}
+export type PlantationRowSequenceDocument = HydratedDocument<PlantationRowSequence>;
+export const PlantationRowSequenceSchema = SchemaFactory.createForClass(PlantationRowSequence);
+PlantationRowSequenceSchema.index(
+  { organizationId: 1, blockId: 1 },
+  { unique: true, name: 'uniq_plantation_row_sequence_tenant_block' },
+);
+
 @Schema({ timestamps: true, collection: 'plantation_census_rows' })
 export class CensusRow {
   @Prop({ required: true, trim: true, index: true })
@@ -186,6 +245,9 @@ export class CensusRow {
 
   @Prop({ required: true, trim: true })
   blockId!: string;
+
+  @Prop({ type: Types.ObjectId, index: true })
+  plantationRowId?: Types.ObjectId;
 
   @Prop({ required: true, trim: true })
   rowCode!: string;
@@ -260,6 +322,10 @@ export const CensusRowSchema = SchemaFactory.createForClass(CensusRow);
 CensusRowSchema.index(
   { organizationId: 1, campaignId: 1, blockId: 1, rowCode: 1 },
   { unique: true },
+);
+
+CensusRowSchema.index(
+  { organizationId: 1, plantationRowId: 1, surveyDate: -1 },
 );
 
 CensusRowSchema.index(

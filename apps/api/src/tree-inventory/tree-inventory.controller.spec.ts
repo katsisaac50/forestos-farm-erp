@@ -31,6 +31,8 @@ describe('TreeInventoryController tenant boundary and authorization', () => {
     jest.clearAllMocks();
 
     service = {
+      listPlantationRows: jest.fn().mockResolvedValue([]),
+      createPlantationRow: jest.fn().mockResolvedValue({ created: true }),
       listCohorts: jest.fn().mockResolvedValue([]),
       createCohort: jest.fn().mockResolvedValue({ created: true }),
       listCampaigns: jest.fn().mockResolvedValue([]),
@@ -611,5 +613,29 @@ describe('TreeInventoryController tenant boundary and authorization', () => {
       { blockId: 'BLOCK-001', campaignId: undefined },
     );
   });
+
+
+  it('allows managers to register a permanent plantation row', async () => {
+    await controller.createPlantationRow(
+      { blockId: 'BLOCK-001' } as any,
+      request,
+      organizationId,
+    );
+    expect(service.createPlantationRow).toHaveBeenCalledWith(
+      { blockId: 'BLOCK-001' },
+      request.user,
+      managerContext,
+    );
+  });
+
+  it('allows tenant members to list permanent plantation rows', async () => {
+    await controller.listPlantationRows(request, organizationId, 'BLOCK-001', 'active');
+    expect(service.listPlantationRows).toHaveBeenCalledWith(
+      managerContext,
+      'BLOCK-001',
+      'active',
+    );
+  });
+
 
 });
