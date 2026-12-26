@@ -13,6 +13,7 @@ import {
   IsString,
   MaxLength,
   Min,
+  Max,
   MinLength,
   ValidateNested,
 } from 'class-validator';
@@ -196,12 +197,16 @@ export class CreateSamplePlotDto {
   @Min(0.01)
   radiusM?: number;
 
-  @IsOptional()
+    @IsOptional()
   @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Min(-90)
+  @Max(90)
   latitude?: number;
 
   @IsOptional()
   @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Min(-180)
+  @Max(180)
   longitude?: number;
 
   @IsDateString()
@@ -332,6 +337,18 @@ export class CreateReplantingEventDto {
   @IsString()
   @MaxLength(2000)
   notes?: string;
+
+  @IsOptional()
+@IsNumber({ allowNaN: false, allowInfinity: false })
+@Min(-90)
+@Max(90)
+latitude?: number;
+
+@IsOptional()
+@IsNumber({ allowNaN: false, allowInfinity: false })
+@Min(-180)
+@Max(180)
+longitude?: number;
 }
 
 export class RejectCensusRowDto {
