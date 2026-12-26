@@ -10,6 +10,7 @@ import { BiologicalAssetsGlService } from './biological-assets-gl.service';
 import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
 import { organizationDocument, organizationFilter } from '../organizations/organization-scope';
 import { UnitOfWork } from '../common/unit-of-work';
+import { Plantation } from '../plantations/plantation.schema';
 
 export type CreateAssetInput = {
   blockId: string;
@@ -36,6 +37,8 @@ export class BiologicalAssetsService {
   constructor(
     @InjectModel(BiologicalAsset.name)
     private readonly assets: Model<BiologicalAsset>,
+    @InjectModel(Plantation.name)
+    private readonly plantations: Model<Plantation>,
     @InjectModel(BiologicalValuation.name)
     private readonly valuations: Model<BiologicalValuation>,
     private readonly gl: BiologicalAssetsGlService,
@@ -78,6 +81,17 @@ export class BiologicalAssetsService {
 
     return this.unitOfWork.run(async (session) => {
       // The asset and every downstream accounting record share one transaction.
+      const plantation = await this.plantations
+        .findOne(organizationFilter(context, { blockId: input.blockId }))
+        .session(session)
+        .lean()
+        .exec();
+
+      if (!plantation) {
+        throw new NotFoundException(
+          `Plantation block "${input.blockId}" was not found in this organisation`,
+        );
+      }
       const [asset] = await this.assets.create(
         [
           organizationDocument(context, {

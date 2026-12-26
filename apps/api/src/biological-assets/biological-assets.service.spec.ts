@@ -14,6 +14,10 @@ import type {
   CreateValuationInput,
 } from './biological-assets.service';
 import {
+  Plantation,
+  PlantationSchema,
+} from '../plantations/plantation.schema';
+import {
   BiologicalAsset,
   BiologicalAssetSchema,
   BiologicalValuation,
@@ -44,7 +48,7 @@ describe('BiologicalAssetsService (transactional GL integration)', () => {
   let mongo: MongoMemoryReplSet;
   let conn: Connection;
   let service: BiologicalAssetsService;
-
+  let plantations: Model<Plantation>;
   let assets: Model<BiologicalAsset>;
   let valuations: Model<BiologicalValuation>;
   let entries: Model<any>;
@@ -111,6 +115,10 @@ describe('BiologicalAssetsService (transactional GL integration)', () => {
             schema: BiologicalAssetSchema,
           },
           {
+            name: Plantation.name,
+            schema: PlantationSchema,
+          },
+          {
             name: BiologicalValuation.name,
             schema: BiologicalValuationSchema,
           },
@@ -154,6 +162,7 @@ describe('BiologicalAssetsService (transactional GL integration)', () => {
     accounts = mod.get(getModelToken(ChartOfAccount.name));
     periods = mod.get(getModelToken(AccountingPeriod.name));
     sequences = mod.get(getModelToken(JournalSequence.name));
+    plantations = mod.get(getModelToken(Plantation.name));
 
     await Promise.all([
       assets.init(),
@@ -163,6 +172,7 @@ describe('BiologicalAssetsService (transactional GL integration)', () => {
       accounts.init(),
       periods.init(),
       sequences.init(),
+      plantations.init(),
     ]);
   }, 180000);
 
@@ -179,8 +189,17 @@ describe('BiologicalAssetsService (transactional GL integration)', () => {
       accounts.deleteMany({}),
       periods.deleteMany({}),
       sequences.deleteMany({}),
+      plantations.deleteMany({}),
       conn.collection('journallines').deleteMany({}),
     ]);
+
+    await plantations.create({
+      blockId,
+      organizationId: orgId,
+      location: 'Integration Test Block',
+      areaAcres: 1,
+      createdBy: actor,
+    });
 
     await accounts.insertMany([
       {
@@ -554,4 +573,42 @@ describe('BiologicalAssetsService (transactional GL integration)', () => {
     // Only the initial valuation journal remains.
     expect(await entries.countDocuments({ organizationId: orgId })).toBe(1);
   });
+
+  it('rejects asset creation when the plantation block does not exist', async () => {
+  await expect(
+    service.createAsset(
+      ctx,
+      assetInput({ blockId: 'MISSING-BLOCK' }),
+      actor,
+    ),
+  ).rejects.toBeInstanceOf(NotFoundException);
+
+  expect(await assets.countDocuments({})).toBe(0);
+  expect(await valuations.countDocuments({})).toBe(0);
+  expect(await entries.countDocuments({})).toBe(0);
+  expect(await conn.collection('journallines').countDocuments({})).toBe(0);
+});
+
+it('rejects asset creation when the plantation belongs to another organisation', async () => {
+  await plantations.create({
+    blockId: 'OTHER-ORG-BLOCK',
+    organizationId: otherOrgId,
+    location: 'Other Organisation Block',
+    areaAcres: 1,
+    createdBy: actor,
+  });
+
+  await expect(
+    service.createAsset(
+      ctx,
+      assetInput({ blockId: 'OTHER-ORG-BLOCK' }),
+      actor,
+    ),
+  ).rejects.toBeInstanceOf(NotFoundException);
+
+  expect(await assets.countDocuments({})).toBe(0);
+  expect(await valuations.countDocuments({})).toBe(0);
+  expect(await entries.countDocuments({})).toBe(0);
+  expect(await conn.collection('journallines').countDocuments({})).toBe(0);
+});
 });

@@ -6,11 +6,13 @@ import { BiologicalAsset, BiologicalAssetSchema, BiologicalValuation, Biological
 import { BiologicalAssetsGlService } from './biological-assets-gl.service';
 import { BiologicalAssetsService } from './biological-assets.service';
 import { BiologicalAssetsController } from './biological-assets.controller';
+import { Plantation, PlantationSchema } from '../plantations/plantation.schema';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: BiologicalAsset.name, schema: BiologicalAssetSchema },
+      { name: Plantation.name, schema: PlantationSchema },
       { name: BiologicalValuation.name, schema: BiologicalValuationSchema },
     ]),
     AccountingModule,
