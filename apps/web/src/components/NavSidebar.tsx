@@ -45,6 +45,7 @@ const NAV_GROUPS: NavGroup[] = [
     icon: Sprout,
     items: [
       { href: '/plantations', label: 'Plantations' },
+      { href: '/tree-inventory', label: 'Tree inventory' },
       { href: '/plantation-intelligence', label: 'Plantation intelligence' },
       { href: '/growth', label: 'Growth samples' },
       { href: '/harvest-planning', label: 'Harvest planning' },
