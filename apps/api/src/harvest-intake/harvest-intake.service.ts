@@ -19,6 +19,7 @@ import {
 } from '../organizations/organization-scope';
 import { UnitOfWork } from '../common/unit-of-work';
 import { IntegrationOutboxService } from '../integration-outbox/integration-outbox.service';
+import { Plantation } from '../plantations/plantation.schema';
 
 export type CreateHarvestLotInput = {
   lotCode: string;
@@ -65,6 +66,8 @@ export class HarvestService {
     private readonly contracts: Model<GrowerContract>,
     @InjectModel(HarvestLot.name)
     private readonly lots: Model<HarvestLot>,
+    @InjectModel(Plantation.name)
+    private readonly plantations: Model<Plantation>,
     @InjectModel(LotSale.name)
     private readonly sales: Model<LotSale>,
     private readonly gl: HarvestGlService,
@@ -98,6 +101,21 @@ export class HarvestService {
 
     return this.uow.run(async (session: ClientSession) => {
       let contract: GrowerContract | null = null;
+
+          if (input.sourceType === 'own_farm') {
+        const block = await this.plantations
+          .findOne(
+            organizationFilter(context, { blockId: input.blockId }),
+          )
+          .session(session)
+          .lean();
+
+        if (!block) {
+          throw new NotFoundException(
+            `Plantation block "${input.blockId}" was not found in this organisation`,
+          );
+        }
+      }
 
       if (input.sourceType === 'grower') {
         if (

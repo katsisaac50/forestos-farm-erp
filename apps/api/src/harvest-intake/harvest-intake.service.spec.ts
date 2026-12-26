@@ -17,7 +17,10 @@ import {
 } from './harvest-intake.schema';
 import { HarvestService } from './harvest-intake.service';
 import { HarvestGlService } from './harvest-intake-gl.service';
-
+import {
+  Plantation,
+  PlantationSchema,
+} from '../plantations/plantation.schema';
 import {
   AccountingPeriod,
   AccountingPeriodSchema,
@@ -55,6 +58,7 @@ describe('HarvestService (transactional GL and outbox integration)', () => {
   let periods: Model<any>;
   let sequences: Model<any>;
   let outbox: Model<any>;
+  let plantations: Model<any>;
 
   const orgId = new Types.ObjectId().toHexString();
   const otherOrgId = new Types.ObjectId().toHexString();
@@ -110,8 +114,7 @@ describe('HarvestService (transactional GL and outbox integration)', () => {
           { name: GrowerContract.name, schema: GrowerContractSchema },
           { name: HarvestLot.name, schema: HarvestLotSchema },
           { name: LotSale.name, schema: LotSaleSchema },
-
-          { name: JournalEntry.name, schema: JournalEntrySchema },
+          { name: Plantation.name, schema: PlantationSchema },          { name: JournalEntry.name, schema: JournalEntrySchema },
           { name: JournalLine.name, schema: JournalLineSchema },
           { name: ChartOfAccount.name, schema: ChartOfAccountSchema },
           { name: AccountingPeriod.name, schema: AccountingPeriodSchema },
@@ -144,6 +147,7 @@ describe('HarvestService (transactional GL and outbox integration)', () => {
     periods = mod.get(getModelToken(AccountingPeriod.name));
     sequences = mod.get(getModelToken(JournalSequence.name));
     outbox = mod.get(getModelToken(IntegrationOutboxEvent.name));
+    plantations = mod.get(getModelToken(Plantation.name));
 
     await Promise.all([
       contracts.init(),
@@ -154,6 +158,7 @@ describe('HarvestService (transactional GL and outbox integration)', () => {
       periods.init(),
       sequences.init(),
       outbox.init(),
+      plantations.init(),
     ]);
   }, 180000);
 
@@ -172,6 +177,7 @@ describe('HarvestService (transactional GL and outbox integration)', () => {
       periods.deleteMany({}),
       sequences.deleteMany({}),
       outbox.deleteMany({}),
+      plantations.deleteMany({}),
       conn.collection('journallines').deleteMany({}),
     ]);
 
@@ -219,6 +225,14 @@ describe('HarvestService (transactional GL and outbox integration)', () => {
       status: 'open',
       locked: false,
     });
+
+    await plantations.create({
+      organizationId: orgId,
+      blockId: 'BLOCK-A',
+      location: 'Test Plantation',
+      areaAcres: 1,
+      createdBy: actor,
+    });
   });
 
   it('creates an own-farm lot, GL journal and outbox event in one transaction', async () => {
@@ -260,6 +274,74 @@ describe('HarvestService (transactional GL and outbox integration)', () => {
     expect(event.payload.lotId).toBe(String(lot._id));
     expect(event.payload.journalEntryId).toBe(String(journal._id));
   });
+
+
+  it('rejects an own-farm harvest when the plantation block does not exist and rolls back all records', async () => {
+    await expect(
+      service.createLot(
+        ctx,
+        lotInput({ blockId: 'MISSING-BLOCK' }),
+        actor,
+      ),
+    ).rejects.toThrow('was not found in this organisation');
+
+    expect(
+      await lots.countDocuments({ organizationId: orgId }),
+    ).toBe(0);
+
+    expect(
+      await entries.countDocuments({
+        organizationId: orgId,
+        sourceType: 'HarvestLot',
+      }),
+    ).toBe(0);
+
+    expect(
+      await outbox.countDocuments({
+        organizationId: orgId,
+        eventType: 'harvest.lot.created',
+      }),
+    ).toBe(0);
+  });
+
+  it('rejects an own-farm harvest when the block belongs to another organisation', async () => {
+    const otherOrganizationId = new Types.ObjectId().toString();
+
+    await plantations.create({
+      organizationId: otherOrganizationId,
+      blockId: 'OTHER-ORG-BLOCK',
+      location: 'Another Organisation',
+      areaAcres: 2,
+      createdBy: actor,
+    });
+
+    await expect(
+      service.createLot(
+        ctx,
+        lotInput({ blockId: 'OTHER-ORG-BLOCK' }),
+        actor,
+      ),
+    ).rejects.toThrow('was not found in this organisation');
+
+    expect(
+      await lots.countDocuments({ organizationId: orgId }),
+    ).toBe(0);
+
+    expect(
+      await entries.countDocuments({
+        organizationId: orgId,
+        sourceType: 'HarvestLot',
+      }),
+    ).toBe(0);
+
+    expect(
+      await outbox.countDocuments({
+        organizationId: orgId,
+        eventType: 'harvest.lot.created',
+      }),
+    ).toBe(0);
+  });
+
 
   it('posts a grower harvest against inventory and grower payable', async () => {
     const contract: any = await service.createContract(
