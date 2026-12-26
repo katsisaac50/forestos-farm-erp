@@ -190,6 +190,24 @@ export class TreeInventoryController {
     return this.service.rejectCampaign(id, dto, req.user, context);
   }
 
+  // Approved inventory snapshots (immutable historical records)
+
+  @Get('inventory-snapshots')
+  async listInventorySnapshots(
+    @Req() req: any,
+    @Headers('x-organization-id') organizationId?: string,
+    @Query('blockId') blockId?: string,
+    @Query('campaignId') campaignId?: string,
+  ) {
+    const context = await this.context(req, organizationId);
+    this.authorize(context, this.readRoles);
+
+    return this.service.listInventorySnapshots(context, {
+      blockId,
+      campaignId,
+    });
+  }
+
   // Row-level census
 
   @Get('census-rows')

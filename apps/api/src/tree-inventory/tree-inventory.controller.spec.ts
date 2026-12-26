@@ -34,6 +34,7 @@ describe('TreeInventoryController tenant boundary and authorization', () => {
       listCohorts: jest.fn().mockResolvedValue([]),
       createCohort: jest.fn().mockResolvedValue({ created: true }),
       listCampaigns: jest.fn().mockResolvedValue([]),
+      listInventorySnapshots: jest.fn().mockResolvedValue([]),
       createCampaign: jest.fn().mockResolvedValue({ created: true }),
       submitCampaign: jest.fn().mockResolvedValue({ submitted: true }),
       startCampaignReview: jest.fn().mockResolvedValue({ underReview: true }),
@@ -596,4 +597,19 @@ describe('TreeInventoryController tenant boundary and authorization', () => {
       expect(service.approveCampaign).not.toHaveBeenCalled();
     });
   });
+
+  it('allows viewers to retrieve tenant-scoped inventory snapshot history', async () => {
+    const viewerContext = { ...managerContext, roles: ['viewer'] };
+    organizationAccess.resolveContext.mockResolvedValue(viewerContext);
+
+    await controller.listInventorySnapshots(
+      request, organizationId, 'BLOCK-001', undefined,
+    );
+
+    expect(service.listInventorySnapshots).toHaveBeenCalledWith(
+      viewerContext,
+      { blockId: 'BLOCK-001', campaignId: undefined },
+    );
+  });
+
 });

@@ -23,6 +23,7 @@ import {
   PlantingCohort,
   CensusCampaign,
   CensusRow,
+  InventorySnapshot,
   SamplePlot,
   PlotMeasurement,
   MortalityObservation,
@@ -54,6 +55,9 @@ export class TreeInventoryService {
 
     @InjectModel(CensusRow.name)
     private readonly censusRows: Model<CensusRow>,
+
+    @InjectModel(InventorySnapshot.name)
+    private readonly inventorySnapshots: Model<InventorySnapshot>,
 
     @InjectModel(SamplePlot.name)
     private readonly samplePlots: Model<SamplePlot>,
@@ -540,30 +544,128 @@ export class TreeInventoryService {
         );
       }
 
-      const pendingRows = rows.filter(
-        (row) => row.verificationStatus === 'pending',
-      );
-
-      if (pendingRows.length) {
+      if (rows.some((row) => row.verificationStatus === 'pending')) {
         throw new BadRequestException(
           'All census rows must be reviewed before campaign approval',
         );
       }
 
+      if (rows.some((row) => !['verified', 'rejected'].includes(row.verificationStatus))) {
+        throw new BadRequestException(
+          'Campaign contains census rows with an unsupported verification status',
+        );
+      }
+
+      const campaignBlocks = (campaign.blockIds || []).map((blockId) =>
+        this.cleanText(String(blockId), 'Campaign block ID'),
+      );
+      const campaignBlockSet = new Set(campaignBlocks);
+      if (campaignBlockSet.size !== campaignBlocks.length || !campaignBlocks.length) {
+        throw new BadRequestException(
+          'Campaign must contain unique, valid plantation blocks',
+        );
+      }
+
+      const outOfScopeRows = rows.filter(
+        (row) => !campaignBlockSet.has(String(row.blockId)),
+      );
+      if (outOfScopeRows.length) {
+        throw new BadRequestException(
+          'Census rows contain blocks outside the campaign scope',
+        );
+      }
+
+      const verifiedRows = rows.filter(
+        (row) => row.verificationStatus === 'verified',
+      );
       const verifiedBlocks = new Set(
-        rows
-          .filter((row) => row.verificationStatus === 'verified')
-          .map((row) => String(row.blockId)),
+        verifiedRows.map((row) => String(row.blockId)),
       );
-
-      const blocksWithoutVerifiedRows = campaign.blockIds.filter(
-        (blockId) => !verifiedBlocks.has(String(blockId)),
+      const blocksWithoutVerifiedRows = campaignBlocks.filter(
+        (blockId) => !verifiedBlocks.has(blockId),
       );
-
       if (blocksWithoutVerifiedRows.length) {
         throw new BadRequestException(
           'Every campaign block must have at least one verified census row',
         );
+      }
+
+      const approvedAt = new Date();
+      let snapshotCount = 0;
+
+      if (campaign.methodology === 'full_census') {
+        const snapshots = campaignBlocks.map((blockId) => {
+          const blockRows = verifiedRows.filter(
+            (row) => String(row.blockId) === blockId,
+          );
+          const totals = {
+            originalPositions: 0,
+            livingHealthy: 0,
+            livingDamaged: 0,
+            deadStanding: 0,
+            deadFallen: 0,
+            missingPositions: 0,
+            harvestedPositions: 0,
+            otherRemovedPositions: 0,
+          };
+
+          for (const row of blockRows) {
+            for (const [field, value] of Object.entries(row)) {
+              if (Object.prototype.hasOwnProperty.call(totals, field)) {
+                if (!Number.isSafeInteger(value) || Number(value) < 0) {
+                  throw new BadRequestException(
+                    `Verified census row ${row.rowCode} contains an invalid ${field} value`,
+                  );
+                }
+                (totals as any)[field] += Number(value);
+              }
+            }
+
+            const classified =
+              Number(row.livingHealthy || 0) +
+              Number(row.livingDamaged || 0) +
+              Number(row.deadStanding || 0) +
+              Number(row.deadFallen || 0) +
+              Number(row.missingPositions || 0) +
+              Number(row.harvestedPositions || 0) +
+              Number(row.otherRemovedPositions || 0);
+            if (classified !== Number(row.originalPositions)) {
+              throw new BadRequestException(
+                `Verified census row ${row.rowCode} in ${blockId} does not reconcile with original positions`,
+              );
+            }
+          }
+
+          const livingTrees = totals.livingHealthy + totals.livingDamaged;
+          const survivalRatePercent = totals.originalPositions > 0
+            ? Number(((livingTrees / totals.originalPositions) * 100).toFixed(2))
+            : 0;
+          const rejectedRowCount = rows.filter(
+            (row) => String(row.blockId) === blockId && row.verificationStatus === 'rejected',
+          ).length;
+
+          return {
+            organizationId: context.organizationId,
+            campaignId: new Types.ObjectId(id),
+            blockId,
+            asOfDate: new Date(campaign.censusDate),
+            ...totals,
+            livingTrees,
+            survivalRatePercent,
+            methodology: 'full_census' as const,
+            sourceRowCount: rows.filter((row) => String(row.blockId) === blockId).length,
+            verifiedRowCount: blockRows.length,
+            rejectedRowCount,
+            sourceRowIds: blockRows.map((row) => row._id),
+            approvedBy: context.userId,
+            approvedAt,
+          };
+        });
+
+        await this.inventorySnapshots.create(snapshots, { session });
+        snapshotCount = snapshots.length;
+      } else if (!['sample_survey', 'verification'].includes(campaign.methodology)) {
+        throw new BadRequestException('Unsupported census methodology');
       }
 
       const updated = await this.campaigns
@@ -575,7 +677,7 @@ export class TreeInventoryService {
           {
             $set: {
               status: 'approved',
-              approvedAt: new Date(),
+              approvedAt,
               approvedBy: context.userId,
             },
           },
@@ -598,10 +700,13 @@ export class TreeInventoryService {
         id,
         `Approved census campaign ${campaign.campaignCode}`,
         {
+          methodology: campaign.methodology,
           rowCount: rows.length,
-          verifiedRowCount: rows.filter(
-            (row) => row.verificationStatus === 'verified',
+          verifiedRowCount: verifiedRows.length,
+          rejectedRowCount: rows.filter(
+            (row) => row.verificationStatus === 'rejected',
           ).length,
+          snapshotCount,
         },
         session,
       );
@@ -684,6 +789,34 @@ export class TreeInventoryService {
 
       return updated;
     });
+  }
+
+  // ---------------------------------------------------------------------------
+  // APPROVED INVENTORY SNAPSHOTS
+  // ---------------------------------------------------------------------------
+
+  listInventorySnapshots(
+    rawContext: OrganizationContext,
+    filters: { blockId?: string; campaignId?: string } = {},
+  ) {
+    const context = requireOrganizationContext(rawContext);
+    const query: Record<string, unknown> = {};
+
+    if (filters.blockId) {
+      query.blockId = this.cleanText(filters.blockId, 'Block ID');
+    }
+
+    if (filters.campaignId) {
+      if (!Types.ObjectId.isValid(filters.campaignId)) {
+        throw new BadRequestException('Invalid campaign ID');
+      }
+      query.campaignId = new Types.ObjectId(filters.campaignId);
+    }
+
+    return this.inventorySnapshots
+      .find(organizationFilter(context, query))
+      .sort({ asOfDate: -1, blockId: 1, createdAt: -1 })
+      .lean();
   }
 
   // ---------------------------------------------------------------------------

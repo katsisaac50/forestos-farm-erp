@@ -414,10 +414,25 @@ export class InventorySnapshot {
   @Prop({ required: true, min: 0 })
   otherRemovedPositions!: number;
 
+  @Prop({ required: true, enum: ['full_census'] })
+  methodology!: 'full_census';
+
+  @Prop({ required: true, min: 1 })
+  sourceRowCount!: number;
+
+  @Prop({ required: true, min: 1 })
+  verifiedRowCount!: number;
+
+  @Prop({ required: true, min: 0, default: 0 })
+  rejectedRowCount!: number;
+
+  @Prop({ type: [Types.ObjectId], required: true, default: [] })
+  sourceRowIds!: Types.ObjectId[];
+
   @Prop({ required: true, min: 0 })
   livingTrees!: number;
 
-  @Prop({ required: true, min: 0 })
+  @Prop({ required: true, min: 0, max: 100 })
   survivalRatePercent!: number;
 
   @Prop({ required: true })

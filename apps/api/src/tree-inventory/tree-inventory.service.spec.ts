@@ -23,6 +23,7 @@ describe('TreeInventoryService', () => {
   let cohorts: any;
   let campaigns: any;
   let censusRows: any;
+  let inventorySnapshots: any;
   let samplePlots: any;
   let plotMeasurements: any;
   let mortalityObservations: any;
@@ -90,6 +91,11 @@ describe('TreeInventoryService', () => {
       create: jest.fn(),
     };
 
+    inventorySnapshots = {
+      create: jest.fn().mockResolvedValue([]),
+      find: jest.fn(),
+    };
+
     samplePlots = {
       find: jest.fn(),
       findOne: jest.fn(),
@@ -126,6 +132,7 @@ describe('TreeInventoryService', () => {
       cohorts,
       campaigns,
       censusRows,
+      inventorySnapshots,
       samplePlots,
       plotMeasurements,
       mortalityObservations,
@@ -2117,18 +2124,28 @@ describe('TreeInventoryService', () => {
         sessionQuery({
           ...campaign,
           status: 'under_review',
+          methodology: 'full_census',
+          censusDate: new Date('2026-12-01T00:00:00.000Z'),
         }),
       );
 
       censusRows.find.mockReturnValue(
         sessionQuery([
           {
-            blockId: 'BLOCK-001',
+            _id: 'aaaaaaaaaaaaaaaaaaaaaaa1',
+            blockId: 'BLOCK-001', rowCode: 'R-01',
             verificationStatus: 'verified',
+            originalPositions: 10, livingHealthy: 7, livingDamaged: 1,
+            deadStanding: 1, deadFallen: 0, missingPositions: 1,
+            harvestedPositions: 0, otherRemovedPositions: 0,
           },
           {
-            blockId: 'BLOCK-002',
+            _id: 'aaaaaaaaaaaaaaaaaaaaaaa2',
+            blockId: 'BLOCK-002', rowCode: 'R-01',
             verificationStatus: 'verified',
+            originalPositions: 20, livingHealthy: 15, livingDamaged: 2,
+            deadStanding: 1, deadFallen: 1, missingPositions: 1,
+            harvestedPositions: 0, otherRemovedPositions: 0,
           },
         ]),
       );
@@ -2145,9 +2162,91 @@ describe('TreeInventoryService', () => {
 
       expect(result).toBe(updatedCampaign);
       expect(campaigns.findOneAndUpdate).toHaveBeenCalled();
+      expect(inventorySnapshots.create).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({
+            blockId: 'BLOCK-001', originalPositions: 10, livingTrees: 8,
+            survivalRatePercent: 80, methodology: 'full_census',
+            verifiedRowCount: 1,
+          }),
+          expect.objectContaining({
+            blockId: 'BLOCK-002', originalPositions: 20, livingTrees: 17,
+            survivalRatePercent: 85, methodology: 'full_census',
+            verifiedRowCount: 1,
+          }),
+        ]),
+        { session },
+      );
       expect(audit.recordForTenant.mock.calls[0][1]).toBe(
         'approved',
       );
+    });
+
+    it('excludes rejected rows from full-census snapshots and records their count', async () => {
+      campaigns.findOne.mockReturnValue(sessionQuery({
+        ...campaign, status: 'under_review', methodology: 'full_census',
+        censusDate: new Date('2026-12-01T00:00:00.000Z'),
+      }));
+      censusRows.find.mockReturnValue(sessionQuery([
+        { _id: 'aaaaaaaaaaaaaaaaaaaaaaa1', blockId: 'BLOCK-001', rowCode: 'R1', verificationStatus: 'verified', originalPositions: 5, livingHealthy: 4, livingDamaged: 0, deadStanding: 1, deadFallen: 0, missingPositions: 0, harvestedPositions: 0, otherRemovedPositions: 0 },
+        { _id: 'aaaaaaaaaaaaaaaaaaaaaaa2', blockId: 'BLOCK-001', rowCode: 'R2', verificationStatus: 'rejected', originalPositions: 5, livingHealthy: 0, livingDamaged: 0, deadStanding: 0, deadFallen: 0, missingPositions: 5, harvestedPositions: 0, otherRemovedPositions: 0 },
+        { _id: 'aaaaaaaaaaaaaaaaaaaaaaa3', blockId: 'BLOCK-002', rowCode: 'R1', verificationStatus: 'verified', originalPositions: 10, livingHealthy: 8, livingDamaged: 0, deadStanding: 1, deadFallen: 0, missingPositions: 1, harvestedPositions: 0, otherRemovedPositions: 0 },
+      ]));
+      campaigns.findOneAndUpdate.mockReturnValue(sessionQuery({ ...campaign, status: 'approved' }));
+
+      await service.approveCampaign(campaignId, user, reviewerContext);
+
+      const docs = inventorySnapshots.create.mock.calls[0][0];
+      expect(docs.find((x: any) => x.blockId === 'BLOCK-001')).toEqual(expect.objectContaining({
+        originalPositions: 5, livingTrees: 4, rejectedRowCount: 1, sourceRowCount: 2, verifiedRowCount: 1,
+      }));
+      expect(docs.find((x: any) => x.blockId === 'BLOCK-001').sourceRowIds).toEqual(['aaaaaaaaaaaaaaaaaaaaaaa1']);
+    });
+
+    it('does not generate whole-block snapshots for sample surveys', async () => {
+      campaigns.findOne.mockReturnValue(sessionQuery({
+        ...campaign, status: 'under_review', methodology: 'sample_survey',
+      }));
+      censusRows.find.mockReturnValue(sessionQuery([
+        { blockId: 'BLOCK-001', verificationStatus: 'verified' },
+        { blockId: 'BLOCK-002', verificationStatus: 'verified' },
+      ]));
+      campaigns.findOneAndUpdate.mockReturnValue(sessionQuery({ ...campaign, status: 'approved' }));
+
+      await service.approveCampaign(campaignId, user, reviewerContext);
+
+      expect(inventorySnapshots.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects inconsistent verified census rows before snapshot creation', async () => {
+      campaigns.findOne.mockReturnValue(sessionQuery({
+        ...campaign, status: 'under_review', methodology: 'full_census',
+      }));
+      censusRows.find.mockReturnValue(sessionQuery([
+        { blockId: 'BLOCK-001', rowCode: 'R1', verificationStatus: 'verified', originalPositions: 10, livingHealthy: 9, livingDamaged: 0, deadStanding: 0, deadFallen: 0, missingPositions: 0, harvestedPositions: 0, otherRemovedPositions: 0 },
+        { blockId: 'BLOCK-002', rowCode: 'R1', verificationStatus: 'verified', originalPositions: 10, livingHealthy: 10, livingDamaged: 0, deadStanding: 0, deadFallen: 0, missingPositions: 0, harvestedPositions: 0, otherRemovedPositions: 0 },
+      ]));
+
+      await expect(service.approveCampaign(campaignId, user, reviewerContext))
+        .rejects.toThrow(BadRequestException);
+      expect(inventorySnapshots.create).not.toHaveBeenCalled();
+      expect(campaigns.findOneAndUpdate).not.toHaveBeenCalled();
+    });
+
+    it('does not approve a campaign when snapshot persistence fails', async () => {
+      campaigns.findOne.mockReturnValue(sessionQuery({
+        ...campaign, status: 'under_review', methodology: 'full_census',
+      }));
+      censusRows.find.mockReturnValue(sessionQuery([
+        { _id: 'aaaaaaaaaaaaaaaaaaaaaaa1', blockId: 'BLOCK-001', rowCode: 'R1', verificationStatus: 'verified', originalPositions: 1, livingHealthy: 1, livingDamaged: 0, deadStanding: 0, deadFallen: 0, missingPositions: 0, harvestedPositions: 0, otherRemovedPositions: 0 },
+        { _id: 'aaaaaaaaaaaaaaaaaaaaaaa2', blockId: 'BLOCK-002', rowCode: 'R1', verificationStatus: 'verified', originalPositions: 1, livingHealthy: 1, livingDamaged: 0, deadStanding: 0, deadFallen: 0, missingPositions: 0, harvestedPositions: 0, otherRemovedPositions: 0 },
+      ]));
+      inventorySnapshots.create.mockRejectedValueOnce(new Error('duplicate snapshot key'));
+
+      await expect(service.approveCampaign(campaignId, user, reviewerContext))
+        .rejects.toThrow('duplicate snapshot key');
+      expect(campaigns.findOneAndUpdate).not.toHaveBeenCalled();
+      expect(audit.recordForTenant).not.toHaveBeenCalled();
     });
 
     it('rejects a submitted campaign and records a trimmed reason', async () => {
@@ -2206,4 +2305,25 @@ describe('TreeInventoryService', () => {
       expect(audit.recordForTenant).not.toHaveBeenCalled();
     });
   });
+
+  it('lists snapshots within the active tenant and applies block filters', async () => {
+    const rows = [{ blockId: 'BLOCK-001' }];
+    const q: any = {
+      sort: jest.fn(() => q),
+      lean: jest.fn().mockResolvedValue(rows),
+    };
+    inventorySnapshots.find.mockReturnValue(q);
+
+    await expect(service.listInventorySnapshots(ctx, { blockId: 'BLOCK-001' })).resolves.toBe(rows);
+    expect(inventorySnapshots.find).toHaveBeenCalledWith({
+      organizationId: orgA,
+      blockId: 'BLOCK-001',
+    });
+  });
+
+  it('rejects invalid campaign filters for snapshot history', () => {
+    expect(() => service.listInventorySnapshots(ctx, { campaignId: 'not-an-object-id' }))
+      .toThrow(BadRequestException);
+  });
+
 });
