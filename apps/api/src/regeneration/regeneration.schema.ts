@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument } from 'mongoose';
+import { HydratedDocument, Types } from 'mongoose';
+
 
 @Schema({ timestamps: true })
 export class RegenerationPlan {
@@ -37,6 +38,8 @@ export class RegenerationCost {
   @Prop() description?: string;
   @Prop() supplierOrReference?: string;
   @Prop({ required: true }) createdBy!: string;
+  @Prop({ type: Types.ObjectId, ref: 'JournalEntry' })
+  journalEntryId?: Types.ObjectId;
 }
 export type RegenerationCostDocument = HydratedDocument<RegenerationCost>;
 export const RegenerationCostSchema = SchemaFactory.createForClass(RegenerationCost);
