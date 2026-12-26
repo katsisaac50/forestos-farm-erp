@@ -1,3 +1,4 @@
+
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AuditModule } from '../audit/audit.module';
@@ -32,6 +33,11 @@ import {
   imports: [
     MongooseModule.forFeature([
       { name: Plantation.name, schema: PlantationSchema },
+      { name: PlantationRow.name, schema: PlantationRowSchema },
+      {
+        name: PlantationRowSequence.name,
+        schema: PlantationRowSequenceSchema,
+      },
       { name: PlantingCohort.name, schema: PlantingCohortSchema },
       { name: CensusCampaign.name, schema: CensusCampaignSchema },
       { name: CensusRow.name, schema: CensusRowSchema },
