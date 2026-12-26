@@ -10,6 +10,7 @@ import {
   HarvestCost,
   HarvestCostSchema,
 } from './harvest.schema';
+import { Plantation, PlantationSchema } from '../plantations/plantation.schema';
 import { AuditModule } from '../audit/audit.module';
 import { OrganizationsModule } from '../organizations/organizations.module';
 
@@ -19,6 +20,7 @@ import { OrganizationsModule } from '../organizations/organizations.module';
       { name: HarvestPlan.name, schema: HarvestPlanSchema },
       { name: TimberQuote.name, schema: TimberQuoteSchema },
       { name: HarvestCost.name, schema: HarvestCostSchema },
+      { name: Plantation.name, schema: PlantationSchema },
     ]),
     AuditModule,
     OrganizationsModule,

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, ConflictException, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Model } from 'mongoose';
 import { AuditService } from '../audit/audit.service';
@@ -6,6 +6,7 @@ import { UnitOfWork } from '../common/unit-of-work';
 import { OrganizationContext, requireOrganizationContext } from '../organizations/organization-context';
 import { organizationFilter } from '../organizations/organization-scope';
 import { HarvestPlan, TimberQuote, HarvestCost } from './harvest.schema';
+import { Plantation } from '../plantations/plantation.schema';
 
 const volumeUnits = ['m3', 'tonne', 'piece', 'cord', 'other'];
 
@@ -15,6 +16,7 @@ export class HarvestService {
     @InjectModel(HarvestPlan.name) private plans: Model<HarvestPlan>,
     @InjectModel(TimberQuote.name) private quotes: Model<TimberQuote>,
     @InjectModel(HarvestCost.name) private costs: Model<HarvestCost>,
+    @InjectModel(Plantation.name) private plantations: Model<Plantation>,
     private audit: AuditService,
     private readonly uow: UnitOfWork,
   ) {}
@@ -62,6 +64,22 @@ export class HarvestService {
     }
 
     return this.uow.run(async (session: ClientSession) => {
+
+      const block = await this.plantations
+  .findOne(
+    organizationFilter(context, {
+      blockId: String(safeDto.blockId).trim(),
+    }),
+  )
+  .session(session)
+  .lean();
+
+if (!block) {
+  throw new NotFoundException(
+    `Plantation block "${safeDto.blockId}" was not found in this organisation`,
+  );
+}
+
       const [row]: any[] = await this.plans.create([{
         ...safeDto,
         organizationId: context.organizationId,
@@ -115,25 +133,55 @@ export class HarvestService {
     }
 
     return this.uow.run(async (session: ClientSession) => {
-      const row: any = await this.plans.findOneAndUpdate(
-        organizationFilter(context, { _id: id }),
-        safeDto,
-        { new: true, runValidators: true, session },
-      ).lean();
+  const existing: any = await this.plans.findOne(
+    organizationFilter(context, { _id: id }),
+  ).session(session).lean();
 
-      if (!row) throw new NotFoundException('Harvest plan not found');
+  if (!existing) {
+    throw new NotFoundException('Harvest plan not found');
+  }
 
-      await this.audit.recordForTenant(
-        { tenantId: context.organizationId, actorEmail },
-        'updated',
-        'harvest_plan',
-        String(row._id),
-        `Updated harvest plan ${row.planName}`,
-        { organizationId: context.organizationId, fields: Object.keys(safeDto) },
-        session,
-      );
+  if (
+    safeDto.blockId !== undefined &&
+    String(safeDto.blockId).trim() !== String(existing.blockId).trim()
+  ) {
+    throw new ConflictException(
+      'A harvest plan block cannot be changed through an ordinary update. Use a controlled block reassignment process.',
+    );
+  }
 
-      return row;
+  // The canonical block association is immutable here.
+  delete safeDto.blockId;
+
+  const row: any = await this.plans.findOneAndUpdate(
+    organizationFilter(context, {
+      _id: id,
+      blockId: existing.blockId,
+    }),
+    safeDto,
+    { new: true, runValidators: true, session },
+  ).lean();
+
+  if (!row) {
+    throw new ConflictException(
+      'The harvest plan changed concurrently. Reload it and try again.',
+    );
+  }
+
+  await this.audit.recordForTenant(
+    { tenantId: context.organizationId, actorEmail },
+    'updated',
+    'harvest_plan',
+    String(row._id),
+    `Updated harvest plan ${row.planName}`,
+    {
+      organizationId: context.organizationId,
+      fields: Object.keys(safeDto),
+    },
+    session,
+  );
+
+  return row;
     });
   }
 

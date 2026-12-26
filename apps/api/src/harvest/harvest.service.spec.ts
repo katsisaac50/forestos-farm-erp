@@ -1,4 +1,4 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { HarvestService } from './harvest.service';
 import { OrganizationContext } from '../organizations/organization-context';
 
@@ -19,6 +19,7 @@ describe('HarvestService tenant isolation', () => {
   let uow: any;
   let session: any;
   let service: HarvestService;
+  let plantations: any;
 
   const query = (value: any) => {
     const q: any = {
@@ -30,6 +31,11 @@ describe('HarvestService tenant isolation', () => {
   };
 
   beforeEach(() => {
+    plantations = {
+      findOne: jest.fn().mockReturnValue(
+        query({ _id: 'plantation-1', blockId: 'BLK-001' }),
+      ),
+    };
     plans = {
       find: jest.fn(),
       findOne: jest.fn(),
@@ -49,7 +55,21 @@ describe('HarvestService tenant isolation', () => {
     session = {};
     uow = { run: jest.fn(async (work: any) => work(session)) };
 
-    service = new HarvestService(plans, quotes, costs, audit, uow);
+    service = new HarvestService(
+      plans,
+      quotes,
+      costs,
+      plantations,
+      audit,
+      uow,
+    );
+    plans.findOne.mockReturnValue(
+      query({
+              _id: 'plan-1',
+              organizationId: orgA,
+              blockId: 'BLK-001',
+            }),
+    );
   });
 
   it('scopes plan listing to the resolved organisation', async () => {
@@ -183,7 +203,7 @@ describe('HarvestService tenant isolation', () => {
     expect(uow.run).toHaveBeenCalledTimes(1);
 
     expect(plans.findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: 'plan-1', organizationId: orgA },
+      { _id: 'plan-1', organizationId: orgA, blockId: 'BLK-001' },
       { planName: 'Updated plan' },
       { new: true, runValidators: true, session },
     );
@@ -200,22 +220,22 @@ describe('HarvestService tenant isolation', () => {
   });
 
   it('returns not found when updating a plan outside the active organisation', async () => {
-    plans.findOneAndUpdate.mockReturnValue(query(null));
+  plans.findOne.mockReturnValue(query(null));
 
-    await expect(service.updatePlan('foreign-plan', {
-      planName: 'Attempted update',
-    }, user, ctx)).rejects.toThrow(NotFoundException);
+  await expect(service.updatePlan('foreign-plan', {
+    planName: 'Attempted update',
+  }, user, ctx)).rejects.toThrow(NotFoundException);
 
-    expect(uow.run).toHaveBeenCalledTimes(1);
+  expect(uow.run).toHaveBeenCalledTimes(1);
 
-    expect(plans.findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: 'foreign-plan', organizationId: orgA },
-      { planName: 'Attempted update' },
-      { new: true, runValidators: true, session },
-    );
-
-    expect(audit.recordForTenant).not.toHaveBeenCalled();
+  expect(plans.findOne).toHaveBeenCalledWith({
+    _id: 'foreign-plan',
+    organizationId: orgA,
   });
+
+  expect(plans.findOneAndUpdate).not.toHaveBeenCalled();
+  expect(audit.recordForTenant).not.toHaveBeenCalled();
+});
 
   it('propagates plan update audit failure so the transaction cannot commit the update alone', async () => {
     const row = { _id: 'plan-1', planName: 'Updated plan' };
@@ -232,7 +252,7 @@ describe('HarvestService tenant isolation', () => {
     expect(uow.run).toHaveBeenCalledTimes(1);
 
     expect(plans.findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: 'plan-1', organizationId: orgA },
+      { _id: 'plan-1', organizationId: orgA, blockId: 'BLK-001' },
       { planName: 'Updated plan' },
       { new: true, runValidators: true, session },
     );
@@ -487,4 +507,59 @@ describe('HarvestService tenant isolation', () => {
   it('fails closed when organization context is missing', () => {
     expect(() => service.listPlans(undefined as any)).toThrow();
   });
+
+  it('rejects harvest plan creation when the block does not exist in the organisation', async () => {
+  plantations.findOne.mockReturnValue(query(null));
+
+  await expect(service.createPlan({
+    planName: 'Invalid block plan',
+    blockId: 'BLK-999',
+    proposedStartDate: '2027-01-01',
+  }, user, ctx)).rejects.toThrow(NotFoundException);
+
+  expect(plans.create).not.toHaveBeenCalled();
+  expect(audit.recordForTenant).not.toHaveBeenCalled();
+});
+
+it('rejects ordinary updates that attempt to change the canonical block', async () => {
+  plans.findOne.mockReturnValue(
+    query({ _id: 'plan-1', blockId: 'BLK-001' }),
+  );
+
+  await expect(service.updatePlan('plan-1', {
+    blockId: 'BLK-002',
+  }, user, ctx)).rejects.toThrow(ConflictException);
+
+  expect(plans.findOneAndUpdate).not.toHaveBeenCalled();
+  expect(audit.recordForTenant).not.toHaveBeenCalled();
+});
+
+it('allows an unchanged block ID while updating other plan fields', async () => {
+  plans.findOne.mockReturnValue(
+    query({ _id: 'plan-1', blockId: 'BLK-001' }),
+  );
+
+  const row = {
+    _id: 'plan-1',
+    blockId: 'BLK-001',
+    planName: 'Updated plan',
+  };
+
+  plans.findOneAndUpdate.mockReturnValue(query(row));
+
+  await expect(service.updatePlan('plan-1', {
+    blockId: 'BLK-001',
+    planName: 'Updated plan',
+  }, user, ctx)).resolves.toBe(row);
+
+  expect(plans.findOneAndUpdate).toHaveBeenCalledWith(
+    {
+      _id: 'plan-1',
+      organizationId: orgA,
+      blockId: 'BLK-001',
+    },
+    { planName: 'Updated plan' },
+    { new: true, runValidators: true, session },
+  );
+});
 });
